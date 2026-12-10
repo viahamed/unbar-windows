@@ -1,0 +1,191 @@
+using System;
+using System.Collections.Generic;
+using System.Runtime.Serialization;
+
+namespace UnbarWindows
+{
+    // A server as stored by the Windows UI (persisted to servers.json).
+    // Extends the link-parsed ServerConfig with the fields the UI needs:
+    // a stable id, subscription origin, and the last measured latency /
+    // health (used by Fastest / Auto-switch and the Servers page).
+    [DataContract]
+    public sealed class StoredServer
+    {
+        [DataMember(Name = "id")] public int Id { get; set; }
+        [DataMember(Name = "name")] public string Name { get; set; }
+        [DataMember(Name = "zone")] public string Zone { get; set; }
+        [DataMember(Name = "pubkey")] public string Pubkey { get; set; }
+        [DataMember(Name = "resolverMode")] public string ResolverMode { get; set; }
+        [DataMember(Name = "resolversCsv")] public string ResolversCsv { get; set; }
+        [DataMember(Name = "country")] public string Country { get; set; }
+        [DataMember(Name = "isSubscription")] public bool IsSubscription { get; set; }
+        [DataMember(Name = "subscriptionUrl")] public string SubscriptionUrl { get; set; }
+        // Last measured latency in ms; -1 = never tested.
+        [DataMember(Name = "latencyMs")] public long LatencyMs { get; set; }
+        // "unknown" | "ok" | "bad".
+        [DataMember(Name = "health")] public string Health { get; set; }
+        // Ticks (DateTime.UtcNow) of the last latency test; 0 = never.
+        [DataMember(Name = "lastTestedTicks")] public long LastTestedTicks { get; set; }
+
+        public StoredServer()
+        {
+            ResolverMode = "DISCOVERY";
+            ResolversCsv = string.Empty;
+            Country = "IR";
+            LatencyMs = -1;
+            Health = "unknown";
+        }
+
+        public static StoredServer FromConfig(ServerConfig cfg, int id, bool isSubscription, string subscriptionUrl)
+        {
+            return new StoredServer
+            {
+                Id = id,
+                Name = cfg.Name,
+                Zone = cfg.Zone,
+                Pubkey = cfg.Pubkey,
+                ResolverMode = string.IsNullOrWhiteSpace(cfg.ResolverMode) ? "DISCOVERY" : cfg.ResolverMode,
+                ResolversCsv = cfg.ResolversCsv ?? string.Empty,
+                Country = string.IsNullOrWhiteSpace(cfg.Country) ? "IR" : cfg.Country,
+                IsSubscription = isSubscription,
+                SubscriptionUrl = subscriptionUrl ?? string.Empty,
+                LatencyMs = -1,
+                Health = "unknown",
+                LastTestedTicks = 0
+            };
+        }
+
+        // The per-server resolver mode wins; the global setting is only the
+        // default for servers imported without one (all links carry one).
+        public ControlApiClient.ConnectRequest ToConnectRequest(AppSettings settings, string proxyUser, string proxyPass)
+        {
+            return new ControlApiClient.ConnectRequest
+            {
+                Name = Name,
+                Zone = Zone,
+                Pubkey = Pubkey,
+                ResolverMode = string.IsNullOrWhiteSpace(ResolverMode) ? "DISCOVERY" : ResolverMode,
+                Resolvers = ResolversCsv ?? string.Empty,
+                Country = Country ?? "IR",
+                TcpMode = settings == null ? "auto" : settings.TcpMode,
+                SocksPort = settings == null ? 1080 : settings.SocksPort,
+                HttpPort = settings == null ? 8080 : settings.HttpPort,
+                ProxyUser = proxyUser,
+                ProxyPass = proxyPass
+            };
+        }
+    }
+
+    // App settings, persisted to settings.json (see SettingsStore). The
+    // proxy password is NOT stored here in clear text: it lives in
+    // ProxyPassEncrypted (DPAPI, see DpapiStore) and is decrypted on load.
+    // Defaults match the preview Space / review doc decisions.
+    [DataContract]
+    public sealed class AppSettings
+    {
+        // Local proxy.
+        [DataMember(Name = "socksPort")] public int SocksPort { get; set; }
+        [DataMember(Name = "httpPort")] public int HttpPort { get; set; }
+        [DataMember(Name = "proxyUser")] public string ProxyUser { get; set; }
+        // DPAPI-protected (base64). Empty = not set yet.
+        [DataMember(Name = "proxyPassEncrypted")] public string ProxyPassEncrypted { get; set; }
+        [DataMember(Name = "lan")] public bool Lan { get; set; }
+        [DataMember(Name = "autostart")] public bool Autostart { get; set; }
+
+        // Servers page: 1.0.5 Fastest / Auto-switch.
+        [DataMember(Name = "fastest")] public bool Fastest { get; set; }
+        [DataMember(Name = "autoSwitch")] public bool AutoSwitch { get; set; }
+
+        // Connection: TCP mode ("auto" | "on" | "only" | "off"), DNS answer
+        // size ("auto" | "512" | "752" | "992" | "1232"), MTU
+        // ("auto" | "1280" | "1400" | "1500").
+        [DataMember(Name = "tcpMode")] public string TcpMode { get; set; }
+        [DataMember(Name = "dnsSize")] public string DnsSize { get; set; }
+        [DataMember(Name = "mtu")] public string Mtu { get; set; }
+
+        // Resolvers: global list source ("builtin" | "custom" | "import"),
+        // the custom list text, scan mode ("udp" | "udptcp"), and the
+        // per-list saved resolver pools (pool key -> "ip:port,ip:port,...").
+        // The pools are the 1.0.5 per-list saved resolver memory.
+        [DataMember(Name = "resolverMode")] public string ResolverMode { get; set; }
+        [DataMember(Name = "customResolvers")] public string CustomResolvers { get; set; }
+        [DataMember(Name = "scanOver")] public string ScanOver { get; set; }
+        [DataMember(Name = "savedPools")] public Dictionary<string, string> SavedPools { get; set; }
+
+        // Routing / geo-bypass (1.0.5 broader Iran lists).
+        [DataMember(Name = "bypassEnabled")] public bool BypassEnabled { get; set; }
+        [DataMember(Name = "bypassList")] public string BypassList { get; set; }
+        [DataMember(Name = "bwDown")] public int BwDown { get; set; }
+        [DataMember(Name = "bwUp")] public int BwUp { get; set; }
+        [DataMember(Name = "geoVersion")] public string GeoVersion { get; set; }
+        [DataMember(Name = "geoUpdated")] public string GeoUpdated { get; set; }
+
+        // Appearance / system.
+        [DataMember(Name = "language")] public string Language { get; set; }
+        [DataMember(Name = "theme")] public string Theme { get; set; }
+        [DataMember(Name = "speedTray")] public bool SpeedTray { get; set; }
+        [DataMember(Name = "logsEnabled")] public bool LogsEnabled { get; set; }
+
+        // Subscription.
+        [DataMember(Name = "subUrl")] public string SubUrl { get; set; }
+        [DataMember(Name = "subAuto")] public bool SubAuto { get; set; }
+        [DataMember(Name = "subUpdatedTicks")] public long SubUpdatedTicks { get; set; }
+
+        // Network test: saved per-network profiles (max 16).
+        [DataMember(Name = "netProfiles")] public int NetProfiles { get; set; }
+
+        // Home: whether the proxy credentials row is expanded.
+        [DataMember(Name = "credsVisible")] public bool CredsVisible { get; set; }
+
+        public AppSettings()
+        {
+            SocksPort = 1080;
+            HttpPort = 8080;
+            ProxyUser = string.Empty;
+            ProxyPassEncrypted = string.Empty;
+            Lan = false;
+            Autostart = false;
+            Fastest = false;
+            AutoSwitch = true;
+            TcpMode = "auto";
+            DnsSize = "auto";
+            Mtu = "auto";
+            ResolverMode = "builtin";
+            CustomResolvers = string.Empty;
+            ScanOver = "udp";
+            SavedPools = new Dictionary<string, string>();
+            BypassEnabled = false;
+            BypassList = string.Empty;
+            BwDown = 0;
+            BwUp = 0;
+            GeoVersion = string.Empty;
+            GeoUpdated = string.Empty;
+            Language = "en";
+            Theme = "system";
+            SpeedTray = false;
+            LogsEnabled = true;
+            SubUrl = string.Empty;
+            SubAuto = false;
+            SubUpdatedTicks = 0;
+            NetProfiles = 0;
+            CredsVisible = false;
+        }
+
+        // The decrypted proxy password (empty when none is stored).
+        // Kept in memory only; never written to a file or a log.
+        public string ProxyPassword
+        {
+            get
+            {
+                if (string.IsNullOrEmpty(ProxyPassEncrypted)) return string.Empty;
+                try { return DpapiStore.Unprotect(ProxyPassEncrypted); }
+                catch (Exception) { return string.Empty; }
+            }
+            set
+            {
+                if (string.IsNullOrEmpty(value)) { ProxyPassEncrypted = string.Empty; return; }
+                ProxyPassEncrypted = DpapiStore.Protect(value);
+            }
+        }
+    }
+}

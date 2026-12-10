@@ -76,6 +76,8 @@ name (S3).
 | `POST /v1/disconnect` | `{ok:true}` | Stops HTTP proxy, SOCKS, then the tunnel; discards the Tunnel. Idempotent — disconnecting while already disconnected is ok. |
 | `POST /v1/scan/start` | `{ok:true}` or `{ok:false, error:"..."}` | Triggers `TestResolvers` (async, one scan at a time in the core). Only the token holder can trigger it. |
 | `POST /v1/scan/stop` | `{ok:true}` | `StopScan`. |
+| `POST /v1/scan/pause` | `{ok:true}` | `PauseScan` (Pause button). Idempotent no-op when no scan is running. Added in the full-UI build: the core already had PauseScan/ResumeScan, but the API did not expose them. |
+| `POST /v1/scan/resume` | `{ok:true}` | `ResumeScan` (Resume button). Idempotent no-op when no scan is running. |
 | `GET /v1/scan` | `{running, paused, lastResult, respondingResolvers, scanVerifiedCount}` | `lastResult` is the core's `LastScanResult()` string. |
 | `POST /v1/shutdown` | `{ok:true}` then the process exits 0 | Clean shutdown requested by the UI. The core also exits when its parent dies (watchdog) or on SIGINT/SIGTERM. |
 

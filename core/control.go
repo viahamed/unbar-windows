@@ -131,6 +131,8 @@ func (s *ControlServer) Serve(ln net.Listener) error {
 	mux.HandleFunc("/v1/disconnect", s.withAuth(s.handleDisconnect))
 	mux.HandleFunc("/v1/scan/start", s.withAuth(s.handleScanStart))
 	mux.HandleFunc("/v1/scan/stop", s.withAuth(s.handleScanStop))
+	mux.HandleFunc("/v1/scan/pause", s.withAuth(s.handleScanPause))
+	mux.HandleFunc("/v1/scan/resume", s.withAuth(s.handleScanResume))
 	mux.HandleFunc("/v1/scan", s.withAuth(s.handleScan))
 	mux.HandleFunc("/v1/shutdown", s.withAuth(s.handleShutdown))
 	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
@@ -626,6 +628,31 @@ func (s *ControlServer) handleScanStop(w http.ResponseWriter, r *http.Request) {
 	}
 	if tun, _ := s.snapshot(); tun != nil {
 		tun.StopScan()
+	}
+	writeOK(w)
+}
+
+// Pause / resume a running full scan (Pause / Resume buttons). Both are
+// idempotent no-ops when there is no tunnel or no scan running, mirroring
+// StopScan's idempotence — the UI shows/hides the buttons from /v1/scan.
+func (s *ControlServer) handleScanPause(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	if tun, _ := s.snapshot(); tun != nil {
+		tun.PauseScan()
+	}
+	writeOK(w)
+}
+
+func (s *ControlServer) handleScanResume(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	if tun, _ := s.snapshot(); tun != nil {
+		tun.ResumeScan()
 	}
 	writeOK(w)
 }

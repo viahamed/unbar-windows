@@ -1,386 +1,155 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
-using System.Security.Cryptography;
-using System.Text;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Media;
-using System.Windows.Threading;
 using Forms = System.Windows.Forms;
+using UnbarWindows.Pages;
 
 namespace UnbarWindows
 {
-    // Minimal WPF test window (review doc step 6). It proves the sidecar
-    // lifecycle, not the full UI: it spawns unbar-core.exe with a random
-    // token, shows Connect/Disconnect + the live honest status pill, polls
-    // /v1/status, and owns the system-proxy set/restore + tray lifecycle.
-    // The full UI (servers screen, settings, guide, tray menu, DPAPI
-    // storage) comes after this build proves the sidecar works.
+    // Application shell: a 208px sidebar (Home / Servers / Settings /
+    // Guide / About, per the preview Space) + a ContentControl that hosts
+    // one page at a time. The shell owns the tray icon, close-to-tray,
+    // and the core lifecycle (via AppState.Connection); the pages own
+    // their own content and talk to AppState / ConnectionService.
+    // The sidecar lifecycle itself lives in ConnectionService (extracted
+    // from the test build, behaviour unchanged).
     public partial class MainWindow : Window
     {
-        private const int SocksPort = 1080;
-        private const int HttpPort = 8080;
-        private const int PollIntervalMs = 1000;
-        private const int MaxConsecutivePollFailures = 3;
+        private readonly Dictionary<string, Func<UserControl>> _pages =
+            new Dictionary<string, Func<UserControl>>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, UserControl> _pageCache =
+            new Dictionary<string, UserControl>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, Button> _navButtons =
+            new Dictionary<string, Button>(StringComparer.OrdinalIgnoreCase);
 
-        private CoreProcess _core;
-        private ControlApiClient _api;
-        private readonly DisplayStatusTracker _statusTracker = new DisplayStatusTracker();
-        private readonly DispatcherTimer _pollTimer;
         private Forms.NotifyIcon _trayIcon;
-
-        private bool _connecting;
-        private bool _disconnecting;
-        private bool _connected;
-        private bool _systemProxyOn;
-        private bool _coreDead;
-        private int _pollFailures;
         private bool _exiting;
-        private bool _polling;
+        private string _currentPage = "home";
 
         public MainWindow()
         {
             InitializeComponent();
-            _pollTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(PollIntervalMs) };
-            _pollTimer.Tick += async (sender, e) => { await PollOnceAsync().ConfigureAwait(false); };
-            Loaded += async (sender, e) => { await OnLoadedAsync().ConfigureAwait(false); };
+            _navButtons["home"] = NavHome;
+            _navButtons["servers"] = NavServers;
+            _navButtons["settings"] = NavSettings;
+            _navButtons["help"] = NavHelp;
+            _navButtons["about"] = NavAbout;
+
+            _pages["home"] = () => new HomePage();
+            _pages["servers"] = () => new ServersPage();
+            _pages["settings"] = () => new SettingsPage();
+            _pages["help"] = () => new GuidePage();
+            _pages["about"] = () => new AboutPage();
+
+            Loaded += OnLoaded;
             Closing += OnClosing;
+            IsVisibleChanged += OnVisibleChanged;
             SetupTrayIcon();
         }
 
-        // ---- Startup ----
-
-        private async Task OnLoadedAsync()
+        private void OnLoaded(object sender, RoutedEventArgs e)
         {
-            Log("Unbar for Windows — test build (sidecar lifecycle only).");
+            AppState.Current.Initialize(Dispatcher);
+            AppState.Current.LogLine += (s, line) => { /* pages show the log; the shell does not keep one */ };
+            AppState.Current.Connection.CoreDied += (s, reason) => OnCoreDied(reason);
+            AppState.Current.Connection.LogLine += (s, line) => { /* surfaced on the Logs page */ };
+            SidebarVersionText.Text = "Unbar " + UpdateChecker.CurrentVersion + " (test build — full UI)";
             if (!string.IsNullOrWhiteSpace(App.StartupProxyRestoreSummary))
-                Log("Startup proxy restore: " + App.StartupProxyRestoreSummary);
-
-            // Proxy credentials: a random default on first run (decision 13).
-            // The test build keeps them in memory only; the full UI will
-            // DPAPI-store the user-chosen pair.
-            ProxyUserBox.Text = "unbar-" + RandomAlnum(6);
-            ProxyPassBox.Text = RandomAlnum(16);
-            Log("Proxy credentials generated for this run (in memory only).");
-
-            string coreExe = CoreProcess.FindCoreExe();
-            if (coreExe == null)
-            {
-                Log("ERROR: unbar-core.exe not found next to UnbarWindows.exe. " +
-                    "Copy the amd64 or x86 unbar-core.exe next to this exe and restart.");
-                ConnectButton.IsEnabled = false;
-                UpdatePill(DisplayStatus.Disconnected);
-                return;
-            }
-            await EnsureCoreAsync().ConfigureAwait(false);
+                AppState.Current.OnLog("Startup proxy restore: " + App.StartupProxyRestoreSummary);
+            AppState.Current.OnLog("Unbar for Windows " + UpdateChecker.CurrentVersion + " — proxy-only (SOCKS + HTTP).");
+            ShowPage("home");
+            _ = EnsureCoreInBackgroundAsync();
         }
 
-        private static string RandomAlnum(int length)
+        private async Task EnsureCoreInBackgroundAsync()
         {
-            const string alnum = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
-            byte[] bytes = new byte[length];
-            using (var rng = new RNGCryptoServiceProvider())
-            {
-                rng.GetBytes(bytes);
-            }
-            var sb = new StringBuilder(length);
-            foreach (byte b in bytes) sb.Append(alnum[b % alnum.Length]);
-            return sb.ToString();
-        }
-
-        // Start the sidecar if it is not running. Returns false on failure.
-        private async Task<bool> EnsureCoreAsync()
-        {
-            if (_core != null && _core.IsRunning && _api != null) return true;
-            _coreDead = false;
-            _core = new CoreProcess();
-            _core.LogLine += (sender, line) => Dispatcher.Invoke(() => Log(line));
-            _core.Exited += (sender, e) => Dispatcher.Invoke(() => OnCoreExited());
-            try
-            {
-                string coreExe = CoreProcess.FindCoreExe();
-                int port = await _core.StartAsync(coreExe, SocksPort, HttpPort).ConfigureAwait(false);
-                _api = new ControlApiClient("127.0.0.1", port, _core.Token);
-                ControlApiClient.VersionInfo version = await _api.GetVersionAsync().ConfigureAwait(false);
-                Dispatcher.Invoke(() =>
-                {
-                    CoreVersionText.Text = "core: " + version.Core + " (Soar " + version.Soar + ", " + version.Toolchain + ")";
-                    Log("Core started: control API on 127.0.0.1:" + port + ", core " + version.Core + ", Soar " + version.Soar + ".");
-                });
-                return true;
-            }
-            catch (Exception ex)
+            // Start the core early (no secrets involved) so the first
+            // Connect is fast; a failure is only logged, not fatal —
+            // Connect retries EnsureCore.
+            bool ok = await AppState.Current.Connection.EnsureCoreAsync().ConfigureAwait(false);
+            if (ok)
             {
                 Dispatcher.Invoke(() =>
                 {
-                    Log("ERROR: could not start the core: " + ex.Message);
-                    UpdatePill(DisplayStatus.Disconnected);
-                });
-                return false;
-            }
-        }
-
-        // ---- Connect / Disconnect ----
-
-        private async void ConnectButton_Click(object sender, RoutedEventArgs e)
-        {
-            ConnectButton.IsEnabled = false;
-            try
-            {
-                ServerConfig cfg;
-                try
-                {
-                    cfg = ServerLink.Parse(LinkBox.Text);
-                }
-                catch (Exception ex)
-                {
-                    Log("ERROR: bad server link: " + ex.Message);
-                    ConnectButton.IsEnabled = true;
-                    return;
-                }
-                if (string.IsNullOrWhiteSpace(ProxyUserBox.Text) || string.IsNullOrWhiteSpace(ProxyPassBox.Text))
-                {
-                    Log("ERROR: the proxy username and password must not be empty.");
-                    ConnectButton.IsEnabled = true;
-                    return;
-                }
-                if (!await EnsureCoreAsync().ConfigureAwait(false)) { ConnectButton.IsEnabled = true; return; }
-
-                _connecting = true;
-                UpdatePill(DisplayStatus.Connecting);
-                Log("Connecting to " + cfg.Name + " (" + cfg.Zone + ")...");
-                var request = new ControlApiClient.ConnectRequest
-                {
-                    Name = cfg.Name,
-                    Zone = cfg.Zone,
-                    Pubkey = cfg.Pubkey,
-                    ResolverMode = cfg.ResolverMode,
-                    Resolvers = cfg.ResolversCsv,
-                    Country = cfg.Country,
-                    TcpMode = "auto",
-                    SocksPort = SocksPort,
-                    HttpPort = HttpPort,
-                    ProxyUser = ProxyUserBox.Text.Trim(),
-                    ProxyPass = ProxyPassBox.Text
-                };
-                await _api.ConnectAsync(request).ConfigureAwait(false);
-                _connected = true;
-                _connecting = false;
-                _pollFailures = 0;
-                Dispatcher.Invoke(() =>
-                {
-                    ServerNameText.Text = cfg.Name;
-                    ServerDetailText.Text = "zone " + cfg.Zone + " · country " + cfg.Country +
-                        " · SOCKS 127.0.0.1:" + SocksPort + " · HTTP 127.0.0.1:" + HttpPort;
-                    DisconnectButton.IsEnabled = true;
-                    _pollTimer.Start();
-                    Log("Connected (tunnel establishing in the background).");
-                });
-            }
-            catch (Exception ex)
-            {
-                _connecting = false;
-                Dispatcher.Invoke(() =>
-                {
-                    Log("ERROR: connect failed: " + ex.Message);
-                    UpdatePill(DisplayStatus.Disconnected);
-                    ConnectButton.IsEnabled = true;
+                    SidebarCoreText.Text = AppState.Current.Connection.CoreVersion ?? "core: started";
                 });
             }
         }
 
-        private async void DisconnectButton_Click(object sender, RoutedEventArgs e)
+        // ---- Navigation ----
+
+        public void ShowPage(string name)
         {
-            DisconnectButton.IsEnabled = false;
-            _disconnecting = true;
-            UpdatePill(DisplayStatus.Disconnected);
-            try
+            if (string.IsNullOrWhiteSpace(name)) name = "home";
+            if (!_pages.TryGetValue(name, out var factory))
             {
-                if (_api != null) await _api.DisconnectAsync().ConfigureAwait(false);
+                name = "home";
+                factory = _pages["home"];
             }
-            catch (Exception ex)
+            _currentPage = name;
+            if (!_pageCache.TryGetValue(name, out var page))
             {
-                Log("Disconnect error (ignored): " + ex.Message);
+                page = factory();
+                _pageCache[name] = page;
             }
-            _disconnecting = false;
-            _connected = false;
-            _pollTimer.Stop();
-            Dispatcher.Invoke(() =>
+            PageHost.Content = page;
+            foreach (var kv in _navButtons)
             {
-                ServerNameText.Text = "No server configured";
-                ServerDetailText.Text = string.Empty;
-                UpText.Text = "—"; DownText.Text = "—"; RttText.Text = "—";
-                ResolversText.Text = "—"; StreamsText.Text = "—"; UptimeText.Text = "—";
-                ConnectButton.IsEnabled = true;
-                Log("Disconnected.");
-            });
+                bool selected = string.Equals(kv.Key, name, StringComparison.OrdinalIgnoreCase);
+                kv.Value.Background = selected
+                    ? (Brush)FindResource("SurfaceVariantBrush")
+                    : Brushes.Transparent;
+            }
+            if (page is IPageRefreshable refreshable) refreshable.Refresh();
         }
 
-        // ---- Status polling ----
-
-        private async Task PollOnceAsync()
+        // Sub-pages (Network test, Logs, History, Geo) are shown inside
+        // the Settings page's host in the full UI; this helper lets any
+        // page ask the shell to open Settings at a given sub-page.
+        public void ShowSettingsSubPage(string subPage)
         {
-            if (_api == null) return;
-            // Re-entrancy guard: a slow core must not let polls pile up
-            // (the HttpClient timeout is 30 s, the timer ticks every 1 s).
-            if (_polling) return;
-            _polling = true;
-            try
+            ShowPage("settings");
+            if (_pageCache.TryGetValue("settings", out var page) && page is SettingsPage settings)
             {
-                ControlApiClient.StatusInfo status;
-                try
-                {
-                    status = await _api.GetStatusAsync().ConfigureAwait(false);
-                    _pollFailures = 0;
-                }
-                catch (Exception)
-                {
-                    _pollFailures++;
-                    if (_pollFailures >= MaxConsecutivePollFailures)
-                    {
-                        _pollTimer.Stop();
-                        Dispatcher.Invoke(() => OnCoreDead("status polling failed " + MaxConsecutivePollFailures + " times in a row"));
-                    }
-                    return;
-                }
-                Dispatcher.Invoke(() => ApplyStatus(status));
-            }
-            finally
-            {
-                _polling = false;
+                settings.ShowSubPage(subPage);
             }
         }
 
-        private void ApplyStatus(ControlApiClient.StatusInfo status)
+        private void NavButton_Click(object sender, RoutedEventArgs e)
         {
-            CoreConnectionState state;
-            if (!status.Connected) state = CoreConnectionState.Disconnected;
-            else if (_connecting) state = CoreConnectionState.Connecting;
-            else if (_disconnecting) state = CoreConnectionState.Disconnecting;
-            else if (status.State == "connecting") state = CoreConnectionState.Connecting;
-            else if (status.State == "connected") state = CoreConnectionState.Connected;
-            else state = CoreConnectionState.Disconnected;
-
-            // serverSilentMs is -1 when there is no event yet; clamp to 0
-            // (less than every threshold, so it reads as "answering").
-            long silentMs = status.ServerSilentMs < 0 ? 0 : status.ServerSilentMs;
-            DisplayStatus display = _statusTracker.Update(
-                state, silentMs, status.ServerEverAuth,
-                killSwitchHolding: false, isStatsTick: true);
-            UpdatePill(display);
-
-            if (display.IsProblem())
+            if (sender is Button button && button.Tag is string name)
             {
-                UpText.Text = "—"; DownText.Text = "—";
+                ShowPage(name);
             }
-            else
-            {
-                UpText.Text = FormatBytes(status.Up);
-                DownText.Text = FormatBytes(status.Down);
-            }
-            RttText.Text = status.RttMs >= 0 ? status.RttMs + " ms" : "—";
-            ResolversText.Text = status.HealthyResolvers + " / " + status.TotalResolvers;
-            StreamsText.Text = status.ActiveStreams.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            UptimeText.Text = FormatDuration(TimeSpan.FromMilliseconds(status.UptimeMs));
-            if (!string.IsNullOrWhiteSpace(status.ServerIP))
-            {
-                ServerDetailText.Text = "server " + status.ServerIP +
-                    (string.IsNullOrWhiteSpace(status.ServerCountry) ? string.Empty : " (" + status.ServerCountry + ")") +
-                    " · SOCKS 127.0.0.1:" + status.SocksPort + " · HTTP 127.0.0.1:" + status.HttpPort;
-            }
-        }
-
-        private void UpdatePill(DisplayStatus status)
-        {
-            StatusPillText.Text = DisplayStatusLabels.Label(status, persian: false);
-            string color;
-            switch (status.GetTone())
-            {
-                case DisplayStatusTone.Blue: color = "#1A5BAA"; break;
-                case DisplayStatusTone.Orange: color = "#F7853A"; break;
-                default: color = "#8A94A6"; break;
-            }
-            StatusPill.Background = new SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(color));
         }
 
         // ---- Core death ----
 
-        private void OnCoreExited()
+        private void OnCoreDied(string reason)
         {
-            if (_exiting) return;
-            if (_core != null && !_core.IsRunning && _connected)
-            {
-                _pollTimer.Stop();
-                OnCoreDead("the core process exited");
-            }
-        }
-
-        private void OnCoreDead(string reason)
-        {
-            if (_coreDead) return;
-            _coreDead = true;
-            _connected = false;
-            _connecting = false;
-            Log("ERROR: the core died (" + reason + "). Restoring the system proxy and showing a clear error — not silently staying disconnected.");
-            // The system proxy points at a dead listener (127.0.0.1:8080
-            // with nothing listening), so restore it immediately.
-            if (_systemProxyOn)
-            {
-                string summary = ProxyRestoreStore.RestoreIfNeeded();
-                _systemProxyOn = false;
-                SystemProxyButton.Content = "Set system proxy";
-                Log("System proxy restore: " + summary);
-            }
-            UpdatePill(DisplayStatus.Disconnected);
-            DisconnectButton.IsEnabled = false;
-            ConnectButton.IsEnabled = true;
+            // The core died while connected: the system proxy points at a
+            // dead listener, and ConnectionService already restored it.
+            // Show a clear error (never silently stay disconnected).
             MessageBox.Show(
                 "The Unbar core stopped unexpectedly (" + reason + ").\n" +
                 "The system proxy was restored. Press Connect to try again.",
                 "Unbar — core stopped", MessageBoxButton.OK, MessageBoxImage.Warning);
+            ShowPage(_currentPage);
         }
 
-        // ---- System proxy ----
+        // ---- Poll backoff when hidden (1.0.5 optimization: no busy loops
+        // while the window is in the tray). ----
 
-        private void SystemProxyButton_Click(object sender, RoutedEventArgs e)
+        private void OnVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
         {
-            if (!_systemProxyOn)
-            {
-                var applied = new SystemProxy.ProxySetting
-                {
-                    Enabled = true,
-                    ProxyServer = SystemProxy.ProxyServerForPort(HttpPort),
-                    Bypass = SystemProxy.ProxyBypass
-                };
-                try
-                {
-                    // Save the previous setting + dirty flag BEFORE
-                    // applying the new one (S11: a crash after the apply
-                    // must always find the flag).
-                    bool rasFailed;
-                    var names = SystemProxy.ConnectionNames(out rasFailed);
-                    var previous = SystemProxy.GetCurrent(null);
-                    ProxyRestoreStore.SaveBeforeApply(previous, applied);
-                    var results = SystemProxy.SetForAllConnections(applied, out rasFailed);
-                    int okCount = 0;
-                    foreach (var r in results) if (r.Value) okCount++;
-                    _systemProxyOn = true;
-                    SystemProxyButton.Content = "Restore system proxy";
-                    Log("System proxy set on " + okCount + "/" + results.Count + " connection(s)" +
-                        (rasFailed ? " (RAS enumeration failed; LAN only)" : "") + ".");
-                }
-                catch (Exception ex)
-                {
-                    Log("ERROR: could not set the system proxy: " + ex.Message);
-                }
-            }
-            else
-            {
-                string summary = ProxyRestoreStore.RestoreIfNeeded();
-                _systemProxyOn = false;
-                SystemProxyButton.Content = "Set system proxy";
-                Log("System proxy restore: " + summary);
-            }
+            var connection = AppState.Current != null ? AppState.Current.Connection : null;
+            if (connection == null) return;
+            if (IsVisible) connection.StartPolling();
+            else connection.StopPolling();
         }
 
         // ---- Tray + close behaviour (decision 18) ----
@@ -390,14 +159,30 @@ namespace UnbarWindows
             _trayIcon = new Forms.NotifyIcon
             {
                 Icon = SystemIcons.Application, // Placeholder: the real Ub icon is a full-UI item.
-                Text = "Unbar — SOCKS (test build)",
+                Text = "Unbar — SOCKS",
                 Visible = true
             };
             var menu = new Forms.ContextMenuStrip();
             menu.Items.Add("Show window", null, (sender, e) => { Show(); Activate(); });
+            menu.Items.Add("Connect", null, async (sender, e) => { await TrayConnectAsync().ConfigureAwait(false); });
+            menu.Items.Add("Disconnect", null, async (sender, e) => { await AppState.Current.Connection.DisconnectAsync().ConfigureAwait(false); });
+            menu.Items.Add("-");
+            menu.Items.Add("Settings", null, (sender, e) => { Show(); Activate(); ShowPage("settings"); });
+            menu.Items.Add("Guide", null, (sender, e) => { Show(); Activate(); ShowPage("help"); });
+            menu.Items.Add("-");
             menu.Items.Add("Exit", null, async (sender, e) => { await ExitAppAsync().ConfigureAwait(false); });
             _trayIcon.ContextMenuStrip = menu;
             _trayIcon.DoubleClick += (sender, e) => { Show(); Activate(); };
+        }
+
+        private async Task TrayConnectAsync()
+        {
+            var state = AppState.Current;
+            var server = state.SelectedServer;
+            if (server == null) return;
+            Show();
+            Activate();
+            await state.Connection.ConnectAsync(server, state.Settings).ConfigureAwait(false);
         }
 
         // Closing the window goes to the tray and the proxy stays on
@@ -407,54 +192,33 @@ namespace UnbarWindows
             if (_exiting) return;
             e.Cancel = true;
             Hide();
-            Log("Window hidden to the tray (proxy stays on). Exit from the tray menu.");
+            AppState.Current.OnLog("Window hidden to the tray (proxy stays on). Exit from the tray menu.");
         }
 
         private async Task ExitAppAsync()
         {
             if (_exiting) return;
             _exiting = true;
-            _pollTimer.Stop();
-            if (_systemProxyOn)
+            var connection = AppState.Current.Connection;
+            connection.StopPolling();
+            if (connection.SystemProxyOn)
             {
-                string summary = ProxyRestoreStore.RestoreIfNeeded();
-                Log("System proxy restore on exit: " + summary);
+                connection.SetSystemProxy(false);
             }
-            if (_api != null)
-            {
-                try { await _api.ShutdownAsync().ConfigureAwait(false); } catch (Exception) { }
-            }
-            if (_core != null) _core.Dispose();
+            await connection.ShutdownAsync().ConfigureAwait(false);
+            connection.Dispose();
             Dispatcher.Invoke(() =>
             {
                 if (_trayIcon != null) { _trayIcon.Visible = false; _trayIcon.Dispose(); }
                 Application.Current.Shutdown();
             });
         }
+    }
 
-        // ---- Helpers ----
-
-        private void Log(string message)
-        {
-            string line = "[" + DateTime.Now.ToString("HH:mm:ss") + "] " + message + "\n";
-            LogBox.AppendText(line);
-            LogBox.ScrollToEnd();
-        }
-
-        private static string FormatBytes(long bytes)
-        {
-            if (bytes < 0) return "—";
-            if (bytes < 1024) return bytes + " B";
-            if (bytes < 1024 * 1024) return (bytes / 1024.0).ToString("F1") + " KB";
-            if (bytes < 1024L * 1024 * 1024) return (bytes / 1048576.0).ToString("F1") + " MB";
-            return (bytes / 1073741824.0).ToString("F1") + " GB";
-        }
-
-        private static string FormatDuration(TimeSpan span)
-        {
-            if (span < TimeSpan.Zero) return "—";
-            return string.Format(System.Globalization.CultureInfo.InvariantCulture,
-                "{0:D2}:{1:D2}:{2:D2}", (int)span.TotalHours, span.Minutes, span.Seconds);
-        }
+    // Pages that need a refresh when they become visible implement this.
+    // The shell calls Refresh() every time the page is shown.
+    public interface IPageRefreshable
+    {
+        void Refresh();
     }
 }

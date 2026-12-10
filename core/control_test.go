@@ -293,6 +293,26 @@ func TestControlScanWithoutConnect(t *testing.T) {
 	}
 }
 
+func TestControlScanPauseResumeWithoutConnect(t *testing.T) {
+	_, base, ln := startTestControlServer(t)
+	defer ln.Close()
+
+	// Pause / resume while disconnected are idempotent no-ops (like stop).
+	for _, path := range []string{"/v1/scan/pause", "/v1/scan/resume"} {
+		code, out := controlDo(t, "POST", base+path, controlTestToken, nil)
+		if code != http.StatusOK || out["ok"] != true {
+			t.Fatalf("%s while disconnected: got %d (%v), want 200 ok:true", path, code, out)
+		}
+	}
+	// Both endpoints are token-gated like every other endpoint.
+	for _, path := range []string{"/v1/scan/pause", "/v1/scan/resume"} {
+		code, _ := controlDo(t, "POST", base+path, "", nil)
+		if code != http.StatusUnauthorized {
+			t.Fatalf("%s without token: got %d, want 401", path, code)
+		}
+	}
+}
+
 func TestControlStatsWhileDisconnected(t *testing.T) {
 	_, base, ln := startTestControlServer(t)
 	defer ln.Close()

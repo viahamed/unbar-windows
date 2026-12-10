@@ -225,6 +225,24 @@ namespace UnbarWindows
             }
         }
 
+        public async Task ScanPauseAsync()
+        {
+            using (var content = new StringContent("{}", Encoding.UTF8, "application/json"))
+            using (HttpResponseMessage response = await _http.PostAsync("v1/scan/pause", content).ConfigureAwait(false))
+            {
+                if (!response.IsSuccessStatusCode) throw new InvalidOperationException(await ReadErrorAsync(response).ConfigureAwait(false));
+            }
+        }
+
+        public async Task ScanResumeAsync()
+        {
+            using (var content = new StringContent("{}", Encoding.UTF8, "application/json"))
+            using (HttpResponseMessage response = await _http.PostAsync("v1/scan/resume", content).ConfigureAwait(false))
+            {
+                if (!response.IsSuccessStatusCode) throw new InvalidOperationException(await ReadErrorAsync(response).ConfigureAwait(false));
+            }
+        }
+
         public async Task ShutdownAsync()
         {
             using (var content = new StringContent("{}", Encoding.UTF8, "application/json"))

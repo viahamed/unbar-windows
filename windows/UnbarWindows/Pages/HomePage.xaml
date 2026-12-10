@@ -1,0 +1,146 @@
+<UserControl x:Class="UnbarWindows.Pages.HomePage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Background="{StaticResource AppBackground}">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="16">
+            <!-- Status bar: status text + server + honest tag + SOCKS badge + Connect. -->
+            <Border Background="{StaticResource SurfaceBrush}" CornerRadius="16" Padding="14,12" Margin="0,0,0,12">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock x:Name="StatusText" Text="Disconnected" FontSize="15" FontWeight="Bold" Foreground="{StaticResource TextBrush}" VerticalAlignment="Center" />
+                        <TextBlock x:Name="ServerText" Text="" FontSize="13" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="12,0,0,0" />
+                        <Border x:Name="StatusPill" CornerRadius="8" Background="#8A94A6" Padding="10,4" Margin="12,0,0,0" VerticalAlignment="Center">
+                            <TextBlock x:Name="StatusPillText" Text="Disconnected" Foreground="White" FontSize="13" FontWeight="Bold" />
+                        </Border>
+                        <Border CornerRadius="8" Background="{StaticResource SurfaceVariantBrush}" Padding="8,4" Margin="8,0,0,0" VerticalAlignment="Center">
+                            <TextBlock Text="SOCKS" FontSize="12" FontWeight="Bold" Foreground="{StaticResource MutedBrush}" />
+                        </Border>
+                    </StackPanel>
+                    <Button Grid.Column="1" x:Name="ConnectButton" Content="Connect" Width="130" Height="36"
+                            Background="{StaticResource BrandOrange}" Foreground="White" FontWeight="Bold" FontSize="14"
+                            BorderThickness="0" Click="ConnectButton_Click" />
+                </Grid>
+            </Border>
+
+            <!-- No-server prompt (only when there is no server at all). -->
+            <Border x:Name="NoServerPrompt" Background="{StaticResource SurfaceBrush}" CornerRadius="16" Padding="16" Margin="0,0,0,12" Visibility="Collapsed">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="No server yet — add one to connect." FontSize="14" Foreground="{StaticResource TextBrush}" VerticalAlignment="Center" />
+                    <Button Content="Add server" Style="{StaticResource PrimaryButton}" Margin="16,0,0,0" Click="AddServerButton_Click" />
+                </StackPanel>
+            </Border>
+
+            <!-- Local proxy card: credentials (behind a switch) + addresses. -->
+            <Border Background="{StaticResource SurfaceBrush}" CornerRadius="16" Padding="16" Margin="0,0,0,12">
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="Local proxy" FontSize="14" FontWeight="Bold" Foreground="{StaticResource TextBrush}" />
+                        <Border CornerRadius="8" Background="{StaticResource SurfaceVariantBrush}" Padding="8,4" Margin="12,0,0,0">
+                            <TextBlock x:Name="ProxyStateText" Text="Stopped" FontSize="12" FontWeight="Bold" Foreground="{StaticResource MutedBrush}" />
+                        </Border>
+                        <CheckBox x:Name="CredsSwitch" Content="Show username &amp; password" VerticalAlignment="Center" Margin="16,0,0,0"
+                                  FontSize="13" Foreground="{StaticResource MutedBrush}" Checked="CredsSwitch_Changed" Unchecked="CredsSwitch_Changed" />
+                    </StackPanel>
+                    <Grid x:Name="CredsGrid" Margin="0,12,0,0" Visibility="Collapsed">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                            <TextBlock Text="Proxy username" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,4" />
+                            <TextBox x:Name="ProxyUserBox" Height="30" FontFamily="Consolas, ui-monospace, monospace" TextChanged="CredsBox_TextChanged" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Margin="0,0,8,0">
+                            <TextBlock Text="Proxy password" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,4" />
+                            <PasswordBox x:Name="ProxyPassBox" Height="30" FontFamily="Consolas, ui-monospace, monospace" PasswordChanged="CredsBox_PasswordChanged" />
+                        </StackPanel>
+                        <Button Grid.Column="2" x:Name="CredsSaveButton" Content="Save" Style="{StaticResource PrimaryButton}" VerticalAlignment="Bottom" IsEnabled="False" Click="CredsSaveButton_Click" />
+                    </Grid>
+                    <TextBlock Text="The username and password protect both proxies. They are stored on this PC only (DPAPI) and are never empty." FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,8,0,0" TextWrapping="Wrap" />
+                    <Grid Margin="0,12,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Border Grid.Column="0" CornerRadius="6" Background="{StaticResource BrandBlue}" Padding="8,4" Margin="0,0,8,0">
+                            <TextBlock Text="SOCKS5" FontSize="12" FontWeight="Bold" Foreground="White" />
+                        </Border>
+                        <TextBox Grid.Column="1" x:Name="SocksAddrBox" IsReadOnly="True" Height="30" FontFamily="Consolas, ui-monospace, monospace" BorderThickness="0" Background="Transparent" VerticalContentAlignment="Center" />
+                        <StackPanel Grid.Column="2" Orientation="Horizontal">
+                            <Button Content="Copy" Style="{StaticResource OutlineButton}" Click="CopySocksButton_Click" />
+                            <TextBlock Text="Port:" FontSize="12" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="8,0,4,0" />
+                            <TextBox x:Name="SocksPortBox" Width="70" Height="30" FontFamily="Consolas, ui-monospace, monospace" TextAlignment="Center" LostFocus="SocksPortBox_LostFocus" />
+                        </StackPanel>
+                    </Grid>
+                    <Grid Margin="0,8,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Border Grid.Column="0" CornerRadius="6" Background="{StaticResource BrandOrange}" Padding="8,4" Margin="0,0,8,0">
+                            <TextBlock Text="HTTP" FontSize="12" FontWeight="Bold" Foreground="White" />
+                        </Border>
+                        <TextBox Grid.Column="1" x:Name="HttpAddrBox" IsReadOnly="True" Height="30" FontFamily="Consolas, ui-monospace, monospace" BorderThickness="0" Background="Transparent" VerticalContentAlignment="Center" />
+                        <StackPanel Grid.Column="2" Orientation="Horizontal">
+                            <Button Content="Copy" Style="{StaticResource OutlineButton}" Click="CopyHttpButton_Click" />
+                            <TextBlock Text="Port:" FontSize="12" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="8,0,4,0" />
+                            <TextBox x:Name="HttpPortBox" Width="70" Height="30" FontFamily="Consolas, ui-monospace, monospace" TextAlignment="Center" LostFocus="HttpPortBox_LostFocus" />
+                        </StackPanel>
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- Action buttons: system proxy + Telegram proxy (dialog, never a t.me link with the password). -->
+            <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+                <Button x:Name="SystemProxyButton" Content="Set system proxy" Style="{StaticResource BlueButton}" Width="180" Height="36" Click="SystemProxyButton_Click" />
+                <Button Content="Set Telegram proxy" Style="{StaticResource OutlineButton}" Height="36" Click="TelegramProxyButton_Click" />
+            </StackPanel>
+
+            <!-- Stats grid (10 cards, 5 x 2). -->
+            <Border Background="{StaticResource SurfaceBrush}" CornerRadius="16" Padding="16" Margin="0,0,0,12">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <StackPanel Grid.Row="0" Grid.Column="0"><TextBlock Text="Download" FontSize="11" Foreground="{StaticResource MutedBrush}" /><TextBlock x:Name="DownText" Text="—" FontSize="15" FontWeight="Bold" /></StackPanel>
+                    <StackPanel Grid.Row="0" Grid.Column="1"><TextBlock Text="Upload" FontSize="11" Foreground="{StaticResource MutedBrush}" /><TextBlock x:Name="UpText" Text="—" FontSize="15" FontWeight="Bold" /></StackPanel>
+                    <StackPanel Grid.Row="0" Grid.Column="2"><TextBlock Text="Latency" FontSize="11" Foreground="{StaticResource MutedBrush}" /><TextBlock x:Name="RttText" Text="—" FontSize="15" FontWeight="Bold" /></StackPanel>
+                    <StackPanel Grid.Row="0" Grid.Column="3"><TextBlock Text="Active resolvers" FontSize="11" Foreground="{StaticResource MutedBrush}" /><TextBlock x:Name="ResolversText" Text="—" FontSize="15" FontWeight="Bold" /></StackPanel>
+                    <StackPanel Grid.Row="0" Grid.Column="4"><TextBlock Text="Quality" FontSize="11" Foreground="{StaticResource MutedBrush}" /><TextBlock x:Name="QualityText" Text="—" FontSize="15" FontWeight="Bold" /></StackPanel>
+                    <StackPanel Grid.Row="1" Grid.Column="0" Margin="0,12,0,0"><TextBlock Text="Session total" FontSize="11" Foreground="{StaticResource MutedBrush}" /><TextBlock x:Name="SessionText" Text="—" FontSize="15" FontWeight="Bold" /></StackPanel>
+                    <StackPanel Grid.Row="1" Grid.Column="1" Margin="0,12,0,0"><TextBlock Text="Connection time" FontSize="11" Foreground="{StaticResource MutedBrush}" /><TextBlock x:Name="UptimeText" Text="—" FontSize="15" FontWeight="Bold" /></StackPanel>
+                    <StackPanel Grid.Row="1" Grid.Column="2" Margin="0,12,0,0"><TextBlock Text="Streams" FontSize="11" Foreground="{StaticResource MutedBrush}" /><TextBlock x:Name="StreamsText" Text="—" FontSize="15" FontWeight="Bold" /></StackPanel>
+                    <StackPanel Grid.Row="1" Grid.Column="3" Margin="0,12,0,0"><TextBlock Text="Usage today" FontSize="11" Foreground="{StaticResource MutedBrush}" /><TextBlock x:Name="TodayText" Text="—" FontSize="15" FontWeight="Bold" /></StackPanel>
+                    <StackPanel Grid.Row="1" Grid.Column="4" Margin="0,12,0,0"><TextBlock Text="Usage this month" FontSize="11" Foreground="{StaticResource MutedBrush}" /><TextBlock x:Name="MonthText" Text="—" FontSize="15" FontWeight="Bold" /></StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- Scan card (compact, Home): title + UDP/UDP+TCP chips + Scan/Stop/Pause.
+                 No stage timeline and no saved-resolver list here — the full
+                 3-stage scan lives in Settings only. -->
+            <Border Background="{StaticResource SurfaceBrush}" CornerRadius="16" Padding="16" Margin="0,0,0,12">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="Scan resolvers" FontSize="14" FontWeight="Bold" Foreground="{StaticResource TextBrush}" VerticalAlignment="Center" />
+                    <Button x:Name="ScanUdpChip" Content="UDP" Style="{StaticResource OutlineButton}" Margin="16,0,0,0" Click="ScanChip_Click" Tag="udp" />
+                    <Button x:Name="ScanUdpTcpChip" Content="UDP + TCP" Style="{StaticResource OutlineButton}" Click="ScanChip_Click" Tag="udptcp" />
+                    <Button x:Name="ScanButton" Content="Scan resolvers" Style="{StaticResource PrimaryButton}" Margin="16,0,0,0" Click="ScanButton_Click" />
+                    <Button x:Name="ScanStopButton" Content="Stop" Style="{StaticResource OutlineButton}" Visibility="Collapsed" Click="ScanStopButton_Click" />
+                    <Button x:Name="ScanPauseButton" Content="Pause" Style="{StaticResource OutlineButton}" Visibility="Collapsed" Click="ScanPauseButton_Click" />
+                    <TextBlock x:Name="ScanStatusText" Text="" FontSize="12" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="12,0,0,0" />
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>
