@@ -33,6 +33,7 @@ import (
 	"net"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 
 	"github.com/viahamed/unbar-windows/core"
@@ -50,6 +51,21 @@ type stdinConfig struct {
 func fatalf(format string, args ...any) {
 	fmt.Fprintf(os.Stderr, "unbar-core: "+format+"\n", args...)
 	os.Exit(1)
+}
+
+// geoDir derives the folder for the downloaded geo lists
+// (FDeghy/Iran-v2ray-rules): %APPDATA%\Unbar\geo on Windows
+// (os.UserConfigDir), falling back to a "geo" folder next to the
+// exe. The core owns the location — the UI never sends it, so the
+// stdin contract is unchanged.
+func geoDir() string {
+	if cfg, err := os.UserConfigDir(); err == nil && cfg != "" {
+		return filepath.Join(cfg, "Unbar", "geo")
+	}
+	if exe, err := os.Executable(); err == nil {
+		return filepath.Join(filepath.Dir(exe), "geo")
+	}
+	return "geo"
 }
 
 func main() {
@@ -79,6 +95,7 @@ func main() {
 
 	srv := core.NewControlServer(cfg.Token)
 	srv.SetDefaultProxyPorts(cfg.SocksPort, cfg.HTTPPort)
+	srv.SetGeoDir(geoDir())
 
 	addr, err := srv.Start(fmt.Sprintf("127.0.0.1:%d", cfg.ControlPort))
 	if err != nil {

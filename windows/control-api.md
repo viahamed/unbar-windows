@@ -79,12 +79,37 @@ name (S3).
 | `POST /v1/scan/pause` | `{ok:true}` | `PauseScan` (Pause button). Idempotent no-op when no scan is running. Added in the full-UI build: the core already had PauseScan/ResumeScan, but the API did not expose them. |
 | `POST /v1/scan/resume` | `{ok:true}` | `ResumeScan` (Resume button). Idempotent no-op when no scan is running. |
 | `GET /v1/scan` | `{running, paused, lastResult, respondingResolvers, scanVerifiedCount}` | `lastResult` is the core's `LastScanResult()` string. |
+| `POST /v1/nettest/start` | Body: `{systemResolvers, resolvers, zone, pubkey}`. Response: `{ok:true}` or `{ok:false, error:"..."}` | Starts a network test (4 stages: plain DNS → zone reach → tunnel handshake) over the given resolvers (CSV; `systemResolvers` are the network's own DNS servers, tested first and marked). **Live vs throwaway:** with a live tunnel and no `zone`/`pubkey`, the test runs ON the live tunnel (its own zone/key); otherwise it runs on a dedicated throwaway tunnel that never touches the live tunnel — with `zone`/`pubkey` it uses those, with neither it runs in no-server mode (stage 1 only). `pubkey` is base64 of 32 bytes when present; `zone` and `pubkey` must both be set or both empty. 400 on a bad pubkey or no resolvers; 409 when a test is already running or a resolver scan is running on the live tunnel. Errors never echo the zone or pubkey. |
+| `GET /v1/nettest` | The core's full `NetworkTestResult()` JSON, verbatim: `{running, stage, startedAt, finishedAt, canceled, noServer, rows, summary, report}` | The full result while running or finished; when no test ever ran, the idle result (`running:false`, `stage:0`, `rows:[]`). `summary.verdict` is one of `ok`, `tcp_only`, `zone_blocked`, `dns_blocked`, `no_server`. The report never includes the server zone or key. |
+| `POST /v1/nettest/stop` | `{ok:true}` | Cancels the running network test; the partial result stays readable via `GET /v1/nettest`, marked `canceled`. Idempotent — stopping when nothing is running is ok. |
+| `POST /v1/geo/refresh` | `{ok:true}` or `{ok:false, error:"..."}` | Triggers a real download of the latest geo lists (see "Geo files" below): on the live tunnel when connected (through the tunnel), else direct. Returns `{ok:true}` when an update started; the real outcome (version, counts, or error) is reported by `GET /v1/geo` afterwards — never invented here. 400 when no geo folder is configured; 409 when an update is already running. |
+| `GET /v1/geo` | The core's full `GeoFilesInfo()` JSON, verbatim: `{loaded, version, updatedAt, ranges, domains, updating, error, errorCode, errorAt, viaTunnel}` | `version` is the upstream release tag; `error`/`errorCode` describe the last failed attempt (empty after success). With no live tunnel it reads the dedicated geo tunnel, which loads the on-disk state; with no geo folder at all it reports `loaded:false`. |
 | `POST /v1/shutdown` | `{ok:true}` then the process exits 0 | Clean shutdown requested by the UI. The core also exits when its parent dies (watchdog) or on SIGINT/SIGTERM. |
 
 Errors: JSON `{ok:false, error:"..."}` with HTTP 400 (bad input), 401 (bad or
 missing token), 409 (already connected / not connected where it matters), 500
 (core error). The error string never contains a destination, token, or proxy
 password.
+
+## Geo files (where they live, who sets the folder)
+
+The Iranian IP ranges and domain list for geo bypass are downloaded from
+FDeghy/Iran-v2ray-rules (raw.githubusercontent.com), not bundled. The core
+owns the folder — the UI never sends it (the stdin contract is unchanged):
+the sidecar main derives it as `%APPDATA%\Unbar\geo` (`os.UserConfigDir()` on
+Windows) and falls back to a `geo` folder next to the exe if that fails. It
+passes the folder to the control server (`SetGeoDir`); every Tunnel created
+by `/v1/connect` gets it, and the geo endpoints use the live tunnel when
+connected, else a lazily-created dedicated tunnel with the same folder (kept
+on the server, so refresh and info read the same state). Each geo call
+re-reads the lists from disk, so the info stays true when the files changed
+under a different tunnel (e.g. a refresh that ran on the live tunnel before
+disconnect). A refresh downloads through the tunnel when connected, direct
+only while disconnected; a download is checked (size cap, parses, minimum
+entries) before it replaces the lists on disk, so a bad download never
+empties a working copy. The `version` in `/v1/geo` is the upstream release
+tag; until the first successful download, `loaded` is false and only the
+`.ir` rule applies.
 
 ## Display status (honest status tag) — computed by the UI, not the core
 
@@ -148,3 +173,18 @@ the spec, these are the answers where it was silent.
 8. `/v1/shutdown` responds, flushes, then a goroutine sleeps 100 ms, stops
    everything, and calls `os.Exit(0)`; main also exits on `Done()` — both
    paths exit 0 after the same idempotent stop.
+9. Network test (`/v1/nettest/*`): the throwaway tunnel is kept on the
+   server (created lazily, never started; credentials are set per start via
+   the existing `SetVetCredentials`, never `Start`), so a second start while
+   its test runs is a 409, and `GET /v1/nettest` keeps reading its result.
+   The server also remembers which tunnel the last test ran on (live or
+   throwaway); `GET` before any test returns the idle result from a fresh
+   Tunnel. A test already running anywhere, or a resolver scan on the live
+   tunnel, is a 409; a `zone` without `pubkey` (or vice versa) is a 400.
+10. Geo (`/v1/geo`, `/v1/geo/refresh`): the folder is set once by main
+    (`%APPDATA%\Unbar\geo`, exe-side `geo` fallback) and applied to every
+    new Tunnel at connect; the dedicated geo tunnel is created lazily while
+    disconnected. Refresh with no folder is a 400; refresh while one is
+    already running is a 409. The live tunnel's in-memory geo error does
+    not survive a disconnect — after disconnect `/v1/geo` reports the
+    on-disk state (a failed refresh wrote nothing, so `loaded:false`).

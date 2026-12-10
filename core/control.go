@@ -64,6 +64,25 @@ type ControlServer struct {
 	defaultSocksPort int
 	defaultHTTPPort  int
 
+	// geoDir is the folder for the downloaded geo lists, set once
+	// by main (SetGeoDir); every new Tunnel gets it at connect, and
+	// the geo endpoints use it for the dedicated geo tunnel.
+	geoDir string
+	// geoTun is the dedicated Tunnel the geo endpoints use while
+	// disconnected (never started, so its downloads go direct).
+	// Kept so /v1/geo/refresh and /v1/geo read the same state.
+	geoTun *Tunnel
+	// netTestTun is the dedicated throwaway Tunnel for network
+	// tests that do not run on the live tunnel (no live tunnel, or
+	// zone/pubkey given). It is never started; a test only reads its
+	// zone/key (via SetVetCredentials) and probes resolvers.
+	// Kept so a second start while its test runs is a 409, and so
+	// /v1/nettest can keep reading its result.
+	netTestTun *Tunnel
+	// lastNetTest is the Tunnel the most recent network test ran on
+	// (the live tunnel or netTestTun); /v1/nettest reads its result.
+	lastNetTest *Tunnel
+
 	mu  sync.RWMutex
 	tun *Tunnel
 	cfg connectConfig
@@ -100,6 +119,74 @@ func (s *ControlServer) SetDefaultProxyPorts(socksPort, httpPort int) {
 	s.defaultHTTPPort = httpPort
 }
 
+// SetGeoDir stores the folder for the downloaded geo lists (set once
+// by main; see core/cmd/unbar-core). Every Tunnel created by
+// /v1/connect gets it, and the geo endpoints use it for the dedicated
+// geo tunnel while disconnected.
+func (s *ControlServer) SetGeoDir(dir string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.geoDir = dir
+}
+
+func (s *ControlServer) getGeoDir() string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.geoDir
+}
+
+// geoTunnel returns the Tunnel the geo endpoints use: the live tunnel
+// when connected, else the lazily-created dedicated geo tunnel (with
+// the geo dir set, so it reads the lists on disk). Kept on the
+// server so /v1/geo/refresh and /v1/geo read the same state. The dir
+// is (re-)applied on every call: SetGeoDir reloads the lists from
+// disk, so the info stays true when the files changed under a
+// different tunnel — e.g. a refresh that ran on the live tunnel
+// before disconnect, or on the dedicated tunnel while disconnected.
+// (Re-applying never touches Updating/Error: those live only in the
+// tunnel that ran the update.)
+func (s *ControlServer) geoTunnel() *Tunnel {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.tun != nil {
+		if s.geoDir != "" {
+			s.tun.SetGeoDir(s.geoDir)
+		}
+		return s.tun
+	}
+	if s.geoTun == nil {
+		s.geoTun = NewTunnel()
+	}
+	if s.geoDir != "" {
+		s.geoTun.SetGeoDir(s.geoDir)
+	}
+	return s.geoTun
+}
+
+// netTestThrowaway returns the dedicated throwaway Tunnel for network
+// tests that do not run on the live tunnel. It is never started.
+func (s *ControlServer) netTestThrowaway() *Tunnel {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.netTestTun == nil {
+		s.netTestTun = NewTunnel()
+	}
+	return s.netTestTun
+}
+
+// netTestRunning reports whether a network test is currently running
+// on tun (nil-safe).
+func netTestRunning(tun *Tunnel) bool {
+	if tun == nil {
+		return false
+	}
+	var r struct {
+		Running bool `json:"running"`
+	}
+	_ = json.Unmarshal([]byte(tun.NetworkTestResult()), &r)
+	return r.Running
+}
+
 // Done returns a channel closed when /v1/shutdown is requested.
 func (s *ControlServer) Done() <-chan struct{} { return s.done }
 
@@ -134,6 +221,11 @@ func (s *ControlServer) Serve(ln net.Listener) error {
 	mux.HandleFunc("/v1/scan/pause", s.withAuth(s.handleScanPause))
 	mux.HandleFunc("/v1/scan/resume", s.withAuth(s.handleScanResume))
 	mux.HandleFunc("/v1/scan", s.withAuth(s.handleScan))
+	mux.HandleFunc("/v1/nettest/start", s.withAuth(s.handleNetTestStart))
+	mux.HandleFunc("/v1/nettest/stop", s.withAuth(s.handleNetTestStop))
+	mux.HandleFunc("/v1/nettest", s.withAuth(s.handleNetTest))
+	mux.HandleFunc("/v1/geo/refresh", s.withAuth(s.handleGeoRefresh))
+	mux.HandleFunc("/v1/geo", s.withAuth(s.handleGeo))
 	mux.HandleFunc("/v1/shutdown", s.withAuth(s.handleShutdown))
 	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	return srv.Serve(ln)
@@ -508,6 +600,12 @@ func (s *ControlServer) handleConnect(w http.ResponseWriter, r *http.Request) {
 	}
 
 	tun := NewTunnel()
+	// The geo lists live in the run's geo folder (SetGeoDir, from
+	// main); every new Tunnel gets it so /v1/geo and UpdateGeoFiles
+	// work on the live tunnel.
+	if dir := s.getGeoDir(); dir != "" {
+		tun.SetGeoDir(dir)
+	}
 	if err := tun.Start(req.Zone, req.Pubkey, resolversCSV, discovery, req.Country, tcpMode); err != nil {
 		_ = tun.Stop()
 		writeError(w, http.StatusInternalServerError, s.sanitizeError(err, req.Zone, req.Pubkey, req.ProxyUser, req.ProxyPass))
@@ -679,6 +777,181 @@ func (s *ControlServer) handleScan(w http.ResponseWriter, r *http.Request) {
 	resp.ScanVerifiedCount = snap.ScanVerifiedCount
 	resp.LastResult = tun.LastScanResult()
 	writeJSON(w, http.StatusOK, resp)
+}
+
+// --- nettest ---
+
+type netTestStartRequest struct {
+	SystemResolvers string `json:"systemResolvers"`
+	Resolvers       string `json:"resolvers"`
+	Zone            string `json:"zone"`
+	Pubkey          string `json:"pubkey"`
+}
+
+// handleNetTestStart starts a network test (POST /v1/nettest/start).
+// With a live tunnel and no zone/pubkey, the test runs ON the live
+// tunnel (its own zone/key). Otherwise it runs on the dedicated
+// throwaway tunnel, which never touches the live tunnel: with
+// zone/pubkey it uses those (set via SetVetCredentials, never
+// Start); with neither it runs in no-server mode (stage 1 only).
+// 400 on a bad pubkey / no resolvers; 409 when a test is already
+// running or a resolver scan is running on the live tunnel. Errors
+// never echo the zone or pubkey.
+func (s *ControlServer) handleNetTestStart(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	var req netTestStartRequest
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxConnectBody))
+	if err := dec.Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+	zone := strings.TrimSpace(req.Zone)
+	pubkey := strings.TrimSpace(req.Pubkey)
+	if (zone == "") != (pubkey == "") {
+		writeError(w, http.StatusBadRequest, "zone and pubkey must both be set or both empty")
+		return
+	}
+	if pubkey != "" {
+		keyBytes, err := base64.StdEncoding.DecodeString(pubkey)
+		if err != nil || len(keyBytes) != 32 {
+			writeError(w, http.StatusBadRequest, "server public key must be base64 of 32 bytes")
+			return
+		}
+	}
+	if len(splitResolverCsv(req.SystemResolvers)) == 0 && len(splitResolverCsv(req.Resolvers)) == 0 {
+		writeError(w, http.StatusBadRequest, "no resolvers given")
+		return
+	}
+
+	live, _ := s.snapshot()
+	s.mu.RLock()
+	throwaway := s.netTestTun
+	s.mu.RUnlock()
+	// A test already running anywhere, or a resolver scan on the
+	// live tunnel, is a 409.
+	if netTestRunning(live) || netTestRunning(throwaway) {
+		writeError(w, http.StatusConflict, "network test already running")
+		return
+	}
+	if live != nil {
+		if snap, err := parseStats(live.Stats()); err == nil && snap.ScanRunning {
+			writeError(w, http.StatusConflict, "resolver scan is running")
+			return
+		}
+	}
+
+	var target *Tunnel
+	if live != nil && zone == "" {
+		target = live
+	} else {
+		target = s.netTestThrowaway()
+		if zone != "" {
+			target.SetVetCredentials(zone, pubkey, "", "")
+		} else {
+			// No server: clear any credentials an earlier start
+			// left on the shared throwaway, so this test runs
+			// stage 1 only.
+			target.SetVetCredentials("", "", "", "")
+		}
+	}
+	if !target.StartNetworkTest(req.SystemResolvers, req.Resolvers) {
+		// Raced with a test or a scan starting just now.
+		writeError(w, http.StatusConflict, "network test already running")
+		return
+	}
+	s.mu.Lock()
+	s.lastNetTest = target
+	s.mu.Unlock()
+	writeOK(w)
+}
+
+// handleNetTest returns the current or last network test as JSON
+// (GET /v1/nettest), verbatim from NetworkTestResult(): the full
+// result while running or finished, or the idle result
+// (running=false, stage=0, rows=[]) when no test ever ran.
+func (s *ControlServer) handleNetTest(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	s.mu.RLock()
+	last := s.lastNetTest
+	s.mu.RUnlock()
+	raw := NewTunnel().NetworkTestResult()
+	if last != nil {
+		raw = last.NetworkTestResult()
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	_, _ = io.WriteString(w, raw)
+}
+
+// handleNetTestStop cancels the running network test
+// (POST /v1/nettest/stop). Idempotent: stopping when nothing is
+// running is still {ok:true}.
+func (s *ControlServer) handleNetTestStop(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	live, _ := s.snapshot()
+	s.mu.RLock()
+	throwaway := s.netTestTun
+	s.mu.RUnlock()
+	if live != nil {
+		live.StopNetworkTest()
+	}
+	if throwaway != nil {
+		throwaway.StopNetworkTest()
+	}
+	writeOK(w)
+}
+
+// --- geo ---
+
+// handleGeoRefresh triggers a real geo-list update
+// (POST /v1/geo/refresh): on the live tunnel when connected, else
+// on the dedicated geo tunnel (direct download while disconnected).
+// The outcome is reported by /v1/geo afterwards — never invented
+// here. 400 when no geo folder is configured; 409 when an update
+// is already running.
+func (s *ControlServer) handleGeoRefresh(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	if s.getGeoDir() == "" {
+		writeError(w, http.StatusBadRequest, "no geo folder configured")
+		return
+	}
+	tun := s.geoTunnel()
+	if !tun.UpdateGeoFiles() {
+		// The dir is set (checked above), so false means an update
+		// is already running.
+		writeError(w, http.StatusConflict, "geo update already running")
+		return
+	}
+	writeOK(w)
+}
+
+// handleGeo returns the geo files state as JSON (GET /v1/geo),
+// verbatim from GeoFilesInfo(): loaded, version, updatedAt, ranges,
+// domains, updating, error, errorCode, viaTunnel. With no live
+// tunnel it reads the dedicated geo tunnel, which loads the on-disk
+// state when the dir is set; with no dir at all it reports
+// loaded=false.
+func (s *ControlServer) handleGeo(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	tun := s.geoTunnel()
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	_, _ = io.WriteString(w, tun.GeoFilesInfo())
 }
 
 // --- shutdown ---
