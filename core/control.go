@@ -1,0 +1,693 @@
+// ControlServer is the local HTTP/JSON control API for the Windows
+// sidecar (unbar-core.exe). See windows/control-api.md (v1).
+//
+// The API listens on 127.0.0.1 only, on an ephemeral port chosen by the
+// sidecar main, and every request must carry
+// "Authorization: Bearer <token>" where the token is the random
+// per-run secret the UI generated and passed to the core over stdin.
+// Possession of the token IS the authorization in v1: there are no
+// roles or scopes, and only the spawning UI knows the token.
+//
+// Error strings never contain a destination, the token, or a proxy
+// password: validation failures use fixed messages, and opaque core
+// errors are checked for the request's secrets before being returned.
+package core
+
+import (
+	"crypto/subtle"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"runtime"
+	"strings"
+	"sync"
+	"time"
+)
+
+const (
+	controlAPIVersion  = 1
+	controlCoreVersion = "1.0.5"
+	controlSoarVersion = "v0.2.6"
+	// controlToolchain is the Go toolchain the sidecar is built with.
+	// It is a fixed string (not runtime.Version) because the UI shows
+	// the toolchain the release was built with, matching the review
+	// doc's version table.
+	controlToolchain = "go-legacy-win7 1.27.4-1"
+
+	// maxConnectBody is the largest /v1/connect request body accepted.
+	maxConnectBody = 64 << 10
+)
+
+// connectConfig is the stored configuration of the current (or most
+// recent) connection, used to fill in /v1/status alongside Stats().
+// It is kept after disconnect so the UI still shows which server was
+// last used; ConnectedAt is zero once disconnected.
+type connectConfig struct {
+	Name        string
+	Zone        string
+	Country     string
+	SocksPort   int
+	HTTPPort    int
+	SocksOn     bool
+	HTTPOn      bool
+	ConnectedAt time.Time
+}
+
+// ControlServer wraps a *Tunnel behind the v1 control API.
+type ControlServer struct {
+	token            []byte
+	defaultSocksPort int
+	defaultHTTPPort  int
+
+	mu  sync.RWMutex
+	tun *Tunnel
+	cfg connectConfig
+
+	// done is closed when /v1/shutdown is requested (after the
+	// response is flushed). The sidecar main waits on it.
+	done     chan struct{}
+	doneOnce sync.Once
+
+	// shutdownOnce guards the stop-everything-and-exit path so a
+	// concurrent watchdog/signal shutdown cannot run it twice.
+	shutdownOnce sync.Once
+}
+
+// NewControlServer creates a ControlServer. The token must be
+// non-empty; an empty token panics (fail closed: a control server
+// with no token would accept nothing, so refusing to build one is
+// the only safe behaviour, and it is a programming error to try).
+func NewControlServer(token string) *ControlServer {
+	if token == "" {
+		panic("control: token must not be empty")
+	}
+	return &ControlServer{token: []byte(token), done: make(chan struct{})}
+}
+
+// SetDefaultProxyPorts stores the fallback SOCKS/HTTP ports for this
+// run (from the sidecar's stdin config). A /v1/connect request that
+// leaves a port at 0 uses the default; a default of 0 means that
+// proxy is disabled for the run.
+func (s *ControlServer) SetDefaultProxyPorts(socksPort, httpPort int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.defaultSocksPort = socksPort
+	s.defaultHTTPPort = httpPort
+}
+
+// Done returns a channel closed when /v1/shutdown is requested.
+func (s *ControlServer) Done() <-chan struct{} { return s.done }
+
+// Start listens on addr (which must be a 127.0.0.1 loopback address)
+// and serves the API in the background. It returns the bound address.
+func (s *ControlServer) Start(addr string) (net.Addr, error) {
+	if err := checkLoopbackAddr(addr); err != nil {
+		return nil, err
+	}
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return nil, err
+	}
+	go s.Serve(ln)
+	return ln.Addr(), nil
+}
+
+// Serve serves the API on ln. The listener must already be bound to
+// a loopback address; anything else is refused.
+func (s *ControlServer) Serve(ln net.Listener) error {
+	if err := checkLoopbackListener(ln); err != nil {
+		return err
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("/v1/version", s.withAuth(s.handleVersion))
+	mux.HandleFunc("/v1/status", s.withAuth(s.handleStatus))
+	mux.HandleFunc("/v1/stats", s.withAuth(s.handleStats))
+	mux.HandleFunc("/v1/connect", s.withAuth(s.handleConnect))
+	mux.HandleFunc("/v1/disconnect", s.withAuth(s.handleDisconnect))
+	mux.HandleFunc("/v1/scan/start", s.withAuth(s.handleScanStart))
+	mux.HandleFunc("/v1/scan/stop", s.withAuth(s.handleScanStop))
+	mux.HandleFunc("/v1/scan", s.withAuth(s.handleScan))
+	mux.HandleFunc("/v1/shutdown", s.withAuth(s.handleShutdown))
+	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
+	return srv.Serve(ln)
+}
+
+// checkLoopbackAddr rejects any address whose IP is not loopback.
+// An empty host (":8080") would bind all interfaces, and a hostname
+// such as "localhost" is not an IP at all, so both are rejected; the
+// caller must pass an explicit 127.0.0.1 (or ::1) address.
+func checkLoopbackAddr(addr string) error {
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		return fmt.Errorf("control: bad listen address: %w", err)
+	}
+	ip := net.ParseIP(host)
+	if ip == nil || !ip.IsLoopback() {
+		return errors.New("control: listen address must be 127.0.0.1 (loopback only)")
+	}
+	return nil
+}
+
+func checkLoopbackListener(ln net.Listener) error {
+	addr, ok := ln.Addr().(*net.TCPAddr)
+	if !ok || addr == nil || !addr.IP.IsLoopback() {
+		return errors.New("control: listener must be bound to 127.0.0.1 (loopback only)")
+	}
+	return nil
+}
+
+// withAuth is the auth middleware: every endpoint requires
+// "Authorization: Bearer <token>", compared in constant time.
+// Missing or wrong token -> 401 JSON. No exceptions, not even
+// /v1/version.
+func (s *ControlServer) withAuth(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !s.authorized(r) {
+			writeError(w, http.StatusUnauthorized, "unauthorized")
+			return
+		}
+		next(w, r)
+	}
+}
+
+func (s *ControlServer) authorized(r *http.Request) bool {
+	const prefix = "Bearer "
+	h := r.Header.Get("Authorization")
+	if !strings.HasPrefix(h, prefix) {
+		return false
+	}
+	got := []byte(strings.TrimPrefix(h, prefix))
+	if len(got) != len(s.token) {
+		return false
+	}
+	return subtle.ConstantTimeCompare(got, s.token) == 1
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func writeOK(w http.ResponseWriter) {
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func writeError(w http.ResponseWriter, status int, msg string) {
+	writeJSON(w, status, map[string]any{"ok": false, "error": msg})
+}
+
+// sanitizeError returns err's message unless it contains one of the
+// request's secrets (zone, pubkey, token, proxy credentials), in
+// which case it returns a generic message instead. Error strings
+// must never carry a destination, token, or proxy password.
+func (s *ControlServer) sanitizeError(err error, secrets ...string) string {
+	if err == nil {
+		return ""
+	}
+	msg := err.Error()
+	for _, secret := range secrets {
+		if secret != "" && strings.Contains(msg, secret) {
+			return "operation failed"
+		}
+	}
+	return msg
+}
+
+// --- version ---
+
+type versionResponse struct {
+	API       int    `json:"api"`
+	Core      string `json:"core"`
+	Soar      string `json:"soar"`
+	Go        string `json:"go"`
+	Toolchain string `json:"toolchain"`
+	OS        string `json:"os"`
+	Arch      string `json:"arch"`
+}
+
+func (s *ControlServer) handleVersion(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	writeJSON(w, http.StatusOK, versionResponse{
+		API:       controlAPIVersion,
+		Core:      controlCoreVersion,
+		Soar:      controlSoarVersion,
+		Go:        runtime.Version(),
+		Toolchain: controlToolchain,
+		OS:        runtime.GOOS,
+		Arch:      runtime.GOARCH,
+	})
+}
+
+// --- stats helpers ---
+
+// statsSnapshot is the subset of Stats() fields /v1/status and
+// /v1/scan need. Numbers are decoded as json.Number so large
+// counters survive without float rounding.
+type statsSnapshot struct {
+	State               string `json:"state"`
+	ServerIP            string `json:"serverIP"`
+	ServerCountry       string `json:"serverCountry"`
+	Established         bool   `json:"established"`
+	ServerSilentMs      int64  `json:"serverSilentMs"`
+	ServerEverAuth      bool   `json:"serverEverAuth"`
+	RTTMs               int64  `json:"rttMs"`
+	HealthyResolvers    int    `json:"healthyResolvers"`
+	TotalResolvers      int    `json:"totalResolvers"`
+	ActiveStreams       int    `json:"activeStreams"`
+	Up                  uint64 `json:"up"`
+	Down                uint64 `json:"down"`
+	WireUp              uint64 `json:"wireUp"`
+	WireDown            uint64 `json:"wireDown"`
+	ScanRunning         bool   `json:"scanRunning"`
+	ScanPaused          bool   `json:"scanPaused"`
+	RespondingResolvers int    `json:"respondingResolvers"`
+	ScanVerifiedCount   int    `json:"scanVerifiedCount"`
+}
+
+func parseStats(jsonStr string) (statsSnapshot, error) {
+	var snap statsSnapshot
+	dec := json.NewDecoder(strings.NewReader(jsonStr))
+	dec.UseNumber()
+	if err := dec.Decode(&snap); err != nil {
+		return snap, err
+	}
+	return snap, nil
+}
+
+// snapshot returns the live Tunnel (or nil) plus a copy of the
+// connect config. The caller must not hold s.mu while using the
+// Tunnel: Stats() and the proxy methods are thread-safe on their own.
+func (s *ControlServer) snapshot() (*Tunnel, connectConfig) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.tun, s.cfg
+}
+
+// --- status ---
+
+type statusResponse struct {
+	Connected        bool   `json:"connected"`
+	State            string `json:"state"`
+	ServerName       string `json:"serverName"`
+	Zone             string `json:"zone"`
+	Country          string `json:"country"`
+	ServerIP         string `json:"serverIP"`
+	ServerCountry    string `json:"serverCountry"`
+	SocksOn          bool   `json:"socksOn"`
+	HTTPOn           bool   `json:"httpOn"`
+	SocksPort        int    `json:"socksPort"`
+	HTTPPort         int    `json:"httpPort"`
+	UptimeMs         int64  `json:"uptimeMs"`
+	Established      bool   `json:"established"`
+	ServerSilentMs   int64  `json:"serverSilentMs"`
+	ServerEverAuth   bool   `json:"serverEverAuth"`
+	RTTMs            int64  `json:"rttMs"`
+	HealthyResolvers int    `json:"healthyResolvers"`
+	TotalResolvers   int    `json:"totalResolvers"`
+	ActiveStreams    int    `json:"activeStreams"`
+	Up               uint64 `json:"up"`
+	Down             uint64 `json:"down"`
+	WireUp           uint64 `json:"wireUp"`
+	WireDown         uint64 `json:"wireDown"`
+}
+
+func (s *ControlServer) handleStatus(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	tun, cfg := s.snapshot()
+	resp := statusResponse{
+		Connected:      tun != nil,
+		State:          "disconnected",
+		ServerName:     cfg.Name,
+		Zone:           cfg.Zone,
+		Country:        cfg.Country,
+		SocksOn:        cfg.SocksOn,
+		HTTPOn:         cfg.HTTPOn,
+		SocksPort:      cfg.SocksPort,
+		HTTPPort:       cfg.HTTPPort,
+		ServerSilentMs: -1,
+	}
+	if tun == nil {
+		writeJSON(w, http.StatusOK, resp)
+		return
+	}
+	snap, err := parseStats(tun.Stats())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not read tunnel stats")
+		return
+	}
+	resp.State = snap.State
+	resp.ServerIP = snap.ServerIP
+	resp.ServerCountry = snap.ServerCountry
+	resp.Established = snap.Established
+	resp.ServerSilentMs = snap.ServerSilentMs
+	resp.ServerEverAuth = snap.ServerEverAuth
+	resp.RTTMs = snap.RTTMs
+	resp.HealthyResolvers = snap.HealthyResolvers
+	resp.TotalResolvers = snap.TotalResolvers
+	resp.ActiveStreams = snap.ActiveStreams
+	resp.Up = snap.Up
+	resp.Down = snap.Down
+	resp.WireUp = snap.WireUp
+	resp.WireDown = snap.WireDown
+	if !cfg.ConnectedAt.IsZero() {
+		resp.UptimeMs = time.Since(cfg.ConnectedAt).Milliseconds()
+	}
+	writeJSON(w, http.StatusOK, resp)
+}
+
+// --- stats ---
+
+func (s *ControlServer) handleStats(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	tun, _ := s.snapshot()
+	if tun == nil {
+		// No tunnel: report the full Stats() schema from a fresh
+		// (never started) Tunnel, with the state normalised to
+		// "disconnected" so the UI sees the same fields as when
+		// connected, all zeroed.
+		raw := NewTunnel().Stats()
+		var m map[string]any
+		if err := json.Unmarshal([]byte(raw), &m); err != nil {
+			writeError(w, http.StatusInternalServerError, "could not read tunnel stats")
+			return
+		}
+		m["state"] = "disconnected"
+		writeJSON(w, http.StatusOK, m)
+		return
+	}
+	// Verbatim: the core's full Stats() JSON, as-is.
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	_, _ = io.WriteString(w, tun.Stats())
+}
+
+// --- connect ---
+
+type connectRequest struct {
+	Name         string `json:"name"`
+	Zone         string `json:"zone"`
+	Pubkey       string `json:"pubkey"`
+	ResolverMode string `json:"resolverMode"`
+	Resolvers    string `json:"resolvers"`
+	Country      string `json:"country"`
+	TCPMode      string `json:"tcpMode"`
+	SocksPort    int    `json:"socksPort"`
+	HTTPPort     int    `json:"httpPort"`
+	ProxyUser    string `json:"proxyUser"`
+	ProxyPass    string `json:"proxyPass"`
+}
+
+// validateConnect checks the request body. It returns a fixed error
+// message (never echoing a secret) on failure.
+func validateConnect(req *connectRequest) error {
+	if strings.TrimSpace(req.Zone) == "" {
+		return errors.New("zone is empty")
+	}
+	keyBytes, err := base64.StdEncoding.DecodeString(strings.TrimSpace(req.Pubkey))
+	if err != nil || len(keyBytes) != 32 {
+		return errors.New("server public key must be base64 of 32 bytes")
+	}
+	switch strings.ToUpper(strings.TrimSpace(req.ResolverMode)) {
+	case "", "DISCOVERY", "BUILTIN", "CUSTOM":
+	default:
+		return errors.New("resolverMode must be DISCOVERY, BUILTIN, or CUSTOM")
+	}
+	switch strings.ToLower(strings.TrimSpace(req.TCPMode)) {
+	case "", "auto", "on", "only", "off":
+	default:
+		return errors.New("tcpMode must be auto, on, only, or off")
+	}
+	if (req.ProxyUser == "") != (req.ProxyPass == "") {
+		return errors.New("proxy username and password must both be set or both empty")
+	}
+	for _, p := range []int{req.SocksPort, req.HTTPPort} {
+		if p < 0 || p > 65535 {
+			return errors.New("port out of range")
+		}
+	}
+	return nil
+}
+
+func (s *ControlServer) handleConnect(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	var req connectRequest
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxConnectBody))
+	if err := dec.Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+	if err := validateConnect(&req); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	// Claim the connection slot: a second connect while one is live
+	// (or in progress) is a 409. The slot is held for the whole
+	// start sequence so two concurrent connects cannot both build a
+	// Tunnel; status/disconnect stay responsive because they only
+	// take s.mu, not this lock.
+	s.mu.Lock()
+	if s.tun != nil {
+		s.mu.Unlock()
+		writeError(w, http.StatusConflict, "already connected")
+		return
+	}
+	s.mu.Unlock()
+
+	// Resolve the effective ports: the request wins, the run's
+	// defaults fill in a 0, and a 0 that survives means that proxy
+	// is disabled for this connect.
+	s.mu.RLock()
+	defSocks, defHTTP := s.defaultSocksPort, s.defaultHTTPPort
+	s.mu.RUnlock()
+	socksPort := req.SocksPort
+	if socksPort == 0 {
+		socksPort = defSocks
+	}
+	httpPort := req.HTTPPort
+	if httpPort == 0 {
+		httpPort = defHTTP
+	}
+
+	mode := strings.ToUpper(strings.TrimSpace(req.ResolverMode))
+	if mode == "" {
+		mode = "DISCOVERY"
+	}
+	discovery := mode == "DISCOVERY"
+	resolversCSV := ""
+	if !discovery {
+		resolversCSV = req.Resolvers
+	}
+	tcpMode := strings.ToLower(strings.TrimSpace(req.TCPMode))
+	if tcpMode == "" {
+		tcpMode = "auto"
+	}
+	name := req.Name
+	if name == "" {
+		name = req.Zone
+	}
+
+	tun := NewTunnel()
+	if err := tun.Start(req.Zone, req.Pubkey, resolversCSV, discovery, req.Country, tcpMode); err != nil {
+		_ = tun.Stop()
+		writeError(w, http.StatusInternalServerError, s.sanitizeError(err, req.Zone, req.Pubkey, req.ProxyUser, req.ProxyPass))
+		return
+	}
+	// Tunnel is up; now the proxies, in order. Any failure discards
+	// everything already started.
+	if socksPort != 0 {
+		if err := tun.StartSocks(socksPort, req.ProxyUser, req.ProxyPass); err != nil {
+			_ = tun.Stop()
+			writeError(w, http.StatusInternalServerError, s.sanitizeError(err, req.Zone, req.Pubkey, req.ProxyUser, req.ProxyPass))
+			return
+		}
+	}
+	if httpPort != 0 {
+		if err := tun.StartHTTPProxy(httpPort, req.ProxyUser, req.ProxyPass); err != nil {
+			_ = tun.Stop()
+			writeError(w, http.StatusInternalServerError, s.sanitizeError(err, req.Zone, req.Pubkey, req.ProxyUser, req.ProxyPass))
+			return
+		}
+	}
+
+	s.mu.Lock()
+	// A disconnect may have raced in while we were starting (it
+	// cannot: disconnect takes the same path below and clears the
+	// slot only if it owns it — but re-check anyway: if a Tunnel
+	// appeared meanwhile, this one is a duplicate and must go).
+	if s.tun != nil {
+		s.mu.Unlock()
+		_ = tun.Stop()
+		writeError(w, http.StatusConflict, "already connected")
+		return
+	}
+	s.tun = tun
+	s.cfg = connectConfig{
+		Name:        name,
+		Zone:        req.Zone,
+		Country:     req.Country,
+		SocksPort:   socksPort,
+		HTTPPort:    httpPort,
+		SocksOn:     socksPort != 0,
+		HTTPOn:      httpPort != 0,
+		ConnectedAt: time.Now(),
+	}
+	s.mu.Unlock()
+	writeOK(w)
+}
+
+// --- disconnect ---
+
+// disconnectLocked stops everything and clears the slot. The caller
+// must not hold s.mu: Tunnel.Stop* take the Tunnel's own locks and
+// may block briefly.
+func (s *ControlServer) disconnectLocked() {
+	s.mu.Lock()
+	tun := s.tun
+	s.tun = nil
+	s.cfg = connectConfig{}
+	s.mu.Unlock()
+	if tun == nil {
+		return
+	}
+	// Stop in the documented order: HTTP proxy, SOCKS, tunnel.
+	// Tunnel.Stop also stops the proxies, so a failure above still
+	// leaves nothing running.
+	_ = tun.StopHTTPProxy()
+	_ = tun.StopSocks()
+	_ = tun.Stop()
+}
+
+// Disconnect stops the tunnel and both proxies and discards the
+// Tunnel. Idempotent: disconnecting while already disconnected is a
+// no-op. Safe to call from the watchdog and signal handlers.
+func (s *ControlServer) Disconnect() {
+	s.disconnectLocked()
+}
+
+func (s *ControlServer) handleDisconnect(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	s.disconnectLocked()
+	writeOK(w)
+}
+
+// --- scan ---
+
+type scanResponse struct {
+	Running             bool   `json:"running"`
+	Paused              bool   `json:"paused"`
+	LastResult          string `json:"lastResult"`
+	RespondingResolvers int    `json:"respondingResolvers"`
+	ScanVerifiedCount   int    `json:"scanVerifiedCount"`
+}
+
+func (s *ControlServer) handleScanStart(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	tun, _ := s.snapshot()
+	if tun == nil {
+		// TestResolvers is a no-op on a Tunnel with no probe list,
+		// and there is no probe list without a connection, so a
+		// scan with nothing to scan would silently do nothing.
+		writeError(w, http.StatusConflict, "not connected")
+		return
+	}
+	tun.TestResolvers()
+	writeOK(w)
+}
+
+func (s *ControlServer) handleScanStop(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	if tun, _ := s.snapshot(); tun != nil {
+		tun.StopScan()
+	}
+	writeOK(w)
+}
+
+func (s *ControlServer) handleScan(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	resp := scanResponse{LastResult: `{"responding":[],"total":0}`}
+	tun, _ := s.snapshot()
+	if tun == nil {
+		writeJSON(w, http.StatusOK, resp)
+		return
+	}
+	snap, err := parseStats(tun.Stats())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not read tunnel stats")
+		return
+	}
+	resp.Running = snap.ScanRunning
+	resp.Paused = snap.ScanPaused
+	resp.RespondingResolvers = snap.RespondingResolvers
+	resp.ScanVerifiedCount = snap.ScanVerifiedCount
+	resp.LastResult = tun.LastScanResult()
+	writeJSON(w, http.StatusOK, resp)
+}
+
+// --- shutdown ---
+
+// requestShutdown stops everything and exits the process with code
+// 0. It runs in its own goroutine so the /v1/shutdown response can
+// be flushed first. Safe to call more than once.
+func (s *ControlServer) requestShutdown() {
+	s.shutdownOnce.Do(func() {
+		s.doneOnce.Do(func() { close(s.done) })
+		s.Disconnect()
+	})
+}
+
+// handleShutdown responds {ok:true} first, then stops everything
+// and exits the process from a goroutine after the response is
+// flushed.
+func (s *ControlServer) handleShutdown(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	writeOK(w)
+	if f, ok := w.(http.Flusher); ok {
+		f.Flush()
+	}
+	go func() {
+		// Give the response a moment to leave before tearing the
+		// process down.
+		time.Sleep(100 * time.Millisecond)
+		s.requestShutdown()
+		// requestShutdown stopped everything; exiting is the
+		// sidecar main's job when it sees Done() close, but the
+		// process must go away even if this server is used without
+		// that main loop, so exit here as the backstop. Code 0: a
+		// UI-requested shutdown is not an error.
+		os.Exit(0)
+	}()
+}

@@ -1,0 +1,18 @@
+<Application x:Class="UnbarWindows.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             StartupUri="MainWindow.xaml">
+    <Application.Resources>
+        <!-- Brand colours (preview Space tokens; same both themes):
+             blue #1A5BAA, orange #F7853A. No red/green anywhere. -->
+        <SolidColorBrush x:Key="BrandBlue" Color="#1A5BAA" />
+        <SolidColorBrush x:Key="BrandBlueLight" Color="#6E9FDB" />
+        <SolidColorBrush x:Key="BrandOrange" Color="#F7853A" />
+        <SolidColorBrush x:Key="AppBackground" Color="#F2F6FB" />
+        <SolidColorBrush x:Key="SurfaceBrush" Color="#FFFFFF" />
+        <SolidColorBrush x:Key="TextBrush" Color="#172338" />
+        <SolidColorBrush x:Key="MutedBrush" Color="#5B6B82" />
+        <SolidColorBrush x:Key="OutlineBrush" Color="#DCE5F0" />
+        <SolidColorBrush x:Key="SurfaceVariantBrush" Color="#E9F0F8" />
+    </Application.Resources>
+</Application>

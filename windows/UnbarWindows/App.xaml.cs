@@ -1,0 +1,71 @@
+using System;
+using System.Net;
+using System.Threading;
+using System.Windows;
+
+namespace UnbarWindows
+{
+    // Application entry. Review doc decisions:
+    //   18 — single instance (a named mutex); closing the window goes to
+    //        the tray, real exit is only from the tray menu.
+    //   22 — TLS 1.2 on Windows 7 via AppContext switches in the app
+    //        itself (no Admin, no registry writes); the installer checks
+    //        KB3140245. Never silently fall back to HTTP or old TLS.
+    //   S11 — the dirty-flag proxy restore runs at startup, BEFORE
+    //        anything else, so a crash in the previous run cannot leave
+    //        the user's internet broken.
+    public partial class App : Application
+    {
+        private static Mutex _singleInstanceMutex;
+
+        // Set in OnStartup; the main window shows it in the log.
+        public static string StartupProxyRestoreSummary { get; private set; }
+
+        protected override void OnStartup(StartupEventArgs e)
+        {
+            // Single instance: only one UI (and therefore one core) runs.
+            bool createdNew;
+            _singleInstanceMutex = new Mutex(true, @"Local\UnbarWindows", out createdNew);
+            if (!createdNew)
+            {
+                MessageBox.Show(
+                    "Unbar is already running. Use the tray icon to show it.",
+                    "Unbar", MessageBoxButton.OK, MessageBoxImage.Information);
+                Shutdown();
+                return;
+            }
+
+            // TLS 1.2 first (decision 22): AppContext switches, then the
+            // explicit protocol flag. No fallback to HTTP or TLS 1.0/1.1.
+            AppContext.SetSwitch("Switch.System.Net.DontEnableSchUseStrongCrypto", false);
+            AppContext.SetSwitch("Switch.System.Net.DontEnableSystemDefaultTlsVersions", false);
+            ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+
+            // Crash recovery BEFORE anything else (S11): if the previous
+            // run died with the system proxy on, restore the user's
+            // previous setting now — but only if the current setting is
+            // still exactly what the app set (exact-match rule).
+            try
+            {
+                StartupProxyRestoreSummary = ProxyRestoreStore.RestoreIfNeeded();
+            }
+            catch (Exception ex)
+            {
+                StartupProxyRestoreSummary = "proxy restore check failed: " + ex.Message;
+            }
+
+            base.OnStartup(e);
+        }
+
+        protected override void OnExit(ExitEventArgs e)
+        {
+            if (_singleInstanceMutex != null)
+            {
+                _singleInstanceMutex.ReleaseMutex();
+                _singleInstanceMutex.Dispose();
+                _singleInstanceMutex = null;
+            }
+            base.OnExit(e);
+        }
+    }
+}
