@@ -4,8 +4,163 @@
              Background="{StaticResource AppBackground}">
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <StackPanel Margin="16">
-            <TextBlock Text="About" FontSize="20" FontWeight="Bold" Foreground="{StaticResource TextBrush}" />
-            <TextBlock Text="This page is filled in by the full-UI build." FontSize="13" Foreground="{StaticResource MutedBrush}" Margin="0,8,0,0" />
+            <!-- Lockup: "Un" blue + "bar" orange, "by Break The Barriers". -->
+            <StackPanel Margin="0,8,0,12">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="Un" FontSize="36" FontWeight="Bold" Foreground="{StaticResource BrandBlue}" />
+                    <TextBlock Text="bar" FontSize="36" FontWeight="Bold" Foreground="{StaticResource BrandOrange}" />
+                </StackPanel>
+                <TextBlock Text="by Break The Barriers" FontSize="13" Foreground="{StaticResource MutedBrush}" Margin="0,2,0,0" />
+                <TextBlock Text="An open-source DNS tunnel; no account, no tracking, no built-in server."
+                           FontSize="13" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,6,0,0" />
+                <WrapPanel Margin="0,10,0,0">
+                    <Border BorderBrush="{StaticResource OutlineBrush}" BorderThickness="1" CornerRadius="10" Padding="8,3" Margin="0,0,6,4">
+                        <TextBlock Text="GPL-3.0" FontSize="12" Foreground="{StaticResource TextBrush}" />
+                    </Border>
+                    <Border BorderBrush="{StaticResource OutlineBrush}" BorderThickness="1" CornerRadius="10" Padding="8,3" Margin="0,0,6,4">
+                        <TextBlock Text="DNS tunnel" FontSize="12" Foreground="{StaticResource TextBrush}" />
+                    </Border>
+                    <Border BorderBrush="{StaticResource OutlineBrush}" BorderThickness="1" CornerRadius="10" Padding="8,3" Margin="0,0,6,4">
+                        <TextBlock Text="SOCKS5" FontSize="12" Foreground="{StaticResource TextBrush}" />
+                    </Border>
+                    <Border BorderBrush="{StaticResource OutlineBrush}" BorderThickness="1" CornerRadius="10" Padding="8,3" Margin="0,0,6,4">
+                        <TextBlock Text="No tracking" FontSize="12" Foreground="{StaticResource TextBrush}" />
+                    </Border>
+                </WrapPanel>
+            </StackPanel>
+
+            <!-- Version + toolchain. -->
+            <Border Background="{StaticResource SurfaceBrush}" CornerRadius="8" Padding="14" Margin="0,0,0,12">
+                <StackPanel>
+                    <TextBlock Text="About Unbar" FontSize="15" FontWeight="Bold" Foreground="{StaticResource TextBrush}" />
+                    <TextBlock x:Name="VersionText" Text="Version 1.0.5 · Windows (SOCKS)" FontSize="13" Foreground="{StaticResource MutedBrush}" Margin="0,6,0,0" />
+                    <TextBlock x:Name="CoreVersionText" Text="core: not started" FontSize="13" Foreground="{StaticResource MutedBrush}" Margin="0,2,0,0" />
+                    <TextBlock Text="Unbar puts traffic inside DNS queries and sends it through a server you own. The Windows edition runs the same Soar core as local SOCKS5 and HTTP proxies — no driver install and no VPN mode."
+                               FontSize="13" Foreground="{StaticResource TextBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
+                    <TextBlock Text="Tunnel core: Soar v0.2.6" FontSize="13" Foreground="{StaticResource MutedBrush}" Margin="0,8,0,0" />
+                    <TextBlock Text="Core build toolchain: go-legacy-win7 1.27.4-1 (pinned version)" FontSize="13" Foreground="{StaticResource MutedBrush}" Margin="0,2,0,0" />
+                    <TextBlock Text="On Windows 10 and 11, .NET Framework 4.8 is already installed and the app runs with no extra prerequisites." FontSize="13" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                </StackPanel>
+            </Border>
+
+            <!-- Honest proxy-only note. -->
+            <Border Background="{StaticResource SurfaceBrush}" CornerRadius="8" Padding="14" Margin="0,0,0,12"
+                    BorderBrush="{StaticResource BrandOrange}" BorderThickness="3,1,1,1">
+                <TextBlock Text="Windows Unbar is proxy-only: it sets a local SOCKS5 + HTTP proxy. There is no VPN mode and no kill switch — apps that do not use the proxy are not protected."
+                           FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" TextWrapping="Wrap" />
+            </Border>
+
+            <!-- What's new in 1.0.5. -->
+            <Border Background="{StaticResource SurfaceBrush}" CornerRadius="8" Padding="14" Margin="0,0,0,12">
+                <StackPanel>
+                    <TextBlock Text="What's new in 1.0.5" FontSize="15" FontWeight="Bold" Foreground="{StaticResource TextBrush}" />
+                    <StackPanel Margin="0,8,0,0">
+                        <TextBlock Text="•  Network test in Settings → Connection: step-by-step DNS, reaching your server over UDP and TCP, and a real tunnel handshake; suggestions are saved per network (up to 16 networks)." FontSize="13" Foreground="{StaticResource TextBrush}" TextWrapping="Wrap" Margin="0,0,0,6" />
+                        <TextBlock Text="•  “Fastest” and “Auto-switch” on the Servers page: the fastest server on every connect; Auto-switch is on by default and kicks in after about 45 seconds with no signed answer." FontSize="13" Foreground="{StaticResource TextBrush}" TextWrapping="Wrap" Margin="0,0,0,6" />
+                        <TextBlock Text="•  An honest status tag on Home: “Proxy ready” — the Windows edition has no VPN mode or kill switch and never claims “Protected”." FontSize="13" Foreground="{StaticResource TextBrush}" TextWrapping="Wrap" Margin="0,0,0,6" />
+                        <TextBlock Text="•  Broader Iran geo bypass: new ranges and Iranian sites outside .ir; the files download through the tunnel and update only from their own button; still off by default." FontSize="13" Foreground="{StaticResource TextBrush}" TextWrapping="Wrap" Margin="0,0,0,6" />
+                        <TextBlock Text="•  The proxy username and password sit behind a switch, and each resolver list (Built-in, Custom, Import) keeps its own verified pool." FontSize="13" Foreground="{StaticResource TextBrush}" TextWrapping="Wrap" Margin="0,0,0,6" />
+                        <TextBlock Text="•  Soar core v0.2.6: large uploads no longer stall, the delayed-ACK retransmit flood is fixed, and the window cap rose from 128 to 256." FontSize="13" Foreground="{StaticResource TextBrush}" TextWrapping="Wrap" Margin="0,0,0,6" />
+                        <TextBlock Text="•  The NS query is gone, and no direct traffic slips out while connecting." FontSize="13" Foreground="{StaticResource TextBrush}" TextWrapping="Wrap" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- Links: copyable text, never auto-opening buttons. -->
+            <Border Background="{StaticResource SurfaceBrush}" CornerRadius="8" Padding="14" Margin="0,0,0,12">
+                <StackPanel>
+                    <Grid Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                            <TextBlock Text="Official website" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" />
+                            <TextBox Text="https://unbar.cc" IsReadOnly="True" FontSize="13" Foreground="{StaticResource BrandBlue}"
+                                     Background="Transparent" BorderThickness="0" />
+                        </StackPanel>
+                        <Button Grid.Column="1" x:Name="CopySiteButton" Content="Copy" Style="{StaticResource OutlineButton}"
+                                Tag="https://unbar.cc" Click="CopyButton_Click" VerticalAlignment="Center" />
+                    </Grid>
+                    <Grid Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                            <TextBlock Text="Source on GitHub" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" />
+                            <TextBox Text="https://github.com/viahamed/unbar-windows" IsReadOnly="True" FontSize="13" Foreground="{StaticResource BrandBlue}"
+                                     Background="Transparent" BorderThickness="0" />
+                        </StackPanel>
+                        <Button Grid.Column="1" x:Name="CopyGithubButton" Content="Copy" Style="{StaticResource OutlineButton}"
+                                Tag="https://github.com/viahamed/unbar-windows" Click="CopyButton_Click" VerticalAlignment="Center" />
+                    </Grid>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                            <TextBlock Text="Telegram channel" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" />
+                            <TextBox Text="https://t.me/Unbarapp" IsReadOnly="True" FontSize="13" Foreground="{StaticResource BrandBlue}"
+                                     Background="Transparent" BorderThickness="0" />
+                        </StackPanel>
+                        <Button Grid.Column="1" x:Name="CopyChannelButton" Content="Copy" Style="{StaticResource OutlineButton}"
+                                Tag="https://t.me/Unbarapp" Click="CopyButton_Click" VerticalAlignment="Center" />
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- Update check (check-only: never downloads or installs). -->
+            <Border Background="{StaticResource SurfaceBrush}" CornerRadius="8" Padding="14" Margin="0,0,0,12">
+                <StackPanel>
+                    <TextBlock Text="Updates" FontSize="15" FontWeight="Bold" Foreground="{StaticResource TextBrush}" />
+                    <TextBlock Text="This only checks for a new version and gives a download link. The app never updates itself automatically."
+                               FontSize="13" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,6,0,10" />
+                    <StackPanel Orientation="Horizontal">
+                        <Button x:Name="CheckUpdatesButton" Content="Check for updates" Style="{StaticResource BlueButton}"
+                                Click="CheckUpdatesButton_Click" />
+                    </StackPanel>
+                    <TextBlock x:Name="UpdateResultText" Text="" FontSize="13" Foreground="{StaticResource TextBrush}"
+                               TextWrapping="Wrap" Margin="0,10,0,0" Visibility="Collapsed" />
+                </StackPanel>
+            </Border>
+
+            <!-- Donate (collapsed until the header is tapped). -->
+            <Border Background="{StaticResource SurfaceBrush}" CornerRadius="8" Padding="14">
+                <StackPanel>
+                    <Button x:Name="DonateToggleButton" Content="♥  Donate" Style="{StaticResource OutlineButton}"
+                            HorizontalAlignment="Left" Click="DonateToggleButton_Click" />
+                    <StackPanel x:Name="DonatePanel" Margin="0,10,0,0" Visibility="Collapsed">
+                        <TextBlock Text="Unbar is free and open source. If it helps you, your support covers development and the project's servers."
+                                   FontSize="13" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,10,0" />
+                        <TextBlock Text="USDT · BEP20" FontSize="12" FontWeight="Bold" Foreground="{StaticResource MutedBrush}" Margin="0,10,0,4" />
+                        <Grid Margin="0,0,0,6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox Grid.Column="0" Text="0x46f872b46BFa471607ad0F0042bdFFCB2B9c702b"
+                                     IsReadOnly="True" FontSize="12" FontFamily="Consolas" Foreground="{StaticResource TextBrush}"
+                                     Background="Transparent" BorderThickness="0" TextWrapping="Wrap" VerticalAlignment="Center" />
+                            <Button Grid.Column="1" x:Name="CopyUsdtButton" Content="Copy" Style="{StaticResource OutlineButton}"
+                                    Tag="0x46f872b46BFa471607ad0F0042bdFFCB2B9c702b" Click="CopyButton_Click" VerticalAlignment="Center" />
+                        </Grid>
+                        <TextBlock Text="TON" FontSize="12" FontWeight="Bold" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,4" />
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox Grid.Column="0" Text="UQBdKaKX61k56IaJMbjTTMvXd7fskpbJnzGUPlQAyZT6RJn5"
+                                     IsReadOnly="True" FontSize="12" FontFamily="Consolas" Foreground="{StaticResource TextBrush}"
+                                     Background="Transparent" BorderThickness="0" TextWrapping="Wrap" VerticalAlignment="Center" />
+                            <Button Grid.Column="1" x:Name="CopyTonButton" Content="Copy" Style="{StaticResource OutlineButton}"
+                                    Tag="UQBdKaKX61k56IaJMbjTTMvXd7fskpbJnzGUPlQAyZT6RJn5" Click="CopyButton_Click" VerticalAlignment="Center" />
+                        </Grid>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
         </StackPanel>
     </ScrollViewer>
 </UserControl>

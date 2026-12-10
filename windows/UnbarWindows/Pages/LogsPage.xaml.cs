@@ -1,19 +1,116 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Windows;
 using System.Windows.Controls;
 
 namespace UnbarWindows.Pages
 {
-    // Stub: replaced by the full-UI build (Servers / Settings / Guide /
-    // About + sub-pages). The shell references this type so navigation
-    // compiles; the content is filled in by the page subagent.
+    // Logs sub-page (preview renderLogs): the app log in a read-only
+    // mono area, fed live by AppState.LogLine and by the contents of
+    // unbar.log (AppDataPaths.LogFile) when the page is shown. Copy
+    // copies the view; Clear clears the file and the view. The log
+    // never records destinations, the proxy password, or the server
+    // link — that is enforced where lines are written (AppState /
+    // ConnectionService), not here.
     public partial class LogsPage : UserControl, IPageRefreshable
     {
+        private const int MaxLines = 500;
+
+        private AppState _state;
+        private readonly List<string> _lines = new List<string>();
+        private bool _fileLoaded;
+
         public LogsPage()
         {
             InitializeComponent();
+            _state = AppState.Current;
+            if (_state != null) _state.LogLine += OnLogLine;
+        }
+
+        private void OnLogLine(object sender, string line)
+        {
+            if (string.IsNullOrEmpty(line)) return;
+            Dispatcher.Invoke(() => AppendLine(line));
         }
 
         public void Refresh()
         {
+            if (_state == null) return;
+            OffNoteText.Visibility = _state.Settings != null && _state.Settings.LogsEnabled
+                ? Visibility.Collapsed : Visibility.Visible;
+            if (!_fileLoaded)
+            {
+                _fileLoaded = true;
+                LoadFileLines();
+            }
+            Render();
+        }
+
+        private void LoadFileLines()
+        {
+            try
+            {
+                string path = AppDataPaths.LogFile;
+                if (!File.Exists(path)) return;
+                string[] all = File.ReadAllLines(path);
+                int start = Math.Max(0, all.Length - MaxLines);
+                for (int i = start; i < all.Length; i++) AppendLine(all[i], render: false);
+            }
+            catch (Exception)
+            {
+                // A missing or unreadable log file is not an error: the
+                // live lines still show.
+            }
+        }
+
+        private void AppendLine(string line, bool render = true)
+        {
+            _lines.Add(line);
+            while (_lines.Count > MaxLines) _lines.RemoveAt(0);
+            if (render) Render();
+        }
+
+        private void Render()
+        {
+            LogBox.Text = string.Join(Environment.NewLine, _lines.ToArray());
+            LogBox.ScrollToEnd();
+        }
+
+        private void CopyButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (string.IsNullOrEmpty(LogBox.Text))
+            {
+                StatusText.Text = "Nothing to copy — the log is empty.";
+                return;
+            }
+            try
+            {
+                Clipboard.SetText(LogBox.Text);
+                StatusText.Text = "Log copied.";
+            }
+            catch (Exception ex)
+            {
+                StatusText.Text = "Could not copy: " + ex.Message;
+            }
+        }
+
+        private void ClearButton_Click(object sender, RoutedEventArgs e)
+        {
+            _lines.Clear();
+            try
+            {
+                string path = AppDataPaths.LogFile;
+                if (File.Exists(path)) File.WriteAllText(path, string.Empty);
+            }
+            catch (Exception ex)
+            {
+                StatusText.Text = "Could not clear the log file: " + ex.Message;
+                Render();
+                return;
+            }
+            StatusText.Text = "Log cleared.";
+            Render();
         }
     }
 }

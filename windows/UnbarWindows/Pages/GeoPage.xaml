@@ -4,8 +4,33 @@
              Background="{StaticResource AppBackground}">
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <StackPanel Margin="16">
-            <TextBlock Text="Geo" FontSize="20" FontWeight="Bold" Foreground="{StaticResource TextBrush}" />
-            <TextBlock Text="This page is filled in by the full-UI build." FontSize="13" Foreground="{StaticResource MutedBrush}" Margin="0,8,0,0" />
+            <TextBlock Text="Iran geo bypass &amp; the geo files (1.0.5)" FontSize="13" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,12" />
+            <Border Background="{StaticResource SurfaceBrush}" CornerRadius="16" Padding="16" Margin="0,0,0,12">
+                <StackPanel>
+                    <TextBlock Text="Geo lists" FontSize="14" FontWeight="Bold" Foreground="{StaticResource TextBrush}" />
+                    <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                        <TextBlock Text="Version:" FontSize="13" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" />
+                        <TextBlock x:Name="GeoVersionText" Text="—" FontSize="13" FontWeight="Bold" Foreground="{StaticResource TextBrush}" VerticalAlignment="Center" Margin="6,0,0,0" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                        <TextBlock Text="Last updated:" FontSize="13" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" />
+                        <TextBlock x:Name="GeoUpdatedText" Text="—" FontSize="13" FontWeight="Bold" Foreground="{StaticResource TextBrush}" VerticalAlignment="Center" Margin="6,0,0,0" />
+                    </StackPanel>
+                    <Button x:Name="GeoUpdateButton" Content="Update geo files" Style="{StaticResource OutlineButton}" HorizontalAlignment="Left" Margin="0,12,0,0" Click="GeoUpdateButton_Click" />
+                    <TextBlock x:Name="GeoStatusText" Text="" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,8,0,0" TextWrapping="Wrap" />
+                    <TextBlock Text="The lists are not bundled, so the app stays small: they download through the tunnel after the first connect, and after that only when you press “Update geo files”. A download error is shown as a short, clear message." FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,8,0,0" TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
+            <Border Background="{StaticResource SurfaceBrush}" CornerRadius="16" Padding="16">
+                <StackPanel>
+                    <TextBlock Text="Bypass" FontSize="14" FontWeight="Bold" Foreground="{StaticResource TextBrush}" />
+                    <CheckBox x:Name="BypassSwitch" Content="Iran geo bypass (Iranian sites &amp; IPs)" FontSize="13" Foreground="{StaticResource TextBrush}" Margin="0,12,0,0" Checked="BypassSwitch_Changed" Unchecked="BypassSwitch_Changed" />
+                    <TextBlock Text="Off by default. When on, .ir domains, Iranian IP ranges and a large list of Iranian sites outside .ir connect directly and your real IP is visible to them. If the direct connection fails within 5 seconds, it falls back to the tunnel." FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                    <TextBlock Text="Custom bypass list" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,12,0,4" />
+                    <TextBox x:Name="BypassBox" Height="80" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" LostFocus="BypassBox_LostFocus" />
+                    <TextBlock Text="One domain or IP per line; these always go direct. A single label such as “com” would match all of .com — do not use one." FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
         </StackPanel>
     </ScrollViewer>
 </UserControl>

@@ -1,0 +1,60 @@
+using System;
+using System.Security.Cryptography;
+using System.Text;
+using System.Windows;
+
+namespace UnbarWindows.Dialogs
+{
+    // "Add this server?" — shows Name, Zone, Country, and the REAL
+    // SHA-256 fingerprint of the pubkey (hex, grouped in fours, like the
+    // preview's sha256Fingerprint). This is a real hash, not the toy
+    // hash the preview used. OK adds the server but does NOT select or
+    // activate it; Cancel adds nothing.
+    public partial class ImportConfirmDialog : Window
+    {
+        private readonly ServerConfig _config;
+
+        public ImportConfirmDialog(ServerConfig config)
+        {
+            if (config == null) throw new ArgumentNullException(nameof(config));
+            _config = config;
+            InitializeComponent();
+            NameText.Text = config.Name;
+            ZoneText.Text = config.Zone;
+            CountryText.Text = string.IsNullOrWhiteSpace(config.Country) ? "IR" : config.Country;
+            FingerprintText.Text = ComputeFingerprint(config.Pubkey);
+        }
+
+        // SHA-256 over the UTF-8 bytes of the pubkey, uppercase hex,
+        // grouped in fours separated by spaces.
+        public static string ComputeFingerprint(string pubkey)
+        {
+            if (string.IsNullOrEmpty(pubkey)) return string.Empty;
+            byte[] hash;
+            using (SHA256 sha256 = SHA256.Create())
+            {
+                hash = sha256.ComputeHash(Encoding.UTF8.GetBytes(pubkey));
+            }
+            var hex = new StringBuilder(hash.Length * 2);
+            foreach (byte b in hash) hex.Append(b.ToString("X2"));
+            var grouped = new StringBuilder(hex.Length + hex.Length / 4);
+            for (int i = 0; i < hex.Length; i++)
+            {
+                if (i > 0 && i % 4 == 0) grouped.Append(' ');
+                grouped.Append(hex[i]);
+            }
+            return grouped.ToString();
+        }
+
+        private void OkButton_Click(object sender, RoutedEventArgs e)
+        {
+            AppState.Current.AddServer(StoredServer.FromConfig(_config, 0, false, null));
+            DialogResult = true;
+        }
+
+        private void CancelButton_Click(object sender, RoutedEventArgs e)
+        {
+            DialogResult = false;
+        }
+    }
+}

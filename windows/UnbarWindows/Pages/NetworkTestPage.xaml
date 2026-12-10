@@ -4,8 +4,65 @@
              Background="{StaticResource AppBackground}">
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <StackPanel Margin="16">
-            <TextBlock Text="NetworkTest" FontSize="20" FontWeight="Bold" Foreground="{StaticResource TextBrush}" />
-            <TextBlock Text="This page is filled in by the full-UI build." FontSize="13" Foreground="{StaticResource MutedBrush}" Margin="0,8,0,0" />
+            <TextBlock Text="Check plain DNS, the server over UDP and TCP, and the tunnel handshake. It changes nothing; it suggests a TCP mode and an answer size, and you can save them for this network (up to 16 networks)." FontSize="13" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,12" />
+            <Border Background="{StaticResource SurfaceBrush}" CornerRadius="16" Padding="16">
+                <StackPanel>
+                    <Grid Margin="0,0,0,6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="24" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="Step1Mark" Grid.Column="0" Text="○" FontSize="14" FontWeight="Bold" Foreground="{StaticResource MutedBrush}" HorizontalAlignment="Center" />
+                        <StackPanel Grid.Column="1">
+                            <TextBlock Text="1. Plain DNS" FontSize="13" Foreground="{StaticResource TextBrush}" />
+                            <TextBlock x:Name="Step1Result" Text="" FontSize="12" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Grid>
+                    <Grid Margin="0,0,0,6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="24" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="Step2Mark" Grid.Column="0" Text="○" FontSize="14" FontWeight="Bold" Foreground="{StaticResource MutedBrush}" HorizontalAlignment="Center" />
+                        <StackPanel Grid.Column="1">
+                            <TextBlock Text="2. DNS to your server over UDP" FontSize="13" Foreground="{StaticResource TextBrush}" />
+                            <TextBlock x:Name="Step2Result" Text="" FontSize="12" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Grid>
+                    <Grid Margin="0,0,0,6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="24" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="Step3Mark" Grid.Column="0" Text="○" FontSize="14" FontWeight="Bold" Foreground="{StaticResource MutedBrush}" HorizontalAlignment="Center" />
+                        <StackPanel Grid.Column="1">
+                            <TextBlock Text="3. DNS to your server over TCP" FontSize="13" Foreground="{StaticResource TextBrush}" />
+                            <TextBlock x:Name="Step3Result" Text="" FontSize="12" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Grid>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="24" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="Step4Mark" Grid.Column="0" Text="○" FontSize="14" FontWeight="Bold" Foreground="{StaticResource MutedBrush}" HorizontalAlignment="Center" />
+                        <StackPanel Grid.Column="1">
+                            <TextBlock Text="4. Real tunnel handshake" FontSize="13" Foreground="{StaticResource TextBrush}" />
+                            <TextBlock x:Name="Step4Result" Text="" FontSize="12" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Grid>
+                    <TextBlock x:Name="SuggestionText" Text="" FontSize="13" Foreground="{StaticResource TextBrush}" Margin="0,12,0,0" TextWrapping="Wrap" />
+                    <TextBlock Text="The report lists resolver addresses only — never the server address or key, and never the proxy password." FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                    <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                        <Button x:Name="RunButton" Content="Run network test" Style="{StaticResource PrimaryButton}" Click="RunButton_Click" />
+                        <Button x:Name="UseButton" Content="Use these settings" Style="{StaticResource BlueButton}" Visibility="Collapsed" Click="UseButton_Click" />
+                        <Button x:Name="ForgetButton" Content="Forget" Style="{StaticResource OutlineButton}" Visibility="Collapsed" Click="ForgetButton_Click" />
+                        <Button x:Name="CopyButton" Content="Copy report" Style="{StaticResource OutlineButton}" Visibility="Collapsed" Click="CopyButton_Click" />
+                    </StackPanel>
+                    <TextBlock x:Name="SavedText" Text="" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,8,0,0" TextWrapping="Wrap" />
+                    <TextBlock x:Name="StatusText" Text="" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
         </StackPanel>
     </ScrollViewer>
 </UserControl>

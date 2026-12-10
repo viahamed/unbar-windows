@@ -4,8 +4,18 @@
              Background="{StaticResource AppBackground}">
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <StackPanel Margin="16">
-            <TextBlock Text="Logs" FontSize="20" FontWeight="Bold" Foreground="{StaticResource TextBrush}" />
-            <TextBlock Text="This page is filled in by the full-UI build." FontSize="13" Foreground="{StaticResource MutedBrush}" Margin="0,8,0,0" />
+            <TextBlock Text="The app log. Lines are shown as they happen and kept in unbar.log while logging is on." FontSize="13" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,12" />
+            <TextBlock x:Name="OffNoteText" Text="Logging is off. Turn it on in Settings → Appearance to keep a log file. Lines from this session are still shown below." FontSize="13" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,12" Visibility="Collapsed" />
+            <Border Background="{StaticResource SurfaceBrush}" CornerRadius="16" Padding="16">
+                <StackPanel>
+                    <TextBox x:Name="LogBox" Height="380" IsReadOnly="True" FontFamily="Consolas, ui-monospace, monospace" FontSize="12" AcceptsReturn="True" TextWrapping="NoWrap" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" BorderThickness="0" Background="Transparent" />
+                    <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                        <Button x:Name="CopyButton" Content="Copy" Style="{StaticResource OutlineButton}" Click="CopyButton_Click" />
+                        <Button x:Name="ClearButton" Content="Clear" Style="{StaticResource OutlineButton}" Click="ClearButton_Click" />
+                    </StackPanel>
+                    <TextBlock x:Name="StatusText" Text="" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,8,0,0" TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
         </StackPanel>
     </ScrollViewer>
 </UserControl>

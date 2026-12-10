@@ -312,6 +312,20 @@ namespace UnbarWindows
             catch (Exception ex) { Log("Scan stop error (ignored): " + ex.Message); }
         }
 
+        public async Task ScanPauseAsync()
+        {
+            if (_api == null) return;
+            try { await _api.ScanPauseAsync().ConfigureAwait(false); }
+            catch (Exception ex) { Log("Scan pause error (ignored): " + ex.Message); }
+        }
+
+        public async Task ScanResumeAsync()
+        {
+            if (_api == null) return;
+            try { await _api.ScanResumeAsync().ConfigureAwait(false); }
+            catch (Exception ex) { Log("Scan resume error (ignored): " + ex.Message); }
+        }
+
         // ---- System proxy (WinINet; honest label: only apps that use the
         // system proxy are covered — SOCKS is never set in WinINet). ----
 

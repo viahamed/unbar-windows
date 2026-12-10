@@ -1,4 +1,4 @@
-# Unbar for Windows — WPF test build (Phase B, step 1)
+# Unbar for Windows — WPF app (full 1.0.5 UI)
 
 **Status: written, NOT compiled.** This Linux VM has no .NET toolchain
 (no `dotnet`, `mono`, `csc`, or `msbuild`), so WPF / .NET Framework 4.8
@@ -8,44 +8,83 @@ built. The first real compile and run must happen on Windows — see
 
 ## What this is
 
-The small WPF test build from review-doc step 6: a minimal 1000×650 window
-that proves the sidecar lifecycle before any full UI is written. It is NOT
-the full app (no servers screen, no settings, no guide, no DPAPI storage,
-no real icon, light theme only).
+The full Unbar for Windows 1.0.5 app: a 1000×650 WPF window
+(.NET Framework 4.8, C# 7.3, no NuGet) that drives `unbar-core.exe`
+(the Go sidecar, `core/cmd/unbar-core`) as a child process and exposes
+its local SOCKS5 + HTTP proxy. Windows is **proxy-only**: there is no
+VPN mode, no kill switch, and the app never claims "Protected" — the
+honest status tag is "Proxy ready". Closing the window hides to the
+system tray (proxy stays on); real exit is only from the tray menu.
+
+Pages (sidebar): **Home** (status bar, proxy card, stat cards, resolver
+scan, system-proxy + Telegram-proxy buttons), **Servers** (add/import/
+subscription, Fastest + Auto-switch, test, edit, delete, export),
+**Settings** (proxy, connection, resolvers, routing, appearance/system/
+diagnostics, plus Network test, Logs, Paths and History sub-pages),
+**Guide** (search, quick start, 18 help topics, support links) and
+**About** (version, toolchain, What's new in 1.0.5, links, update check,
+donate).
 
 It does:
+
 - Spawns `unbar-core.exe` as a child process with a random 256-bit token
-  passed via stdin (never on the command line), reads the `READY` line for
-  the ephemeral control port, and talks to the control API
-  (`windows/control-api.md`) with a Bearer token.
-- Assigns the core to a Job Object (`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`)
-  so the core dies when the UI dies. The core-side parent-PID watchdog is
-  the second layer.
-- Connect/Disconnect via the control API, a 1 s status poll, and the honest
-  F1 status pill (`DisplayStatus.cs`, a faithful port of Android
+  passed via stdin (never on the command line), reads the `READY` line
+  for the ephemeral control port, and talks to the control API
+  (`windows/control-api.md`) with a Bearer token on all 9 `/v1/`
+  endpoints. The core is assigned to a Job Object
+  (`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`) so it dies when the UI dies;
+  the core-side parent-PID watchdog is the second layer.
+- Connect/Disconnect via the control API, a 1 s status poll, and the
+  honest status pill (`DisplayStatus.cs`, a faithful port of Android
   `DisplayStatus.kt` — same thresholds, same hysteresis).
 - A system-proxy button (WinINet, HTTP/HTTPS → 127.0.0.1:8080, local
   bypass) with dirty-flag restore on exit and on crash (S11).
-- Single-instance mutex; closing the window hides to the tray (proxy stays
-  on); real exit is only from the tray menu.
-- A server-link box (paste an `unbar://` link) and per-run random proxy
-  credentials (in memory only — the full UI will DPAPI-store the
-  user-chosen pair, decision 13).
+- Single-instance mutex; close-to-tray (proxy stays on).
+- Per-install random proxy username + password (DPAPI-stored, never
+  empty, never in a link or an export); ports SOCKS 1080 / HTTP 8080,
+  both changeable, applied from the next connection.
+- Server links (`unbar://`, JSON) and subscriptions (HTTPS only);
+  resolver scan (built-in 2,462-resolver pool, per-network memory,
+  UDP+TCP); Network test (new in 1.0.5); Iran geo bypass (off by
+  default, broader in 1.0.5); update check that only checks
+  (`UpdateChecker.cs` — never downloads or installs).
+- Full Guide + About pages (see `Pages/GuidePage.xaml(.cs)` and
+  `Pages/AboutPage.xaml(.cs)`): the Guide reproduces the preview
+  Space's 18 help topics in the same order; the About page shows
+  version 1.0.5, the core version, the toolchain
+  (go-legacy-win7 1.27.4-1 · Soar v0.2.6 · .NET Framework 4.8), What's
+  new in 1.0.5, and the donate addresses from the preview.
 
 ## How to build on Windows
 
-Prerequisites: Windows 7 SP1 / 8.1 / 10 / 11, .NET Framework 4.8
-(preinstalled on 10/11; installable on 7 SP1 / 8.1), Visual Studio 2019+
-(with the ".NET desktop development" workload) or MSBuild.
+Prerequisites: Windows 10/11 (or Windows 7 SP1 + KB4474419 +
+KB3125574, or 8.1), .NET Framework 4.8 (preinstalled on 10/11;
+installable on 7 SP1 / 8.1), Visual Studio 2019+ (with the
+".NET desktop development" workload) or MSBuild.
 
-1. Copy `unbar-core.exe` (amd64 or x86, built from `core/cmd/unbar-core`
-   with go-legacy-win7) next to the built `UnbarWindows.exe`.
-2. Open `UnbarWindows.csproj` in Visual Studio and press F5, or from a
+1. Build the core first (from the repo root, with go-legacy-win7
+   1.27.4-1):
+   `go build -o unbar-core.exe ./core/cmd/unbar-core`
+   (386: `GOARCH=386 go build -o unbar-core-386.exe ./core/cmd/unbar-core`)
+2. Copy `unbar-core.exe` (amd64 or x86) next to the built
+   `UnbarWindows.exe`.
+3. Open `UnbarWindows.csproj` in Visual Studio and press F5, or from a
    Developer Command Prompt:
    `msbuild UnbarWindows.csproj /p:Configuration=Release`
-3. Run `UnbarWindows.exe`. Paste an `unbar://` link, press Connect, and
-   check: the pill goes to "Proxy ready", the stats tick, and the SOCKS
-   (127.0.0.1:1080) + HTTP (127.0.0.1:8080) proxies serve traffic.
+4. Run `UnbarWindows.exe`. Paste an `unbar://` link on the Servers
+   page, press Connect, and check: the pill goes to "Proxy ready",
+   the stats tick, and the SOCKS (127.0.0.1:1080) + HTTP
+   (127.0.0.1:8080) proxies serve traffic.
+
+## How to run
+
+- `UnbarWindows.exe` + `unbar-core.exe` side by side in one folder.
+  No installer yet (Inno Setup 7 is planned, not built).
+- First run generates the random proxy username + password
+  (DPAPI-stored under `%APPDATA%\Unbar`); servers and settings live
+  in the same folder (`servers.json`, `settings.json`).
+- The app starts with no server — add your own (the one you installed
+  with unbar-server) before connecting.
 
 ## Test checklist (real Windows — not done in this VM)
 
@@ -66,14 +105,27 @@ Prerequisites: Windows 7 SP1 / 8.1 / 10 / 11, .NET Framework 4.8
       Exit from the tray menu: proxy restored, core stopped.
 - [ ] Chrome/Edge ask for the proxy password on every launch; Firefox can
       save it (decision 13 — record the result in the Guide).
+- [ ] Guide page: search filters the 18 topics; each topic expands and
+      collapses; quick-start buttons navigate (Add server → Servers,
+      Go to Home → Home, Copy proxy address copies
+      `socks5://127.0.0.1:<port>`); support links copy, never open.
+- [ ] About page: version shows 1.0.5, core version appears once the
+      core has started ("core: not started" before that); Check for
+      updates reports the real latest release honestly (up to date /
+      newer / error); Donate expands and both Copy buttons copy the
+      exact USDT / TON addresses; no link auto-opens.
+- [ ] Settings → Network test, Logs, Paths, History sub-pages open and
+      work (they live inside the Settings page host).
 
-## Known gaps (full-UI work, not this build)
+## Known gaps
 
-- No DPAPI storage: proxy credentials are random per run, in memory only.
-- No servers screen / subscription fetch / settings / guide / About.
-- Light theme only; no dark theme; placeholder tray icon
-  (`SystemIcons.Application`); no real Ub icon.
-- No update check (decision 16: check-only in v1, with a real check).
+- Not compiled in this Linux VM (no .NET toolchain here); the first
+  real compile is the top item on the checklist above.
+- Full Persian localization of the settings labels is TODO — the UI
+  text is English in v1; the preview Space is the bilingual reference.
+- Dark theme is stored (System / Light / Dark) but the palette is
+  Light in v1.
+- Placeholder tray icon (`SystemIcons.Application`); no real Ub icon.
 - No installer (Inno Setup 7) and no SHA-256 publishing yet.
 - The `M8`/`M9`/`L5`/`L12`/`L2`/`L11` core items from the specialist
   review are still open in the shared core.
@@ -81,9 +133,17 @@ Prerequisites: Windows 7 SP1 / 8.1 / 10 / 11, .NET Framework 4.8
 ## Files
 
 - `UnbarWindows.csproj`, `App.xaml(.cs)`, `MainWindow.xaml(.cs)`
+- `AppState.cs` — single source of truth (servers, settings, selected
+  server, connection); `Models.cs` — `AppSettings` / `StoredServer`.
 - `CoreProcess.cs` — sidecar spawn, token via stdin, Job Object, READY line.
 - `ControlApiClient.cs` — control API client (Bearer token, /v1/*).
+- `ConnectionService.cs` — connect/disconnect, polling, core lifecycle.
 - `DisplayStatus.cs` — F1 honest-status tracker (port of DisplayStatus.kt).
 - `SystemProxy.cs` — WinINet system proxy (LAN + RAS entries).
 - `ProxyRestoreStore.cs` — dirty-flag proxy restore (S11).
 - `ServerLink.cs` — unbar:// link parser (mirrors the Go test harness).
+- `UpdateChecker.cs` — check-only update check (never downloads).
+- `Pages/HomePage.xaml(.cs)`, `Pages/ServersPage.xaml(.cs)`,
+  `Pages/SettingsPage.xaml(.cs)` (+ `NetworkTestPage`, `LogsPage`,
+  `PathsPage`, `HistoryPage`, `GeoPage` sub-pages),
+  `Pages/GuidePage.xaml(.cs)`, `Pages/AboutPage.xaml(.cs)`.
