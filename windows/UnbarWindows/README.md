@@ -42,7 +42,10 @@ It does:
   bypass) with dirty-flag restore on exit and on crash (S11).
 - Single-instance mutex; close-to-tray (proxy stays on).
 - Per-install random proxy username + password (DPAPI-stored, never
-  empty, never in a link or an export); ports SOCKS 1080 / HTTP 8080,
+  empty, never in a link or an export) with an on/off toggle
+  (Settings → Local proxy; off runs both proxies without
+  authentication and keeps the stored credentials for re-enabling);
+  ports SOCKS 1080 / HTTP 8080,
   both changeable, applied from the next connection.
 - Server links (`unbar://`, JSON) and subscriptions (HTTPS only);
   resolver scan (built-in 2,462-resolver pool, per-network memory,
@@ -90,12 +93,15 @@ It does:
 - "Allow connections from LAN" is real: the connect request sends
   `"lan"` (from Settings), and the core binds SOCKS + HTTP to
   `0.0.0.0` instead of `127.0.0.1` (`POST /v1/connect` `lan` flag;
-  see `windows/control-api.md`). The proxy password still gates every
-  connection (LAN mode refuses to start without credentials), and UDP
+  see `windows/control-api.md`). The proxy password gates every
+  connection while auth is on; with auth off the proxy is open to
+  the whole local network, and the Settings LAN note warns strongly
+  about it in orange (LAN without credentials and without an
+  explicit auth-off is still refused by the core). UDP
   ASSOCIATE binds the address each client reached us on. The toggle
   applies on the next connect; the note under it says so honestly,
   including the password protection and the one-time Windows Firewall
-  prompt. `/v1/status` reports `lan` / `bindHost`.
+  prompt. `/v1/status` reports `lan` / `bindHost` / `auth`.
 - Autostart is real: `AutostartManager.cs` creates/removes the
   `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\Unbar` entry
   pointing at this exe. The Settings toggle always shows the entry's
@@ -200,6 +206,14 @@ installable on 7 SP1 / 8.1), Visual Studio 2019+ (with the
       proxy username/password — it works; without credentials it is
       refused; turn it off and reconnect and only this PC can use
       it. Windows Firewall asks once on first LAN connect.
+- [ ] Auth toggle: turn "Require a username and password for the
+      proxy" off in Settings → Local proxy and connect — the
+      username/password fields are greyed out, SOCKS works with no
+      auth and HTTP answers without a 407, and the stored
+      credentials are still there when the toggle is turned back
+      on. With LAN on and auth off, connect and confirm the strong
+      orange warning is shown, and another device on the network
+      can use the proxy without credentials.
 - [ ] Autostart: turn it on and check
       `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\Unbar`
       points at the exe; turn it off and the value is gone; delete

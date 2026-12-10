@@ -128,7 +128,15 @@ namespace UnbarWindows
             if (server == null) throw new ArgumentNullException(nameof(server));
             if (settings == null) throw new ArgumentNullException(nameof(settings));
             if (_connected || _connecting) return false;
-            if (string.IsNullOrWhiteSpace(settings.ProxyUser) || string.IsNullOrWhiteSpace(settings.ProxyPassword))
+            // Auth off means the proxies run without a username and
+            // password: send empty credentials (the stored ones are
+            // kept in DPAPI for re-enabling) and the explicit
+            // auth:false flag. Auth on still needs the stored
+            // credentials, exactly as before.
+            bool authOn = settings.ProxyAuthEnabled;
+            string proxyUser = authOn ? settings.ProxyUser : string.Empty;
+            string proxyPass = authOn ? settings.ProxyPassword : string.Empty;
+            if (authOn && (string.IsNullOrWhiteSpace(proxyUser) || string.IsNullOrWhiteSpace(proxyPass)))
             {
                 Log("ERROR: the proxy username and password must not be empty (Settings → Local proxy).");
                 return false;
@@ -141,7 +149,7 @@ namespace UnbarWindows
             try
             {
                 ControlApiClient.ConnectRequest request = server.ToConnectRequest(
-                    settings, settings.ProxyUser, settings.ProxyPassword);
+                    settings, proxyUser, proxyPass);
                 await _api.ConnectAsync(request).ConfigureAwait(false);
                 _connected = true;
                 _connecting = false;

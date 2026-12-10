@@ -18,7 +18,7 @@ import (
 // whose allow rule is overridden (loopback is never LAN in the app).
 func startShareTest(t *testing.T, user, pass string, allow func(local, remote net.Addr) bool) *socksServer {
 	t.Helper()
-	s, err := newSocksServerOn("127.0.0.1", 0, user, pass, NewTunnel(), func(s *socksServer) {
+	s, err := newSocksServerOn("127.0.0.1", 0, user, pass, NewTunnel(), user != "", func(s *socksServer) {
 		s.lan = true
 		s.allow = allow
 		s.maxSessions = shareMaxSessions

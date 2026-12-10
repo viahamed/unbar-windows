@@ -166,7 +166,7 @@ func (t *Tunnel) StartShare(port int, username, password, allowedLocalCSV string
 	}
 	allow := &shareAllowList{}
 	allow.set(allowedLocalCSV)
-	s, err := newSocksServerOn("", port, username, password, t, func(s *socksServer) {
+	s, err := newSocksServerOn("", port, username, password, t, username != "", func(s *socksServer) {
 		s.lan = true
 		s.allow = allow.allows
 		s.maxSessions = shareMaxSessions

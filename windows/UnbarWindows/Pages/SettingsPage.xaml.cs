@@ -100,9 +100,10 @@ namespace UnbarWindows.Pages
             Dispatcher.Invoke(() =>
             {
                 if (!connected && _scanRunning) StopScanUi("Disconnected — the scan stopped.");
-                // Connection state changes the LAN note (the
-                // "applies on the next connect" suffix).
+                // Connection state changes the LAN note and the auth
+                // note (the "applies on the next connect" suffix).
                 UpdateLanNote();
+                UpdateAuthNote();
             });
         }
 
@@ -121,7 +122,7 @@ namespace UnbarWindows.Pages
             ProxyPassLabel.Text = Strings.Get("f_pass");
             PassEyeButton.Content = Strings.Get("show");
             CredsSaveButton.Content = Strings.Get("save");
-            CredsNoteText.Text = Strings.Get("creds_note") + " " + Strings.Get("applies_note");
+            AuthSwitch.Content = Strings.Get("f_proxy_auth");
             LanSwitch.Content = Strings.Get("f_lan");
             UpdateLanNote();
             AutostartSwitch.Content = Strings.Get("f_autostart");
@@ -210,6 +211,8 @@ namespace UnbarWindows.Pages
             if (!ProxyPassBox.IsFocused) ProxyPassBox.Password = s.ProxyPassword ?? string.Empty;
             CredsSaveButton.IsEnabled = false;
             PassEyeButton.Content = "Show";
+            AuthSwitch.IsChecked = s.ProxyAuthEnabled;
+            UpdateAuthFields();
             LanSwitch.IsChecked = s.Lan;
             // Autostart shows the REAL state: whether the Windows
             // startup entry exists and points at this exe. If the
@@ -431,6 +434,44 @@ namespace UnbarWindows.Pages
             _state.OnLog("Proxy port changed to " + v + ". It applies on the next connect.");
         }
 
+        private void AuthSwitch_Changed(object sender, RoutedEventArgs e)
+        {
+            if (_state == null) return;
+            _state.Settings.ProxyAuth = AuthSwitch.IsChecked == true;
+            _state.SaveSettings();
+            UpdateAuthFields();
+        }
+
+        // The auth toggle greys out the credential fields when off:
+        // the stored username/password are kept (DPAPI) for
+        // re-enabling, only the requirement is lifted. The note and
+        // the LAN warning follow the toggle.
+        private void UpdateAuthFields()
+        {
+            if (_state == null || _state.Settings == null) return;
+            bool on = _state.Settings.ProxyAuthEnabled;
+            if (ProxyUserBox != null) ProxyUserBox.IsEnabled = on;
+            if (ProxyPassBox != null) ProxyPassBox.IsEnabled = on;
+            if (PassEyeButton != null) PassEyeButton.IsEnabled = on;
+            if (!on && CredsSaveButton != null) CredsSaveButton.IsEnabled = false;
+            UpdateAuthNote();
+            UpdateLanNote();
+        }
+
+        // The credentials note follows the auth toggle: ON repeats
+        // the stored-credentials note; OFF says the proxy works
+        // without a password on this computer and the saved
+        // credentials are kept. While connected, the change applies
+        // on the next connect.
+        private void UpdateAuthNote()
+        {
+            if (_state == null || _state.Settings == null || CredsNoteText == null) return;
+            string note = _state.Settings.ProxyAuthEnabled ? Strings.Get("creds_note") : Strings.Get("f_proxy_auth_off");
+            if (_connection != null && _connection.IsConnected)
+                note += " " + Strings.Get("f_lan_reconnect");
+            CredsNoteText.Text = note;
+        }
+
         private void LanSwitch_Changed(object sender, RoutedEventArgs e)
         {
             if (_state == null) return;
@@ -466,16 +507,31 @@ namespace UnbarWindows.Pages
             }
         }
 
-        // The LAN note follows the toggle: ON warns honestly that
+        // The LAN note follows the toggle and the auth toggle. LAN
+        // + auth off means the proxy is open to the whole local
+        // network — an explicit user choice, so the note says so
+        // strongly, in orange. Otherwise ON warns honestly that
         // every device on the local network can reach the proxy and
-        // that the password is the only protection (plus the one-time
-        // Windows Firewall prompt); OFF says only this computer can
-        // use it. While connected, the change applies on the next
-        // connect, so that is appended.
+        // that the password is the only protection (plus the
+        // one-time Windows Firewall prompt); OFF says only this
+        // computer can use it. While connected, the change applies
+        // on the next connect, so that is appended.
         private void UpdateLanNote()
         {
             if (_state == null || _state.Settings == null || LanNoteText == null) return;
-            string note = _state.Settings.Lan ? Strings.Get("f_lan_note_on") : Strings.Get("f_lan_note_off");
+            bool lan = _state.Settings.Lan;
+            bool authOn = _state.Settings.ProxyAuthEnabled;
+            string note;
+            if (lan && !authOn)
+            {
+                note = Strings.Get("f_lan_auth_off_warn");
+                LanNoteText.Foreground = (Brush)FindResource("BrandOrange");
+            }
+            else
+            {
+                note = lan ? Strings.Get("f_lan_note_on") : Strings.Get("f_lan_note_off");
+                LanNoteText.Foreground = (Brush)FindResource("MutedBrush");
+            }
             if (_connection != null && _connection.IsConnected)
                 note += " " + Strings.Get("f_lan_reconnect");
             LanNoteText.Text = note;
@@ -918,13 +974,17 @@ namespace UnbarWindows.Pages
         // Android's TransportTag (see BuildResolverRow). Unknown
         // transports fall through to the UDP (blue) pair; callers only
         // call this when TransportTag returned a non-empty label.
+        // TCP is solid logo orange with white text, like Android's
+        // orange buttons — not orange text on a peach tint. UDP·TCP
+        // keeps Android's own pair (orange text on the blue bg: blue
+        // is UDP, orange is TCP).
         private void TransportTagColors(string transport, out Brush bg, out Brush fg)
         {
             string t = (transport ?? string.Empty).Trim().ToLowerInvariant();
             if (t == "tcp")
             {
-                bg = (Brush)FindResource("TagOrangeBg");
-                fg = (Brush)FindResource("BrandOrange");
+                bg = (Brush)FindResource("BrandOrange");
+                fg = Brushes.White;
             }
             else if (t == "udp+tcp" || t == "udp/tcp" || t == "both")
             {

@@ -77,6 +77,13 @@ namespace UnbarWindows.Pages
                 ProxyPassBox.Password = settings.ProxyPassword;
                 CredsSaveButton.IsEnabled = false;
             }
+            // Auth off greys out the credential fields here too
+            // (the toggle itself lives in Settings): the stored
+            // values are kept, only the requirement is lifted.
+            bool authOn = settings.ProxyAuthEnabled;
+            ProxyUserBox.IsEnabled = authOn;
+            ProxyPassBox.IsEnabled = authOn;
+            if (!authOn) CredsSaveButton.IsEnabled = false;
             SocksAddrBox.Text = "socks5://127.0.0.1:" + settings.SocksPort;
             HttpAddrBox.Text = "http://127.0.0.1:" + settings.HttpPort;
             SocksPortBox.Text = settings.SocksPort.ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -90,7 +97,7 @@ namespace UnbarWindows.Pages
             ProxyUserLabel.Text = Strings.Get("proxy_user");
             ProxyPassLabel.Text = Strings.Get("proxy_pass");
             CredsSaveButton.Content = Strings.Get("save");
-            CredsNoteText.Text = Strings.Get("creds_note");
+            CredsNoteText.Text = settings.ProxyAuthEnabled ? Strings.Get("creds_note") : Strings.Get("f_proxy_auth_off");
             CopySocksButton.Content = Strings.Get("copy");
             CopyHttpButton.Content = Strings.Get("copy");
             SocksPortLabel.Text = Strings.Get("port_lbl");

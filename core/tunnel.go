@@ -2594,22 +2594,26 @@ func (t *Tunnel) DetachTun() error {
 // silently never be checked, so a user who set only a password would
 // believe the proxy is protected when it is open to any local app.
 func (t *Tunnel) StartSocks(port int, username, password string) error {
-	return t.StartSocksOn("127.0.0.1", port, username, password, false)
+	return t.StartSocksOn("127.0.0.1", port, username, password, false, username != "")
 }
 
 // StartSocksOn starts the SOCKS5 proxy on host:port. host must be a
 // loopback address ("127.0.0.1", "::1", "localhost") or "" (all
-// interfaces); lan=true requires host "" and a username+password, and
-// binds 0.0.0.0 so other devices on the local network can use the
-// proxy — the password still gates every connection (the handshake
-// refuses no-auth when credentials are set), and UDP ASSOCIATE binds
-// the address each client reached us on.
-func (t *Tunnel) StartSocksOn(host string, port int, username, password string, lan bool) error {
+// interfaces); lan=true requires host "" and binds 0.0.0.0 so other
+// devices on the local network can use the proxy, and UDP ASSOCIATE
+// binds the address each client reached us on. auth says whether the
+// shared proxy username/password is required: true means the
+// credentials must be present (an error otherwise); false means the
+// proxy runs without authentication — including in LAN mode, where
+// it is then open to the whole local network (only ever by an
+// explicit client choice; the control API only accepts auth:false
+// when the client says so explicitly).
+func (t *Tunnel) StartSocksOn(host string, port int, username, password string, lan bool, auth bool) error {
 	if password != "" && username == "" {
 		return errors.New("SOCKS password requires a username")
 	}
-	if lan && (username == "" || password == "") {
-		return errors.New("LAN mode requires proxy credentials")
+	if auth && (username == "" || password == "") {
+		return errors.New("proxy authentication requires credentials")
 	}
 	switch host {
 	case "", "127.0.0.1", "::1", "localhost":
@@ -2630,7 +2634,7 @@ func (t *Tunnel) StartSocksOn(host string, port int, username, password string, 
 	if t.socksOn {
 		return errors.New("SOCKS proxy already running")
 	}
-	s, err := newSocksServerOn(host, port, username, password, t, func(s *socksServer) {
+	s, err := newSocksServerOn(host, port, username, password, t, auth, func(s *socksServer) {
 		s.lanListen = lan
 	})
 	if err != nil {
@@ -2670,19 +2674,19 @@ func (t *Tunnel) StopSocks() error {
 // password against, so the proxy would be open while looking
 // protected.
 func (t *Tunnel) StartHTTPProxy(port int, username, password string) error {
-	return t.StartHTTPProxyOn("127.0.0.1", port, username, password, false)
+	return t.StartHTTPProxyOn("127.0.0.1", port, username, password, false, username != "")
 }
 
 // StartHTTPProxyOn starts the HTTP proxy on host:port. Same host/lan
 // contract as StartSocksOn: loopback host for loopback mode, empty
-// host + credentials for LAN mode (binds 0.0.0.0; the proxy password
-// still gates every request).
-func (t *Tunnel) StartHTTPProxyOn(host string, port int, username, password string, lan bool) error {
+// host for LAN mode (binds 0.0.0.0); auth says whether the shared
+// proxy username/password is required (see StartSocksOn).
+func (t *Tunnel) StartHTTPProxyOn(host string, port int, username, password string, lan bool, auth bool) error {
 	if password != "" && username == "" {
 		return errors.New("HTTP proxy password requires a username")
 	}
-	if lan && (username == "" || password == "") {
-		return errors.New("LAN mode requires proxy credentials")
+	if auth && (username == "" || password == "") {
+		return errors.New("proxy authentication requires credentials")
 	}
 	switch host {
 	case "", "127.0.0.1", "::1", "localhost":
@@ -2703,7 +2707,7 @@ func (t *Tunnel) StartHTTPProxyOn(host string, port int, username, password stri
 	if t.httpProxyOn {
 		return errors.New("HTTP proxy already running")
 	}
-	s, err := newHTTPProxyServerOn(host, port, username, password, t, lan)
+	s, err := newHTTPProxyServerOn(host, port, username, password, t, lan, auth)
 	if err != nil {
 		return err
 	}

@@ -58,8 +58,12 @@ type connectConfig struct {
 	// Lan is whether the proxies of this connection listen on all
 	// interfaces (0.0.0.0) instead of loopback only; BindHost is the
 	// display form ("0.0.0.0" when Lan, "127.0.0.1" otherwise).
+	// Auth is whether this connection requires the shared proxy
+	// username/password; false means the proxies run without
+	// authentication (the stored credentials are untouched).
 	Lan         bool
 	BindHost    string
+	Auth        bool
 	ConnectedAt time.Time
 }
 
@@ -408,9 +412,13 @@ type statusResponse struct {
 	// Lan reports whether the proxies listen on all interfaces
 	// (0.0.0.0) instead of loopback only; BindHost is the display
 	// form ("0.0.0.0" when Lan, "127.0.0.1" otherwise, "" when no
-	// connection has ever been made in this run).
+	// connection has ever been made in this run). Auth reports
+	// whether the live connection requires the shared proxy
+	// username/password (false: the proxies run without
+	// authentication; also false before any connect).
 	Lan              bool   `json:"lan"`
 	BindHost         string `json:"bindHost"`
+	Auth             bool   `json:"auth"`
 	UptimeMs         int64  `json:"uptimeMs"`
 	Established      bool   `json:"established"`
 	ServerSilentMs   int64  `json:"serverSilentMs"`
@@ -443,6 +451,7 @@ func (s *ControlServer) handleStatus(w http.ResponseWriter, r *http.Request) {
 		HTTPPort:       cfg.HTTPPort,
 		Lan:            cfg.Lan,
 		BindHost:       cfg.BindHost,
+		Auth:           cfg.Auth,
 		ServerSilentMs: -1,
 	}
 	if tun == nil {
@@ -519,11 +528,21 @@ type connectRequest struct {
 	ProxyPass    string `json:"proxyPass"`
 	// Lan, when true, binds the SOCKS + HTTP proxies to all
 	// interfaces (0.0.0.0) so other devices on the local network
-	// can use them; false (default) binds 127.0.0.1 only. LAN
-	// mode requires proxy credentials (see validateConnect) — an
-	// open proxy on the LAN is never started. The control API
-	// itself always stays loopback-only.
+	// can use them; false (default) binds 127.0.0.1 only. The
+	// control API itself always stays loopback-only.
 	Lan bool `json:"lan"`
+	// Auth turns the shared proxy username/password on or off.
+	// It is a pointer so an absent field means "legacy": auth is
+	// on exactly when credentials are present (both set or both
+	// empty, as before). true requires both credentials;
+	// false requires both empty, and allows the proxy to run
+	// without authentication — including in LAN mode, where the
+	// proxy is then open to the whole local network (an explicit
+	// user choice; the UI must warn strongly). The stored
+	// credentials are never touched by this flag: turning auth
+	// off only lifts the requirement, and turning it back on
+	// restores the stored username/password.
+	Auth *bool `json:"auth"`
 }
 
 // validateConnect checks the request body. It returns a fixed error
@@ -549,10 +568,26 @@ func validateConnect(req *connectRequest) error {
 	if (req.ProxyUser == "") != (req.ProxyPass == "") {
 		return errors.New("proxy username and password must both be set or both empty")
 	}
-	// LAN mode binds the proxies to all interfaces: without
-	// credentials any device on the network could use them, so
-	// credentials are mandatory (fail closed).
-	if req.Lan && (req.ProxyUser == "" || req.ProxyPass == "") {
+	// An explicit auth flag must agree with the credentials:
+	// auth:true needs both set, auth:false needs both empty.
+	// Absent (nil) means legacy: the credentials decide.
+	if req.Auth != nil {
+		if *req.Auth && req.ProxyUser == "" {
+			return errors.New("proxy credentials are required when auth is enabled")
+		}
+		if !*req.Auth && req.ProxyUser != "" {
+			return errors.New("proxy credentials must be empty when auth is disabled")
+		}
+	}
+	// LAN mode binds the proxies to all interfaces. Without
+	// credentials the proxy is open to the whole local network,
+	// so that is only allowed when the client explicitly
+	// disables auth (auth:false) — an explicit user choice, and
+	// the UI must warn strongly about it. A request that omits
+	// the flag (or enables auth) without credentials is refused
+	// (fail closed): an open LAN proxy must never start by
+	// accident, only by an explicit decision.
+	if req.Lan && req.ProxyUser == "" && (req.Auth == nil || *req.Auth) {
 		return errors.New("LAN mode requires proxy credentials")
 	}
 	for _, p := range []int{req.SocksPort, req.HTTPPort} {
@@ -642,6 +677,13 @@ func (s *ControlServer) handleConnect(w http.ResponseWriter, r *http.Request) {
 	// (host "") so other devices on the local network can use the
 	// proxies; loopback mode binds 127.0.0.1 only. The bind host
 	// shown in /v1/status is the display form ("0.0.0.0" for LAN).
+	// auth is the explicit toggle (absent in the request means
+	// legacy: on exactly when credentials are present); it is
+	// threaded through so the proxies enforce it at every layer.
+	auth := req.ProxyUser != ""
+	if req.Auth != nil {
+		auth = *req.Auth
+	}
 	bindHost := "127.0.0.1"
 	bindDisplay := "127.0.0.1"
 	if req.Lan {
@@ -649,14 +691,14 @@ func (s *ControlServer) handleConnect(w http.ResponseWriter, r *http.Request) {
 		bindDisplay = "0.0.0.0"
 	}
 	if socksPort != 0 {
-		if err := tun.StartSocksOn(bindHost, socksPort, req.ProxyUser, req.ProxyPass, req.Lan); err != nil {
+		if err := tun.StartSocksOn(bindHost, socksPort, req.ProxyUser, req.ProxyPass, req.Lan, auth); err != nil {
 			_ = tun.Stop()
 			writeError(w, http.StatusInternalServerError, s.sanitizeError(err, req.Zone, req.Pubkey, req.ProxyUser, req.ProxyPass))
 			return
 		}
 	}
 	if httpPort != 0 {
-		if err := tun.StartHTTPProxyOn(bindHost, httpPort, req.ProxyUser, req.ProxyPass, req.Lan); err != nil {
+		if err := tun.StartHTTPProxyOn(bindHost, httpPort, req.ProxyUser, req.ProxyPass, req.Lan, auth); err != nil {
 			_ = tun.Stop()
 			writeError(w, http.StatusInternalServerError, s.sanitizeError(err, req.Zone, req.Pubkey, req.ProxyUser, req.ProxyPass))
 			return
@@ -685,6 +727,7 @@ func (s *ControlServer) handleConnect(w http.ResponseWriter, r *http.Request) {
 		HTTPOn:      httpPort != 0,
 		Lan:         req.Lan,
 		BindHost:    bindDisplay,
+		Auth:        auth,
 		ConnectedAt: time.Now(),
 	}
 	s.mu.Unlock()

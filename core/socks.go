@@ -115,12 +115,18 @@ func newSocksServer(port int, username, password string, t *Tunnel) (*socksServe
 	if password != "" && username == "" {
 		return nil, errors.New("SOCKS password requires a username")
 	}
-	return newSocksServerOn("127.0.0.1", port, username, password, t, nil)
+	return newSocksServerOn("127.0.0.1", port, username, password, t, username != "", nil)
 }
 
-// newSocksServerOn is newSocksServer on any host; setup (nil for the
-// loopback proxy) configures the server before its accept loop starts.
-func newSocksServerOn(host string, port int, username, password string, t *Tunnel, setup func(*socksServer)) (*socksServer, error) {
+// newSocksServerOn is newSocksServer on any host; auth says whether
+// the shared proxy username/password is required (true means the
+// credentials must be present, false runs without authentication);
+// setup (nil for the loopback proxy) configures the server before
+// its accept loop starts.
+func newSocksServerOn(host string, port int, username, password string, t *Tunnel, auth bool, setup func(*socksServer)) (*socksServer, error) {
+	if auth && (username == "" || password == "") {
+		return nil, errors.New("proxy authentication requires credentials")
+	}
 	ln, err := net.Listen("tcp", net.JoinHostPort(host, strconv.Itoa(port)))
 	if err != nil {
 		return nil, err

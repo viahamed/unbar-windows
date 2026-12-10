@@ -72,7 +72,12 @@ namespace UnbarWindows
                 HttpPort = settings == null ? 8080 : settings.HttpPort,
                 ProxyUser = proxyUser,
                 ProxyPass = proxyPass,
-                Lan = settings != null && settings.Lan
+                Lan = settings != null && settings.Lan,
+                // The core needs the explicit flag: it is what
+                // allows LAN + no credentials (an explicit user
+                // choice); without it, empty credentials in LAN
+                // mode are refused.
+                Auth = settings == null ? true : settings.ProxyAuthEnabled
             };
         }
     }
@@ -92,6 +97,17 @@ namespace UnbarWindows
         [DataMember(Name = "proxyPassEncrypted")] public string ProxyPassEncrypted { get; set; }
         [DataMember(Name = "lan")] public bool Lan { get; set; }
         [DataMember(Name = "autostart")] public bool Autostart { get; set; }
+
+        // Whether the shared proxy username/password is required.
+        // Nullable so settings files written before this toggle
+        // existed load as null, which means ON (the old
+        // always-on behaviour). The UI always writes true/false.
+        [DataMember(Name = "proxyAuth")] public bool? ProxyAuth { get; set; }
+
+        // The effective toggle: null (old settings file) counts as
+        // ON. The stored username/password are never cleared by
+        // turning auth off — they are only not sent.
+        public bool ProxyAuthEnabled { get { return ProxyAuth != false; } }
 
         // Servers page: 1.0.5 Fastest / Auto-switch.
         [DataMember(Name = "fastest")] public bool Fastest { get; set; }
@@ -146,6 +162,7 @@ namespace UnbarWindows
             ProxyPassEncrypted = string.Empty;
             Lan = false;
             Autostart = false;
+            ProxyAuth = true;
             Fastest = false;
             AutoSwitch = true;
             TcpMode = "auto";

@@ -114,6 +114,11 @@ namespace UnbarWindows
             // interfaces (0.0.0.0) so other devices on the LAN can
             // use the proxy; false (default) binds 127.0.0.1 only.
             [DataMember(Name = "lan")] public bool Lan { get; set; }
+            // Auth: when true the core requires the shared proxy
+            // username/password; false runs both proxies without
+            // authentication (the stored credentials are kept, only
+            // the requirement is lifted). Always sent explicitly.
+            [DataMember(Name = "auth")] public bool Auth { get; set; }
         }
 
         // Thrown by the /v1/nettest and /v1/geo methods (only): it

@@ -34,7 +34,10 @@ known child PID + the port from its READY line + the token it generated.
   HTTP (8080) proxies. One user-chosen persistent pair (decision 13), never
   empty, DPAPI-stored by the UI, shared by both proxies. Delivered to the core
   inside the `/v1/connect` request body (over the authenticated loopback API),
-  never on the command line.
+  never on the command line. The pair can be switched off (Settings →
+  Local proxy, "Require a username and password for the proxy"): the
+  credentials stay stored, only the requirement is lifted, and the
+  connect carries an explicit `"auth": false`.
 
 ## Process launch (UI → core)
 
@@ -70,9 +73,9 @@ name (S3).
 | Method & path | Body / response | Notes |
 |---|---|---|
 | `GET /v1/version` | `{api:1, core:"1.0.5", soar:"v0.2.6", go:"go1.27.4", toolchain:"go-legacy-win7 1.27.4-1", os:"windows", arch:"amd64"}` | No secrets. |
-| `GET /v1/status` | Compact summary: `connected`, `state` (core state string), `serverName`, `zone`, `country`, `serverIP`, `serverCountry`, `socksOn`, `httpOn`, `socksPort`, `httpPort`, `lan`, `bindHost`, `uptimeMs`, `established`, `serverSilentMs`, `serverEverAuth`, `rttMs`, `healthyResolvers`, `totalResolvers`, `activeStreams`, `up`, `down`, `wireUp`, `wireDown` | `connected` = a Tunnel exists and has not been stopped. Derived from `Stats()` + the stored connect config. `lan`/`bindHost` report the current connection's bind: `lan:true` + `bindHost:"0.0.0.0"` when the proxies listen on all interfaces, `lan:false` + `bindHost:"127.0.0.1"` for loopback-only; before any connect they are `false`/`""`. Kept after disconnect (last connection). |
+| `GET /v1/status` | Compact summary: `connected`, `state` (core state string), `serverName`, `zone`, `country`, `serverIP`, `serverCountry`, `socksOn`, `httpOn`, `socksPort`, `httpPort`, `lan`, `bindHost`, `auth`, `uptimeMs`, `established`, `serverSilentMs`, `serverEverAuth`, `rttMs`, `healthyResolvers`, `totalResolvers`, `activeStreams`, `up`, `down`, `wireUp`, `wireDown` | `connected` = a Tunnel exists and has not been stopped. Derived from `Stats()` + the stored connect config. `lan`/`bindHost` report the current connection's bind: `lan:true` + `bindHost:"0.0.0.0"` when the proxies listen on all interfaces, `lan:false` + `bindHost:"127.0.0.1"` for loopback-only; before any connect they are `false`/`""`. `auth` reports whether the live connection requires the shared proxy username/password (`false` = the proxies run without authentication; also `false` before any connect). Kept after disconnect (last connection). |
 | `GET /v1/stats` | The core's full `Stats()` JSON, verbatim | Same fields the Android app reads. Large; poll at most once per second, less when the window is hidden. |
-| `POST /v1/connect` | Body: `{name, zone, pubkey, resolverMode, resolvers, country, tcpMode, socksPort, httpPort, proxyUser, proxyPass, lan}`. Response: `{ok:true}` or `{ok:false, error:"..."}` | Creates a **new** Tunnel (a stopped Tunnel is single-use; the core refuses to restart one). Starts the tunnel, then SOCKS, then HTTP proxy. Fails (409) if already connected. `resolverMode`: `DISCOVERY`, `BUILTIN`, or `CUSTOM`; `resolvers` is a CSV string (CUSTOM) or empty. `proxyUser`/`proxyPass` must both be set or both empty; a password without a username is rejected (core rule, 1.0.4 M1). `lan` (default `false`): when `true`, SOCKS + HTTP bind all interfaces (`0.0.0.0`) so other devices on the local network can use the proxy; when `false` they bind `127.0.0.1` only. LAN mode **requires** proxy credentials (400 otherwise) — an open proxy on the LAN is never started. The bind applies at connect time; changing it means reconnecting. The control API itself always stays loopback-only. |
+| `POST /v1/connect` | Body: `{name, zone, pubkey, resolverMode, resolvers, country, tcpMode, socksPort, httpPort, proxyUser, proxyPass, lan, auth}`. Response: `{ok:true}` or `{ok:false, error:"..."}` | Creates a **new** Tunnel (a stopped Tunnel is single-use; the core refuses to restart one). Starts the tunnel, then SOCKS, then HTTP proxy. Fails (409) if already connected. `resolverMode`: `DISCOVERY`, `BUILTIN`, or `CUSTOM`; `resolvers` is a CSV string (CUSTOM) or empty. `proxyUser`/`proxyPass` must both be set or both empty; a password without a username is rejected (core rule, 1.0.4 M1). `lan` (default `false`): when `true`, SOCKS + HTTP bind all interfaces (`0.0.0.0`) so other devices on the local network can use the proxy; when `false` they bind `127.0.0.1` only. `auth` (optional boolean): `true` requires both credentials; `false` requires both empty and runs both proxies without authentication (the stored credentials are untouched — turning auth back on restores them). Absent means legacy: auth is on exactly when credentials are present. LAN mode with `auth:false` is allowed as an explicit user choice — the proxy is then open to the whole local network, and the UI must warn strongly about it. LAN mode without credentials and without an explicit `auth:false` is refused (400): an open LAN proxy must never start by accident. The bind and the auth flag apply at connect time; changing either means reconnecting. The control API itself always stays loopback-only. |
 | `POST /v1/disconnect` | `{ok:true}` | Stops HTTP proxy, SOCKS, then the tunnel; discards the Tunnel. Idempotent — disconnecting while already disconnected is ok. |
 | `POST /v1/scan/start` | `{ok:true}` or `{ok:false, error:"..."}` | Triggers `TestResolvers` (async, one scan at a time in the core). Only the token holder can trigger it. |
 | `POST /v1/scan/stop` | `{ok:true}` | `StopScan`. |
@@ -99,15 +102,21 @@ the local network can use them as `http://<this PC's LAN IP>:8080` (HTTP) or
 SOCKS5 `<LAN IP>:1080`. The bind is decided at connect time; flipping the
 toggle while connected takes effect on the next connect.
 
-Safety rules (all fail closed):
+Safety rules:
 
-- **Credentials are mandatory in LAN mode.** A connect with `lan:true`
-  and no proxy username/password is a 400. The UI always sends the
-  shared proxy credentials (never empty), so this only ever bites a
-  hand-rolled client.
-- **Auth is unchanged.** SOCKS refuses no-auth greetings when credentials
+- **Credentials are mandatory in LAN mode — unless auth is
+  explicitly disabled.** A connect with `lan:true` and no proxy
+  username/password is a 400, *except* when the request carries
+  an explicit `"auth": false`: that is the user's deliberate
+  choice to run the proxy open on the local network, and the UI
+  must warn strongly about it (orange warning under the LAN
+  toggle). An omitted `auth` field with no credentials in LAN
+  mode is still refused: an open LAN proxy must never start by
+  accident, only by an explicit decision.
+- **Auth is unchanged when it is on.** SOCKS refuses no-auth greetings when credentials
   are set (`0x05 0xFF`); HTTP answers unauthenticated requests with 407.
-  The HTTP proxy's loopback-only peer check is skipped in LAN mode only.
+  When `auth:false`, SOCKS accepts no-auth greetings (`0x05 0x00`)
+  and HTTP never answers 407. The HTTP proxy's loopback-only peer check is skipped in LAN mode only.
 - **UDP ASSOCIATE follows the client.** In LAN mode the UDP relay binds
   the address the client reached us on and answers only that client
   (the same behaviour as the Android share mode's `lan` flag, without

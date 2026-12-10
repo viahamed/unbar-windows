@@ -56,20 +56,27 @@ type httpProxyServer struct {
 	nextID   atomic.Uint64
 	// lan, when true, means the listener is reachable from the LAN
 	// (bound to all interfaces): the loopback-only peer check in
-	// accept() is skipped. Authentication is unchanged — a username
-	// and password are still required for every request (checkAuth),
-	// and LAN mode refuses to start without them.
+	// accept() is skipped. Authentication follows the auth flag:
+	// when it is on, a username and password are required for
+	// every request (checkAuth); when it is off the proxy runs
+	// without authentication — including in LAN mode, where it is
+	// then open to the whole local network (only ever by an
+	// explicit client choice).
 	lan bool
 }
 
 func newHTTPProxyServer(port int, username, password string, t *Tunnel) (*httpProxyServer, error) {
-	return newHTTPProxyServerOn("127.0.0.1", port, username, password, t, false)
+	return newHTTPProxyServerOn("127.0.0.1", port, username, password, t, false, username != "")
 }
 
 // newHTTPProxyServerOn is newHTTPProxyServer on any host; lan=true
-// binds all interfaces and allows non-loopback peers (the proxy
-// password still gates every request).
-func newHTTPProxyServerOn(host string, port int, username, password string, t *Tunnel, lan bool) (*httpProxyServer, error) {
+// binds all interfaces and allows non-loopback peers; auth says
+// whether the shared proxy username/password is required (true
+// means the credentials must be present, false runs without
+// authentication — including in LAN mode, where the proxy is then
+// open to the whole local network, only ever by an explicit client
+// choice).
+func newHTTPProxyServerOn(host string, port int, username, password string, t *Tunnel, lan bool, auth bool) (*httpProxyServer, error) {
 	// (1.0.4, M1): a password without a username is rejected here
 	// too (StartHTTPProxy rejects it as well) — with no username
 	// there is nothing to check the password against, so the
@@ -77,8 +84,8 @@ func newHTTPProxyServerOn(host string, port int, username, password string, t *T
 	if password != "" && username == "" {
 		return nil, errors.New("HTTP proxy password requires a username")
 	}
-	if lan && (username == "" || password == "") {
-		return nil, errors.New("LAN mode requires proxy credentials")
+	if auth && (username == "" || password == "") {
+		return nil, errors.New("proxy authentication requires credentials")
 	}
 	ln, err := net.Listen("tcp", net.JoinHostPort(host, strconv.Itoa(port)))
 	if err != nil {

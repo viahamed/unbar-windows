@@ -44,6 +44,15 @@ namespace UnbarWindows
             Servers = ServerStore.Load();
             Settings = SettingsStore.Load();
             EnsureProxyCredentials();
+            // Settings files written before the auth toggle existed
+            // load ProxyAuth as null; that means ON (the old
+            // always-on behaviour). Make it explicit so nothing
+            // downstream has to guess.
+            if (Settings.ProxyAuth == null)
+            {
+                Settings.ProxyAuth = true;
+                SaveSettings();
+            }
             SelectedServerId = Servers.Count > 0 ? Servers[0].Id : 0;
             Connection = new ConnectionService(dispatcher);
             Connection.LogLine += (sender, line) => OnLog(line);
