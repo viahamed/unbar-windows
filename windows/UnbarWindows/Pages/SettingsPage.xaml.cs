@@ -95,6 +95,98 @@ namespace UnbarWindows.Pages
             if (_state == null || _state.Settings == null) return;
             AppSettings s = _state.Settings;
 
+            // Static labels (re-applied on every language change).
+            SettingsTitleText.Text = Strings.Get("nav_settings");
+            SettingsSubText.Text = Strings.Get("settings_saved");
+            ProxySectionTitle.Text = Strings.Get("set_proxy");
+            SocksPortLabel.Text = Strings.Get("f_port");
+            HttpPortLabel.Text = Strings.Get("f_hport");
+            ProxyUserLabel.Text = Strings.Get("f_user");
+            ProxyPassLabel.Text = Strings.Get("f_pass");
+            PassEyeButton.Content = Strings.Get("show");
+            CredsSaveButton.Content = Strings.Get("save");
+            CredsNoteText.Text = Strings.Get("creds_note") + " " + Strings.Get("applies_note");
+            LanSwitch.Content = Strings.Get("f_lan");
+            LanNoteText.Text = Strings.Get("f_lan_note");
+            AutostartSwitch.Content = Strings.Get("f_autostart");
+            AutostartNoteText.Text = Strings.Get("f_autostart_note");
+            ConnSectionTitle.Text = Strings.Get("set_conn");
+            TcpSwitch.Content = Strings.Get("f_tcp");
+            TcpNoteText.Text = Strings.Get("f_tcp_note");
+            DnsSizeLabel.Text = Strings.Get("f_dns_size");
+            DnsAutoChip.Content = Strings.Get("auto");
+            DnsAutoNoteText.Text = Strings.Get("f_dns_note");
+            MtuLabel.Text = Strings.Get("f_mtu");
+            MtuAutoChip.Content = Strings.Get("auto");
+            MtuNoteText.Text = Strings.Get("f_mtu_note");
+            AppliesNoteText.Text = Strings.Get("applies_note");
+            NetTestRowTitle.Text = Strings.Get("nt_title");
+            NetTestRowSub.Text = Strings.Get("nt_sub");
+            ResSectionTitle.Text = Strings.Get("set_resolvers");
+            ResListLabel.Text = Strings.Get("res_list");
+            ResModeBuiltinChip.Content = Strings.Get("res_builtin");
+            ResModeCustomChip.Content = Strings.Get("res_custom");
+            ResModeImportChip.Content = Strings.Get("res_import");
+            CustomListLabel.Text = Strings.Get("f_custom_list");
+            CustomHintText.Text = Strings.Get("res_custom_hint");
+            ImportButton.Content = Strings.Get("f_import_btn");
+            ScanOverLabel.Text = Strings.Get("f_scan_over");
+            ScanOverNoteText.Text = Strings.Get("scan_over_note");
+            ResRememberText.Text = Strings.Get("res_remember");
+            ScanButton.Content = Strings.Get("scan_btn");
+            ScanStopButton.Content = Strings.Get("scan_stop");
+            ScanPauseButton.Content = _scanPaused ? Strings.Get("scan_resume") : Strings.Get("scan_pause");
+            ScanCopyAllButton.Content = Strings.Get("copy_all");
+            Step1Name.Text = "1. " + Strings.Get("scan_s1");
+            Step2Name.Text = "2. " + Strings.Get("scan_s2");
+            Step3Name.Text = "3. " + Strings.Get("scan_s3");
+            RoutingSectionTitle.Text = Strings.Get("set_routing");
+            BypassSwitch.Content = Strings.Get("f_bypass");
+            BypassNoteText.Text = Strings.Get("f_bypass_note");
+            GeoVerLabel.Text = Strings.Get("geo_ver") + ":";
+            GeoUpdatedLabel.Text = Strings.Get("geo_updated") + ":";
+            GeoUpdateButton.Content = Strings.Get("geo_update_btn");
+            GeoNoteText.Text = Strings.Get("f_geo_note");
+            BypassListLabel.Text = Strings.Get("f_bypass_list");
+            BypassHintText.Text = Strings.Get("f_bypass_list_sub");
+            BwTitleText.Text = Strings.Get("f_bw_title");
+            BwDownLabel.Text = Strings.Get("f_bw_down");
+            BwUpLabel.Text = Strings.Get("f_bw_up");
+            BwNoteText.Text = Strings.Get("f_bw_sub");
+            AppearanceTitle.Text = Strings.Get("set_appearance");
+            LangLabel.Text = Strings.Get("f_lang");
+            LangNoteText.Text = Strings.Get("lang_system_note");
+            ThemeLabel.Text = Strings.Get("f_theme");
+            ThemeSystemChip.Content = Strings.Get("theme_system");
+            ThemeLightChip.Content = Strings.Get("theme_light");
+            ThemeDarkChip.Content = Strings.Get("theme_dark");
+            ThemeNoteText.Text = Strings.Get("theme_note");
+            SpeedTraySwitch.Content = Strings.Get("f_speed_tray");
+            LogsSwitch.Content = Strings.Get("f_logs");
+            LogsNoteText.Text = Strings.Get("f_logs_sub");
+            LogsSectionTitle.Text = Strings.Get("set_logs");
+            LogsRowTitle.Text = Strings.Get("f_logs");
+            PathsRowTitle.Text = Strings.Get("saved_paths");
+            PathsRowSub.Text = Strings.Get("paths_sub");
+            HistoryRowTitle.Text = Strings.Get("hist_title");
+            HistoryRowSub.Text = Strings.Get("hist_sub");
+            UpdateRowTitle.Text = Strings.Get("f_update");
+            UpdateRowSub.Text = Strings.F("upd_row_sub", "v", UpdateChecker.CurrentVersion);
+            OpenReleaseButton.Content = Strings.Get("upd_open");
+            GeoRowTitle.Text = Strings.Get("geo_title");
+            GeoRowSub.Text = Strings.Get("geo_row_sub");
+            PathsIntroText.Text = Strings.Get("paths_intro");
+            PathsEmptyText.Text = Strings.Get("saved_empty");
+            PathsCopyAllButton.Content = Strings.Get("copy_all");
+            BackButton.Content = Strings.IsPersian ? Strings.Get("back") + " ›" : "‹ " + Strings.Get("back");
+            string chevron = Strings.IsPersian ? "‹" : "›";
+            NetTestChevron.Text = chevron;
+            LogsChevron.Text = chevron;
+            PathsChevron.Text = chevron;
+            HistoryChevron.Text = chevron;
+            UpdateChevron.Text = chevron;
+            GeoChevron.Text = chevron;
+
             // Do not overwrite a field the user is typing in.
             if (!SocksPortBox.IsFocused) SocksPortBox.Text = s.SocksPort.ToString(System.Globalization.CultureInfo.InvariantCulture);
             if (!HttpPortBox.IsFocused) HttpPortBox.Text = s.HttpPort.ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -119,13 +211,15 @@ namespace UnbarWindows.Pages
             ScanUdpTcpChip.IsEnabled = !_scanRunning;
 
             BypassSwitch.IsChecked = s.BypassEnabled;
-            GeoVersionText.Text = string.IsNullOrWhiteSpace(s.GeoVersion) ? "Not downloaded yet" : s.GeoVersion;
+            GeoVersionText.Text = string.IsNullOrWhiteSpace(s.GeoVersion) ? Strings.Get("geo_not_downloaded") : s.GeoVersion;
             GeoUpdatedText.Text = string.IsNullOrWhiteSpace(s.GeoUpdated) ? "—" : s.GeoUpdated;
             if (!BypassBox.IsFocused) BypassBox.Text = s.BypassList ?? string.Empty;
             if (!BwDownBox.IsFocused) BwDownBox.Text = s.BwDown.ToString(System.Globalization.CultureInfo.InvariantCulture);
             if (!BwUpBox.IsFocused) BwUpBox.Text = s.BwUp.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
-            PaintChipGroup(s.Language, LangEnChip, LangFaChip);
+            // Language chips paint the effective language: the
+            // stored default is "system", which matches neither chip.
+            PaintChipGroup(Strings.EffectiveLanguage, LangEnChip, LangFaChip);
             PaintChipGroup(s.Theme, ThemeSystemChip, ThemeLightChip, ThemeDarkChip);
             SpeedTraySwitch.IsChecked = s.SpeedTray;
             LogsSwitch.IsChecked = s.LogsEnabled;
@@ -154,12 +248,12 @@ namespace UnbarWindows.Pages
                 MainView.Visibility = Visibility.Visible;
                 return;
             }
-            string title = "Settings";
-            if (sub == "nettest") title = "Network test";
-            else if (sub == "logs") title = "Logs";
-            else if (sub == "history") title = "Connection history";
-            else if (sub == "geo") title = "Geo bypass details";
-            else if (sub == "paths") title = "Saved paths";
+            string title = Strings.Get("nav_settings");
+            if (sub == "nettest") title = Strings.Get("nt_title");
+            else if (sub == "logs") title = Strings.Get("f_logs");
+            else if (sub == "history") title = Strings.Get("hist_title");
+            else if (sub == "geo") title = Strings.Get("geo_title");
+            else if (sub == "paths") title = Strings.Get("saved_paths");
             else
             {
                 // Unknown sub-page: fall back to the main list rather
@@ -207,8 +301,8 @@ namespace UnbarWindows.Pages
         {
             if (chip == null) return;
             chip.Background = selected
-                ? new SolidColorBrush((Color)ColorConverter.ConvertFromString("#F7853A"))
-                : new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FFFFFF"));
+                ? (Brush)chip.FindResource("BrandOrange")
+                : (Brush)chip.FindResource("SurfaceBrush");
             chip.Foreground = selected ? Brushes.White : (Brush)chip.FindResource("TextBrush");
         }
 
@@ -239,10 +333,10 @@ namespace UnbarWindows.Pages
             string mode = CurrentListKey();
             CustomListPanel.Visibility = mode == "custom" ? Visibility.Visible : Visibility.Collapsed;
             ImportPanel.Visibility = mode == "import" ? Visibility.Visible : Visibility.Collapsed;
-            if (mode == "builtin") ResModeNoteText.Text = "Built-in: the resolvers bundled with the app.";
-            else if (mode == "custom") ResModeNoteText.Text = "Custom: the scan runs over your own list below.";
-            else ResModeNoteText.Text = "Import: the scan runs over the resolvers imported from your file.";
-            SavedTitleText.Text = "Saved resolvers · " + (mode == "builtin" ? "Built-in" : mode == "custom" ? "Custom" : "Import");
+            if (mode == "builtin") ResModeNoteText.Text = Strings.Get("res_mode_builtin");
+            else if (mode == "custom") ResModeNoteText.Text = Strings.Get("res_mode_custom");
+            else ResModeNoteText.Text = Strings.Get("res_mode_import");
+            SavedTitleText.Text = Strings.Get("f_saved_res") + " · " + (mode == "builtin" ? Strings.Get("res_builtin") : mode == "custom" ? Strings.Get("res_custom") : Strings.Get("res_import"));
         }
 
         // ---- (1) Local proxy ----
@@ -264,11 +358,11 @@ namespace UnbarWindows.Pages
             string pass = ProxyPassBox.Password ?? string.Empty;
             if (string.IsNullOrEmpty(pass))
             {
-                MessageBox.Show("No password is set yet.", "Unbar",
+                MessageBox.Show(Strings.Get("show_pass_none"), "Unbar",
                     MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
-            MessageBox.Show("Proxy password:\n" + pass + "\n\nIt is shown only here and is never written to a file or a log.",
+            MessageBox.Show(Strings.F("show_pass_msg", "p", pass),
                 "Unbar — proxy password", MessageBoxButton.OK, MessageBoxImage.Information);
         }
 
@@ -278,7 +372,7 @@ namespace UnbarWindows.Pages
             string pass = ProxyPassBox.Password;
             if (string.IsNullOrWhiteSpace(user) || string.IsNullOrWhiteSpace(pass))
             {
-                MessageBox.Show("The proxy username and password must not be empty.",
+                MessageBox.Show(Strings.Get("cred_empty"),
                     "Unbar", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
@@ -299,7 +393,7 @@ namespace UnbarWindows.Pages
             {
                 box.Text = (socks ? _state.Settings.SocksPort : _state.Settings.HttpPort)
                     .ToString(System.Globalization.CultureInfo.InvariantCulture);
-                MessageBox.Show("Invalid port (1–65535); the previous value was kept.",
+                MessageBox.Show(Strings.Get("port_invalid"),
                     "Unbar", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
@@ -329,7 +423,7 @@ namespace UnbarWindows.Pages
             if (_state == null) return;
             _state.Settings.TcpMode = TcpSwitch.IsChecked == true ? "on" : "auto";
             _state.SaveSettings();
-            AppliesNoteText.Text = "TCP mode set to " + _state.Settings.TcpMode + ". It applies on the next connect.";
+            AppliesNoteText.Text = Strings.F("applies_tcp", "v", _state.Settings.TcpMode == "on" ? Strings.Get("f_tcp") : Strings.Get("auto"));
         }
 
         private void DnsChip_Click(object sender, RoutedEventArgs e)
@@ -339,7 +433,7 @@ namespace UnbarWindows.Pages
             _state.Settings.DnsSize = chip.Tag.ToString();
             _state.SaveSettings();
             PaintChipGroup(_state.Settings.DnsSize, DnsAutoChip, Dns512Chip, Dns752Chip, Dns992Chip, Dns1232Chip);
-            AppliesNoteText.Text = "DNS answer size set to " + _state.Settings.DnsSize + ". It applies on the next connect.";
+            AppliesNoteText.Text = Strings.F("applies_dns", "v", _state.Settings.DnsSize == "auto" ? Strings.Get("auto") : _state.Settings.DnsSize);
         }
 
         private void MtuChip_Click(object sender, RoutedEventArgs e)
@@ -349,7 +443,7 @@ namespace UnbarWindows.Pages
             _state.Settings.Mtu = chip.Tag.ToString();
             _state.SaveSettings();
             PaintChipGroup(_state.Settings.Mtu, MtuAutoChip, Mtu1280Chip, Mtu1400Chip, Mtu1500Chip);
-            AppliesNoteText.Text = "MTU set to " + _state.Settings.Mtu + ". It applies on the next connect.";
+            AppliesNoteText.Text = Strings.F("applies_mtu", "v", _state.Settings.Mtu == "auto" ? Strings.Get("auto") : _state.Settings.Mtu);
         }
 
         private void NetTestRowButton_Click(object sender, RoutedEventArgs e)
@@ -391,8 +485,8 @@ namespace UnbarWindows.Pages
             List<string> valid;
             int invalid;
             ResolverText.Parse(CustomBox.Text ?? string.Empty, out valid, out invalid);
-            CustomCheckText.Text = valid.Count + " valid resolver" + (valid.Count == 1 ? "" : "s") +
-                (invalid > 0 ? ", " + invalid + " invalid (dropped on save)" : "") + ".";
+            CustomCheckText.Text = Strings.F(valid.Count == 1 ? "res_valid_1" : "res_valid_n", "n", Strings.FaNum(valid.Count.ToString(System.Globalization.CultureInfo.InvariantCulture))) +
+                (invalid > 0 ? ", " + Strings.F("res_invalid_n", "n", Strings.FaNum(invalid.ToString(System.Globalization.CultureInfo.InvariantCulture))) : "") + ".";
         }
 
         private void CustomBox_LostFocus(object sender, RoutedEventArgs e)
@@ -432,7 +526,7 @@ namespace UnbarWindows.Pages
             ResolverText.Parse(text, out valid, out invalid);
             if (valid.Count == 0)
             {
-                ImportStatusText.Text = "No valid resolver addresses found in that file.";
+                ImportStatusText.Text = Strings.Get("import_empty");
                 return;
             }
             if (_state.Settings.SavedPools == null) _state.Settings.SavedPools = new Dictionary<string, string>();
@@ -442,9 +536,10 @@ namespace UnbarWindows.Pages
             PaintChipGroup("import", ResModeBuiltinChip, ResModeCustomChip, ResModeImportChip);
             UpdateResolverModePanels();
             RefreshSavedList();
-            ImportStatusText.Text = "Imported " + valid.Count + " resolver" + (valid.Count == 1 ? "" : "s") +
-                " from " + Path.GetFileName(dialog.FileName) +
-                (invalid > 0 ? " (" + invalid + " invalid lines ignored)" : "") + ".";
+            string inv = invalid > 0 ? Strings.F("import_invalid", "n", Strings.FaNum(invalid.ToString(System.Globalization.CultureInfo.InvariantCulture))) : string.Empty;
+            ImportStatusText.Text = Strings.F(valid.Count == 1 ? "import_done_1" : "import_done_n",
+                "n", Strings.FaNum(valid.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+                "f", Path.GetFileName(dialog.FileName), "inv", inv);
             await Task.FromResult(0).ConfigureAwait(false);
         }
 
@@ -454,14 +549,14 @@ namespace UnbarWindows.Pages
         {
             if (_connection == null || !_connection.IsConnected)
             {
-                ScanStatusText.Text = "Connect first — the scan needs a connection so the core can vet resolvers through the tunnel.";
+                ScanStatusText.Text = Strings.Get("scan_no_conn");
                 return;
             }
             if (_scanRunning) return;
             bool ok = await _connection.ScanStartAsync().ConfigureAwait(false);
             if (!ok)
             {
-                Dispatcher.Invoke(() => { ScanStatusText.Text = "Could not start the scan. See the log for details."; });
+                Dispatcher.Invoke(() => { ScanStatusText.Text = Strings.Get("scan_start_fail"); });
                 return;
             }
             _scanRunning = true;
@@ -473,7 +568,7 @@ namespace UnbarWindows.Pages
             _scanTotal = 0;
             Dispatcher.Invoke(() =>
             {
-                ScanStatusText.Text = "Scanning…";
+                ScanStatusText.Text = Strings.Get("scan_scanning");
                 StepperPanel.Visibility = Visibility.Visible;
                 UpdateScanButtons();
                 UpdateStepper();
@@ -485,7 +580,7 @@ namespace UnbarWindows.Pages
         private async void ScanStopButton_Click(object sender, RoutedEventArgs e)
         {
             if (_connection != null) await _connection.ScanStopAsync().ConfigureAwait(false);
-            StopScanUi("Scan stopped — results found so far are kept.");
+            StopScanUi(Strings.Get("scan_stopped"));
         }
 
         private async void ScanPauseButton_Click(object sender, RoutedEventArgs e)
@@ -499,13 +594,13 @@ namespace UnbarWindows.Pages
                 // ScanStopAsync, for pause/resume to work.
                 await _connection.ScanResumeAsync().ConfigureAwait(false);
                 _scanPaused = false;
-                ScanStatusText.Text = "Scanning…";
+                ScanStatusText.Text = Strings.Get("scan_scanning");
             }
             else
             {
                 await _connection.ScanPauseAsync().ConfigureAwait(false);
                 _scanPaused = true;
-                ScanStatusText.Text = "Paused.";
+                ScanStatusText.Text = Strings.Get("scan_paused");
             }
             UpdateScanButtons();
         }
@@ -558,13 +653,14 @@ namespace UnbarWindows.Pages
                 _scanRunning = false;
                 _scanTimer.Stop();
                 SaveCurrentPool();
-                ScanStatusText.Text = "Scan finished: " + _scanResponding + " responding, " +
-                    _scanVerified + " Soar-verified.";
+                ScanStatusText.Text = Strings.F("scan_finished",
+                    "r", Strings.FaNum(_scanResponding.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+                    "v", Strings.FaNum(_scanVerified.ToString(System.Globalization.CultureInfo.InvariantCulture)));
             }
             else if (scan.Running)
             {
-                ScanStatusText.Text = scan.Paused ? "Paused."
-                    : _scanResponding > 0 ? _scanResponding + " responding…" : "Scanning…";
+                ScanStatusText.Text = scan.Paused ? Strings.Get("scan_paused")
+                    : _scanResponding > 0 ? Strings.F("scan_responding", "n", Strings.FaNum(_scanResponding.ToString(System.Globalization.CultureInfo.InvariantCulture))) : Strings.Get("scan_scanning");
             }
             UpdateScanButtons();
             UpdateStepper();
@@ -585,7 +681,7 @@ namespace UnbarWindows.Pages
             ScanButton.Visibility = _scanRunning ? Visibility.Collapsed : Visibility.Visible;
             ScanStopButton.Visibility = _scanRunning ? Visibility.Visible : Visibility.Collapsed;
             ScanPauseButton.Visibility = _scanRunning ? Visibility.Visible : Visibility.Collapsed;
-            ScanPauseButton.Content = _scanPaused ? "Resume" : "Pause";
+            ScanPauseButton.Content = _scanPaused ? Strings.Get("scan_resume") : Strings.Get("scan_pause");
             ScanUdpChip.IsEnabled = !_scanRunning;
             ScanUdpTcpChip.IsEnabled = !_scanRunning;
         }
@@ -604,12 +700,14 @@ namespace UnbarWindows.Pages
             string s3 = _scanFinished ? "done" : (_scanVerified > 0 ? "active" : "pending");
             PaintStep(Step1Mark, Step1Name, Step1Stat, s1,
                 _scanResponding > 0
-                    ? _scanResponding + " responding" + (_scanTotal > 0 ? " of " + _scanTotal : "")
-                    : "screening resolvers…");
+                    ? (_scanTotal > 0
+                        ? Strings.F("step_responding", "n", Strings.FaNum(_scanResponding.ToString(System.Globalization.CultureInfo.InvariantCulture)), "m", Strings.FaNum(_scanTotal.ToString(System.Globalization.CultureInfo.InvariantCulture)))
+                        : Strings.F("scan_responding", "n", Strings.FaNum(_scanResponding.ToString(System.Globalization.CultureInfo.InvariantCulture))))
+                    : Strings.Get("step_screening"));
             PaintStep(Step2Mark, Step2Name, Step2Stat, s2,
-                _scanVerified > 0 ? _scanVerified + " verified" : (_scanResponding > 0 ? "vetting…" : string.Empty));
+                _scanVerified > 0 ? Strings.F("step_verified", "n", Strings.FaNum(_scanVerified.ToString(System.Globalization.CultureInfo.InvariantCulture))) : (_scanResponding > 0 ? Strings.Get("step_vetting") : string.Empty));
             PaintStep(Step3Mark, Step3Name, Step3Stat, s3,
-                _scanFinished ? "Saved " + _lastScanRows.Count + " resolver" + (_lastScanRows.Count == 1 ? "" : "s") + " for this list" : string.Empty);
+                _scanFinished ? Strings.F(_lastScanRows.Count == 1 ? "step_saved_1" : "step_saved_n", "n", Strings.FaNum(_lastScanRows.Count.ToString(System.Globalization.CultureInfo.InvariantCulture))) : string.Empty);
         }
 
         private static void PaintStep(TextBlock mark, TextBlock name, TextBlock stat, string state, string statText)
@@ -618,22 +716,22 @@ namespace UnbarWindows.Pages
             if (state == "done")
             {
                 mark.Text = "✓";
-                mark.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#F7853A"));
-                name.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#172338"));
+                mark.Foreground = (Brush)mark.FindResource("BrandOrange");
+                name.Foreground = (Brush)name.FindResource("TextBrush");
                 name.FontWeight = FontWeights.SemiBold;
             }
             else if (state == "active")
             {
                 mark.Text = "●";
-                mark.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#F7853A"));
-                name.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#172338"));
+                mark.Foreground = (Brush)mark.FindResource("BrandOrange");
+                name.Foreground = (Brush)name.FindResource("TextBrush");
                 name.FontWeight = FontWeights.SemiBold;
             }
             else
             {
                 mark.Text = "○";
-                mark.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#8A94A6"));
-                name.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#5B6B82"));
+                mark.Foreground = (Brush)mark.FindResource("GreyBrush");
+                name.Foreground = (Brush)name.FindResource("MutedBrush");
                 name.FontWeight = FontWeights.Normal;
             }
             if (stat != null) stat.Text = statText ?? string.Empty;
@@ -709,7 +807,7 @@ namespace UnbarWindows.Pages
 
             var ms = new TextBlock
             {
-                Text = row.RttMs >= 0 ? row.RttMs + " ms" : "—",
+                Text = row.RttMs >= 0 ? Strings.FaNum(row.RttMs.ToString(System.Globalization.CultureInfo.InvariantCulture)) + " ms" : "—",
                 FontSize = 12,
                 Foreground = (Brush)FindResource("MutedBrush"),
                 VerticalAlignment = VerticalAlignment.Center,
@@ -720,7 +818,7 @@ namespace UnbarWindows.Pages
 
             var copy = new Button
             {
-                Content = "Copy",
+                Content = Strings.Get("copy"),
                 Style = (Style)FindResource("OutlineButton"),
                 Tag = row.Addr
             };
@@ -763,13 +861,13 @@ namespace UnbarWindows.Pages
             foreach (ScanRow row in RowsForCurrentList()) lines.Add(row.Addr);
             if (lines.Count == 0)
             {
-                ScanStatusText.Text = "Nothing to copy yet — run a scan while connected.";
+                ScanStatusText.Text = Strings.Get("copy_nothing");
                 return;
             }
             try
             {
                 Clipboard.SetText(string.Join(Environment.NewLine, lines.ToArray()));
-                ScanStatusText.Text = "Copied " + lines.Count + " resolver" + (lines.Count == 1 ? "" : "s") + ".";
+                ScanStatusText.Text = Strings.F(lines.Count == 1 ? "copied_1" : "copied_n", "n", Strings.FaNum(lines.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)));
             }
             catch (Exception ex)
             {
@@ -798,7 +896,7 @@ namespace UnbarWindows.Pages
         private async void GeoUpdateButton_Click(object sender, RoutedEventArgs e)
         {
             GeoUpdateButton.IsEnabled = false;
-            GeoStatusText.Text = "Checking…";
+            GeoStatusText.Text = Strings.Get("geo_checking");
             string message = await GeoUpdateHelper.RequestUpdateAsync(_state).ConfigureAwait(false);
             Dispatcher.Invoke(() =>
             {
@@ -824,7 +922,7 @@ namespace UnbarWindows.Pages
             {
                 box.Text = (down ? _state.Settings.BwDown : _state.Settings.BwUp)
                     .ToString(System.Globalization.CultureInfo.InvariantCulture);
-                MessageBox.Show("Bandwidth caps are KB/s, 0 = unlimited.",
+                MessageBox.Show(Strings.Get("bw_invalid"),
                     "Unbar", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
@@ -840,7 +938,7 @@ namespace UnbarWindows.Pages
             if (chip == null || chip.Tag == null) return;
             _state.Settings.Language = chip.Tag.ToString();
             _state.SaveSettings();
-            PaintChipGroup(_state.Settings.Language, LangEnChip, LangFaChip);
+            PaintChipGroup(Strings.EffectiveLanguage, LangEnChip, LangFaChip);
         }
 
         private void ThemeChip_Click(object sender, RoutedEventArgs e)
@@ -850,8 +948,10 @@ namespace UnbarWindows.Pages
             _state.Settings.Theme = chip.Tag.ToString();
             _state.SaveSettings();
             PaintChipGroup(_state.Settings.Theme, ThemeSystemChip, ThemeLightChip, ThemeDarkChip);
-            // Light is the current palette; Dark is stored but not
-            // applied yet (TODO in the shell/theme step).
+            // Apply at once: ThemeManager repaints the shared brushes,
+            // so every page (and the tray menu, via ThemeChanged)
+            // follows immediately — no restart.
+            ThemeManager.Apply(_state.Settings.Theme);
         }
 
         private void SpeedTraySwitch_Changed(object sender, RoutedEventArgs e)
@@ -900,7 +1000,7 @@ namespace UnbarWindows.Pages
             Dispatcher.Invoke(() =>
             {
                 UpdateRowButton.IsEnabled = false;
-                UpdateResultText.Text = "Checking for updates…";
+                UpdateResultText.Text = Strings.Get("upd_checking");
                 OpenReleaseButton.Visibility = Visibility.Collapsed;
             });
             UpdateChecker.CheckResult result = await UpdateChecker.CheckAsync().ConfigureAwait(false);
@@ -915,14 +1015,12 @@ namespace UnbarWindows.Pages
                 if (result.UpdateAvailable)
                 {
                     _releaseUrl = result.ReleaseUrl;
-                    UpdateResultText.Text = "A newer version is available: " + result.LatestVersion +
-                        " (installed: " + UpdateChecker.CurrentVersion + "). The app never updates itself — download it from the release page.";
+                    UpdateResultText.Text = Strings.F("upd_new", "v", result.LatestVersion);
                     OpenReleaseButton.Visibility = Visibility.Visible;
                 }
                 else
                 {
-                    UpdateResultText.Text = "You have the latest version (" + UpdateChecker.CurrentVersion +
-                        "). Latest release checked just now: " + result.LatestTag + ".";
+                    UpdateResultText.Text = Strings.F("upd_latest", "v", UpdateChecker.CurrentVersion);
                 }
             });
         }

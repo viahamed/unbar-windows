@@ -2,6 +2,7 @@ using System;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Media;
 
 namespace UnbarWindows.Pages
@@ -80,7 +81,35 @@ namespace UnbarWindows.Pages
             HttpAddrBox.Text = "http://127.0.0.1:" + settings.HttpPort;
             SocksPortBox.Text = settings.SocksPort.ToString(System.Globalization.CultureInfo.InvariantCulture);
             HttpPortBox.Text = settings.HttpPort.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            ProxyStateText.Text = _connection != null && _connection.IsConnected ? "Running" : "Stopped";
+            ProxyStateText.Text = _connection != null && _connection.IsConnected ? Strings.Get("proxy_running") : Strings.Get("proxy_stopped");
+            // Static labels (re-applied on every language change).
+            NoServerText.Text = Strings.Get("no_server");
+            NoServerAddButton.Content = Strings.Get("add_server_t");
+            ProxyCardTitle.Text = Strings.Get("proxy_card");
+            CredsSwitch.Content = Strings.Get("creds_show");
+            ProxyUserLabel.Text = Strings.Get("proxy_user");
+            ProxyPassLabel.Text = Strings.Get("proxy_pass");
+            CredsSaveButton.Content = Strings.Get("save");
+            CredsNoteText.Text = Strings.Get("creds_note");
+            CopySocksButton.Content = Strings.Get("copy");
+            CopyHttpButton.Content = Strings.Get("copy");
+            SocksPortLabel.Text = Strings.Get("port_lbl");
+            HttpPortLabel.Text = Strings.Get("port_lbl");
+            TelegramProxyButton.Content = Strings.Get("tgproxy_set");
+            ScanCardTitle.Text = Strings.Get("resolvers_title");
+            ScanButton.Content = Strings.Get("scan_btn");
+            ScanStopButton.Content = Strings.Get("scan_stop");
+            ScanPauseButton.Content = _scanPaused ? Strings.Get("scan_resume") : Strings.Get("scan_pause");
+            DownLabel.Text = Strings.Get("sp_down");
+            UpLabel.Text = Strings.Get("sp_up");
+            RttLabel.Text = Strings.Get("latency");
+            ResolversLabel.Text = Strings.Get("resolvers_active");
+            QualityLabel.Text = Strings.Get("quality");
+            SessionLabel.Text = Strings.Get("session_total");
+            UptimeLabel.Text = Strings.Get("conn_time");
+            StreamsLabel.Text = Strings.Get("streams");
+            TodayLabel.Text = Strings.Get("usage_today");
+            MonthLabel.Text = Strings.Get("usage_month");
             UpdateScanChips();
             UpdateConnectButton();
         }
@@ -99,7 +128,7 @@ namespace UnbarWindows.Pages
         {
             Dispatcher.Invoke(() =>
             {
-                ProxyStateText.Text = connected ? "Running" : "Stopped";
+                ProxyStateText.Text = connected ? Strings.Get("proxy_running") : Strings.Get("proxy_stopped");
                 UpdateConnectButton();
                 if (!connected) ClearStats();
             });
@@ -118,18 +147,50 @@ namespace UnbarWindows.Pages
         {
             bool connected = _connection != null && _connection.IsConnected;
             bool connecting = _connection != null && _connection.IsConnecting;
-            ConnectButton.Content = connected ? "Disconnect" : connecting ? "Connecting…" : "Connect";
+            ConnectButton.Content = connected ? Strings.Get("tray_disconnect")
+                : connecting ? DisplayStatusLabels.Label(DisplayStatus.Connecting, Strings.IsPersian)
+                : Strings.Get("tray_connect");
             ConnectButton.IsEnabled = !connecting;
             ConnectButton.Background = connected
-                ? new SolidColorBrush((Color)ColorConverter.ConvertFromString("#8A94A6"))
-                : new SolidColorBrush((Color)ColorConverter.ConvertFromString("#F7853A"));
+                ? (Brush)FindResource("GreyBrush")
+                : (Brush)FindResource("BrandOrange");
         }
 
         private void ClearStats()
         {
-            DownText.Text = "—"; UpText.Text = "—"; RttText.Text = "—";
-            ResolversText.Text = "—"; QualityText.Text = "—"; SessionText.Text = "—";
-            UptimeText.Text = "—"; StreamsText.Text = "—"; TodayText.Text = "—"; MonthText.Text = "—";
+            SetEmpty(DownNumber, DownUnit); SetEmpty(UpNumber, UpUnit); SetEmpty(RttNumber, RttUnit);
+            SetEmpty(SessionNumber, SessionUnit); SetEmpty(TodayNumber, TodayUnit); SetEmpty(MonthNumber, MonthUnit);
+            ResolversText.Text = "—"; UptimeText.Text = "—"; StreamsText.Text = "—";
+            UpdateQualityBar();
+        }
+
+        private static void SetEmpty(Run number, Run unit)
+        {
+            number.Text = "—";
+            unit.Text = string.Empty;
+        }
+
+        // Five-segment quality bar (Android QualityStatCard): lit
+        // segments from the 0-100 score — >=80: 5, >=60: 4, >=40: 3,
+        // >=20: 2, else 1. No shield icon (WPF never shows one), no
+        // word, no number — the bar alone shows the quality. Score
+        // -1 (disconnected / no live verified path) shows "—".
+        private void UpdateQualityBar()
+        {
+            int score = _connection != null ? _connection.QualityScore : -1;
+            if (score < 0)
+            {
+                QualityBar.Visibility = Visibility.Collapsed;
+                QualityEmptyText.Visibility = Visibility.Visible;
+                return;
+            }
+            QualityBar.Visibility = Visibility.Visible;
+            QualityEmptyText.Visibility = Visibility.Collapsed;
+            int lit = score >= 80 ? 5 : score >= 60 ? 4 : score >= 40 ? 3 : score >= 20 ? 2 : 1;
+            Border[] segs = { QualitySeg0, QualitySeg1, QualitySeg2, QualitySeg3, QualitySeg4 };
+            Brush onBrush = (Brush)FindResource("BrandOrange");
+            Brush offBrush = (Brush)FindResource("SurfaceVariantBrush");
+            for (int i = 0; i < segs.Length; i++) segs[i].Background = i < lit ? onBrush : offBrush;
         }
 
         // ---- Status ----
@@ -142,23 +203,16 @@ namespace UnbarWindows.Pages
         private void ApplyStatus(ControlApiClient.StatusInfo status)
         {
             DisplayStatus display = _connection.CurrentDisplay;
-            StatusPillText.Text = DisplayStatusLabels.Label(display, false);
-            string color;
+            StatusPillText.Text = DisplayStatusLabels.Label(display, Strings.IsPersian);
+            Brush pillBrush;
             switch (display.GetTone())
             {
-                case DisplayStatusTone.Blue: color = "#1A5BAA"; break;
-                case DisplayStatusTone.Orange: color = "#F7853A"; break;
-                default: color = "#8A94A6"; break;
+                case DisplayStatusTone.Blue: pillBrush = (Brush)FindResource("BrandBlue"); break;
+                case DisplayStatusTone.Orange: pillBrush = (Brush)FindResource("BrandOrange"); break;
+                default: pillBrush = (Brush)FindResource("GreyBrush"); break;
             }
-            StatusPill.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString(color));
-            StatusText.Text = display == DisplayStatus.ProxyReady ? "Proxy ready"
-                : display == DisplayStatus.Disconnected ? "Disconnected"
-                : display == DisplayStatus.Connecting ? "Connecting…"
-                : display == DisplayStatus.Authenticating ? "Authenticating…"
-                : display == DisplayStatus.NotAnswering ? "Server not responding"
-                : display == DisplayStatus.Blocked ? "Traffic blocked"
-                : display == DisplayStatus.Reconnecting ? "Reconnecting…"
-                : "Disconnected";
+            StatusPill.Background = pillBrush;
+            StatusText.Text = DisplayStatusLabels.Label(display, Strings.IsPersian);
             if (!string.IsNullOrWhiteSpace(status.ServerIP))
             {
                 ServerText.Text = (_state.SelectedServer != null ? _state.SelectedServer.Name + " · " : "") +
@@ -167,23 +221,28 @@ namespace UnbarWindows.Pages
             }
             if (display.IsProblem())
             {
-                DownText.Text = "—"; UpText.Text = "—";
+                SetEmpty(DownNumber, DownUnit); SetEmpty(UpNumber, UpUnit);
             }
             else
             {
-                DownText.Text = FormatBytes(status.Down) + "/s";
-                UpText.Text = FormatBytes(status.Up) + "/s";
+                SetValue(DownNumber, DownUnit, status.Down, perSecond: true);
+                SetValue(UpNumber, UpUnit, status.Up, perSecond: true);
             }
-            RttText.Text = status.RttMs >= 0 ? status.RttMs + " ms" : "—";
-            ResolversText.Text = status.HealthyResolvers + " / " + status.TotalResolvers;
-            QualityText.Text = status.Established ? "Good" : "—";
-            SessionText.Text = FormatBytes(status.WireDown + status.WireUp);
-            UptimeText.Text = FormatDuration(TimeSpan.FromMilliseconds(status.UptimeMs));
-            StreamsText.Text = status.ActiveStreams.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            if (status.RttMs >= 0)
+            {
+                RttNumber.Text = Strings.FaNum(status.RttMs.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                RttUnit.Text = " ms";
+            }
+            else SetEmpty(RttNumber, RttUnit);
+            ResolversText.Text = Strings.FaNum(status.HealthyResolvers + " / " + status.TotalResolvers);
+            UpdateQualityBar();
+            SetValue(SessionNumber, SessionUnit, status.WireDown + status.WireUp, perSecond: false);
+            UptimeText.Text = Strings.FaNum(FormatDuration(TimeSpan.FromMilliseconds(status.UptimeMs)));
+            StreamsText.Text = Strings.FaNum(status.ActiveStreams.ToString(System.Globalization.CultureInfo.InvariantCulture));
             // Today / month usage are tracked by the UI from the poll
             // deltas (the core reports totals, not calendar buckets).
-            TodayText.Text = FormatBytes(status.WireDown + status.WireUp);
-            MonthText.Text = FormatBytes(status.WireDown + status.WireUp);
+            SetValue(TodayNumber, TodayUnit, status.WireDown + status.WireUp, perSecond: false);
+            SetValue(MonthNumber, MonthUnit, status.WireDown + status.WireUp, perSecond: false);
         }
 
         // ---- Connect / Disconnect ----
@@ -200,7 +259,7 @@ namespace UnbarWindows.Pages
             var server = _state.SelectedServer;
             if (server == null)
             {
-                MessageBox.Show("Add a server first (Servers → Add).", "Unbar",
+                MessageBox.Show(Strings.Get("no_server"), "Unbar",
                     MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
@@ -245,7 +304,7 @@ namespace UnbarWindows.Pages
             string pass = ProxyPassBox.Password;
             if (string.IsNullOrWhiteSpace(user) || string.IsNullOrWhiteSpace(pass))
             {
-                MessageBox.Show("The proxy username and password must not be empty.",
+                MessageBox.Show(Strings.Get("cred_empty"),
                     "Unbar", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
@@ -275,7 +334,7 @@ namespace UnbarWindows.Pages
             {
                 box.Text = (socks ? _state.Settings.SocksPort : _state.Settings.HttpPort)
                     .ToString(System.Globalization.CultureInfo.InvariantCulture);
-                MessageBox.Show("Invalid port (1–65535); the previous value was kept.",
+                MessageBox.Show(Strings.Get("port_invalid"),
                     "Unbar", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
@@ -303,7 +362,7 @@ namespace UnbarWindows.Pages
             bool ok = _connection.SetSystemProxy(enable);
             if (ok)
             {
-                SystemProxyButton.Content = _connection.SystemProxyOn ? "Restore system proxy" : "Set system proxy";
+                SystemProxyButton.Content = _connection.SystemProxyOn ? Strings.Get("sysproxy_restore") : Strings.Get("sysproxy_set");
             }
         }
 
@@ -313,14 +372,10 @@ namespace UnbarWindows.Pages
         private void TelegramProxyButton_Click(object sender, RoutedEventArgs e)
         {
             var settings = _state.Settings;
-            string message =
-                "Telegram → Settings → Data and Storage → Proxy → Add Proxy → SOCKS5\n\n" +
-                "Server: 127.0.0.1\n" +
-                "Port: " + settings.SocksPort + "\n" +
-                "Username: " + settings.ProxyUser + "\n" +
-                "Password: (the password you set in Settings → Local proxy)\n\n" +
-                "Enter the password yourself in Telegram — it is never put in a link.";
-            MessageBox.Show(message, "Unbar — Telegram proxy", MessageBoxButton.OK, MessageBoxImage.Information);
+            string message = Strings.F("tgproxy_msg",
+                "port", settings.SocksPort.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                "user", settings.ProxyUser);
+            MessageBox.Show(message, "Unbar — " + Strings.Get("tgproxy_set"), MessageBoxButton.OK, MessageBoxImage.Information);
         }
 
         // ---- Scan (compact Home card) ----
@@ -330,12 +385,12 @@ namespace UnbarWindows.Pages
             if (_state == null) return;
             bool udp = !string.Equals(_state.Settings.ScanOver, "udptcp", StringComparison.OrdinalIgnoreCase);
             ScanUdpChip.Background = udp
-                ? new SolidColorBrush((Color)ColorConverter.ConvertFromString("#F7853A"))
-                : new SolidColorBrush((Color)ColorConverter.ConvertFromString("#E9F0F8"));
+                ? (Brush)FindResource("BrandOrange")
+                : (Brush)FindResource("SurfaceVariantBrush");
             ScanUdpChip.Foreground = udp ? Brushes.White : (Brush)FindResource("TextBrush");
             ScanUdpTcpChip.Background = !udp
-                ? new SolidColorBrush((Color)ColorConverter.ConvertFromString("#F7853A"))
-                : new SolidColorBrush((Color)ColorConverter.ConvertFromString("#E9F0F8"));
+                ? (Brush)FindResource("BrandOrange")
+                : (Brush)FindResource("SurfaceVariantBrush");
             ScanUdpTcpChip.Foreground = !udp ? Brushes.White : (Brush)FindResource("TextBrush");
             ScanUdpChip.IsEnabled = !_scanRunning;
             ScanUdpTcpChip.IsEnabled = !_scanRunning;
@@ -356,7 +411,7 @@ namespace UnbarWindows.Pages
         {
             if (!_connection.IsConnected)
             {
-                MessageBox.Show("Connect first — the scan needs a tunnel to vet resolvers.",
+                MessageBox.Show(Strings.Get("scan_no_conn"),
                     "Unbar", MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
@@ -369,8 +424,8 @@ namespace UnbarWindows.Pages
                 ScanButton.Visibility = Visibility.Collapsed;
                 ScanStopButton.Visibility = Visibility.Visible;
                 ScanPauseButton.Visibility = Visibility.Visible;
-                ScanPauseButton.Content = "Pause";
-                ScanStatusText.Text = "Scanning…";
+                ScanPauseButton.Content = Strings.Get("scan_pause");
+                ScanStatusText.Text = Strings.Get("scan_scanning");
                 UpdateScanChips();
             });
             _ = PollScanAsync();
@@ -397,15 +452,15 @@ namespace UnbarWindows.Pages
             {
                 await _connection.ScanResumeAsync().ConfigureAwait(false);
                 _scanPaused = false;
-                ScanPauseButton.Content = "Pause";
-                ScanStatusText.Text = "Scanning…";
+                ScanPauseButton.Content = Strings.Get("scan_pause");
+                ScanStatusText.Text = Strings.Get("scan_scanning");
             }
             else
             {
                 await _connection.ScanPauseAsync().ConfigureAwait(false);
                 _scanPaused = true;
-                ScanPauseButton.Content = "Resume";
-                ScanStatusText.Text = "Paused.";
+                ScanPauseButton.Content = Strings.Get("scan_resume");
+                ScanStatusText.Text = Strings.Get("scan_paused");
             }
         }
 
@@ -427,7 +482,7 @@ namespace UnbarWindows.Pages
                             ScanStopButton.Visibility = Visibility.Collapsed;
                             ScanPauseButton.Visibility = Visibility.Collapsed;
                             ScanStatusText.Text = scan.RespondingResolvers > 0
-                                ? scan.RespondingResolvers + " resolvers responding."
+                                ? Strings.F("scan_responded", "n", Strings.FaNum(scan.RespondingResolvers.ToString(System.Globalization.CultureInfo.InvariantCulture)))
                                 : string.Empty;
                             UpdateScanChips();
                         });
@@ -435,10 +490,10 @@ namespace UnbarWindows.Pages
                     }
                     Dispatcher.Invoke(() =>
                     {
-                        ScanStatusText.Text = scan.Paused ? "Paused."
+                        ScanStatusText.Text = scan.Paused ? Strings.Get("scan_paused")
                             : scan.RespondingResolvers > 0
-                                ? scan.RespondingResolvers + " responding…"
-                                : "Scanning…";
+                                ? Strings.F("scan_responding", "n", Strings.FaNum(scan.RespondingResolvers.ToString(System.Globalization.CultureInfo.InvariantCulture)))
+                                : Strings.Get("scan_scanning");
                     });
                 }
                 catch (Exception)
@@ -450,13 +505,27 @@ namespace UnbarWindows.Pages
 
         // ---- Helpers ----
 
-        private static string FormatBytes(long bytes)
+        // Splits a byte count into a large number + a small unit,
+        // mirroring the preview's fmtBytes magnitudes (B < 1 KB <
+        // 1 MB < 1 GB, one decimal above bytes). The number goes
+        // through Strings.FaNum (Persian digits in FA); the unit
+        // stays Latin, as in the preview ("123 ms", "1.2 KB/s").
+        private static void SplitBytes(long bytes, out string number, out string unit)
         {
-            if (bytes < 0) return "—";
-            if (bytes < 1024) return bytes + " B";
-            if (bytes < 1024 * 1024) return (bytes / 1024.0).ToString("F1") + " KB";
-            if (bytes < 1024L * 1024 * 1024) return (bytes / 1048576.0).ToString("F1") + " MB";
-            return (bytes / 1073741824.0).ToString("F1") + " GB";
+            System.Globalization.CultureInfo inv = System.Globalization.CultureInfo.InvariantCulture;
+            if (bytes < 0) { number = "—"; unit = string.Empty; return; }
+            if (bytes < 1024) { number = Strings.FaNum(bytes.ToString(inv)); unit = " B"; return; }
+            if (bytes < 1024 * 1024) { number = Strings.FaNum((bytes / 1024.0).ToString("F1", inv)); unit = " KB"; return; }
+            if (bytes < 1024L * 1024 * 1024) { number = Strings.FaNum((bytes / 1048576.0).ToString("F1", inv)); unit = " MB"; return; }
+            number = Strings.FaNum((bytes / 1073741824.0).ToString("F1", inv)); unit = " GB";
+        }
+
+        private static void SetValue(Run number, Run unit, long bytes, bool perSecond)
+        {
+            string n, u;
+            SplitBytes(bytes, out n, out u);
+            number.Text = n;
+            unit.Text = string.IsNullOrEmpty(u) ? string.Empty : u + (perSecond ? "/s" : string.Empty);
         }
 
         private static string FormatDuration(TimeSpan span)

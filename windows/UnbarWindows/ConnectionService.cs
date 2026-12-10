@@ -35,6 +35,13 @@ namespace UnbarWindows
         private int _pollFailures;
         private StoredServer _currentServer;
 
+        // Home quality score, 0-100, or -1 when there is no live
+        // verified path (see ComputeQualityScore). -1 also means the
+        // bar shows "—", like the other cards.
+        private int _qualityScore = -1;
+        private double? _smoothedQualityScore;
+        public int QualityScore { get { return _qualityScore; } }
+
         public event EventHandler<StatusInfo> StatusUpdated;
         public event EventHandler<string> LogLine;
         public event EventHandler<string> CoreDied;
@@ -176,6 +183,8 @@ namespace UnbarWindows
             _dispatcher.Invoke(() =>
             {
                 _pollTimer.Stop();
+                _qualityScore = -1;
+                _smoothedQualityScore = null;
                 Log("Disconnected.");
                 RaiseConnectionChanged();
             });
@@ -229,7 +238,24 @@ namespace UnbarWindows
                     }
                     return;
                 }
-                _dispatcher.Invoke(() => ApplyStatus(status));
+                // Quality score (Android's formula) from /v1/stats, on
+                // the same tick. A stats failure keeps the previous
+                // score — it is not a poll failure, and the bar must
+                // not flicker to "—" on one slow stats call.
+                int? rawQualityScore = null;
+                if (status.Connected)
+                {
+                    try
+                    {
+                        var paths = await _api.GetStatsPathsAsync().ConfigureAwait(false);
+                        rawQualityScore = ComputeQualityScore(paths);
+                    }
+                    catch (Exception)
+                    {
+                        rawQualityScore = null;
+                    }
+                }
+                _dispatcher.Invoke(() => ApplyStatus(status, rawQualityScore));
             }
             finally
             {
@@ -237,8 +263,68 @@ namespace UnbarWindows
             }
         }
 
-        private void ApplyStatus(ControlApiClient.StatusInfo status)
+        // Android TunnelManager.computeQualityScore, mirrored exactly
+        // (same inputs, same formula — nothing invented): live paths
+        // are verified && !suspended; -1 when there are none; mean
+        // loss over the live paths; the median RTT (upper median,
+        // index size/2); rttPenalty = min(40, max(0, (median-80)/10));
+        // redundancyPenalty = (1 - live/total) * 20; score = 100 -
+        // meanLoss*60 - rttPenalty - redundancyPenalty, clamped
+        // 0..100, rounded half away from zero (Kotlin roundToInt).
+        // The inputs come from /v1/stats ("pathStats": Soar PathStat
+        // entries with verified / suspended / rtt in nanoseconds /
+        // loss 0..1). Unknown loss is 0 on the wire (see the core),
+        // which counts as clean, like Android's lossValue.
+        public static int ComputeQualityScore(System.Collections.Generic.List<ControlApiClient.StatsPath> paths)
         {
+            if (paths == null) return -1;
+            var liveRttMs = new System.Collections.Generic.List<double>();
+            double lossSum = 0;
+            int liveCount = 0;
+            foreach (var p in paths)
+            {
+                if (p == null || !p.Verified || p.Suspended) continue;
+                liveCount++;
+                lossSum += p.Loss;
+                liveRttMs.Add(p.RttNs / 1000000.0);
+            }
+            if (liveCount == 0) return -1;
+            double meanLoss = lossSum / liveCount;
+            liveRttMs.Sort();
+            double medianRtt = liveRttMs[liveCount / 2];
+            double rttPenalty = Math.Min(40.0, Math.Max(0.0, (medianRtt - 80.0) / 10.0));
+            double redundancyPenalty = (1.0 - (double)liveCount / paths.Count) * 20.0;
+            double score = 100.0 - meanLoss * 60.0 - rttPenalty - redundancyPenalty;
+            if (score < 0) score = 0;
+            if (score > 100) score = 100;
+            return (int)Math.Round(score, MidpointRounding.AwayFromZero);
+        }
+
+        private void ApplyStatus(ControlApiClient.StatusInfo status, int? rawQualityScore)
+        {
+            // Smoothing, like Android (EMA alpha 0.3; reset when the
+            // raw score is -1, i.e. no live verified path).
+            if (rawQualityScore.HasValue)
+            {
+                if (rawQualityScore.Value < 0)
+                {
+                    _smoothedQualityScore = null;
+                    _qualityScore = -1;
+                }
+                else
+                {
+                    double s = _smoothedQualityScore.HasValue
+                        ? _smoothedQualityScore.Value * 0.7 + rawQualityScore.Value * 0.3
+                        : rawQualityScore.Value;
+                    _smoothedQualityScore = s;
+                    _qualityScore = (int)Math.Round(s, MidpointRounding.AwayFromZero);
+                }
+            }
+            if (!status.Connected)
+            {
+                _qualityScore = -1;
+                _smoothedQualityScore = null;
+            }
             CoreConnectionState state;
             if (!status.Connected) state = CoreConnectionState.Disconnected;
             else if (_connecting) state = CoreConnectionState.Connecting;
@@ -271,6 +357,8 @@ namespace UnbarWindows
             _connected = false;
             _connecting = false;
             _currentServer = null;
+            _qualityScore = -1;
+            _smoothedQualityScore = null;
             Log("ERROR: the core died (" + reason + "). Restoring the system proxy and showing a clear error — not silently staying disconnected.");
             if (SystemProxyOn)
             {
@@ -324,6 +412,95 @@ namespace UnbarWindows
             if (_api == null) return;
             try { await _api.ScanResumeAsync().ConfigureAwait(false); }
             catch (Exception ex) { Log("Scan resume error (ignored): " + ex.Message); }
+        }
+
+        // ---- Network test + geo files (1.0.5 core endpoints) ----
+
+        public async Task<EndpointStartResult> NetTestStartAsync(string systemResolvers, string resolvers, string zone, string pubkey)
+        {
+            var result = new EndpointStartResult();
+            if (_api == null) return result;
+            try
+            {
+                await _api.NetTestStartAsync(new ControlApiClient.NetTestStartRequest
+                {
+                    SystemResolvers = systemResolvers ?? string.Empty,
+                    Resolvers = resolvers ?? string.Empty,
+                    Zone = zone,
+                    Pubkey = pubkey
+                }).ConfigureAwait(false);
+                result.Started = true;
+                return result;
+            }
+            catch (ControlApiClient.ApiException ex)
+            {
+                if (ex.StatusCode == 404) result.NoEndpoint = true;
+                else if (ex.StatusCode == 409) result.AlreadyRunning = true;
+                else { result.Error = ex.Message; Log("ERROR: could not start the network test: " + ex.Message); }
+                return result;
+            }
+            catch (Exception ex)
+            {
+                result.Error = ex.Message;
+                Log("ERROR: could not start the network test: " + ex.Message);
+                return result;
+            }
+        }
+
+        public async Task<ControlApiClient.NetTestResult> GetNetTestAsync()
+        {
+            if (_api == null) return null;
+            return await _api.GetNetTestAsync().ConfigureAwait(false);
+        }
+
+        public async Task NetTestStopAsync()
+        {
+            if (_api == null) return;
+            try { await _api.NetTestStopAsync().ConfigureAwait(false); }
+            catch (Exception ex) { Log("Network test stop error (ignored): " + ex.Message); }
+        }
+
+        public async Task<EndpointStartResult> GeoRefreshAsync()
+        {
+            var result = new EndpointStartResult();
+            if (_api == null) return result;
+            try
+            {
+                await _api.GeoRefreshAsync().ConfigureAwait(false);
+                result.Started = true;
+                return result;
+            }
+            catch (ControlApiClient.ApiException ex)
+            {
+                if (ex.StatusCode == 404) result.NoEndpoint = true;
+                else if (ex.StatusCode == 409) result.AlreadyRunning = true;
+                else { result.Error = ex.Message; Log("ERROR: could not start the geo update: " + ex.Message); }
+                return result;
+            }
+            catch (Exception ex)
+            {
+                result.Error = ex.Message;
+                Log("ERROR: could not start the geo update: " + ex.Message);
+                return result;
+            }
+        }
+
+        public async Task<ControlApiClient.GeoFilesInfo> GetGeoAsync()
+        {
+            if (_api == null) return null;
+            return await _api.GetGeoAsync().ConfigureAwait(false);
+        }
+
+        // Outcome of a NetTestStartAsync / GeoRefreshAsync call: the
+        // caller needs more than true/false — 404 means the core has
+        // no such endpoint (old core: fall back), 409 means one is
+        // already running (just poll for it).
+        public sealed class EndpointStartResult
+        {
+            public bool Started { get; set; }
+            public bool NoEndpoint { get; set; }
+            public bool AlreadyRunning { get; set; }
+            public string Error { get; set; }
         }
 
         // ---- System proxy (WinINet; honest label: only apps that use the

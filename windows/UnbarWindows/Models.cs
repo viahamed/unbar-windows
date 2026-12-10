@@ -160,7 +160,7 @@ namespace UnbarWindows
             BwUp = 0;
             GeoVersion = string.Empty;
             GeoUpdated = string.Empty;
-            Language = "en";
+            Language = "system";
             Theme = "system";
             SpeedTray = false;
             LogsEnabled = true;

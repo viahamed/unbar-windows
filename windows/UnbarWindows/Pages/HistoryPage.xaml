@@ -4,7 +4,7 @@
              Background="{StaticResource AppBackground}">
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <StackPanel Margin="16">
-            <TextBlock Text="Past connections: when, how long, how much." FontSize="13" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,12" />
+            <TextBlock x:Name="IntroText" Text="Past connections: when, how long, how much." FontSize="13" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,12" />
             <Border Background="{StaticResource SurfaceBrush}" CornerRadius="16" Padding="16">
                 <StackPanel>
                     <StackPanel x:Name="HistoryPanel" />

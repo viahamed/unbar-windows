@@ -1,83 +1,40 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.Runtime.Serialization;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 
 namespace UnbarWindows.Pages
 {
     // Connection history sub-page (preview renderHistory): a list of
     // past connections (date/time, server name, duration, up/down),
-    // persisted to history.json (AppDataPaths.HistoryFile). An entry is
-    // recorded whenever a disconnect happens, from the
-    // ConnectionChanged event + the wire totals of the last /v1/status
-    // poll. Clear empties the list and the file.
-    //
-    // Scope note: recording starts when this page is first constructed
-    // (the Settings page builds its sub-pages on first open), so a
-    // session that ends before Settings was ever opened is not
-    // recorded. Moving the recorder into AppState/the shell would
-    // close that gap, but those files are outside this page's scope.
+    // persisted to history.json (AppDataPaths.HistoryFile). This page
+    // only RENDERS the list (Refresh), re-renders when a new entry is
+    // recorded, and clears it. Recording itself lives in
+    // HistoryRecorder, owned by AppState, so sessions are recorded
+    // from app start even if Settings (and this page) is never opened.
+    // Clear empties the list and the file.
     public partial class HistoryPage : UserControl, IPageRefreshable
     {
-        private ConnectionService _connection;
-        private DateTime? _sessionStart;
-        private string _sessionServer;
-        private long _lastWireUp;
-        private long _lastWireDown;
-
         public HistoryPage()
         {
             InitializeComponent();
-            _connection = AppState.Current != null ? AppState.Current.Connection : null;
-            if (_connection != null)
-            {
-                _connection.ConnectionChanged += OnConnectionChanged;
-                _connection.StatusUpdated += OnStatusUpdated;
-            }
+            HistoryRecorder recorder = AppState.Current != null ? AppState.Current.History : null;
+            if (recorder != null) recorder.EntryRecorded += OnEntryRecorded;
         }
 
-        private void OnStatusUpdated(object sender, ControlApiClient.StatusInfo status)
+        private void OnEntryRecorded(object sender, EventArgs e)
         {
-            if (status == null) return;
-            // WireUp/WireDown are session totals; Up/Down are rates.
-            _lastWireUp = (long)status.WireUp;
-            _lastWireDown = (long)status.WireDown;
-        }
-
-        private void OnConnectionChanged(object sender, bool connected)
-        {
-            if (connected)
-            {
-                _sessionStart = DateTime.UtcNow;
-                StoredServer server = _connection != null ? _connection.CurrentServer : null;
-                if (server == null && AppState.Current != null) server = AppState.Current.SelectedServer;
-                _sessionServer = server != null ? server.Name : "Unknown server";
-                _lastWireUp = 0;
-                _lastWireDown = 0;
-                return;
-            }
-            if (!_sessionStart.HasValue) return;
-            TimeSpan duration = DateTime.UtcNow - _sessionStart.Value;
-            var entry = new HistoryEntry
-            {
-                Ticks = _sessionStart.Value.Ticks,
-                ServerName = _sessionServer ?? "Unknown server",
-                DurationSeconds = (long)duration.TotalSeconds,
-                UpBytes = _lastWireUp,
-                DownBytes = _lastWireDown
-            };
-            _sessionStart = null;
-            _sessionServer = null;
-            List<HistoryEntry> entries = HistoryStore.Load();
-            entries.Add(entry);
-            HistoryStore.Save(entries);
-            Dispatcher.Invoke(() => Render(entries));
+            // Raised on the UI thread (see HistoryRecorder).
+            Refresh();
         }
 
         public void Refresh()
         {
+            IntroText.Text = Strings.Get("hist_sub");
+            EmptyText.Text = Strings.Get("hist_empty");
+            ClearButton.Content = Strings.Get("hist_clear");
             Render(HistoryStore.Load());
         }
 
@@ -143,37 +100,6 @@ namespace UnbarWindows.Pages
             if (bytes < 1024 * 1024) return (bytes / 1024.0).ToString("F1", CultureInfo.InvariantCulture) + " KB";
             if (bytes < 1024L * 1024 * 1024) return (bytes / 1048576.0).ToString("F1", CultureInfo.InvariantCulture) + " MB";
             return (bytes / 1073741824.0).ToString("F1", CultureInfo.InvariantCulture) + " GB";
-        }
-    }
-
-    [DataContract]
-    public sealed class HistoryEntry
-    {
-        // UTC ticks of the connection start.
-        [DataMember(Name = "ticks")] public long Ticks { get; set; }
-        [DataMember(Name = "serverName")] public string ServerName { get; set; }
-        [DataMember(Name = "durationSeconds")] public long DurationSeconds { get; set; }
-        [DataMember(Name = "upBytes")] public long UpBytes { get; set; }
-        [DataMember(Name = "downBytes")] public long DownBytes { get; set; }
-    }
-
-    internal static class HistoryStore
-    {
-        [DataContract]
-        private sealed class HistoryFileData
-        {
-            [DataMember(Name = "entries")] public List<HistoryEntry> Entries { get; set; }
-        }
-
-        public static List<HistoryEntry> Load()
-        {
-            HistoryFileData data = JsonStore.Load<HistoryFileData>(AppDataPaths.HistoryFile);
-            return data.Entries ?? new List<HistoryEntry>();
-        }
-
-        public static void Save(List<HistoryEntry> entries)
-        {
-            JsonStore.Save(AppDataPaths.HistoryFile, new HistoryFileData { Entries = entries ?? new List<HistoryEntry>() });
         }
     }
 }

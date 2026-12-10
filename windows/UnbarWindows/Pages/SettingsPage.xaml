@@ -6,14 +6,14 @@
         <!-- ============ Main Settings list ============ -->
         <ScrollViewer x:Name="MainView" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <StackPanel Margin="16">
-                <TextBlock Text="Settings" FontSize="20" FontWeight="Bold" Foreground="{StaticResource TextBrush}" />
-                <TextBlock Text="Changes are saved automatically." FontSize="13" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,12" />
+                <TextBlock x:Name="SettingsTitleText" Text="Settings" FontSize="20" FontWeight="Bold" Foreground="{StaticResource TextBrush}" />
+                <TextBlock x:Name="SettingsSubText" Text="Changes are saved automatically." FontSize="13" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,12" />
 
                 <!-- (1) Local proxy -->
                 <Border Background="{StaticResource SurfaceBrush}" CornerRadius="16" Padding="16" Margin="0,0,0,12">
                     <StackPanel>
                         <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="Local proxy" FontSize="14" FontWeight="Bold" Foreground="{StaticResource TextBrush}" />
+                            <TextBlock x:Name="ProxySectionTitle" Text="Local proxy" FontSize="14" FontWeight="Bold" Foreground="{StaticResource TextBrush}" />
                             <Border CornerRadius="8" Background="{StaticResource SurfaceVariantBrush}" Padding="8,4" Margin="12,0,0,0">
                                 <TextBlock Text="SOCKS" FontSize="12" FontWeight="Bold" Foreground="{StaticResource MutedBrush}" />
                             </Border>
@@ -24,11 +24,11 @@
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
                             <StackPanel Grid.Column="0" Margin="0,0,8,0">
-                                <TextBlock Text="SOCKS port" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,4" />
+                                <TextBlock x:Name="SocksPortLabel" Text="SOCKS port" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,4" />
                                 <TextBox x:Name="SocksPortBox" Height="30" FontFamily="Consolas, ui-monospace, monospace" LostFocus="PortBox_LostFocus" />
                             </StackPanel>
                             <StackPanel Grid.Column="1" Margin="8,0,0,0">
-                                <TextBlock Text="HTTP port" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,4" />
+                                <TextBlock x:Name="HttpPortLabel" Text="HTTP port" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,4" />
                                 <TextBox x:Name="HttpPortBox" Height="30" FontFamily="Consolas, ui-monospace, monospace" LostFocus="PortBox_LostFocus" />
                             </StackPanel>
                         </Grid>
@@ -39,11 +39,11 @@
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <StackPanel Grid.Column="0" Margin="0,0,8,0">
-                                <TextBlock Text="Proxy username" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,4" />
+                                <TextBlock x:Name="ProxyUserLabel" Text="Proxy username" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,4" />
                                 <TextBox x:Name="ProxyUserBox" Height="30" FontFamily="Consolas, ui-monospace, monospace" TextChanged="CredsBox_TextChanged" />
                             </StackPanel>
                             <StackPanel Grid.Column="1" Margin="0,0,8,0">
-                                <TextBlock Text="Proxy password" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,4" />
+                                <TextBlock x:Name="ProxyPassLabel" Text="Proxy password" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,4" />
                                 <Grid>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
@@ -55,21 +55,21 @@
                             </StackPanel>
                             <Button Grid.Column="2" x:Name="CredsSaveButton" Content="Save" Style="{StaticResource PrimaryButton}" VerticalAlignment="Bottom" IsEnabled="False" Click="CredsSaveButton_Click" />
                         </Grid>
-                        <TextBlock Text="The username and password protect both proxies. They are stored on this PC only (DPAPI) and are never empty. They apply on the next connect." FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,8,0,0" TextWrapping="Wrap" />
+                        <TextBlock x:Name="CredsNoteText" Text="The username and password protect both proxies. They are stored on this PC only (DPAPI) and are never empty. They apply on the next connect." FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,8,0,0" TextWrapping="Wrap" />
                         <CheckBox x:Name="LanSwitch" Content="Allow connections from the local network (LAN)" FontSize="13" Foreground="{StaticResource TextBrush}" Margin="0,12,0,0" Checked="LanSwitch_Changed" Unchecked="LanSwitch_Changed" />
-                        <TextBlock Text="Stored for now: the core still listens on 127.0.0.1 only, so other devices on your LAN cannot use the proxy yet." FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                        <TextBlock x:Name="LanNoteText" Text="Stored for now: the core still listens on 127.0.0.1 only, so other devices on your LAN cannot use the proxy yet." FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
                         <CheckBox x:Name="AutostartSwitch" Content="Start Unbar when Windows starts" FontSize="13" Foreground="{StaticResource TextBrush}" Margin="0,12,0,0" Checked="AutostartSwitch_Changed" Unchecked="AutostartSwitch_Changed" />
-                        <TextBlock Text="Stores the preference; the installer wires the actual Windows startup entry." FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                        <TextBlock x:Name="AutostartNoteText" Text="Stores the preference; the installer wires the actual Windows startup entry." FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
                     </StackPanel>
                 </Border>
 
                 <!-- (2) Connection -->
                 <Border Background="{StaticResource SurfaceBrush}" CornerRadius="16" Padding="16" Margin="0,0,0,12">
                     <StackPanel>
-                        <TextBlock Text="Connection" FontSize="14" FontWeight="Bold" Foreground="{StaticResource TextBrush}" />
+                        <TextBlock x:Name="ConnSectionTitle" Text="Connection" FontSize="14" FontWeight="Bold" Foreground="{StaticResource TextBrush}" />
                         <CheckBox x:Name="TcpSwitch" Content="TCP mode on (otherwise Auto)" FontSize="13" Foreground="{StaticResource TextBrush}" Margin="0,12,0,0" Checked="TcpSwitch_Changed" Unchecked="TcpSwitch_Changed" />
-                        <TextBlock Text="When on, DNS goes over TCP (port 53). When off, the app picks automatically." FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
-                        <TextBlock Text="DNS answer size" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,12,0,4" />
+                        <TextBlock x:Name="TcpNoteText" Text="When on, DNS goes over TCP (port 53). When off, the app picks automatically." FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                        <TextBlock x:Name="DnsSizeLabel" Text="DNS answer size" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,12,0,4" />
                         <StackPanel Orientation="Horizontal">
                             <Button x:Name="DnsAutoChip" Content="Auto" Style="{StaticResource OutlineButton}" Tag="auto" Click="DnsChip_Click" />
                             <Button x:Name="Dns512Chip" Content="512 B" Style="{StaticResource OutlineButton}" Tag="512" Click="DnsChip_Click" />
@@ -77,15 +77,15 @@
                             <Button x:Name="Dns992Chip" Content="992 B" Style="{StaticResource OutlineButton}" Tag="992" Click="DnsChip_Click" />
                             <Button x:Name="Dns1232Chip" Content="1232 B" Style="{StaticResource OutlineButton}" Tag="1232" Click="DnsChip_Click" />
                         </StackPanel>
-                        <TextBlock Text="Auto lets the tunnel find the largest answer size that gets through." FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
-                        <TextBlock Text="MTU" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,12,0,4" />
+                        <TextBlock x:Name="DnsAutoNoteText" Text="Auto lets the tunnel find the largest answer size that gets through." FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                        <TextBlock x:Name="MtuLabel" Text="MTU" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,12,0,4" />
                         <StackPanel Orientation="Horizontal">
                             <Button x:Name="MtuAutoChip" Content="Auto" Style="{StaticResource OutlineButton}" Tag="auto" Click="MtuChip_Click" />
                             <Button x:Name="Mtu1280Chip" Content="1280" Style="{StaticResource OutlineButton}" Tag="1280" Click="MtuChip_Click" />
                             <Button x:Name="Mtu1400Chip" Content="1400" Style="{StaticResource OutlineButton}" Tag="1400" Click="MtuChip_Click" />
                             <Button x:Name="Mtu1500Chip" Content="1500" Style="{StaticResource OutlineButton}" Tag="1500" Click="MtuChip_Click" />
                         </StackPanel>
-                        <TextBlock Text="MTU is the largest packet the tunnel sends. Lower it if large answers keep failing." FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                        <TextBlock x:Name="MtuNoteText" Text="MTU is the largest packet the tunnel sends. Lower it if large answers keep failing." FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
                         <TextBlock x:Name="AppliesNoteText" Text="TCP, DNS size and MTU apply on the next connect." FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,8,0,0" TextWrapping="Wrap" />
                         <Border BorderBrush="{StaticResource OutlineBrush}" BorderThickness="0,1,0,0" Margin="0,12,0,0" />
                         <Button x:Name="NetTestRowButton" Style="{StaticResource OutlineButton}" BorderThickness="0" HorizontalContentAlignment="Stretch" Margin="0,8,0,0" Click="NetTestRowButton_Click">
@@ -95,10 +95,10 @@
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0">
-                                    <TextBlock Text="Network test" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" HorizontalAlignment="Left" />
-                                    <TextBlock Text="Check plain DNS, the server over UDP and TCP, and the tunnel handshake." FontSize="12" Foreground="{StaticResource MutedBrush}" HorizontalAlignment="Left" TextWrapping="Wrap" />
+                                    <TextBlock x:Name="NetTestRowTitle" Text="Network test" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" HorizontalAlignment="Left" />
+                                    <TextBlock x:Name="NetTestRowSub" Text="Check plain DNS, the server over UDP and TCP, and the tunnel handshake." FontSize="12" Foreground="{StaticResource MutedBrush}" HorizontalAlignment="Left" TextWrapping="Wrap" />
                                 </StackPanel>
-                                <TextBlock Grid.Column="1" Text="›" FontSize="18" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" />
+                                <TextBlock x:Name="NetTestChevron" Grid.Column="1" Text="›" FontSize="18" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" />
                             </Grid>
                         </Button>
                     </StackPanel>
@@ -107,8 +107,8 @@
                 <!-- (3) Resolvers -->
                 <Border Background="{StaticResource SurfaceBrush}" CornerRadius="16" Padding="16" Margin="0,0,0,12">
                     <StackPanel>
-                        <TextBlock Text="Resolvers" FontSize="14" FontWeight="Bold" Foreground="{StaticResource TextBrush}" />
-                        <TextBlock Text="Resolver list" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,12,0,4" />
+                        <TextBlock x:Name="ResSectionTitle" Text="Resolvers" FontSize="14" FontWeight="Bold" Foreground="{StaticResource TextBrush}" />
+                        <TextBlock x:Name="ResListLabel" Text="Resolver list" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,12,0,4" />
                         <StackPanel Orientation="Horizontal">
                             <Button x:Name="ResModeBuiltinChip" Content="Built-in" Style="{StaticResource OutlineButton}" Tag="builtin" Click="ResModeChip_Click" />
                             <Button x:Name="ResModeCustomChip" Content="Custom" Style="{StaticResource OutlineButton}" Tag="custom" Click="ResModeChip_Click" />
@@ -116,25 +116,25 @@
                         </StackPanel>
                         <TextBlock x:Name="ResModeNoteText" Text="Built-in: the resolvers bundled with the app." FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
                         <StackPanel x:Name="CustomListPanel" Visibility="Collapsed" Margin="0,12,0,0">
-                            <TextBlock Text="Custom resolver list" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,4" />
+                            <TextBlock x:Name="CustomListLabel" Text="Custom resolver list" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,4" />
                             <TextBox x:Name="CustomBox" Height="80" FontFamily="Consolas, ui-monospace, monospace" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" TextChanged="CustomBox_TextChanged" LostFocus="CustomBox_LostFocus" />
                             <TextBlock x:Name="CustomCheckText" Text="" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
-                            <TextBlock Text="One address per line, or comma-separated. Each entry is an IP, optionally with :port (default 53). Invalid entries are dropped on save." FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                            <TextBlock x:Name="CustomHintText" Text="One address per line, or comma-separated. Each entry is an IP, optionally with :port (default 53). Invalid entries are dropped on save." FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
                         </StackPanel>
                         <StackPanel x:Name="ImportPanel" Visibility="Collapsed" Margin="0,12,0,0">
                             <Button x:Name="ImportButton" Content="Choose a resolvers.txt file…" Style="{StaticResource OutlineButton}" HorizontalAlignment="Left" Click="ImportButton_Click" />
                             <TextBlock x:Name="ImportStatusText" Text="" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
                         </StackPanel>
-                        <TextBlock Text="Scan over" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,12,0,4" />
+                        <TextBlock x:Name="ScanOverLabel" Text="Scan over" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,12,0,4" />
                         <StackPanel Orientation="Horizontal">
                             <Button x:Name="ScanUdpChip" Content="UDP" Style="{StaticResource OutlineButton}" Tag="udp" Click="ScanOverChip_Click" />
                             <Button x:Name="ScanUdpTcpChip" Content="UDP + TCP" Style="{StaticResource OutlineButton}" Tag="udptcp" Click="ScanOverChip_Click" />
                         </StackPanel>
-                        <TextBlock Text="UDP + TCP also keeps resolvers that answer only over TCP; the scan takes longer." FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                        <TextBlock x:Name="ScanOverNoteText" Text="UDP + TCP also keeps resolvers that answer only over TCP; the scan takes longer." FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
                         <TextBlock x:Name="SavedTitleText" Text="Saved resolvers" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,12,0,4" />
                         <StackPanel x:Name="SavedResolversPanel" />
                         <TextBlock x:Name="SavedEmptyText" Text="No saved resolvers for this list yet — run a scan while connected." FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
-                        <TextBlock Text="The app remembers healthy resolvers separately for each list. Tap a row's Copy to copy one address." FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                        <TextBlock x:Name="ResRememberText" Text="The app remembers healthy resolvers separately for each list. Tap a row's Copy to copy one address." FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
                         <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
                             <Button x:Name="ScanButton" Content="Scan resolvers" Style="{StaticResource PrimaryButton}" Click="ScanButton_Click" />
                             <Button x:Name="ScanStopButton" Content="Stop" Style="{StaticResource OutlineButton}" Visibility="Collapsed" Click="ScanStopButton_Click" />
@@ -188,83 +188,83 @@
                 <!-- (4) Routing & bandwidth -->
                 <Border Background="{StaticResource SurfaceBrush}" CornerRadius="16" Padding="16" Margin="0,0,0,12">
                     <StackPanel>
-                        <TextBlock Text="Routing &amp; bandwidth" FontSize="14" FontWeight="Bold" Foreground="{StaticResource TextBrush}" />
+                        <TextBlock x:Name="RoutingSectionTitle" Text="Routing &amp; bandwidth" FontSize="14" FontWeight="Bold" Foreground="{StaticResource TextBrush}" />
                         <CheckBox x:Name="BypassSwitch" Content="Iran geo bypass (Iranian sites &amp; IPs)" FontSize="13" Foreground="{StaticResource TextBrush}" Margin="0,12,0,0" Checked="BypassSwitch_Changed" Unchecked="BypassSwitch_Changed" />
-                        <TextBlock Text="Off by default. When on, .ir domains, Iranian IP ranges and a large list of Iranian sites outside .ir connect directly and your real IP is visible to them. If the direct connection fails within 5 seconds, it falls back to the tunnel." FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                        <TextBlock x:Name="BypassNoteText" Text="Off by default. When on, .ir domains, Iranian IP ranges and a large list of Iranian sites outside .ir connect directly and your real IP is visible to them. If the direct connection fails within 5 seconds, it falls back to the tunnel." FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
                         <Grid Margin="0,12,0,0">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Text="Geo lists version:" FontSize="12" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" />
+                            <TextBlock x:Name="GeoVerLabel" Grid.Column="0" Text="Geo lists version:" FontSize="12" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" />
                             <TextBlock x:Name="GeoVersionText" Grid.Column="1" Text="—" FontSize="12" FontWeight="Bold" Foreground="{StaticResource TextBrush}" VerticalAlignment="Center" Margin="4,0,12,0" />
                             <TextBlock Grid.Column="2" Text="" FontSize="12" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" />
                         </Grid>
                         <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
-                            <TextBlock Text="Last updated:" FontSize="12" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" />
+                            <TextBlock x:Name="GeoUpdatedLabel" Text="Last updated:" FontSize="12" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" />
                             <TextBlock x:Name="GeoUpdatedText" Text="—" FontSize="12" FontWeight="Bold" Foreground="{StaticResource TextBrush}" VerticalAlignment="Center" Margin="4,0,12,0" />
                             <Button x:Name="GeoUpdateButton" Content="Update geo files" Style="{StaticResource OutlineButton}" Click="GeoUpdateButton_Click" />
                         </StackPanel>
                         <TextBlock x:Name="GeoStatusText" Text="" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
-                        <TextBlock Text="The lists are not bundled, so the app stays small: they download through the tunnel after the first connect, and update only with this button." FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
-                        <TextBlock Text="Custom bypass list" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,12,0,4" />
+                        <TextBlock x:Name="GeoNoteText" Text="The lists are not bundled, so the app stays small: they download through the tunnel after the first connect, and update only with this button." FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                        <TextBlock x:Name="BypassListLabel" Text="Custom bypass list" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,12,0,4" />
                         <TextBox x:Name="BypassBox" Height="52" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" LostFocus="BypassBox_LostFocus" />
-                        <TextBlock Text="One domain or IP per line; these always go direct. A single label such as “com” would match all of .com — do not use one." FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
-                        <TextBlock Text="Bandwidth caps (KB/s)" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,12,0,4" />
+                        <TextBlock x:Name="BypassHintText" Text="One domain or IP per line; these always go direct. A single label such as “com” would match all of .com — do not use one." FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                        <TextBlock x:Name="BwTitleText" Text="Bandwidth caps (KB/s)" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,12,0,4" />
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
                             <StackPanel Grid.Column="0" Margin="0,0,8,0">
-                                <TextBlock Text="Download cap" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,4" />
+                                <TextBlock x:Name="BwDownLabel" Text="Download cap" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,4" />
                                 <TextBox x:Name="BwDownBox" Height="30" FontFamily="Consolas, ui-monospace, monospace" LostFocus="BandwidthBox_LostFocus" />
                             </StackPanel>
                             <StackPanel Grid.Column="1" Margin="8,0,0,0">
-                                <TextBlock Text="Upload cap" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,4" />
+                                <TextBlock x:Name="BwUpLabel" Text="Upload cap" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,4" />
                                 <TextBox x:Name="BwUpBox" Height="30" FontFamily="Consolas, ui-monospace, monospace" LostFocus="BandwidthBox_LostFocus" />
                             </StackPanel>
                         </Grid>
-                        <TextBlock Text="Zero means unlimited." FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                        <TextBlock x:Name="BwNoteText" Text="Zero means unlimited." FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
                     </StackPanel>
                 </Border>
 
                 <!-- (5) Appearance & system -->
                 <Border Background="{StaticResource SurfaceBrush}" CornerRadius="16" Padding="16" Margin="0,0,0,12">
                     <StackPanel>
-                        <TextBlock Text="Appearance &amp; system" FontSize="14" FontWeight="Bold" Foreground="{StaticResource TextBrush}" />
-                        <TextBlock Text="Language" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,12,0,4" />
+                        <TextBlock x:Name="AppearanceTitle" Text="Appearance &amp; system" FontSize="14" FontWeight="Bold" Foreground="{StaticResource TextBrush}" />
+                        <TextBlock x:Name="LangLabel" Text="Language" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,12,0,4" />
                         <StackPanel Orientation="Horizontal">
                             <Button x:Name="LangEnChip" Content="English" Style="{StaticResource OutlineButton}" Tag="en" Click="LangChip_Click" />
                             <Button x:Name="LangFaChip" Content="فارسی" Style="{StaticResource OutlineButton}" Tag="fa" Click="LangChip_Click" />
                         </StackPanel>
-                        <TextBlock Text="Your choice is stored. Full re-localization of the interface is not done yet — the app still shows English until then." FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
-                        <TextBlock Text="Theme" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,12,0,4" />
+                        <TextBlock x:Name="LangNoteText" Text="The default language is the system language — Persian if the system is Persian, otherwise English — and you can change it here any time." FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                        <TextBlock x:Name="ThemeLabel" Text="Theme" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,12,0,4" />
                         <StackPanel Orientation="Horizontal">
                             <Button x:Name="ThemeSystemChip" Content="System" Style="{StaticResource OutlineButton}" Tag="system" Click="ThemeChip_Click" />
                             <Button x:Name="ThemeLightChip" Content="Light" Style="{StaticResource OutlineButton}" Tag="light" Click="ThemeChip_Click" />
                             <Button x:Name="ThemeDarkChip" Content="Dark" Style="{StaticResource OutlineButton}" Tag="dark" Click="ThemeChip_Click" />
                         </StackPanel>
-                        <TextBlock Text="Your choice is stored. Light is the current palette; a dark palette is not applied yet (TODO)." FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                        <TextBlock x:Name="ThemeNoteText" Text="The theme applies immediately. System follows the Windows theme." FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
                         <CheckBox x:Name="SpeedTraySwitch" Content="Show speed in the tray icon" FontSize="13" Foreground="{StaticResource TextBrush}" Margin="0,12,0,0" Checked="SpeedTraySwitch_Changed" Unchecked="SpeedTraySwitch_Changed" />
                         <CheckBox x:Name="LogsSwitch" Content="Keep a diagnostic log (unbar.log)" FontSize="13" Foreground="{StaticResource TextBrush}" Margin="0,12,0,0" Checked="LogsSwitch_Changed" Unchecked="LogsSwitch_Changed" />
-                        <TextBlock Text="The log never records destinations, the proxy password, or the server link." FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                        <TextBlock x:Name="LogsNoteText" Text="The log never records destinations, the proxy password, or the server link." FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
                     </StackPanel>
                 </Border>
 
                 <!-- (6) Logs & troubleshooting -->
                 <Border Background="{StaticResource SurfaceBrush}" CornerRadius="16" Padding="16" Margin="0,0,0,12">
                     <StackPanel>
-                        <TextBlock Text="Logs &amp; troubleshooting" FontSize="14" FontWeight="Bold" Foreground="{StaticResource TextBrush}" />
+                        <TextBlock x:Name="LogsSectionTitle" Text="Logs &amp; troubleshooting" FontSize="14" FontWeight="Bold" Foreground="{StaticResource TextBrush}" />
                         <Button x:Name="LogsRowButton" Style="{StaticResource OutlineButton}" BorderThickness="0" HorizontalContentAlignment="Stretch" Margin="0,8,0,0" Click="LogsRowButton_Click">
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <TextBlock Grid.Column="0" Text="Logs" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" HorizontalAlignment="Left" />
-                                <TextBlock Grid.Column="1" Text="›" FontSize="18" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" />
+                                <TextBlock x:Name="LogsRowTitle" Grid.Column="0" Text="Logs" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" HorizontalAlignment="Left" />
+                                <TextBlock x:Name="LogsChevron" Grid.Column="1" Text="›" FontSize="18" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" />
                             </Grid>
                         </Button>
                         <Button x:Name="PathsRowButton" Style="{StaticResource OutlineButton}" BorderThickness="0" HorizontalContentAlignment="Stretch" Margin="0,4,0,0" Click="PathsRowButton_Click">
@@ -274,10 +274,10 @@
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0">
-                                    <TextBlock Text="Saved paths" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" HorizontalAlignment="Left" />
-                                    <TextBlock Text="The resolvers the scan saved for the current list." FontSize="12" Foreground="{StaticResource MutedBrush}" HorizontalAlignment="Left" TextWrapping="Wrap" />
+                                    <TextBlock x:Name="PathsRowTitle" Text="Saved paths" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" HorizontalAlignment="Left" />
+                                    <TextBlock x:Name="PathsRowSub" Text="The resolvers the scan saved for the current list." FontSize="12" Foreground="{StaticResource MutedBrush}" HorizontalAlignment="Left" TextWrapping="Wrap" />
                                 </StackPanel>
-                                <TextBlock Grid.Column="1" Text="›" FontSize="18" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" />
+                                <TextBlock x:Name="PathsChevron" Grid.Column="1" Text="›" FontSize="18" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" />
                             </Grid>
                         </Button>
                         <Button x:Name="HistoryRowButton" Style="{StaticResource OutlineButton}" BorderThickness="0" HorizontalContentAlignment="Stretch" Margin="0,4,0,0" Click="HistoryRowButton_Click">
@@ -287,10 +287,10 @@
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0">
-                                    <TextBlock Text="Connection history" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" HorizontalAlignment="Left" />
-                                    <TextBlock Text="Past connections: when, how long, how much." FontSize="12" Foreground="{StaticResource MutedBrush}" HorizontalAlignment="Left" TextWrapping="Wrap" />
+                                    <TextBlock x:Name="HistoryRowTitle" Text="Connection history" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" HorizontalAlignment="Left" />
+                                    <TextBlock x:Name="HistoryRowSub" Text="Past connections: when, how long, how much." FontSize="12" Foreground="{StaticResource MutedBrush}" HorizontalAlignment="Left" TextWrapping="Wrap" />
                                 </StackPanel>
-                                <TextBlock Grid.Column="1" Text="›" FontSize="18" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" />
+                                <TextBlock x:Name="HistoryChevron" Grid.Column="1" Text="›" FontSize="18" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" />
                             </Grid>
                         </Button>
                         <Button x:Name="UpdateRowButton" Style="{StaticResource OutlineButton}" BorderThickness="0" HorizontalContentAlignment="Stretch" Margin="0,4,0,0" Click="UpdateRowButton_Click">
@@ -300,10 +300,10 @@
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0">
-                                    <TextBlock Text="Check for updates" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" HorizontalAlignment="Left" />
-                                    <TextBlock Text="Check-only: the app never updates itself. Unbar 1.0.5 is installed." FontSize="12" Foreground="{StaticResource MutedBrush}" HorizontalAlignment="Left" TextWrapping="Wrap" />
+                                    <TextBlock x:Name="UpdateRowTitle" Text="Check for updates" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" HorizontalAlignment="Left" />
+                                    <TextBlock x:Name="UpdateRowSub" Text="Check-only: the app never updates itself. Unbar 1.0.5 is installed." FontSize="12" Foreground="{StaticResource MutedBrush}" HorizontalAlignment="Left" TextWrapping="Wrap" />
                                 </StackPanel>
-                                <TextBlock Grid.Column="1" Text="›" FontSize="18" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" />
+                                <TextBlock x:Name="UpdateChevron" Grid.Column="1" Text="›" FontSize="18" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" />
                             </Grid>
                         </Button>
                         <TextBlock x:Name="UpdateResultText" Text="" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,8,0,0" TextWrapping="Wrap" />
@@ -315,10 +315,10 @@
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0">
-                                    <TextBlock Text="Geo bypass details" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" HorizontalAlignment="Left" />
-                                    <TextBlock Text="Geo list version, updates, and the bypass list." FontSize="12" Foreground="{StaticResource MutedBrush}" HorizontalAlignment="Left" TextWrapping="Wrap" />
+                                    <TextBlock x:Name="GeoRowTitle" Text="Geo bypass details" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" HorizontalAlignment="Left" />
+                                    <TextBlock x:Name="GeoRowSub" Text="Geo list version, updates, and the bypass list." FontSize="12" Foreground="{StaticResource MutedBrush}" HorizontalAlignment="Left" TextWrapping="Wrap" />
                                 </StackPanel>
-                                <TextBlock Grid.Column="1" Text="›" FontSize="18" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" />
+                                <TextBlock x:Name="GeoChevron" Grid.Column="1" Text="›" FontSize="18" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" />
                             </Grid>
                         </Button>
                     </StackPanel>
@@ -341,7 +341,7 @@
                  resolvers for the current list, with Copy-all. -->
             <ScrollViewer x:Name="PathsView" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Visibility="Collapsed">
                 <StackPanel Margin="16">
-                    <TextBlock Text="The resolvers the scan saved for the current list. They are remembered separately for each list." FontSize="13" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,12" />
+                    <TextBlock x:Name="PathsIntroText" Text="The resolvers the scan saved for the current list. They are remembered separately for each list." FontSize="13" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,12" />
                     <Border Background="{StaticResource SurfaceBrush}" CornerRadius="16" Padding="16">
                         <StackPanel>
                             <StackPanel x:Name="PathsListPanel" />

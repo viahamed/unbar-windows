@@ -31,7 +31,12 @@ namespace UnbarWindows.Dialogs
         {
             if (server == null) throw new ArgumentNullException(nameof(server));
             InitializeComponent();
-            TitleText.Text = "Export server — " + server.Name;
+            FlowDirection = Strings.Direction;
+            Title = Strings.Get("export_t");
+            NoteText.Text = Strings.Get("export_note");
+            CloseButton.Content = Strings.Get("close");
+            CopyButton.Content = Strings.Get("copy");
+            TitleText.Text = Strings.Get("export_t") + " — " + server.Name;
             LinkBox.Text = BuildLink(server);
         }
 

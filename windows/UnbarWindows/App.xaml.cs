@@ -54,11 +54,37 @@ namespace UnbarWindows
                 StartupProxyRestoreSummary = "proxy restore check failed: " + ex.Message;
             }
 
+            // Theme BEFORE the window is shown: the stored setting
+            // (ThemeManager reads the same settings.json the app
+            // loads), so the first frame already has the right
+            // palette — no light flash on a dark setting. "system"
+            // follows Windows; see ThemeManager.
+            try
+            {
+                ThemeManager.Apply(SettingsStore.Load().Theme);
+            }
+            catch (Exception)
+            {
+                ThemeManager.Apply("light");
+            }
+
+            // Re-check when the Windows theme changes (only matters
+            // while the setting is "system"; ThemeManager ignores the
+            // call otherwise by re-reading the stored setting).
+            Microsoft.Win32.SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
+
             base.OnStartup(e);
+        }
+
+        private void OnUserPreferenceChanged(object sender, Microsoft.Win32.UserPreferenceChangedEventArgs e)
+        {
+            if (e.Category != Microsoft.Win32.UserPreferenceCategory.General) return;
+            Dispatcher.Invoke(() => ThemeManager.ReapplyFromSettings());
         }
 
         protected override void OnExit(ExitEventArgs e)
         {
+            Microsoft.Win32.SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
             if (_singleInstanceMutex != null)
             {
                 _singleInstanceMutex.ReleaseMutex();

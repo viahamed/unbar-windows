@@ -22,8 +22,9 @@ subscription, Fastest + Auto-switch, test, edit, delete, export),
 **Settings** (proxy, connection, resolvers, routing, appearance/system/
 diagnostics, plus Network test, Logs, Paths and History sub-pages),
 **Guide** (search, quick start, 18 help topics, support links) and
-**About** (version, toolchain, What's new in 1.0.5, links, update check,
-donate).
+**About** (blue hero card with version chips, links, collapsible donate
+card with copyable USDT/TON addresses, honest proxy-only note, update
+check).
 
 It does:
 
@@ -50,10 +51,47 @@ It does:
   (`UpdateChecker.cs` — never downloads or installs).
 - Full Guide + About pages (see `Pages/GuidePage.xaml(.cs)` and
   `Pages/AboutPage.xaml(.cs)`): the Guide reproduces the preview
-  Space's 18 help topics in the same order; the About page shows
-  version 1.0.5, the core version, the toolchain
-  (go-legacy-win7 1.27.4-1 · Soar v0.2.6 · .NET Framework 4.8), What's
-  new in 1.0.5, and the donate addresses from the preview.
+  Space's 18 help topics in the same order, in Persian or English; the
+  About page matches Android's About page — blue hero card (wordmark,
+  "by Break The Barriers", tagline, App v1.0.5 / Soar core v0.2.6 /
+  GPL-3.0 chips), links card (Website, Telegram channel, Source code),
+  a donation card collapsed by default with the full USDT (BEP20) and
+  TON addresses in monospace with copy buttons, the honest proxy-only
+  note, and the check-only update check. There is no "What's new" card
+  (removed by design, WPF-only — the preview Space keeps its own).
+- Dark theme (System / Light / Dark, stored in settings): the dark
+  palette follows the preview Space's dark tokens; applied at startup
+  from the stored setting and live from the theme chips in Settings →
+  Appearance; "system" follows Windows (AppsUseLightTheme) and
+  re-checks when Windows changes theme. Brand blue/orange are the
+  same in both themes; light stays the default.
+- Full Persian/English localization (`Strings.cs`, 431 keys per
+  language, from the preview Space's FA/EN table): every page, dialog
+  and tray-menu label switches with the language; the language chips
+  in Settings → Appearance apply immediately (pages re-render via
+  `AppState.SettingsChanged`); default is the system language
+  (Persian when Windows UI is fa, else English). Server names, zones,
+  resolver addresses and other user data are never translated. The
+  Persian status-tag labels stay exactly as in `DisplayStatus.cs`.
+- History recording lives in `AppState` (`HistoryRecorder.cs`), not in
+  the History page: it starts at app start, so a session is recorded
+  even if Settings/History was never opened. `history.json` keeps the
+  same format and old files load unchanged.
+- Network test and Geo update call the core endpoints
+  (`POST /v1/nettest/start`, `GET /v1/nettest`, `POST /v1/nettest/stop`,
+  `POST /v1/geo/refresh`, `GET /v1/geo`) as the primary path; the
+  UI-driven probes (network test) and the honest "no endpoint" message
+  (geo) are fallback only, for a core too old to have the endpoints.
+- Home shows Android's five-segment quality bar (lit count from the
+  0–100 score: >=80→5, >=60→4, >=40→3, >=20→2, else 1; "—" when
+  disconnected), the score mirrored from Android's formula over
+  `/v1/stats` pathStats (loss, RTT, redundancy, EMA 0.3); stat values
+  are a large bold number + a small unit, like Android. All buttons
+  are full pills (blue/orange filled, white text; outline pill with
+  theme text), including the Connect button. The scan card is titled
+  "Resolvers" and its button is "Scan". No shield icon and no
+  "protected" claim anywhere; countries are shown as a plain code tag
+  like (DE), never a flag.
 
 ## How to build on Windows
 
@@ -109,11 +147,31 @@ installable on 7 SP1 / 8.1), Visual Studio 2019+ (with the
       collapses; quick-start buttons navigate (Add server → Servers,
       Go to Home → Home, Copy proxy address copies
       `socks5://127.0.0.1:<port>`); support links copy, never open.
-- [ ] About page: version shows 1.0.5, core version appears once the
-      core has started ("core: not started" before that); Check for
+- [ ] About page: hero chips show App v1.0.5 and the live Soar core
+      version ("Soar core v0.2.6" while the core has not started); the
+      three link rows open unbar.cc / t.me/Unbarapp /
+      github.com/viahamed/unbar-windows in the browser; Check for
       updates reports the real latest release honestly (up to date /
       newer / error); Donate expands and both Copy buttons copy the
-      exact USDT / TON addresses; no link auto-opens.
+      exact USDT / TON addresses (the copy button shows a check
+      briefly); no "What's new" card is present.
+- [ ] Theme: switch System / Light / Dark in Settings → Appearance and
+      every page (including dialogs and the tray menu) follows
+      immediately; restart keeps the choice; "system" follows a Windows
+      theme change.
+- [ ] Language: switch English / فارسی in Settings → Appearance and
+      every label (pages, dialogs, tray menu) switches immediately;
+      restart keeps the choice; with no choice stored the UI follows
+      the Windows UI language.
+- [ ] History: connect, quit the app without ever opening Settings,
+      reopen — the session is in History.
+- [ ] Network test: with the new core it runs through
+      `/v1/nettest` (progress steps + verdict + suggestion); with an
+      old core it falls back to the built-in probes and says so.
+- [ ] Geo update: with the new core it reports the real version,
+      date and ranges/domains counts (or "already the latest" only
+      when the version is unchanged); with an old core it says the
+      endpoint is missing.
 - [ ] Settings → Network test, Logs, Paths, History sub-pages open and
       work (they live inside the Settings page host).
 
@@ -121,10 +179,6 @@ installable on 7 SP1 / 8.1), Visual Studio 2019+ (with the
 
 - Not compiled in this Linux VM (no .NET toolchain here); the first
   real compile is the top item on the checklist above.
-- Full Persian localization of the settings labels is TODO — the UI
-  text is English in v1; the preview Space is the bilingual reference.
-- Dark theme is stored (System / Light / Dark) but the palette is
-  Light in v1.
 - Placeholder tray icon (`SystemIcons.Application`); no real Ub icon.
 - No installer (Inno Setup 7) and no SHA-256 publishing yet.
 - The `M8`/`M9`/`L5`/`L12`/`L2`/`L11` core items from the specialist
@@ -139,6 +193,9 @@ installable on 7 SP1 / 8.1), Visual Studio 2019+ (with the
 - `ControlApiClient.cs` — control API client (Bearer token, /v1/*).
 - `ConnectionService.cs` — connect/disconnect, polling, core lifecycle.
 - `DisplayStatus.cs` — F1 honest-status tracker (port of DisplayStatus.kt).
+- `ThemeManager.cs` — light/dark palettes, system-theme detection.
+- `Strings.cs` — FA/EN string table (431 keys/language) + `FaNum`.
+- `HistoryRecorder.cs` — session recording owned by `AppState`.
 - `SystemProxy.cs` — WinINet system proxy (LAN + RAS entries).
 - `ProxyRestoreStore.cs` — dirty-flag proxy restore (S11).
 - `ServerLink.cs` — unbar:// link parser (mirrors the Go test harness).

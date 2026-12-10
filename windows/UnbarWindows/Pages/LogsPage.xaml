@@ -4,7 +4,7 @@
              Background="{StaticResource AppBackground}">
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <StackPanel Margin="16">
-            <TextBlock Text="The app log. Lines are shown as they happen and kept in unbar.log while logging is on." FontSize="13" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,12" />
+            <TextBlock x:Name="IntroText" Text="The app log. Lines are shown as they happen and kept in unbar.log while logging is on." FontSize="13" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,12" />
             <TextBlock x:Name="OffNoteText" Text="Logging is off. Turn it on in Settings → Appearance to keep a log file. Lines from this session are still shown below." FontSize="13" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,12" Visibility="Collapsed" />
             <Border Background="{StaticResource SurfaceBrush}" CornerRadius="16" Padding="16">
                 <StackPanel>

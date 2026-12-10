@@ -27,6 +27,13 @@ namespace UnbarWindows
             new Dictionary<string, Button>(StringComparer.OrdinalIgnoreCase);
 
         private Forms.NotifyIcon _trayIcon;
+        private Forms.ContextMenuStrip _trayMenu;
+        private Forms.ToolStripMenuItem _trayShowItem;
+        private Forms.ToolStripMenuItem _trayConnectItem;
+        private Forms.ToolStripMenuItem _trayDisconnectItem;
+        private Forms.ToolStripMenuItem _traySettingsItem;
+        private Forms.ToolStripMenuItem _trayGuideItem;
+        private Forms.ToolStripMenuItem _trayExitItem;
         private bool _exiting;
         private string _currentPage = "home";
 
@@ -57,6 +64,9 @@ namespace UnbarWindows
             AppState.Current.LogLine += (s, line) => { /* pages show the log; the shell does not keep one */ };
             AppState.Current.Connection.CoreDied += (s, reason) => OnCoreDied(reason);
             AppState.Current.Connection.LogLine += (s, line) => { /* surfaced on the Logs page */ };
+            AppState.Current.SettingsChanged += (sender, args) => Dispatcher.Invoke(() => ApplyShellLanguage());
+            ThemeManager.ThemeChanged += (sender, args) => Dispatcher.Invoke(() => ApplyTrayTheme());
+            ApplyShellLanguage();
             SidebarVersionText.Text = "Unbar " + UpdateChecker.CurrentVersion + " (test build — full UI)";
             if (!string.IsNullOrWhiteSpace(App.StartupProxyRestoreSummary))
                 AppState.Current.OnLog("Startup proxy restore: " + App.StartupProxyRestoreSummary);
@@ -78,6 +88,37 @@ namespace UnbarWindows
                     SidebarCoreText.Text = AppState.Current.Connection.CoreVersion ?? "core: started";
                 });
             }
+        }
+
+        // Shell language: the window direction (RTL in Persian),
+        // the nav button labels, and the tray menu texts. Fires on
+        // every SettingsChanged (a language save re-renders the shell
+        // and, through the pages' own subscriptions, every page).
+        // Server names, zones and other user data are never translated.
+        private void ApplyShellLanguage()
+        {
+            FlowDirection = Strings.Direction;
+            NavHome.Content = Strings.Get("nav_home");
+            NavServers.Content = Strings.Get("nav_servers");
+            NavSettings.Content = Strings.Get("nav_settings");
+            NavHelp.Content = Strings.Get("nav_help");
+            NavAbout.Content = Strings.Get("nav_about");
+            if (_trayShowItem != null) _trayShowItem.Text = Strings.Get("tray_show");
+            if (_trayConnectItem != null) _trayConnectItem.Text = Strings.Get("tray_connect");
+            if (_trayDisconnectItem != null) _trayDisconnectItem.Text = Strings.Get("tray_disconnect");
+            if (_traySettingsItem != null) _traySettingsItem.Text = Strings.Get("nav_settings");
+            if (_trayGuideItem != null) _trayGuideItem.Text = Strings.Get("nav_help");
+            if (_trayExitItem != null) _trayExitItem.Text = Strings.Get("tray_exit");
+        }
+
+        // The tray menu is WinForms, so its colours come from the
+        // ThemeManager palette directly (the WPF brushes do not apply
+        // to it). Re-applied on every theme change.
+        private void ApplyTrayTheme()
+        {
+            if (_trayMenu == null) return;
+            _trayMenu.BackColor = System.Drawing.Color.FromArgb(ThemeManager.Surface.A, ThemeManager.Surface.R, ThemeManager.Surface.G, ThemeManager.Surface.B);
+            _trayMenu.ForeColor = System.Drawing.Color.FromArgb(ThemeManager.Text.A, ThemeManager.Text.R, ThemeManager.Text.G, ThemeManager.Text.B);
         }
 
         // ---- Navigation ----
@@ -163,15 +204,17 @@ namespace UnbarWindows
                 Visible = true
             };
             var menu = new Forms.ContextMenuStrip();
-            menu.Items.Add("Show window", null, (sender, e) => { Show(); Activate(); });
-            menu.Items.Add("Connect", null, async (sender, e) => { await TrayConnectAsync().ConfigureAwait(false); });
-            menu.Items.Add("Disconnect", null, async (sender, e) => { await AppState.Current.Connection.DisconnectAsync().ConfigureAwait(false); });
+            _trayMenu = menu;
+            _trayShowItem = (Forms.ToolStripMenuItem)menu.Items.Add(Strings.Get("tray_show"), null, (sender, e) => { Show(); Activate(); });
+            _trayConnectItem = (Forms.ToolStripMenuItem)menu.Items.Add(Strings.Get("tray_connect"), null, async (sender, e) => { await TrayConnectAsync().ConfigureAwait(false); });
+            _trayDisconnectItem = (Forms.ToolStripMenuItem)menu.Items.Add(Strings.Get("tray_disconnect"), null, async (sender, e) => { await AppState.Current.Connection.DisconnectAsync().ConfigureAwait(false); });
             menu.Items.Add("-");
-            menu.Items.Add("Settings", null, (sender, e) => { Show(); Activate(); ShowPage("settings"); });
-            menu.Items.Add("Guide", null, (sender, e) => { Show(); Activate(); ShowPage("help"); });
+            _traySettingsItem = (Forms.ToolStripMenuItem)menu.Items.Add(Strings.Get("nav_settings"), null, (sender, e) => { Show(); Activate(); ShowPage("settings"); });
+            _trayGuideItem = (Forms.ToolStripMenuItem)menu.Items.Add(Strings.Get("nav_help"), null, (sender, e) => { Show(); Activate(); ShowPage("help"); });
             menu.Items.Add("-");
-            menu.Items.Add("Exit", null, async (sender, e) => { await ExitAppAsync().ConfigureAwait(false); });
+            _trayExitItem = (Forms.ToolStripMenuItem)menu.Items.Add(Strings.Get("tray_exit"), null, async (sender, e) => { await ExitAppAsync().ConfigureAwait(false); });
             _trayIcon.ContextMenuStrip = menu;
+            ApplyTrayTheme();
             _trayIcon.DoubleClick += (sender, e) => { Show(); Activate(); };
         }
 

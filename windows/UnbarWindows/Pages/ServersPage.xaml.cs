@@ -74,12 +74,27 @@ namespace UnbarWindows.Pages
                 _syncing = false;
             }
 
+            // Static labels (re-applied on every language change).
+            TitleText.Text = Strings.Get("nav_servers");
+            AddButton.Content = Strings.Get("add");
+            TestAllButton.Content = Strings.Get("latency_test_all");
+            FastestCheck.Content = Strings.Get("fastest");
+            FastestBody.Text = Strings.Get("fastest_sub");
+            AutoSwitchCheck.Content = Strings.Get("autoswitch");
+            AutoSwitchBody.Text = Strings.Get("autoswitch_sub");
+            SubTitleText.Text = Strings.Get("sub_title");
+            SubUpdateButton.Content = Strings.Get("sub_update");
+            SubNoteText.Text = Strings.Get("sub_https") + " " + Strings.Get("sub_fetch");
+            SubAutoCheck.Content = Strings.Get("sub_auto");
+            EmptyTitleText.Text = Strings.Get("servers_empty_t");
+            EmptyBodyText.Text = Strings.Get("servers_empty_b");
+
             int subCount = 0;
             foreach (var s in _state.Servers) if (s.IsSubscription) subCount++;
             string lastUpdated = _state.Settings.SubUpdatedTicks > 0
-                ? "Last updated: " + new DateTime(_state.Settings.SubUpdatedTicks, DateTimeKind.Utc).ToLocalTime().ToString("yyyy-MM-dd HH:mm")
-                : "Never updated";
-            SubInfoText.Text = lastUpdated + " · " + subCount + " subscription server" + (subCount == 1 ? string.Empty : "s");
+                ? Strings.F("sub_updated_at", "d", Strings.FaNum(new DateTime(_state.Settings.SubUpdatedTicks, DateTimeKind.Utc).ToLocalTime().ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture)))
+                : Strings.Get("sub_never");
+            SubInfoText.Text = lastUpdated + " · " + Strings.F(subCount == 1 ? "sub_count_1" : "sub_count_n", "n", Strings.FaNum(subCount.ToString(System.Globalization.CultureInfo.InvariantCulture)));
 
             EmptyState.Visibility = _state.Servers.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             RebuildServerList();
@@ -173,7 +188,7 @@ namespace UnbarWindows.Pages
                 };
                 subBadge.Child = new TextBlock
                 {
-                    Text = "Subscription", FontSize = 11, FontWeight = FontWeights.Bold, Foreground = Brushes.White
+                    Text = Strings.Get("sub_badge"), FontSize = 11, FontWeight = FontWeights.Bold, Foreground = Brushes.White
                 };
                 Grid.SetColumn(subBadge, 3);
                 header.Children.Add(subBadge);
@@ -189,7 +204,7 @@ namespace UnbarWindows.Pages
             };
             latencyPill.Child = new TextBlock
             {
-                Text = server.LatencyMs < 0 ? "Untested" : server.LatencyMs + " ms",
+                Text = server.LatencyMs < 0 ? Strings.Get("untested") : Strings.FaNum(server.LatencyMs.ToString(System.Globalization.CultureInfo.InvariantCulture)) + " ms",
                 FontSize = 12, FontWeight = FontWeights.Bold,
                 Foreground = server.LatencyMs < 0 ? (Brush)FindResource("MutedBrush") : (Brush)FindResource("TextBrush")
             };
@@ -211,13 +226,15 @@ namespace UnbarWindows.Pages
             // Health: dot + text. Blue = healthy, orange = unhealthy,
             // grey = untested. (No red/green anywhere in the app.)
             string health = string.IsNullOrWhiteSpace(server.Health) ? "unknown" : server.Health;
-            string healthColor = health == "ok" ? "#1A5BAA" : health == "bad" ? "#F7853A" : "#8A94A6";
-            string healthText = health == "ok" ? "Healthy" : health == "bad" ? "Unhealthy" : "Untested";
+            Brush healthBrush = health == "ok" ? (Brush)FindResource("BrandBlue")
+                : health == "bad" ? (Brush)FindResource("BrandOrange")
+                : (Brush)FindResource("GreyBrush");
+            string healthText = health == "ok" ? Strings.Get("healthy") : health == "bad" ? Strings.Get("unhealthy") : Strings.Get("untested");
             var healthRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(22, 6, 0, 0) };
             healthRow.Children.Add(new System.Windows.Shapes.Ellipse
             {
                 Width = 10, Height = 10, VerticalAlignment = VerticalAlignment.Center,
-                Fill = new SolidColorBrush((Color)ColorConverter.ConvertFromString(healthColor))
+                Fill = healthBrush
             });
             healthRow.Children.Add(new TextBlock
             {
@@ -228,10 +245,10 @@ namespace UnbarWindows.Pages
 
             // Actions: Test / Edit / Export / Delete.
             var actions = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0) };
-            actions.Children.Add(MakeActionButton("Test", server.Id, TestButton_Click));
-            actions.Children.Add(MakeActionButton("Edit", server.Id, EditButton_Click));
-            actions.Children.Add(MakeActionButton("Export", server.Id, ExportButton_Click));
-            actions.Children.Add(MakeActionButton("Delete", server.Id, DeleteButton_Click));
+            actions.Children.Add(MakeActionButton(Strings.Get("test"), server.Id, TestButton_Click));
+            actions.Children.Add(MakeActionButton(Strings.Get("edit"), server.Id, EditButton_Click));
+            actions.Children.Add(MakeActionButton(Strings.Get("export_btn"), server.Id, ExportButton_Click));
+            actions.Children.Add(MakeActionButton(Strings.Get("delete"), server.Id, DeleteButton_Click));
             body.Children.Add(actions);
 
             card.Child = body;
@@ -291,13 +308,13 @@ namespace UnbarWindows.Pages
             if (_testing || _state.Servers.Count == 0) return;
             _testing = true;
             TestAllButton.IsEnabled = false;
-            StatusText.Text = "Testing all servers…";
+            StatusText.Text = Strings.Get("test_all_running");
             await _state.TestAllLatenciesAsync().ConfigureAwait(false);
             Dispatcher.Invoke(() =>
             {
                 _testing = false;
                 TestAllButton.IsEnabled = true;
-                StatusText.Text = "Latency test finished.";
+                StatusText.Text = Strings.Get("test_all_done");
                 Refresh();
             });
         }
@@ -332,7 +349,7 @@ namespace UnbarWindows.Pages
             Dispatcher.Invoke(() =>
             {
                 TestAllButton.IsEnabled = false;
-                StatusText.Text = "Measuring all servers…";
+                StatusText.Text = Strings.Get("fastest_measuring");
             });
             await _state.TestAllLatenciesAsync().ConfigureAwait(false);
             StoredServer best = _state.PickFastest();
@@ -343,11 +360,11 @@ namespace UnbarWindows.Pages
                 if (best != null)
                 {
                     _state.SelectServer(best.Id);
-                    StatusText.Text = "Fastest: " + best.Name + " · " + best.LatencyMs + " ms";
+                    StatusText.Text = Strings.F("fastest_picked", "name", best.Name, "ms", Strings.FaNum(best.LatencyMs.ToString(System.Globalization.CultureInfo.InvariantCulture)));
                 }
                 else
                 {
-                    StatusText.Text = "No server could be measured.";
+                    StatusText.Text = Strings.Get("fastest_none");
                 }
                 Refresh();
             });
@@ -373,7 +390,7 @@ namespace UnbarWindows.Pages
             else
             {
                 SubUrlBox.Text = _state.Settings.SubUrl ?? string.Empty;
-                ShowSubStatus("Enter a valid https:// subscription URL.");
+                ShowSubStatus(Strings.Get("sub_err"));
             }
         }
 
@@ -390,13 +407,13 @@ namespace UnbarWindows.Pages
             string url = SubUrlBox.Text.Trim();
             if (!SubscriptionClient.IsValidSubscriptionUrl(url))
             {
-                ShowSubStatus("Enter a valid https:// subscription URL.");
+                ShowSubStatus(Strings.Get("sub_err"));
                 return;
             }
             _state.Settings.SubUrl = url;
             _state.SaveSettings();
             SubUpdateButton.IsEnabled = false;
-            ShowSubStatus("Updating subscription…");
+            ShowSubStatus(Strings.Get("sub_updating"));
             try
             {
                 SubscriptionClient.FetchResult result =
@@ -436,10 +453,10 @@ namespace UnbarWindows.Pages
                 }
                 _state.Settings.SubUpdatedTicks = DateTime.UtcNow.Ticks;
                 _state.SaveSettings();
-                string message = "Subscription updated: " + added + " added, " + updated + " updated.";
+                string message = Strings.F("sub_updated_msg", "a", Strings.FaNum(added.ToString(System.Globalization.CultureInfo.InvariantCulture)), "u", Strings.FaNum(updated.ToString(System.Globalization.CultureInfo.InvariantCulture)));
                 if (result.Errors.Count > 0)
                 {
-                    message += " " + result.Errors.Count + " entr" + (result.Errors.Count == 1 ? "y" : "ies") + " could not be parsed.";
+                    message += " " + Strings.F("sub_unparsed", "n", Strings.FaNum(result.Errors.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)));
                 }
                 string logged = message;
                 Dispatcher.Invoke(() =>
@@ -455,7 +472,7 @@ namespace UnbarWindows.Pages
                 Dispatcher.Invoke(() =>
                 {
                     SubUpdateButton.IsEnabled = true;
-                    ShowSubStatus("Subscription update failed: " + ex.Message);
+                    ShowSubStatus(Strings.F("sub_failed", "e", ex.Message));
                 });
                 _state.OnLog("ERROR: subscription update failed: " + ex.Message);
             }
@@ -480,8 +497,9 @@ namespace UnbarWindows.Pages
                 Dispatcher.Invoke(() =>
                 {
                     button.IsEnabled = true;
-                    StatusText.Text = server.Name + ": " +
-                        (server.LatencyMs < 0 ? "unreachable." : server.LatencyMs + " ms.");
+                    StatusText.Text = server.LatencyMs < 0
+                        ? Strings.F("test_unreachable", "name", server.Name)
+                        : Strings.F("test_result", "name", server.Name, "ms", Strings.FaNum(server.LatencyMs.ToString(System.Globalization.CultureInfo.InvariantCulture)));
                     Refresh();
                 });
             }

@@ -23,15 +23,23 @@ namespace UnbarWindows.Dialogs
         public ImportDialog()
         {
             InitializeComponent();
-        }
+            FlowDirection = Strings.Direction;
+            Title = Strings.Get("add_server_t");
+            TitleText.Text = Strings.Get("add_server_t");
+            HintText.Text = Strings.Get("import_note");
+            NameLabel.Text = Strings.Get("server_name");
+            ZoneLabel.Text = Strings.Get("zone_lbl");
+            PubkeyLabel.Text = Strings.Get("pubkey_lbl");
+            CancelButton.Content = Strings.Get("cancel");
+            OkButton.Content = Strings.Get("add");
 
         public ImportDialog(StoredServer server) : this()
         {
             if (server == null) throw new ArgumentNullException(nameof(server));
             _editServer = server;
-            Title = "Edit server";
-            TitleText.Text = "Edit server";
-            OkButton.Content = "Save";
+            Title = Strings.Get("edit_server");
+            TitleText.Text = Strings.Get("edit_server");
+            OkButton.Content = Strings.Get("save");
             ImportPanel.Visibility = Visibility.Collapsed;
             EditPanel.Visibility = Visibility.Visible;
             NameBox.Text = server.Name;
@@ -56,7 +64,7 @@ namespace UnbarWindows.Dialogs
             {
                 // Stay open and show the error; the input is never logged
                 // (it may hold a key).
-                ErrorText.Text = "Could not import: " + ex.Message;
+                ErrorText.Text = Strings.F("import_fail", "e", ex.Message);
                 ErrorText.Visibility = Visibility.Visible;
                 return;
             }
@@ -71,7 +79,7 @@ namespace UnbarWindows.Dialogs
             string pubkey = PubkeyBox.Text.Trim();
             if (name.Length == 0 || zone.Length == 0 || pubkey.Length == 0)
             {
-                EditErrorText.Text = "Name, zone and public key must not be empty.";
+                EditErrorText.Text = Strings.Get("edit_empty");
                 EditErrorText.Visibility = Visibility.Visible;
                 return;
             }

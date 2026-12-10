@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
@@ -8,6 +9,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Threading;
 
 namespace UnbarWindows.Pages
 {
@@ -18,8 +20,23 @@ namespace UnbarWindows.Pages
     // them (max 16 saved profiles), and "Copy report" copies a
     // plain-text report with resolver addresses only.
     //
-    // Honesty, step by step (the core exposes NO /v1/nettest endpoint,
-    // so the core's own StartNetworkTest cannot be driven from here):
+    // PRIMARY PATH — the core endpoint (POST /v1/nettest/start, polled
+    // with GET /v1/nettest, stopped with POST /v1/nettest/stop). The
+    // core runs the same 4 steps over up to 12 resolvers (the system's
+    // own DNS servers first, then the current list's saved pool) and
+    // reports its stage (0 idle, 1 plain, 2 zone, 3 tunnel, 4 done),
+    // one row per resolver, and a summary with the verdict and the
+    // suggestion (TCP mode + exact answer size). The 4 UI steps are
+    // derived from the live rows while it runs (a step passes as soon
+    // as any resolver passes it) and from the summary when it finishes.
+    // The suggestion comes from the summary: RecTcpMode ("only" /
+    // "on" / "auto") and RecMaxAnswer (0 = Auto, else the exact size
+    // the core proved, e.g. 1088 — not rounded down to a chip).
+    //
+    // FALLBACK — the built-in probes below (RunStepAsync and friends).
+    // They run ONLY when the endpoint is unavailable: the core is too
+    // old for /v1/nettest (404), cannot be started, or the start call
+    // fails. The fallback is the old behaviour, unchanged:
     // - Step 1 is a real system-DNS lookup of example.com.
     // - Steps 2–3 send a real hand-built DNS query for the server's
     //   zone to the first resolver of the current list (saved pool,
@@ -48,11 +65,18 @@ namespace UnbarWindows.Pages
         private bool _running;
         private bool _done;
         private bool _saved;
+        private bool _hasSuggestion;
         private string _suggestedTcp = "auto";
         private string _suggestedSize = "auto";
         private string _testedResolver = string.Empty;
         private readonly int[] _stepState = new int[4];
         private readonly string[] _stepNote = new string[4];
+
+        // Endpoint path: true while the core test runs / ran; the
+        // local probes are the fallback only (see the class comment).
+        private bool _endpointMode;
+        private string _coreReport;
+        private DispatcherTimer _pollTimer;
 
         public NetworkTestPage()
         {
@@ -60,6 +84,14 @@ namespace UnbarWindows.Pages
             _state = AppState.Current;
             _connection = _state != null ? _state.Connection : null;
             if (_connection != null) _connection.StatusUpdated += OnStatusUpdated;
+            _pollTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+            _pollTimer.Tick += async (sender, e) => { await PollNetTestOnceAsync().ConfigureAwait(false); };
+            Unloaded += OnUnloaded;
+        }
+
+        private void OnUnloaded(object sender, RoutedEventArgs e)
+        {
+            _pollTimer.Stop();
         }
 
         private void OnStatusUpdated(object sender, ControlApiClient.StatusInfo status)
@@ -69,13 +101,25 @@ namespace UnbarWindows.Pages
 
         public void Refresh()
         {
+            IntroText.Text = Strings.Get("nt_intro");
+            Step1Name.Text = "1. " + Strings.Get("nt_s1");
+            Step2Name.Text = "2. " + Strings.Get("nt_s2");
+            Step3Name.Text = "3. " + Strings.Get("nt_s3");
+            Step4Name.Text = "4. " + Strings.Get("nt_s4");
+            ReportNoteText.Text = Strings.Get("nt_report_note");
+            RunButton.Content = Strings.Get("nt_run");
+            CancelButton.Content = Strings.Get("cancel");
+            UseButton.Content = Strings.Get("nt_use");
+            ForgetButton.Content = Strings.Get("nt_forget");
+            CopyButton.Content = Strings.Get("nt_report");
             PaintSteps();
-            UseButton.Visibility = _done && !_saved ? Visibility.Visible : Visibility.Collapsed;
+            UseButton.Visibility = _done && !_saved && _hasSuggestion ? Visibility.Visible : Visibility.Collapsed;
             ForgetButton.Visibility = _done && _saved ? Visibility.Visible : Visibility.Collapsed;
             CopyButton.Visibility = _done ? Visibility.Visible : Visibility.Collapsed;
+            CancelButton.Visibility = _running && _endpointMode ? Visibility.Visible : Visibility.Collapsed;
             RunButton.IsEnabled = !_running;
             SavedText.Text = _saved
-                ? "Saved — " + _state.Settings.NetProfiles + " of 16 network profiles."
+                ? Strings.F("nt_saved", "n", Strings.FaNum(_state.Settings.NetProfiles.ToString(System.Globalization.CultureInfo.InvariantCulture)))
                 : string.Empty;
         }
 
@@ -85,6 +129,9 @@ namespace UnbarWindows.Pages
             _running = true;
             _done = false;
             _saved = false;
+            _hasSuggestion = false;
+            _endpointMode = false;
+            _coreReport = null;
             _suggestedTcp = "auto";
             _suggestedSize = "auto";
             _testedResolver = string.Empty;
@@ -94,6 +141,241 @@ namespace UnbarWindows.Pages
             StatusText.Text = string.Empty;
             Refresh();
 
+            // Primary path: the core endpoint. It needs the core
+            // running (started here if it is not — the test does not
+            // need a connection, the core vets the tunnel itself).
+            bool endpointTried = await TryRunEndpointAsync().ConfigureAwait(false);
+            if (endpointTried) return;
+
+            // Fallback: the built-in probes (core too old / unreachable).
+            await RunLocalProbesAsync().ConfigureAwait(false);
+        }
+
+        // ---- Endpoint path ----
+
+        // Starts the core test and begins polling. Returns true when
+        // the endpoint path took over (started, or already running and
+        // now polled); false when the caller should run the local
+        // probes instead.
+        private async Task<bool> TryRunEndpointAsync()
+        {
+            if (_connection == null) return false;
+            if (!_connection.IsCoreRunning)
+            {
+                bool coreOk = await _connection.EnsureCoreAsync().ConfigureAwait(false);
+                if (!coreOk) return false;
+            }
+            string systemCsv = SystemResolversCsv();
+            string resolversCsv = TestResolversCsv();
+            StoredServer server = _state.SelectedServer;
+            EndpointStartResult start = await _connection.NetTestStartAsync(
+                systemCsv, resolversCsv,
+                server != null ? server.Zone : null,
+                server != null ? server.Pubkey : null).ConfigureAwait(false);
+            if (start.Started || start.AlreadyRunning)
+            {
+                _endpointMode = true;
+                _testedResolver = resolversCsv;
+                Dispatcher.Invoke(() =>
+                {
+                    StatusText.Text = Strings.Get("nt_running");
+                    Refresh();
+                    _pollTimer.Start();
+                });
+                await PollNetTestOnceAsync().ConfigureAwait(false);
+                return true;
+            }
+            if (start.NoEndpoint)
+            {
+                // Old core: say so once, then run the local probes.
+                Dispatcher.Invoke(() => { StatusText.Text = Strings.Get("nt_core_old"); });
+                return false;
+            }
+            // Any other start failure: the local probes are still the
+            // honest fallback (they need no core at all).
+            return false;
+        }
+
+        private async Task PollNetTestOnceAsync()
+        {
+            if (!_running || !_endpointMode || _connection == null) return;
+            ControlApiClient.NetTestResult result;
+            try
+            {
+                result = await _connection.GetNetTestAsync().ConfigureAwait(false);
+            }
+            catch (Exception)
+            {
+                // The core went away mid-test: stop polling and leave
+                // the steps as they stand; the user can run it again.
+                Dispatcher.Invoke(() =>
+                {
+                    _pollTimer.Stop();
+                    _running = false;
+                    StatusText.Text = Strings.Get("nt_core_old");
+                    Refresh();
+                });
+                return;
+            }
+            if (result == null) return;
+            Dispatcher.Invoke(() => ApplyNetTestResult(result));
+        }
+
+        private void ApplyNetTestResult(ControlApiClient.NetTestResult result)
+        {
+            if (result == null) return;
+            if (result.Running)
+            {
+                // Live: a step passes as soon as any row passes it;
+                // the current stage's step is active.
+                ApplyLiveSteps(result);
+                PaintSteps();
+                return;
+            }
+            FinishEndpointTest(result);
+        }
+
+        private void ApplyLiveSteps(ControlApiClient.NetTestResult result)
+        {
+            List<ControlApiClient.NetTestRow> rows = result.Rows ?? new List<ControlApiClient.NetTestRow>();
+            int plainCount = 0, udpCount = 0, tcpCount = 0, verifiedCount = 0;
+            foreach (var row in rows)
+            {
+                if (row == null) continue;
+                if (IsOk(row.PlainUdp) || IsOk(row.PlainTcp)) plainCount++;
+                if (IsOk(row.ZoneUdp) || IsOk(row.ZoneAaaa)) udpCount++;
+                if (IsOk(row.ZoneTcp)) tcpCount++;
+                if (row.Verified) verifiedCount++;
+            }
+            int activeStep = result.Stage == 1 ? 0 : result.Stage == 2 ? 1 : result.Stage == 3 ? 3 : -1;
+            SetLiveStep(0, plainCount, activeStep, rows.Count);
+            SetLiveStep(1, udpCount, activeStep, rows.Count);
+            SetLiveStep(2, tcpCount, activeStep, rows.Count);
+            SetLiveStep(3, verifiedCount, activeStep, rows.Count);
+        }
+
+        private void SetLiveStep(int step, int passedCount, int activeStep, int tested)
+        {
+            if (passedCount > 0)
+            {
+                _stepState[step] = Passed;
+                _stepNote[step] = Strings.F("nt_note_count", "n", passedCount, "m", tested);
+            }
+            else if (step == activeStep)
+            {
+                _stepState[step] = Active;
+                _stepNote[step] = Strings.Get("nt_step_running");
+            }
+            else
+            {
+                _stepState[step] = Pending;
+                _stepNote[step] = string.Empty;
+            }
+        }
+
+        private void FinishEndpointTest(ControlApiClient.NetTestResult result)
+        {
+            _pollTimer.Stop();
+            _running = false;
+            _done = true;
+            _coreReport = result.Report;
+            ControlApiClient.NetTestSummary summary = result.Summary ?? new ControlApiClient.NetTestSummary();
+            bool noServer = result.NoServer;
+
+            _stepState[0] = summary.PlainWorks > 0 ? Passed : Failed;
+            _stepNote[0] = StepNoteFromCounts(summary.PlainWorks, summary.Tested);
+            _stepState[1] = noServer ? Skipped : summary.ZoneReachUdp > 0 ? Passed : Failed;
+            _stepNote[1] = noServer ? Strings.Get("nt_verdict_noserver")
+                : StepNoteFromCounts(summary.ZoneReachUdp, summary.Tested);
+            _stepState[2] = noServer ? Skipped : summary.ZoneReachTcp > 0 ? Passed : Failed;
+            _stepNote[2] = noServer ? Strings.Get("nt_verdict_noserver")
+                : StepNoteFromCounts(summary.ZoneReachTcp, summary.Tested);
+            _stepState[3] = noServer ? Skipped : summary.Verified > 0 ? Passed : Failed;
+            _stepNote[3] = noServer ? Strings.Get("nt_verdict_noserver")
+                : StepNoteFromCounts(summary.Verified, summary.Tested);
+
+            _hasSuggestion = summary.HasRec;
+            if (summary.HasRec)
+            {
+                _suggestedTcp = string.IsNullOrWhiteSpace(summary.RecTcpMode) ? "auto" : summary.RecTcpMode;
+                _suggestedSize = summary.RecMaxAnswer > 0
+                    ? summary.RecMaxAnswer.ToString(CultureInfo.InvariantCulture)
+                    : "auto";
+                SuggestionText.Text = Strings.F("nt_suggest", "tcp", _suggestedTcp, "size",
+                    _suggestedSize == "auto" ? Strings.Get("auto") : _suggestedSize);
+            }
+            else
+            {
+                _suggestedTcp = "auto";
+                _suggestedSize = "auto";
+                SuggestionText.Text = string.Empty;
+            }
+
+            string verdict = summary.Verdict ?? string.Empty;
+            if (_endpointCanceled)
+            {
+                StatusText.Text = Strings.Get("nt_canceled");
+            }
+            else if (verdict == "tcp_only")
+            {
+                StatusText.Text = Strings.Get("nt_verdict_tcp");
+            }
+            else if (verdict == "zone_blocked")
+            {
+                StatusText.Text = Strings.Get("nt_verdict_blocked");
+            }
+            else if (verdict == "dns_blocked")
+            {
+                StatusText.Text = Strings.Get("nt_verdict_dns");
+            }
+            else if (verdict == "no_server")
+            {
+                StatusText.Text = Strings.Get("nt_verdict_noserver");
+            }
+            else
+            {
+                StatusText.Text = string.Empty;
+            }
+            Refresh();
+        }
+
+        private static string StepNoteFromCounts(int passed, int tested)
+        {
+            if (passed <= 0) return Strings.Get("nt_note_none");
+            return Strings.F("nt_note_count", "n", passed, "m", tested);
+        }
+
+        private static bool IsOk(string cell)
+        {
+            return string.Equals(cell, "ok", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private async void CancelButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (!_running || !_endpointMode) return;
+            _pollTimer.Stop();
+            if (_connection != null) await _connection.NetTestStopAsync().ConfigureAwait(false);
+            // One last poll: the core keeps the partial result, marked
+            // canceled, and FinishEndpointTest shows what passed.
+            ControlApiClient.NetTestResult result = null;
+            try { result = await _connection.GetNetTestAsync().ConfigureAwait(false); }
+            catch (Exception) { result = null; }
+            Dispatcher.Invoke(() =>
+            {
+                if (result != null) FinishEndpointTest(result);
+                else
+                {
+                    _running = false;
+                    StatusText.Text = Strings.Get("nt_canceled");
+                    Refresh();
+                }
+            });
+        }
+
+        // ---- Local probes (fallback only) ----
+
+        private async Task RunLocalProbesAsync()
+        {
             string zone = _state.SelectedServer != null ? _state.SelectedServer.Zone : null;
             bool hasServer = !string.IsNullOrWhiteSpace(zone);
             string resolver = FirstTestResolver();
@@ -115,6 +397,7 @@ namespace UnbarWindows.Pages
 
             _running = false;
             _done = true;
+            _hasSuggestion = true;
             bool udpOk = _stepState[1] == Passed;
             bool tcpOk = _stepState[2] == Passed;
             if (!udpOk && tcpOk)
@@ -129,8 +412,7 @@ namespace UnbarWindows.Pages
             }
             Dispatcher.Invoke(() =>
             {
-                SuggestionText.Text = "Suggested for this network: TCP mode " + _suggestedTcp +
-                    " · answer size " + _suggestedSize + ".";
+                SuggestionText.Text = Strings.F("nt_suggest", "tcp", _suggestedTcp, "size", _suggestedSize);
                 Refresh();
             });
         }
@@ -231,6 +513,22 @@ namespace UnbarWindows.Pages
         private void CopyButton_Click(object sender, RoutedEventArgs e)
         {
             if (!_done) return;
+            // Endpoint path: the core's own report (counts + verdict +
+            // suggestion; resolver addresses only, never the server
+            // address or key).
+            if (_endpointMode && !string.IsNullOrWhiteSpace(_coreReport))
+            {
+                try
+                {
+                    Clipboard.SetText(_coreReport);
+                    StatusText.Text = Strings.Get("copied") + ".";
+                }
+                catch (Exception ex)
+                {
+                    StatusText.Text = Strings.F("copy_fail", "e", ex.Message);
+                }
+                return;
+            }
             var lines = new List<string>();
             lines.Add("Unbar network test — " + DateTime.Now.ToString("yyyy-MM-dd HH:mm"));
             string[] names =
@@ -252,15 +550,69 @@ namespace UnbarWindows.Pages
             try
             {
                 Clipboard.SetText(string.Join(Environment.NewLine, lines.ToArray()));
-                StatusText.Text = "Report copied.";
+                StatusText.Text = Strings.Get("copied") + ".";
             }
             catch (Exception ex)
             {
-                StatusText.Text = "Could not copy: " + ex.Message;
+                StatusText.Text = Strings.F("copy_fail", "e", ex.Message);
             }
         }
 
         // ---- Probes ----
+
+        // The system's own DNS servers, as "ip:53" CSV (deduped, in
+        // NIC order). Sent as systemResolvers: the core tests them
+        // first and marks them as the network's own.
+        private static string SystemResolversCsv()
+        {
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var addrs = new List<string>();
+            try
+            {
+                foreach (NetworkInterface nic in NetworkInterface.GetAllNetworkInterfaces())
+                {
+                    if (nic.OperationalStatus != OperationalStatus.Up) continue;
+                    foreach (IPAddress dns in nic.GetIPProperties().DnsAddresses)
+                    {
+                        if (dns.AddressFamily == AddressFamily.InterNetwork)
+                        {
+                            string addr = dns.ToString() + ":53";
+                            if (seen.Add(addr)) addrs.Add(addr);
+                        }
+                    }
+                }
+            }
+            catch (Exception)
+            {
+                // No system resolver found; the core reports it.
+            }
+            return string.Join(",", addrs.ToArray());
+        }
+
+        // The resolvers to test: the saved pool for the current list,
+        // else the custom list, else empty (the core then tests only
+        // the system resolvers). The core caps the list at 12 itself.
+        private string TestResolversCsv()
+        {
+            AppSettings s = _state.Settings;
+            string mode = s.ResolverMode;
+            if (string.Equals(mode, "custom", StringComparison.OrdinalIgnoreCase)) mode = "custom";
+            else if (string.Equals(mode, "import", StringComparison.OrdinalIgnoreCase)) mode = "import";
+            else mode = "builtin";
+            string csv;
+            if (s.SavedPools != null && s.SavedPools.TryGetValue(mode, out csv) && !string.IsNullOrWhiteSpace(csv))
+            {
+                return csv;
+            }
+            if (mode == "custom" && !string.IsNullOrWhiteSpace(s.CustomResolvers))
+            {
+                List<string> valid;
+                int invalid;
+                ResolverText.Parse(s.CustomResolvers, out valid, out invalid);
+                if (valid.Count > 0) return string.Join(",", valid.ToArray());
+            }
+            return string.Empty;
+        }
 
         // First resolver to probe: the saved pool for the current list,
         // else the custom list, else the system's own DNS servers.
@@ -490,27 +842,27 @@ namespace UnbarWindows.Pages
             if (state == Passed)
             {
                 mark.Text = "✓";
-                mark.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#F7853A"));
+                mark.Foreground = (Brush)mark.FindResource("BrandOrange");
             }
             else if (state == Active)
             {
                 mark.Text = "●";
-                mark.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#F7853A"));
+                mark.Foreground = (Brush)mark.FindResource("BrandOrange");
             }
             else if (state == Failed)
             {
                 mark.Text = "✕";
-                mark.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#8A94A6"));
+                mark.Foreground = (Brush)mark.FindResource("GreyBrush");
             }
             else if (state == Skipped)
             {
                 mark.Text = "–";
-                mark.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#8A94A6"));
+                mark.Foreground = (Brush)mark.FindResource("GreyBrush");
             }
             else
             {
                 mark.Text = "○";
-                mark.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#8A94A6"));
+                mark.Foreground = (Brush)mark.FindResource("GreyBrush");
             }
             if (result != null) result.Text = note ?? string.Empty;
         }

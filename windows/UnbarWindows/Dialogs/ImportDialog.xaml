@@ -8,7 +8,7 @@
 
         <!-- Import mode: paste an unbar:// link or a JSON config. -->
         <StackPanel x:Name="ImportPanel" Margin="0,12,0,0">
-            <TextBlock Text="Paste an unbar:// link or a JSON config. The link is parsed here and never stored or logged." FontSize="13" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+            <TextBlock x:Name="HintText" Text="Paste an unbar:// link or a JSON config. The link is parsed here and never stored or logged." FontSize="13" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
             <TextBox x:Name="InputBox" Height="110" Margin="0,8,0,0" TextWrapping="Wrap" AcceptsReturn="True"
                      VerticalScrollBarVisibility="Auto" FontFamily="Consolas, ui-monospace, monospace" />
             <TextBlock x:Name="ErrorText" FontSize="12" FontWeight="Bold" Foreground="{StaticResource BrandOrange}" Margin="0,8,0,0" TextWrapping="Wrap" Visibility="Collapsed" />
@@ -16,18 +16,18 @@
 
         <!-- Edit mode: name / zone / public key fields for an existing server. -->
         <StackPanel x:Name="EditPanel" Margin="0,12,0,0" Visibility="Collapsed">
-            <TextBlock Text="Server name" FontSize="12" Foreground="{StaticResource MutedBrush}" />
+            <TextBlock x:Name="NameLabel" Text="Server name" FontSize="12" Foreground="{StaticResource MutedBrush}" />
             <TextBox x:Name="NameBox" Height="30" Margin="0,4,0,8" VerticalContentAlignment="Center" />
-            <TextBlock Text="Zone" FontSize="12" Foreground="{StaticResource MutedBrush}" />
+            <TextBlock x:Name="ZoneLabel" Text="Zone" FontSize="12" Foreground="{StaticResource MutedBrush}" />
             <TextBox x:Name="ZoneBox" Height="30" Margin="0,4,0,8" VerticalContentAlignment="Center" FontFamily="Consolas, ui-monospace, monospace" />
-            <TextBlock Text="Public key" FontSize="12" Foreground="{StaticResource MutedBrush}" />
+            <TextBlock x:Name="PubkeyLabel" Text="Public key" FontSize="12" Foreground="{StaticResource MutedBrush}" />
             <TextBox x:Name="PubkeyBox" Height="60" Margin="0,4,0,0" TextWrapping="Wrap" AcceptsReturn="True"
                      VerticalScrollBarVisibility="Auto" FontFamily="Consolas, ui-monospace, monospace" />
             <TextBlock x:Name="EditErrorText" FontSize="12" FontWeight="Bold" Foreground="{StaticResource BrandOrange}" Margin="0,8,0,0" TextWrapping="Wrap" Visibility="Collapsed" />
         </StackPanel>
 
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
-            <Button Content="Cancel" Style="{StaticResource OutlineButton}" Click="CancelButton_Click" />
+            <Button x:Name="CancelButton" Content="Cancel" Style="{StaticResource OutlineButton}" Click="CancelButton_Click" />
             <Button x:Name="OkButton" Content="Add" Style="{StaticResource PrimaryButton}" Margin="0,0,0,0" Click="OkButton_Click" />
         </StackPanel>
     </StackPanel>

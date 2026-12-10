@@ -37,6 +37,10 @@ namespace UnbarWindows.Pages
         public void Refresh()
         {
             if (_state == null) return;
+            IntroText.Text = Strings.Get("logs_intro");
+            OffNoteText.Text = Strings.Get("logs_off_note");
+            CopyButton.Content = Strings.Get("copy");
+            ClearButton.Content = Strings.Get("clear");
             OffNoteText.Visibility = _state.Settings != null && _state.Settings.LogsEnabled
                 ? Visibility.Collapsed : Visibility.Visible;
             if (!_fileLoaded)
@@ -81,17 +85,17 @@ namespace UnbarWindows.Pages
         {
             if (string.IsNullOrEmpty(LogBox.Text))
             {
-                StatusText.Text = "Nothing to copy — the log is empty.";
+                StatusText.Text = Strings.Get("copy_nothing");
                 return;
             }
             try
             {
                 Clipboard.SetText(LogBox.Text);
-                StatusText.Text = "Log copied.";
+                StatusText.Text = Strings.Get("copied") + ".";
             }
             catch (Exception ex)
             {
-                StatusText.Text = "Could not copy: " + ex.Message;
+                StatusText.Text = Strings.F("copy_fail", "e", ex.Message);
             }
         }
 
@@ -105,11 +109,11 @@ namespace UnbarWindows.Pages
             }
             catch (Exception ex)
             {
-                StatusText.Text = "Could not clear the log file: " + ex.Message;
+                StatusText.Text = Strings.F("log_clear_fail", "e", ex.Message);
                 Render();
                 return;
             }
-            StatusText.Text = "Log cleared.";
+            StatusText.Text = Strings.Get("log_cleared");
             Render();
         }
     }

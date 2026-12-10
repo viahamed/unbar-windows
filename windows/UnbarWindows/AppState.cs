@@ -20,6 +20,9 @@ namespace UnbarWindows
         public AppSettings Settings { get; private set; }
         public int SelectedServerId { get; private set; }
         public ConnectionService Connection { get; private set; }
+        // Records every session to history.json from app start (see
+        // HistoryRecorder); the History page only renders the list.
+        public HistoryRecorder History { get; private set; }
 
         // Raised on the UI thread whenever the server list changes.
         public event EventHandler ServersChanged;
@@ -45,6 +48,9 @@ namespace UnbarWindows
             Connection = new ConnectionService(dispatcher);
             Connection.LogLine += (sender, line) => OnLog(line);
             Connection.ConnectionChanged += (sender, connected) => { /* pages listen via Connection events */ };
+            // History recording starts here, at app start — not when
+            // the History page is first opened (see HistoryRecorder).
+            History = new HistoryRecorder(Connection);
         }
 
         private void EnsureProxyCredentials()

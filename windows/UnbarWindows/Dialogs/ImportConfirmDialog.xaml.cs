@@ -19,6 +19,16 @@ namespace UnbarWindows.Dialogs
             if (config == null) throw new ArgumentNullException(nameof(config));
             _config = config;
             InitializeComponent();
+            FlowDirection = Strings.Direction;
+            Title = Strings.Get("import_confirm_t");
+            TitleText.Text = Strings.Get("import_confirm_t");
+            BodyText.Text = Strings.Get("import_confirm_b");
+            NameLabel.Text = Strings.Get("fp_name");
+            ZoneLabel.Text = Strings.Get("fp_zone");
+            CountryLabel.Text = Strings.Get("country_lbl");
+            FpLabel.Text = Strings.Get("fp_fp");
+            CancelButton.Content = Strings.Get("cancel");
+            OkButton.Content = Strings.Get("add");
             NameText.Text = config.Name;
             ZoneText.Text = config.Zone;
             CountryText.Text = string.IsNullOrWhiteSpace(config.Country) ? "IR" : config.Country;

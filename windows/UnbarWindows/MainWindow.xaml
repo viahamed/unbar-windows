@@ -19,11 +19,19 @@
                     <RowDefinition Height="*" />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
-                <StackPanel Grid.Row="0" Margin="16,18,16,8">
-                    <TextBlock FontSize="24" FontWeight="Black">
-                        <Run Foreground="#1A5BAA">Un</Run><Run Foreground="#F7853A">bar</Run>
+                <!-- Approved lockup (branding/svg/logo-tagline-light.svg):
+                     "Un" brand blue + "bar" brand orange, with the
+                     "Break The Barriers" tagline underneath in MutedBrush
+                     (light #5B6B82, dark #8FA0B6). More compact than the
+                     old 24px wordmark. The tagline is brand text: the
+                     same in both languages. (The About hero keeps its
+                     own "by Break The Barriers" byline — different
+                     wording, different place, intentional.) -->
+                <StackPanel Grid.Row="0" Margin="16,14,16,8">
+                    <TextBlock FontSize="20" FontWeight="Bold">
+                        <Run Foreground="{StaticResource BrandBlue}">Un</Run><Run Foreground="{StaticResource BrandOrange}">bar</Run>
                     </TextBlock>
-                    <TextBlock Text="by Break The Barriers" FontSize="11" Foreground="{StaticResource MutedBrush}" Margin="0,2,0,0" />
+                    <TextBlock Text="Break The Barriers" FontSize="10" Foreground="{StaticResource MutedBrush}" Margin="0,1,0,0" />
                 </StackPanel>
                 <StackPanel Grid.Row="1" Margin="8,12,8,0">
                     <Button x:Name="NavHome" Content="Home" Style="{StaticResource NavButton}" Click="NavButton_Click" Tag="home" />

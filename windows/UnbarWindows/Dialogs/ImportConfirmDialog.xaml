@@ -4,8 +4,8 @@
         Title="Add this server?" Width="520" SizeToContent="Height" ResizeMode="NoResize"
         WindowStartupLocation="CenterOwner" Background="{StaticResource AppBackground}">
     <StackPanel Margin="16">
-        <TextBlock Text="Add this server?" FontSize="18" FontWeight="Bold" Foreground="{StaticResource TextBrush}" />
-        <TextBlock Text="Check the details; the server is added only after you confirm, and it is never activated automatically." FontSize="13" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
+        <TextBlock x:Name="TitleText" Text="Add this server?" FontSize="18" FontWeight="Bold" Foreground="{StaticResource TextBrush}" />
+        <TextBlock x:Name="BodyText" Text="Check the details; the server is added only after you confirm, and it is never activated automatically." FontSize="13" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
 
         <Border Background="{StaticResource SurfaceBrush}" CornerRadius="12" Padding="14" Margin="0,12,0,0">
             <StackPanel>
@@ -14,7 +14,7 @@
                         <ColumnDefinition Width="110" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
-                    <TextBlock Grid.Column="0" Text="Name" FontSize="13" Foreground="{StaticResource MutedBrush}" />
+                    <TextBlock x:Name="NameLabel" Grid.Column="0" Text="Name" FontSize="13" Foreground="{StaticResource MutedBrush}" />
                     <TextBlock Grid.Column="1" x:Name="NameText" FontSize="13" FontWeight="Bold" Foreground="{StaticResource TextBrush}" TextWrapping="Wrap" />
                 </Grid>
                 <Grid Margin="0,0,0,8">
@@ -22,7 +22,7 @@
                         <ColumnDefinition Width="110" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
-                    <TextBlock Grid.Column="0" Text="Zone" FontSize="13" Foreground="{StaticResource MutedBrush}" />
+                    <TextBlock x:Name="ZoneLabel" Grid.Column="0" Text="Zone" FontSize="13" Foreground="{StaticResource MutedBrush}" />
                     <TextBlock Grid.Column="1" x:Name="ZoneText" FontSize="13" Foreground="{StaticResource TextBrush}" FontFamily="Consolas, ui-monospace, monospace" TextWrapping="Wrap" />
                 </Grid>
                 <Grid Margin="0,0,0,8">
@@ -30,7 +30,7 @@
                         <ColumnDefinition Width="110" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
-                    <TextBlock Grid.Column="0" Text="Country" FontSize="13" Foreground="{StaticResource MutedBrush}" />
+                    <TextBlock x:Name="CountryLabel" Grid.Column="0" Text="Country" FontSize="13" Foreground="{StaticResource MutedBrush}" />
                     <TextBlock Grid.Column="1" x:Name="CountryText" FontSize="13" Foreground="{StaticResource TextBrush}" />
                 </Grid>
                 <Grid>
@@ -38,7 +38,7 @@
                         <ColumnDefinition Width="110" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
-                    <TextBlock Grid.Column="0" Text="Fingerprint" FontSize="13" Foreground="{StaticResource MutedBrush}" />
+                    <TextBlock x:Name="FpLabel" Grid.Column="0" Text="Fingerprint" FontSize="13" Foreground="{StaticResource MutedBrush}" />
                     <TextBox Grid.Column="1" x:Name="FingerprintText" FontSize="12" Foreground="{StaticResource TextBrush}"
                              FontFamily="Consolas, ui-monospace, monospace" IsReadOnly="True" TextWrapping="Wrap"
                              BorderThickness="0" Background="Transparent" />
@@ -47,8 +47,8 @@
         </Border>
 
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
-            <Button Content="Cancel" Style="{StaticResource OutlineButton}" Click="CancelButton_Click" />
-            <Button Content="Add" Style="{StaticResource PrimaryButton}" Margin="0,0,0,0" Click="OkButton_Click" />
+            <Button x:Name="CancelButton" Content="Cancel" Style="{StaticResource OutlineButton}" Click="CancelButton_Click" />
+            <Button x:Name="OkButton" Content="Add" Style="{StaticResource PrimaryButton}" Margin="0,0,0,0" Click="OkButton_Click" />
         </StackPanel>
     </StackPanel>
 </Window>

@@ -112,6 +112,108 @@ namespace UnbarWindows
             [DataMember(Name = "proxyPass")] public string ProxyPass { get; set; }
         }
 
+        // Thrown by the /v1/nettest and /v1/geo methods (only): it
+        // carries the HTTP status, so the caller can tell "no such
+        // endpoint" (404 — an old core, fall back to the built-in
+        // behaviour) from "already running" (409 — just poll) from a
+        // real failure (400 and the rest).
+        public sealed class ApiException : InvalidOperationException
+        {
+            public int StatusCode { get; private set; }
+            public ApiException(int statusCode, string message) : base(message) { StatusCode = statusCode; }
+        }
+
+        // ---- Network test (POST /v1/nettest/start, GET /v1/nettest,
+        // POST /v1/nettest/stop). Shapes are the core's NetTestResult /
+        // NetTestRow / NetTestSummary (core/nettest.go): stage 0 idle,
+        // 1 plain, 2 zone, 3 tunnel, 4 done; a row cell is "ok",
+        // "timeout", "servfail", "refused", "error" or "noconn";
+        // verdict is "ok", "tcp_only", "zone_blocked", "dns_blocked"
+        // or "no_server". ----
+
+        [DataContract]
+        public sealed class NetTestStartRequest
+        {
+            [DataMember(Name = "systemResolvers")] public string SystemResolvers { get; set; }
+            [DataMember(Name = "resolvers")] public string Resolvers { get; set; }
+            // Optional: the selected server's zone / pubkey. When
+            // omitted the core uses the tunnel's own (set at connect);
+            // with neither, stages 2-3 are skipped (noServer).
+            [DataMember(Name = "zone")] public string Zone { get; set; }
+            [DataMember(Name = "pubkey")] public string Pubkey { get; set; }
+        }
+
+        [DataContract]
+        public sealed class NetTestRow
+        {
+            [DataMember(Name = "resolver")] public string Resolver { get; set; }
+            [DataMember(Name = "system")] public bool System { get; set; }
+            [DataMember(Name = "plainUdp")] public string PlainUdp { get; set; }
+            [DataMember(Name = "plainTcp")] public string PlainTcp { get; set; }
+            [DataMember(Name = "zoneUdp")] public string ZoneUdp { get; set; }
+            [DataMember(Name = "zoneTcp")] public string ZoneTcp { get; set; }
+            [DataMember(Name = "zoneAaaa")] public string ZoneAaaa { get; set; }
+            [DataMember(Name = "rttMs")] public long RttMs { get; set; }
+            [DataMember(Name = "verified")] public bool Verified { get; set; }
+            [DataMember(Name = "transport")] public string Transport { get; set; }
+            [DataMember(Name = "recordType")] public string RecordType { get; set; }
+            [DataMember(Name = "answerLimit")] public int AnswerLimit { get; set; }
+            [DataMember(Name = "sizeFailed")] public bool SizeFailed { get; set; }
+            [DataMember(Name = "tunnelRttMs")] public long TunnelRttMs { get; set; }
+        }
+
+        [DataContract]
+        public sealed class NetTestSummary
+        {
+            [DataMember(Name = "tested")] public int Tested { get; set; }
+            [DataMember(Name = "plainWorks")] public int PlainWorks { get; set; }
+            [DataMember(Name = "zoneReach")] public int ZoneReach { get; set; }
+            [DataMember(Name = "zoneReachUdp")] public int ZoneReachUdp { get; set; }
+            [DataMember(Name = "zoneReachTcp")] public int ZoneReachTcp { get; set; }
+            [DataMember(Name = "verified")] public int Verified { get; set; }
+            [DataMember(Name = "verifiedUdp")] public int VerifiedUdp { get; set; }
+            [DataMember(Name = "verifiedTcp")] public int VerifiedTcp { get; set; }
+            [DataMember(Name = "onlyAaaa")] public bool OnlyAaaa { get; set; }
+            [DataMember(Name = "verdict")] public string Verdict { get; set; }
+            [DataMember(Name = "recTcpMode")] public string RecTcpMode { get; set; }
+            [DataMember(Name = "recMaxAnswer")] public int RecMaxAnswer { get; set; }
+            [DataMember(Name = "hasRec")] public bool HasRec { get; set; }
+            [DataMember(Name = "bestResolvers")] public string BestResolvers { get; set; }
+        }
+
+        [DataContract]
+        public sealed class NetTestResult
+        {
+            [DataMember(Name = "running")] public bool Running { get; set; }
+            [DataMember(Name = "stage")] public int Stage { get; set; }
+            [DataMember(Name = "startedAt")] public long StartedAt { get; set; }
+            [DataMember(Name = "finishedAt")] public long FinishedAt { get; set; }
+            [DataMember(Name = "canceled")] public bool Canceled { get; set; }
+            [DataMember(Name = "noServer")] public bool NoServer { get; set; }
+            [DataMember(Name = "rows")] public List<NetTestRow> Rows { get; set; }
+            [DataMember(Name = "summary")] public NetTestSummary Summary { get; set; }
+            [DataMember(Name = "report")] public string Report { get; set; }
+        }
+
+        // ---- Geo files (POST /v1/geo/refresh, GET /v1/geo). Shape is
+        // the core's GeoFilesInfo (core/geofiles.go): updatedAt is
+        // unix ms; error/errorCode are "" after a success. ----
+
+        [DataContract]
+        public sealed class GeoFilesInfo
+        {
+            [DataMember(Name = "loaded")] public bool Loaded { get; set; }
+            [DataMember(Name = "version")] public string Version { get; set; }
+            [DataMember(Name = "updatedAt")] public long UpdatedAt { get; set; }
+            [DataMember(Name = "ranges")] public int Ranges { get; set; }
+            [DataMember(Name = "domains")] public int Domains { get; set; }
+            [DataMember(Name = "updating")] public bool Updating { get; set; }
+            [DataMember(Name = "error")] public string Error { get; set; }
+            [DataMember(Name = "errorCode")] public string ErrorCode { get; set; }
+            [DataMember(Name = "errorAt")] public long ErrorAt { get; set; }
+            [DataMember(Name = "viaTunnel")] public bool ViaTunnel { get; set; }
+        }
+
         private static T ReadJson<T>(string json)
         {
             var serializer = new DataContractJsonSerializer(typeof(T));
@@ -144,6 +246,14 @@ namespace UnbarWindows
                 // Fall through to the status-based message.
             }
             return "HTTP " + ((int)response.StatusCode).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        // Same as ReadErrorAsync, but keeps the HTTP status (see
+        // ApiException): the nettest / geo callers need it.
+        private static async Task<ApiException> MakeApiExceptionAsync(HttpResponseMessage response)
+        {
+            int code = (int)response.StatusCode;
+            return new ApiException(code, await ReadErrorAsync(response).ConfigureAwait(false));
         }
 
         public async Task<VersionInfo> GetVersionAsync()
@@ -249,6 +359,106 @@ namespace UnbarWindows
             using (HttpResponseMessage response = await _http.PostAsync("v1/shutdown", content).ConfigureAwait(false))
             {
                 if (!response.IsSuccessStatusCode) throw new InvalidOperationException(await ReadErrorAsync(response).ConfigureAwait(false));
+            }
+        }
+
+        // ---- Network test (core /v1/nettest/*) ----
+
+        // POST /v1/nettest/start. 409 = a test is already running,
+        // 400 = bad input; both surface as ApiException (see above).
+        public async Task NetTestStartAsync(NetTestStartRequest request)
+        {
+            using (var content = new StringContent(WriteJson(request), Encoding.UTF8, "application/json"))
+            using (HttpResponseMessage response = await _http.PostAsync("v1/nettest/start", content).ConfigureAwait(false))
+            {
+                if (!response.IsSuccessStatusCode) throw await MakeApiExceptionAsync(response).ConfigureAwait(false);
+            }
+        }
+
+        // GET /v1/nettest: the core's NetTestResult JSON, verbatim.
+        public async Task<NetTestResult> GetNetTestAsync()
+        {
+            using (HttpResponseMessage response = await _http.GetAsync("v1/nettest").ConfigureAwait(false))
+            {
+                string body = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
+                if (!response.IsSuccessStatusCode) throw await MakeApiExceptionAsync(response).ConfigureAwait(false);
+                return ReadJson<NetTestResult>(body);
+            }
+        }
+
+        // POST /v1/nettest/stop: idempotent, always {ok:true}.
+        public async Task NetTestStopAsync()
+        {
+            using (var content = new StringContent("{}", Encoding.UTF8, "application/json"))
+            using (HttpResponseMessage response = await _http.PostAsync("v1/nettest/stop", content).ConfigureAwait(false))
+            {
+                if (!response.IsSuccessStatusCode) throw await MakeApiExceptionAsync(response).ConfigureAwait(false);
+            }
+        }
+
+        // ---- Geo files (core /v1/geo*) ----
+
+        // POST /v1/geo/refresh. 400 = no geo folder set, 409 = an
+        // update is already running; both surface as ApiException.
+        public async Task GeoRefreshAsync()
+        {
+            using (var content = new StringContent("{}", Encoding.UTF8, "application/json"))
+            using (HttpResponseMessage response = await _http.PostAsync("v1/geo/refresh", content).ConfigureAwait(false))
+            {
+                if (!response.IsSuccessStatusCode) throw await MakeApiExceptionAsync(response).ConfigureAwait(false);
+            }
+        }
+
+        // GET /v1/geo: the core's GeoFilesInfo JSON, verbatim.
+        public async Task<GeoFilesInfo> GetGeoAsync()
+        {
+            using (HttpResponseMessage response = await _http.GetAsync("v1/geo").ConfigureAwait(false))
+            {
+                string body = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
+                if (!response.IsSuccessStatusCode) throw await MakeApiExceptionAsync(response).ConfigureAwait(false);
+                return ReadJson<GeoFilesInfo>(body);
+            }
+        }
+
+        // ---- Stats paths (for the Home quality score) ----
+
+        // One Soar resolver path from /v1/stats ("pathStats"):
+        // verified / suspended / RTT (nanoseconds, time.Duration) /
+        // loss (0..1 over the recent outcome window). Only these four
+        // fields are read; the rest of the stats JSON is ignored.
+        [DataContract]
+        public sealed class StatsPath
+        {
+            [DataMember(Name = "verified")] public bool Verified { get; set; }
+            [DataMember(Name = "suspended")] public bool Suspended { get; set; }
+            [DataMember(Name = "rtt")] public long RttNs { get; set; }
+            [DataMember(Name = "loss")] public double Loss { get; set; }
+        }
+
+        [DataContract]
+        private sealed class StatsDto
+        {
+            [DataMember(Name = "pathStats")] public List<StatsPath> PathStats { get; set; }
+        }
+
+        // GET /v1/stats, returning only the path list (null when the
+        // core is unreachable or the JSON has no paths). The caller
+        // treats null / empty as "no score".
+        public async Task<List<StatsPath>> GetStatsPathsAsync()
+        {
+            using (HttpResponseMessage response = await _http.GetAsync("v1/stats").ConfigureAwait(false))
+            {
+                string body = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
+                if (!response.IsSuccessStatusCode) return null;
+                try
+                {
+                    StatsDto dto = ReadJson<StatsDto>(body);
+                    return dto != null ? dto.PathStats : null;
+                }
+                catch (Exception)
+                {
+                    return null;
+                }
             }
         }
     }

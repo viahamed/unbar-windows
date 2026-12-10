@@ -15,6 +15,12 @@ namespace UnbarWindows.Dialogs
             if (server == null) throw new ArgumentNullException(nameof(server));
             _server = server;
             InitializeComponent();
+            FlowDirection = Strings.Direction;
+            Title = Strings.Get("delete_t");
+            TitleText.Text = Strings.Get("delete_t");
+            BodyText.Text = Strings.Get("delete_b_full");
+            CancelButton.Content = Strings.Get("cancel");
+            OkButton.Content = Strings.Get("delete");
             ServerText.Text = server.Name + " · " + server.Zone;
         }
 

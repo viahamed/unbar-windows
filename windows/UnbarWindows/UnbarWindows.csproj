@@ -120,6 +120,9 @@
       <SubType>Code</SubType>
     </Compile>
     <Compile Include="ControlApiClient.cs" />
+    <Compile Include="ThemeManager.cs" />
+    <Compile Include="Strings.cs" />
+    <Compile Include="HistoryRecorder.cs" />
     <Compile Include="CoreProcess.cs" />
     <Compile Include="DisplayStatus.cs" />
     <Compile Include="ProxyRestoreStore.cs" />
