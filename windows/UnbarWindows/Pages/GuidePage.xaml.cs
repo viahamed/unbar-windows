@@ -147,14 +147,14 @@ namespace UnbarWindows.Pages
                 "Connection history — previous sessions on this device, with the server name, time, duration and data used.",
                 "Check for a new version — it only checks and gives a download link; the app never updates itself automatically."
             } },
-            new Topic { Id = "nettest", Title = "Network test (new in 1.0.5)", Body = new[]
+            new Topic { Id = "nettest", Title = "Network test", Body = new[]
             {
                 "In Settings, under Connection, the Network test checks each resolver step by step to see what gets through on the current network: plain DNS, DNS reaching your server over UDP and TCP, and a real tunnel handshake. It works whether or not you are connected, and it changes nothing.",
                 "The test suggests a TCP mode and the exact answer size the tunnel reached (48-byte steps from 512 to 1232 — for example 1088, where 1232 means Auto), not rounded down to 512, 752 or 992. “Use for this network” saves those settings for that network only and applies them on every connect there (up to 16 networks); Forget removes them, and other networks keep your global settings.",
                 "The test report lists resolver addresses only, never your server's address or key, so you can copy it and send it to support.",
                 "Note: DNS-tunnel traffic can be recognised as a tunnel; Unbar does not hide that fact."
             } },
-            new Topic { Id = "geo", Title = "Iran geo bypass & the geo files (1.0.5)", Body = new[]
+            new Topic { Id = "geo", Title = "Iran geo bypass & the geo files", Body = new[]
             {
                 "In 1.0.5 the Iran geo bypass grew broader: new IP ranges and a large list of Iranian sites outside .ir connect directly too. The option is now labelled “Iran geo bypass (Iranian sites & IPs)” and is still off by default.",
                 "The lists are not bundled, so the app stays small: they download once through the tunnel after the first connect, and after that only when you press “Update geo files” in Settings → Routing. That section shows the lists' version and last update, and a download error is shown as a short, clear message.",
@@ -314,7 +314,7 @@ namespace UnbarWindows.Pages
                     "سابقهٔ اتصال — نشست‌های قبلی روی همین دستگاه، با نام سرور، زمان، مدت و حجم مصرفی.",
                     "بررسی نسخهٔ جدید — فقط بررسی می‌کند و لینک دانلود می‌دهد؛ برنامه خودش را خودکار به‌روز نمی‌کند.",
                 } },
-            new Topic { Id = "nettest", Title = "تست شبکه (تازه در ۱٫۰٫۵)",
+            new Topic { Id = "nettest", Title = "تست شبکه",
                 Body = new[]
                 {
                     "در تنظیمات، زیر بخش «اتصال»، «تست شبکه» قدم‌به‌قدم برای هر ریزالور بررسی می‌کند که روی شبکهٔ فعلی چه چیزی عبور می‌کند: DNS ساده، رسیدن DNS به سرور شما روی UDP و TCP، و یک دست‌دادن واقعی تونل. چه وصل باشید چه نه کار می‌کند و چیزی را تغییر نمی‌دهد.",
@@ -322,7 +322,7 @@ namespace UnbarWindows.Pages
                     "گزارش تست فقط نشانی ریزالورها را دارد، نه نشانی یا کلید سرور شما؛ می‌توانید آن را کپی کنید و برای پشتیبانی بفرستید.",
                     "توجه: ترافیک تونل DNS را می‌توان به‌عنوان تونل شناخت؛ آنبار این واقعیت را پنهان نمی‌کند.",
                 } },
-            new Topic { Id = "geo", Title = "عبور مستقیم ایران و فایل‌های جغرافیایی (۱٫۰٫۵)",
+            new Topic { Id = "geo", Title = "عبور مستقیم ایران و فایل‌های جغرافیایی",
                 Body = new[]
                 {
                     "در ۱٫۰٫۵ عبور مستقیم ایران گسترده‌تر شد: رنج‌های IP تازه و فهرست بزرگی از سایت‌های ایرانی بیرون از ‎.ir‎ هم مستقیم وصل می‌شوند. عنوان گزینه حالا «عبور مستقیم ایران (سایت‌ها و IPهای ایران)» است و همچنان به‌صورت پیش‌فرض خاموش است.",
