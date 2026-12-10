@@ -71,7 +71,8 @@ namespace UnbarWindows
                 SocksPort = settings == null ? 1080 : settings.SocksPort,
                 HttpPort = settings == null ? 8080 : settings.HttpPort,
                 ProxyUser = proxyUser,
-                ProxyPass = proxyPass
+                ProxyPass = proxyPass,
+                Lan = settings != null && settings.Lan
             };
         }
     }

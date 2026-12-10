@@ -57,9 +57,9 @@
                         </Grid>
                         <TextBlock x:Name="CredsNoteText" Text="The username and password protect both proxies. They are stored on this PC only (DPAPI) and are never empty. They apply on the next connect." FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,8,0,0" TextWrapping="Wrap" />
                         <CheckBox x:Name="LanSwitch" Content="Allow connections from the local network (LAN)" FontSize="13" Foreground="{StaticResource TextBrush}" Margin="0,12,0,0" Checked="LanSwitch_Changed" Unchecked="LanSwitch_Changed" />
-                        <TextBlock x:Name="LanNoteText" Text="Stored for now: the core still listens on 127.0.0.1 only, so other devices on your LAN cannot use the proxy yet." FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                        <TextBlock x:Name="LanNoteText" Text="Off: only this computer can use the proxy." FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
                         <CheckBox x:Name="AutostartSwitch" Content="Start Unbar when Windows starts" FontSize="13" Foreground="{StaticResource TextBrush}" Margin="0,12,0,0" Checked="AutostartSwitch_Changed" Unchecked="AutostartSwitch_Changed" />
-                        <TextBlock x:Name="AutostartNoteText" Text="Stores the preference; the installer wires the actual Windows startup entry." FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                        <TextBlock x:Name="AutostartNoteText" Text="When on, Unbar starts when you sign in to Windows. The startup entry is created and removed here." FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
                     </StackPanel>
                 </Border>
 

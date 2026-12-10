@@ -5,19 +5,30 @@
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <StackPanel Margin="16">
             <!-- 1. Blue hero card (Android AboutHeroCard): app-icon tile |
-                 thin divider | Break The Barriers tile, the wordmark
-                 (white "Un" + orange "bar"), "by Break The Barriers",
-                 the tagline, and the chips. The tiles are text
-                 approximations — the WPF project has no image assets. -->
+                 1dp x 44dp divider (white 25%) | Break The Barriers tile,
+                 the wordmark (white "Un" + orange "bar"), "by Break The
+                 Barriers", the tagline (the full Android slogan, FA/EN
+                 via Strings "about_tagline"), and the chips. Tiles are
+                 Android-size (72x72, radius 20). The BTB tile shows the
+                 REAL Break The Barriers logo image (Assets/btb.png —
+                 the same channel artwork as Android's btb_logo vector:
+                 blue runner breaking an orange wall + "BREAK THE
+                 BARRIERS!" wordmark), rendered 58 tall like Android.
+                 Both tiles are white in BOTH themes: the marks are
+                 brand-blue, so on the dark theme's #18212E surface
+                 they would be unreadable (the preview Space does the
+                 same white-chip trick for the BTB mark in dark mode;
+                 Android dark instead ships a light night-variant logo,
+                 which WPF has no second asset for). -->
             <Border Background="{StaticResource BrandBlue}" CornerRadius="16" Padding="18,22,18,18" Margin="0,0,0,12">
                 <StackPanel HorizontalAlignment="Center">
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" FlowDirection="LeftToRight">
-                        <Border Width="56" Height="56" CornerRadius="12" Background="{StaticResource SurfaceBrush}">
-                            <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="15" FontWeight="Bold"><Run Text="Un" Foreground="{StaticResource BrandBlue}" /><Run Text="bar" Foreground="{StaticResource BrandOrange}" /></TextBlock>
+                        <Border Width="72" Height="72" CornerRadius="20" Background="White">
+                            <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="19" FontWeight="Bold"><Run Text="Un" Foreground="{StaticResource BrandBlue}" /><Run Text="bar" Foreground="{StaticResource BrandOrange}" /></TextBlock>
                         </Border>
                         <Border Width="1" Height="44" Background="#40FFFFFF" Margin="14,0" VerticalAlignment="Center" />
-                        <Border Width="56" Height="56" CornerRadius="12" Background="{StaticResource SurfaceBrush}">
-                            <TextBlock Text="BTB" FontSize="16" FontWeight="Bold" Foreground="{StaticResource BrandBlue}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        <Border Width="72" Height="72" CornerRadius="20" Background="White">
+                            <Image Source="pack://application:,,,/Assets/btb.png" Height="58" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                     </StackPanel>
                     <TextBlock HorizontalAlignment="Center" Margin="0,10,0,0" FontSize="30" FontWeight="Bold"><Run Text="Un" Foreground="White" /><Run Text="bar" Foreground="{StaticResource BrandOrange}" /></TextBlock>

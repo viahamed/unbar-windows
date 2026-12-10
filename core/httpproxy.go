@@ -54,9 +54,22 @@ type httpProxyServer struct {
 	connsMu  sync.Mutex
 	sessions map[uint64]*socksSession
 	nextID   atomic.Uint64
+	// lan, when true, means the listener is reachable from the LAN
+	// (bound to all interfaces): the loopback-only peer check in
+	// accept() is skipped. Authentication is unchanged — a username
+	// and password are still required for every request (checkAuth),
+	// and LAN mode refuses to start without them.
+	lan bool
 }
 
 func newHTTPProxyServer(port int, username, password string, t *Tunnel) (*httpProxyServer, error) {
+	return newHTTPProxyServerOn("127.0.0.1", port, username, password, t, false)
+}
+
+// newHTTPProxyServerOn is newHTTPProxyServer on any host; lan=true
+// binds all interfaces and allows non-loopback peers (the proxy
+// password still gates every request).
+func newHTTPProxyServerOn(host string, port int, username, password string, t *Tunnel, lan bool) (*httpProxyServer, error) {
 	// (1.0.4, M1): a password without a username is rejected here
 	// too (StartHTTPProxy rejects it as well) — with no username
 	// there is nothing to check the password against, so the
@@ -64,11 +77,14 @@ func newHTTPProxyServer(port int, username, password string, t *Tunnel) (*httpPr
 	if password != "" && username == "" {
 		return nil, errors.New("HTTP proxy password requires a username")
 	}
-	ln, err := net.Listen("tcp", "127.0.0.1:"+strconv.Itoa(port))
+	if lan && (username == "" || password == "") {
+		return nil, errors.New("LAN mode requires proxy credentials")
+	}
+	ln, err := net.Listen("tcp", net.JoinHostPort(host, strconv.Itoa(port)))
 	if err != nil {
 		return nil, err
 	}
-	s := &httpProxyServer{ln: ln, username: username, password: []byte(password), tunnel: t, closed: make(chan struct{}), acceptDone: make(chan struct{}), sessions: make(map[uint64]*socksSession)}
+	s := &httpProxyServer{ln: ln, username: username, password: []byte(password), tunnel: t, closed: make(chan struct{}), acceptDone: make(chan struct{}), sessions: make(map[uint64]*socksSession), lan: lan}
 	go s.accept()
 	return s, nil
 }
@@ -158,10 +174,15 @@ func (s *httpProxyServer) accept() {
 		}
 		// Loopback-only, belt and braces: the listener is bound to
 		// 127.0.0.1, but a non-loopback peer must never be served
-		// even if the bind were ever widened by mistake.
-		if addr, ok := c.RemoteAddr().(*net.TCPAddr); !ok || !addr.IP.IsLoopback() {
-			_ = c.Close()
-			continue
+		// even if the bind were ever widened by mistake. LAN mode
+		// (lan=true) is the deliberate exception: the listener is
+		// bound to all interfaces on purpose, and the proxy
+		// password gates every request instead (checkAuth).
+		if !s.lan {
+			if addr, ok := c.RemoteAddr().(*net.TCPAddr); !ok || !addr.IP.IsLoopback() {
+				_ = c.Close()
+				continue
+			}
 		}
 		// Drop connections accepted after close() started: they
 		// would outlive the server (nothing would ever close them).

@@ -70,9 +70,9 @@ name (S3).
 | Method & path | Body / response | Notes |
 |---|---|---|
 | `GET /v1/version` | `{api:1, core:"1.0.5", soar:"v0.2.6", go:"go1.27.4", toolchain:"go-legacy-win7 1.27.4-1", os:"windows", arch:"amd64"}` | No secrets. |
-| `GET /v1/status` | Compact summary: `connected`, `state` (core state string), `serverName`, `zone`, `country`, `serverIP`, `serverCountry`, `socksOn`, `httpOn`, `socksPort`, `httpPort`, `uptimeMs`, `established`, `serverSilentMs`, `serverEverAuth`, `rttMs`, `healthyResolvers`, `totalResolvers`, `activeStreams`, `up`, `down`, `wireUp`, `wireDown` | `connected` = a Tunnel exists and has not been stopped. Derived from `Stats()` + the stored connect config. |
+| `GET /v1/status` | Compact summary: `connected`, `state` (core state string), `serverName`, `zone`, `country`, `serverIP`, `serverCountry`, `socksOn`, `httpOn`, `socksPort`, `httpPort`, `lan`, `bindHost`, `uptimeMs`, `established`, `serverSilentMs`, `serverEverAuth`, `rttMs`, `healthyResolvers`, `totalResolvers`, `activeStreams`, `up`, `down`, `wireUp`, `wireDown` | `connected` = a Tunnel exists and has not been stopped. Derived from `Stats()` + the stored connect config. `lan`/`bindHost` report the current connection's bind: `lan:true` + `bindHost:"0.0.0.0"` when the proxies listen on all interfaces, `lan:false` + `bindHost:"127.0.0.1"` for loopback-only; before any connect they are `false`/`""`. Kept after disconnect (last connection). |
 | `GET /v1/stats` | The core's full `Stats()` JSON, verbatim | Same fields the Android app reads. Large; poll at most once per second, less when the window is hidden. |
-| `POST /v1/connect` | Body: `{name, zone, pubkey, resolverMode, resolvers, country, tcpMode, socksPort, httpPort, proxyUser, proxyPass}`. Response: `{ok:true}` or `{ok:false, error:"..."}` | Creates a **new** Tunnel (a stopped Tunnel is single-use; the core refuses to restart one). Starts the tunnel, then SOCKS, then HTTP proxy. Fails (409) if already connected. `resolverMode`: `DISCOVERY`, `BUILTIN`, or `CUSTOM`; `resolvers` is a CSV string (CUSTOM) or empty. `proxyUser`/`proxyPass` must both be set or both empty; a password without a username is rejected (core rule, 1.0.4 M1). |
+| `POST /v1/connect` | Body: `{name, zone, pubkey, resolverMode, resolvers, country, tcpMode, socksPort, httpPort, proxyUser, proxyPass, lan}`. Response: `{ok:true}` or `{ok:false, error:"..."}` | Creates a **new** Tunnel (a stopped Tunnel is single-use; the core refuses to restart one). Starts the tunnel, then SOCKS, then HTTP proxy. Fails (409) if already connected. `resolverMode`: `DISCOVERY`, `BUILTIN`, or `CUSTOM`; `resolvers` is a CSV string (CUSTOM) or empty. `proxyUser`/`proxyPass` must both be set or both empty; a password without a username is rejected (core rule, 1.0.4 M1). `lan` (default `false`): when `true`, SOCKS + HTTP bind all interfaces (`0.0.0.0`) so other devices on the local network can use the proxy; when `false` they bind `127.0.0.1` only. LAN mode **requires** proxy credentials (400 otherwise) — an open proxy on the LAN is never started. The bind applies at connect time; changing it means reconnecting. The control API itself always stays loopback-only. |
 | `POST /v1/disconnect` | `{ok:true}` | Stops HTTP proxy, SOCKS, then the tunnel; discards the Tunnel. Idempotent — disconnecting while already disconnected is ok. |
 | `POST /v1/scan/start` | `{ok:true}` or `{ok:false, error:"..."}` | Triggers `TestResolvers` (async, one scan at a time in the core). Only the token holder can trigger it. |
 | `POST /v1/scan/stop` | `{ok:true}` | `StopScan`. |
@@ -90,6 +90,33 @@ Errors: JSON `{ok:false, error:"..."}` with HTTP 400 (bad input), 401 (bad or
 missing token), 409 (already connected / not connected where it matters), 500
 (core error). The error string never contains a destination, token, or proxy
 password.
+
+## LAN mode ("Allow connections from LAN")
+
+When `/v1/connect` is called with `"lan": true`, the SOCKS and HTTP proxies
+bind `0.0.0.0` (all interfaces) instead of `127.0.0.1`, so other devices on
+the local network can use them as `http://<this PC's LAN IP>:8080` (HTTP) or
+SOCKS5 `<LAN IP>:1080`. The bind is decided at connect time; flipping the
+toggle while connected takes effect on the next connect.
+
+Safety rules (all fail closed):
+
+- **Credentials are mandatory in LAN mode.** A connect with `lan:true`
+  and no proxy username/password is a 400. The UI always sends the
+  shared proxy credentials (never empty), so this only ever bites a
+  hand-rolled client.
+- **Auth is unchanged.** SOCKS refuses no-auth greetings when credentials
+  are set (`0x05 0xFF`); HTTP answers unauthenticated requests with 407.
+  The HTTP proxy's loopback-only peer check is skipped in LAN mode only.
+- **UDP ASSOCIATE follows the client.** In LAN mode the UDP relay binds
+  the address the client reached us on and answers only that client
+  (the same behaviour as the Android share mode's `lan` flag, without
+  its single-port HTTP multiplexing or FWD_UDP refusal).
+- **The control API never widens.** `/v1/*` stays loopback-only
+  (`checkLoopbackListener`); LAN mode touches only the SOCKS/HTTP data
+  proxies, never the control listener.
+- **Windows Firewall** prompts once when the core first listens on
+  `0.0.0.0`; the UI says so in the LAN note.
 
 ## Geo files (where they live, who sets the folder)
 

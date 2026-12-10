@@ -134,6 +134,7 @@
     <Compile Include="SubscriptionClient.cs" />
     <Compile Include="UpdateChecker.cs" />
     <Compile Include="ConnectionService.cs" />
+    <Compile Include="AutostartManager.cs" />
     <Compile Include="AppState.cs" />
     <Compile Include="Pages\HomePage.xaml.cs">
       <DependentUpon>HomePage.xaml</DependentUpon>
@@ -188,6 +189,13 @@
       <SubType>Code</SubType>
     </Compile>
     <Compile Include="Properties\AssemblyInfo.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Image assets (Build Action: Resource, referenced from XAML
+         with pack://application:,,,/Assets/...). btb.png is the real
+         Break The Barriers channel logo used in the About hero tile
+         (same artwork as Android's btb_logo vector). -->
+    <Resource Include="Assets\btb.png" />
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
 </Project>

@@ -2594,8 +2594,33 @@ func (t *Tunnel) DetachTun() error {
 // silently never be checked, so a user who set only a password would
 // believe the proxy is protected when it is open to any local app.
 func (t *Tunnel) StartSocks(port int, username, password string) error {
+	return t.StartSocksOn("127.0.0.1", port, username, password, false)
+}
+
+// StartSocksOn starts the SOCKS5 proxy on host:port. host must be a
+// loopback address ("127.0.0.1", "::1", "localhost") or "" (all
+// interfaces); lan=true requires host "" and a username+password, and
+// binds 0.0.0.0 so other devices on the local network can use the
+// proxy — the password still gates every connection (the handshake
+// refuses no-auth when credentials are set), and UDP ASSOCIATE binds
+// the address each client reached us on.
+func (t *Tunnel) StartSocksOn(host string, port int, username, password string, lan bool) error {
 	if password != "" && username == "" {
 		return errors.New("SOCKS password requires a username")
+	}
+	if lan && (username == "" || password == "") {
+		return errors.New("LAN mode requires proxy credentials")
+	}
+	switch host {
+	case "", "127.0.0.1", "::1", "localhost":
+	default:
+		return errors.New("proxy bind host must be 127.0.0.1 or empty (all interfaces)")
+	}
+	if lan && host != "" {
+		return errors.New("LAN mode binds all interfaces (empty host)")
+	}
+	if !lan && host == "" {
+		return errors.New("loopback mode needs a loopback host")
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -2605,7 +2630,9 @@ func (t *Tunnel) StartSocks(port int, username, password string) error {
 	if t.socksOn {
 		return errors.New("SOCKS proxy already running")
 	}
-	s, err := newSocksServer(port, username, password, t)
+	s, err := newSocksServerOn(host, port, username, password, t, func(s *socksServer) {
+		s.lanListen = lan
+	})
 	if err != nil {
 		return err
 	}
@@ -2643,8 +2670,30 @@ func (t *Tunnel) StopSocks() error {
 // password against, so the proxy would be open while looking
 // protected.
 func (t *Tunnel) StartHTTPProxy(port int, username, password string) error {
+	return t.StartHTTPProxyOn("127.0.0.1", port, username, password, false)
+}
+
+// StartHTTPProxyOn starts the HTTP proxy on host:port. Same host/lan
+// contract as StartSocksOn: loopback host for loopback mode, empty
+// host + credentials for LAN mode (binds 0.0.0.0; the proxy password
+// still gates every request).
+func (t *Tunnel) StartHTTPProxyOn(host string, port int, username, password string, lan bool) error {
 	if password != "" && username == "" {
 		return errors.New("HTTP proxy password requires a username")
+	}
+	if lan && (username == "" || password == "") {
+		return errors.New("LAN mode requires proxy credentials")
+	}
+	switch host {
+	case "", "127.0.0.1", "::1", "localhost":
+	default:
+		return errors.New("proxy bind host must be 127.0.0.1 or empty (all interfaces)")
+	}
+	if lan && host != "" {
+		return errors.New("LAN mode binds all interfaces (empty host)")
+	}
+	if !lan && host == "" {
+		return errors.New("loopback mode needs a loopback host")
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -2654,7 +2703,7 @@ func (t *Tunnel) StartHTTPProxy(port int, username, password string) error {
 	if t.httpProxyOn {
 		return errors.New("HTTP proxy already running")
 	}
-	s, err := newHTTPProxyServer(port, username, password, t)
+	s, err := newHTTPProxyServerOn(host, port, username, password, t, lan)
 	if err != nil {
 		return err
 	}

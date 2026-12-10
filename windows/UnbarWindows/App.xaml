@@ -8,6 +8,19 @@
         <SolidColorBrush x:Key="BrandBlue" Color="#1A5BAA" />
         <SolidColorBrush x:Key="BrandBlueLight" Color="#6E9FDB" />
         <SolidColorBrush x:Key="BrandOrange" Color="#F7853A" />
+        <!-- Transport-tag / Subscription-badge containers (Android
+             SettingsScreen TransportTag + ServersScreen badge): alpha
+             blends, so one brush works in both themes — WPF composites
+             it over the card behind it, exactly like Android's
+             copy(alpha) over the surface. UDP bg = blue 16% (#29),
+             TCP bg = orange 20% (#33), Subscription bg = orange 14%
+             (#24). Text colours: UDP blue (BrandBlueLight in dark,
+             BrandBlue in light), TCP + Subscription orange, UDP·TCP
+             orange text on the blue bg (Android's own design: the tag
+             means both transports — blue is UDP, orange is TCP). -->
+        <SolidColorBrush x:Key="TagBlueBg" Color="#291A5BAA" />
+        <SolidColorBrush x:Key="TagOrangeBg" Color="#33F7853A" />
+        <SolidColorBrush x:Key="TagOrangeBgSoft" Color="#24F7853A" />
         <SolidColorBrush x:Key="AppBackground" Color="#F2F6FB" />
         <SolidColorBrush x:Key="SurfaceBrush" Color="#FFFFFF" />
         <SolidColorBrush x:Key="TextBrush" Color="#172338" />
@@ -18,7 +31,7 @@
         <SolidColorBrush x:Key="GreyBrush" Color="#8A94A6" />
         <!-- Disabled-button background: light #E9F0F8, dark #2A3646. -->
         <SolidColorBrush x:Key="DisabledBrush" Color="#E9F0F8" />
-        <!-- Low surface (preview --surface-low): light #F6F9FD, dark #141C28. -->
+        <!-- Low surface (preview token surface-low): light #F6F9FD, dark #141C28. -->
         <SolidColorBrush x:Key="SurfaceLowBrush" Color="#F6F9FD" />
 
         <!-- Theme-aware defaults for the stock controls. Local values in

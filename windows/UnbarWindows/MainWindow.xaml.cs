@@ -175,10 +175,11 @@ namespace UnbarWindows
             // The core died while connected: the system proxy points at a
             // dead listener, and ConnectionService already restored it.
             // Show a clear error (never silently stay disconnected).
+            // The dialog's own labels are localized; the reason text
+            // comes from the core and stays as-is (English).
             MessageBox.Show(
-                "The Unbar core stopped unexpectedly (" + reason + ").\n" +
-                "The system proxy was restored. Press Connect to try again.",
-                "Unbar — core stopped", MessageBoxButton.OK, MessageBoxImage.Warning);
+                Strings.F("core_died_body", "reason", reason),
+                Strings.Get("core_died_title"), MessageBoxButton.OK, MessageBoxImage.Warning);
             ShowPage(_currentPage);
         }
 

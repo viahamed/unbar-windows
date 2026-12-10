@@ -30,8 +30,12 @@ namespace UnbarWindows.Pages
     // - ConnectionService.ScanPauseAsync / ScanResumeAsync are thin
     //   wrappers around the API client (mirroring ScanStopAsync),
     //   added during integration so HomePage + SettingsPage compile.
-    // - LAN / Autostart store a preference; neither is wired to a
-    //   real bind/startup change yet (see the on-page notes).
+    // - LAN binds the proxies to all interfaces when on (the core
+    //   /v1/connect "lan" flag); the note below the toggle says so
+    //   honestly, including the password protection and the
+    //   firewall prompt. Autostart is a real HKCU Run entry
+    //   (AutostartManager); the toggle always shows the entry's
+    //   real state, not the stored preference.
     // - The geo Update button never invents a version: see
     //   GeoUpdateHelper in GeoPage.xaml.cs.
     public partial class SettingsPage : UserControl, IPageRefreshable
@@ -53,6 +57,15 @@ namespace UnbarWindows.Pages
         private int _scanVerified;
         private int _scanTotal;
         private List<ScanRow> _lastScanRows = new List<ScanRow>();
+
+        // Autostart toggle bookkeeping: _updatingAutostart guards the
+        // Checked/Unchecked handler while Refresh() sets the toggle
+        // from the real registry state (setting IsChecked would
+        // otherwise re-enter the handler and write the registry
+        // again); _autostartFailed keeps the failure note visible
+        // until the next successful change.
+        private bool _updatingAutostart;
+        private bool _autostartFailed;
 
         public SettingsPage()
         {
@@ -87,6 +100,9 @@ namespace UnbarWindows.Pages
             Dispatcher.Invoke(() =>
             {
                 if (!connected && _scanRunning) StopScanUi("Disconnected — the scan stopped.");
+                // Connection state changes the LAN note (the
+                // "applies on the next connect" suffix).
+                UpdateLanNote();
             });
         }
 
@@ -107,9 +123,9 @@ namespace UnbarWindows.Pages
             CredsSaveButton.Content = Strings.Get("save");
             CredsNoteText.Text = Strings.Get("creds_note") + " " + Strings.Get("applies_note");
             LanSwitch.Content = Strings.Get("f_lan");
-            LanNoteText.Text = Strings.Get("f_lan_note");
+            UpdateLanNote();
             AutostartSwitch.Content = Strings.Get("f_autostart");
-            AutostartNoteText.Text = Strings.Get("f_autostart_note");
+            AutostartNoteText.Text = _autostartFailed ? Strings.Get("f_autostart_failed") : Strings.Get("f_autostart_note");
             ConnSectionTitle.Text = Strings.Get("set_conn");
             TcpSwitch.Content = Strings.Get("f_tcp");
             TcpNoteText.Text = Strings.Get("f_tcp_note");
@@ -195,7 +211,20 @@ namespace UnbarWindows.Pages
             CredsSaveButton.IsEnabled = false;
             PassEyeButton.Content = "Show";
             LanSwitch.IsChecked = s.Lan;
-            AutostartSwitch.IsChecked = s.Autostart;
+            // Autostart shows the REAL state: whether the Windows
+            // startup entry exists and points at this exe. If the
+            // stored preference disagrees (entry removed outside
+            // the app, or the app was moved), correct the stored
+            // value so nothing else reads a stale preference.
+            bool autostartReal = AutostartManager.IsEnabled();
+            _updatingAutostart = true;
+            AutostartSwitch.IsChecked = autostartReal;
+            _updatingAutostart = false;
+            if (s.Autostart != autostartReal)
+            {
+                s.Autostart = autostartReal;
+                _state.SaveSettings();
+            }
 
             TcpSwitch.IsChecked = string.Equals(s.TcpMode, "on", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(s.TcpMode, "only", StringComparison.OrdinalIgnoreCase);
@@ -407,13 +436,49 @@ namespace UnbarWindows.Pages
             if (_state == null) return;
             _state.Settings.Lan = LanSwitch.IsChecked == true;
             _state.SaveSettings();
+            UpdateLanNote();
         }
 
         private void AutostartSwitch_Changed(object sender, RoutedEventArgs e)
         {
-            if (_state == null) return;
-            _state.Settings.Autostart = AutostartSwitch.IsChecked == true;
-            _state.SaveSettings();
+            if (_state == null || _updatingAutostart) return;
+            bool want = AutostartSwitch.IsChecked == true;
+            try
+            {
+                if (want) AutostartManager.Enable();
+                else AutostartManager.Disable();
+                _autostartFailed = false;
+                _state.Settings.Autostart = want;
+                _state.SaveSettings();
+                AutostartNoteText.Text = Strings.Get("f_autostart_note");
+            }
+            catch (Exception ex)
+            {
+                // The registry refused the change: snap the toggle
+                // back to the real state and say so, instead of
+                // showing a toggle that lies about startup.
+                _state.OnLog("Autostart change failed: " + ex.Message);
+                _autostartFailed = true;
+                _updatingAutostart = true;
+                AutostartSwitch.IsChecked = AutostartManager.IsEnabled();
+                _updatingAutostart = false;
+                AutostartNoteText.Text = Strings.Get("f_autostart_failed");
+            }
+        }
+
+        // The LAN note follows the toggle: ON warns honestly that
+        // every device on the local network can reach the proxy and
+        // that the password is the only protection (plus the one-time
+        // Windows Firewall prompt); OFF says only this computer can
+        // use it. While connected, the change applies on the next
+        // connect, so that is appended.
+        private void UpdateLanNote()
+        {
+            if (_state == null || _state.Settings == null || LanNoteText == null) return;
+            string note = _state.Settings.Lan ? Strings.Get("f_lan_note_on") : Strings.Get("f_lan_note_off");
+            if (_connection != null && _connection.IsConnected)
+                note += " " + Strings.Get("f_lan_reconnect");
+            LanNoteText.Text = note;
         }
 
         // ---- (2) Connection ----
@@ -792,15 +857,26 @@ namespace UnbarWindows.Pages
             string tag = TransportTag(row.Transport);
             if (!string.IsNullOrEmpty(tag))
             {
+                // Android TransportTag colours (SettingsScreen.kt):
+                // UDP = blue 16% bg + blue text; TCP = orange 20% bg +
+                // orange text; UDP·TCP = blue 16% bg + ORANGE text —
+                // the tag means both transports (blue is UDP, orange
+                // is TCP), so Android itself mixes them by design; the
+                // bug was the all-grey tag (and the preview's brown
+                // text, a colour Android never uses for these tags).
+                // Radius 8, padding 6/1, SemiBold. Blue text is
+                // BrandBlue in light, BrandBlueLight in dark (plain
+                // BrandBlue would be unreadable on the dark tinted bg).
+                TransportTagColors(row.Transport, out Brush tagBg, out Brush tagFg);
                 var tagBorder = new Border
                 {
-                    CornerRadius = new CornerRadius(6),
-                    Background = (Brush)FindResource("SurfaceVariantBrush"),
-                    Padding = new Thickness(8, 4, 8, 4),
+                    CornerRadius = new CornerRadius(8),
+                    Background = tagBg,
+                    Padding = new Thickness(6, 1, 6, 1),
                     Margin = new Thickness(8, 0, 8, 0),
                     VerticalAlignment = VerticalAlignment.Center
                 };
-                tagBorder.Child = new TextBlock { Text = tag, FontSize = 11, FontWeight = FontWeights.Bold, Foreground = (Brush)FindResource("MutedBrush") };
+                tagBorder.Child = new TextBlock { Text = tag, FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = tagFg };
                 Grid.SetColumn(tagBorder, 1);
                 grid.Children.Add(tagBorder);
             }
@@ -836,6 +912,30 @@ namespace UnbarWindows.Pages
             if (t == "tcp") return "TCP";
             if (t == "udp+tcp" || t == "udp/tcp" || t == "both") return "UDP·TCP";
             return transport;
+        }
+
+        // Background + text brush for a resolver transport tag, per
+        // Android's TransportTag (see BuildResolverRow). Unknown
+        // transports fall through to the UDP (blue) pair; callers only
+        // call this when TransportTag returned a non-empty label.
+        private void TransportTagColors(string transport, out Brush bg, out Brush fg)
+        {
+            string t = (transport ?? string.Empty).Trim().ToLowerInvariant();
+            if (t == "tcp")
+            {
+                bg = (Brush)FindResource("TagOrangeBg");
+                fg = (Brush)FindResource("BrandOrange");
+            }
+            else if (t == "udp+tcp" || t == "udp/tcp" || t == "both")
+            {
+                bg = (Brush)FindResource("TagBlueBg");
+                fg = (Brush)FindResource("BrandOrange");
+            }
+            else
+            {
+                bg = (Brush)FindResource("TagBlueBg");
+                fg = (Brush)FindResource(ThemeManager.IsDark ? "BrandBlueLight" : "BrandBlue");
+            }
         }
 
         private void ResolverCopy_Click(object sender, RoutedEventArgs e)

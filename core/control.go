@@ -48,13 +48,18 @@ const (
 // It is kept after disconnect so the UI still shows which server was
 // last used; ConnectedAt is zero once disconnected.
 type connectConfig struct {
-	Name        string
-	Zone        string
-	Country     string
-	SocksPort   int
-	HTTPPort    int
-	SocksOn     bool
-	HTTPOn      bool
+	Name      string
+	Zone      string
+	Country   string
+	SocksPort int
+	HTTPPort  int
+	SocksOn   bool
+	HTTPOn    bool
+	// Lan is whether the proxies of this connection listen on all
+	// interfaces (0.0.0.0) instead of loopback only; BindHost is the
+	// display form ("0.0.0.0" when Lan, "127.0.0.1" otherwise).
+	Lan         bool
+	BindHost    string
 	ConnectedAt time.Time
 }
 
@@ -389,17 +394,23 @@ func (s *ControlServer) snapshot() (*Tunnel, connectConfig) {
 // --- status ---
 
 type statusResponse struct {
-	Connected        bool   `json:"connected"`
-	State            string `json:"state"`
-	ServerName       string `json:"serverName"`
-	Zone             string `json:"zone"`
-	Country          string `json:"country"`
-	ServerIP         string `json:"serverIP"`
-	ServerCountry    string `json:"serverCountry"`
-	SocksOn          bool   `json:"socksOn"`
-	HTTPOn           bool   `json:"httpOn"`
-	SocksPort        int    `json:"socksPort"`
-	HTTPPort         int    `json:"httpPort"`
+	Connected     bool   `json:"connected"`
+	State         string `json:"state"`
+	ServerName    string `json:"serverName"`
+	Zone          string `json:"zone"`
+	Country       string `json:"country"`
+	ServerIP      string `json:"serverIP"`
+	ServerCountry string `json:"serverCountry"`
+	SocksOn       bool   `json:"socksOn"`
+	HTTPOn        bool   `json:"httpOn"`
+	SocksPort     int    `json:"socksPort"`
+	HTTPPort      int    `json:"httpPort"`
+	// Lan reports whether the proxies listen on all interfaces
+	// (0.0.0.0) instead of loopback only; BindHost is the display
+	// form ("0.0.0.0" when Lan, "127.0.0.1" otherwise, "" when no
+	// connection has ever been made in this run).
+	Lan              bool   `json:"lan"`
+	BindHost         string `json:"bindHost"`
 	UptimeMs         int64  `json:"uptimeMs"`
 	Established      bool   `json:"established"`
 	ServerSilentMs   int64  `json:"serverSilentMs"`
@@ -430,6 +441,8 @@ func (s *ControlServer) handleStatus(w http.ResponseWriter, r *http.Request) {
 		HTTPOn:         cfg.HTTPOn,
 		SocksPort:      cfg.SocksPort,
 		HTTPPort:       cfg.HTTPPort,
+		Lan:            cfg.Lan,
+		BindHost:       cfg.BindHost,
 		ServerSilentMs: -1,
 	}
 	if tun == nil {
@@ -504,6 +517,13 @@ type connectRequest struct {
 	HTTPPort     int    `json:"httpPort"`
 	ProxyUser    string `json:"proxyUser"`
 	ProxyPass    string `json:"proxyPass"`
+	// Lan, when true, binds the SOCKS + HTTP proxies to all
+	// interfaces (0.0.0.0) so other devices on the local network
+	// can use them; false (default) binds 127.0.0.1 only. LAN
+	// mode requires proxy credentials (see validateConnect) — an
+	// open proxy on the LAN is never started. The control API
+	// itself always stays loopback-only.
+	Lan bool `json:"lan"`
 }
 
 // validateConnect checks the request body. It returns a fixed error
@@ -528,6 +548,12 @@ func validateConnect(req *connectRequest) error {
 	}
 	if (req.ProxyUser == "") != (req.ProxyPass == "") {
 		return errors.New("proxy username and password must both be set or both empty")
+	}
+	// LAN mode binds the proxies to all interfaces: without
+	// credentials any device on the network could use them, so
+	// credentials are mandatory (fail closed).
+	if req.Lan && (req.ProxyUser == "" || req.ProxyPass == "") {
+		return errors.New("LAN mode requires proxy credentials")
 	}
 	for _, p := range []int{req.SocksPort, req.HTTPPort} {
 		if p < 0 || p > 65535 {
@@ -612,16 +638,25 @@ func (s *ControlServer) handleConnect(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Tunnel is up; now the proxies, in order. Any failure discards
-	// everything already started.
+	// everything already started. LAN mode binds all interfaces
+	// (host "") so other devices on the local network can use the
+	// proxies; loopback mode binds 127.0.0.1 only. The bind host
+	// shown in /v1/status is the display form ("0.0.0.0" for LAN).
+	bindHost := "127.0.0.1"
+	bindDisplay := "127.0.0.1"
+	if req.Lan {
+		bindHost = ""
+		bindDisplay = "0.0.0.0"
+	}
 	if socksPort != 0 {
-		if err := tun.StartSocks(socksPort, req.ProxyUser, req.ProxyPass); err != nil {
+		if err := tun.StartSocksOn(bindHost, socksPort, req.ProxyUser, req.ProxyPass, req.Lan); err != nil {
 			_ = tun.Stop()
 			writeError(w, http.StatusInternalServerError, s.sanitizeError(err, req.Zone, req.Pubkey, req.ProxyUser, req.ProxyPass))
 			return
 		}
 	}
 	if httpPort != 0 {
-		if err := tun.StartHTTPProxy(httpPort, req.ProxyUser, req.ProxyPass); err != nil {
+		if err := tun.StartHTTPProxyOn(bindHost, httpPort, req.ProxyUser, req.ProxyPass, req.Lan); err != nil {
 			_ = tun.Stop()
 			writeError(w, http.StatusInternalServerError, s.sanitizeError(err, req.Zone, req.Pubkey, req.ProxyUser, req.ProxyPass))
 			return
@@ -648,6 +683,8 @@ func (s *ControlServer) handleConnect(w http.ResponseWriter, r *http.Request) {
 		HTTPPort:    httpPort,
 		SocksOn:     socksPort != 0,
 		HTTPOn:      httpPort != 0,
+		Lan:         req.Lan,
+		BindHost:    bindDisplay,
 		ConnectedAt: time.Now(),
 	}
 	s.mu.Unlock()

@@ -178,17 +178,22 @@ namespace UnbarWindows.Pages
 
             if (server.IsSubscription)
             {
+                // Android ServersScreen badge: orange 14% container +
+                // orange text (radius 6, padding 6/2). Was solid blue
+                // + white, which is not Android (and not the preview's
+                // brown-on-peach either — Android never uses brown for
+                // this badge).
                 var subBadge = new Border
                 {
-                    Background = (Brush)FindResource("BrandBlue"),
+                    Background = (Brush)FindResource("TagOrangeBgSoft"),
                     CornerRadius = new CornerRadius(6),
-                    Padding = new Thickness(6, 3, 6, 3),
+                    Padding = new Thickness(6, 2, 6, 2),
                     Margin = new Thickness(8, 0, 0, 0),
                     VerticalAlignment = VerticalAlignment.Center
                 };
                 subBadge.Child = new TextBlock
                 {
-                    Text = Strings.Get("sub_badge"), FontSize = 11, FontWeight = FontWeights.Bold, Foreground = Brushes.White
+                    Text = Strings.Get("sub_badge"), FontSize = 11, FontWeight = FontWeights.Bold, Foreground = (Brush)FindResource("BrandOrange")
                 };
                 Grid.SetColumn(subBadge, 3);
                 header.Children.Add(subBadge);

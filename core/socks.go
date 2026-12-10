@@ -77,11 +77,19 @@ type socksServer struct {
 	// FWD_UDP command is refused. maxSessions caps concurrent
 	// connections (0 = no cap) so shared devices can't starve the
 	// phone's own traffic of tunnel streams.
+	// (1.0.5) lanListen is the plain-LAN counterpart (Windows
+	// StartSocksOn with lan=true): the listener is reachable from
+	// the LAN, so UDP ASSOCIATE binds the address the client
+	// reached us on (like lan) — but WITHOUT the share-mode HTTP
+	// multiplexing and the FWD_UDP refusal, which stay share-only.
+	// SOCKS and HTTP keep their own ports; the proxy password
+	// still gates every connection.
 	// (1.0.5-beta48) maxSessions now counts TCP sessions only (the ones
 	// that can hold a tunnel stream; a session not yet past its request
 	// counts as TCP), and maxAllSessions (0 = no cap) bounds every
 	// session, UDP included, so UDP sessions cannot pile up unbounded.
 	lan            bool
+	lanListen      bool
 	allow          func(local, remote net.Addr) bool
 	maxSessions    int
 	maxAllSessions int
@@ -1204,9 +1212,10 @@ func (s *socksServer) readRequest(c net.Conn) (byte, string, error) {
 func (s *socksServer) handleUDPAssociate(c net.Conn) {
 	bindIP := net.IPv4(127, 0, 0, 1)
 	var onlyFrom net.IP
-	if s.lan {
-		// (1.0.5) LAN share: the relay listens on the address the
-		// client reached us on, and answers only that client.
+	if s.lan || s.lanListen {
+		// (1.0.5) LAN share / plain LAN proxy: the relay listens on
+		// the address the client reached us on, and answers only
+		// that client.
 		if la, ok := c.LocalAddr().(*net.TCPAddr); ok {
 			bindIP = la.IP
 		}

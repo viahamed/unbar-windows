@@ -52,8 +52,10 @@ It does:
 - Full Guide + About pages (see `Pages/GuidePage.xaml(.cs)` and
   `Pages/AboutPage.xaml(.cs)`): the Guide reproduces the preview
   Space's 18 help topics in the same order, in Persian or English; the
-  About page matches Android's About page — blue hero card (wordmark,
-  "by Break The Barriers", tagline, App v1.0.5 / Soar core v0.2.6 /
+  About page matches Android's About page — blue hero card (72×72 icon
+  tiles with a 1×44 divider between them, the real Break The Barriers
+  logo image in its tile, wordmark, "by Break The Barriers", the full
+  Android slogan as the tagline in Persian or English, App v1.0.5 / Soar core v0.2.6 /
   GPL-3.0 chips), links card (Website, Telegram channel, Source code),
   a donation card collapsed by default with the full USDT (BEP20) and
   TON addresses in monospace with copy buttons, the honest proxy-only
@@ -65,7 +67,7 @@ It does:
   Appearance; "system" follows Windows (AppsUseLightTheme) and
   re-checks when Windows changes theme. Brand blue/orange are the
   same in both themes; light stays the default.
-- Full Persian/English localization (`Strings.cs`, 431 keys per
+- Full Persian/English localization (`Strings.cs`, 441 keys per
   language, from the preview Space's FA/EN table): every page, dialog
   and tray-menu label switches with the language; the language chips
   in Settings → Appearance apply immediately (pages re-render via
@@ -73,6 +75,9 @@ It does:
   (Persian when Windows UI is fa, else English). Server names, zones,
   resolver addresses and other user data are never translated. The
   Persian status-tag labels stay exactly as in `DisplayStatus.cs`.
+  The core-crash dialog is localized too (`core_died_title` /
+  `core_died_body`); only the reason text from the core stays
+  English.
 - History recording lives in `AppState` (`HistoryRecorder.cs`), not in
   the History page: it starts at app start, so a session is recorded
   even if Settings/History was never opened. `history.json` keeps the
@@ -82,6 +87,23 @@ It does:
   `POST /v1/geo/refresh`, `GET /v1/geo`) as the primary path; the
   UI-driven probes (network test) and the honest "no endpoint" message
   (geo) are fallback only, for a core too old to have the endpoints.
+- "Allow connections from LAN" is real: the connect request sends
+  `"lan"` (from Settings), and the core binds SOCKS + HTTP to
+  `0.0.0.0` instead of `127.0.0.1` (`POST /v1/connect` `lan` flag;
+  see `windows/control-api.md`). The proxy password still gates every
+  connection (LAN mode refuses to start without credentials), and UDP
+  ASSOCIATE binds the address each client reached us on. The toggle
+  applies on the next connect; the note under it says so honestly,
+  including the password protection and the one-time Windows Firewall
+  prompt. `/v1/status` reports `lan` / `bindHost`.
+- Autostart is real: `AutostartManager.cs` creates/removes the
+  `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\Unbar` entry
+  pointing at this exe. The Settings toggle always shows the entry's
+  real state (read from the registry on load) — if the entry was
+  removed outside the app, the toggle shows OFF and the stored
+  preference is corrected. No entry is created for an exe in the temp
+  folder, and a failed registry write snaps the toggle back with a
+  failure note instead of lying about startup.
 - Home shows Android's five-segment quality bar (lit count from the
   0–100 score: >=80→5, >=60→4, >=40→3, >=20→2, else 1; "—" when
   disconnected), the score mirrored from Android's formula over
@@ -172,6 +194,19 @@ installable on 7 SP1 / 8.1), Visual Studio 2019+ (with the
       date and ranges/domains counts (or "already the latest" only
       when the version is unchanged); with an old core it says the
       endpoint is missing.
+- [ ] LAN: turn "Allow connections from LAN" on, connect, and from
+      another device on the same network use the proxy at
+      `<this PC's LAN IP>:1080` (SOCKS) / `:8080` (HTTP) with the
+      proxy username/password — it works; without credentials it is
+      refused; turn it off and reconnect and only this PC can use
+      it. Windows Firewall asks once on first LAN connect.
+- [ ] Autostart: turn it on and check
+      `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\Unbar`
+      points at the exe; turn it off and the value is gone; delete
+      the value in regedit and reopen Settings — the toggle shows OFF.
+- [ ] Core crash: kill `unbar-core.exe` by hand while connected —
+      the system proxy is restored and the crash dialog appears in
+      the UI language (Persian when the UI is Persian).
 - [ ] Settings → Network test, Logs, Paths, History sub-pages open and
       work (they live inside the Settings page host).
 
@@ -194,7 +229,8 @@ installable on 7 SP1 / 8.1), Visual Studio 2019+ (with the
 - `ConnectionService.cs` — connect/disconnect, polling, core lifecycle.
 - `DisplayStatus.cs` — F1 honest-status tracker (port of DisplayStatus.kt).
 - `ThemeManager.cs` — light/dark palettes, system-theme detection.
-- `Strings.cs` — FA/EN string table (431 keys/language) + `FaNum`.
+- `Strings.cs` — FA/EN string table (441 keys/language) + `FaNum`.
+- `AutostartManager.cs` — HKCU Run startup entry (real state).
 - `HistoryRecorder.cs` — session recording owned by `AppState`.
 - `SystemProxy.cs` — WinINet system proxy (LAN + RAS entries).
 - `ProxyRestoreStore.cs` — dirty-flag proxy restore (S11).

@@ -110,6 +110,10 @@ namespace UnbarWindows
             [DataMember(Name = "httpPort")] public int HttpPort { get; set; }
             [DataMember(Name = "proxyUser")] public string ProxyUser { get; set; }
             [DataMember(Name = "proxyPass")] public string ProxyPass { get; set; }
+            // Lan: when true the core binds SOCKS + HTTP to all
+            // interfaces (0.0.0.0) so other devices on the LAN can
+            // use the proxy; false (default) binds 127.0.0.1 only.
+            [DataMember(Name = "lan")] public bool Lan { get; set; }
         }
 
         // Thrown by the /v1/nettest and /v1/geo methods (only): it
