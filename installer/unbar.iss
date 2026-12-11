@@ -79,9 +79,9 @@ begin
     begin
       if MsgBox(
         'Unbar requires Microsoft .NET Framework 4.8, which is not installed on this computer.' +
-        #13#10 + #13#10 +
-        'Download .NET Framework 4.8 from Microsoft:' + #13#10 +
-        DotNet48DownloadUrl + #13#10 + #13#10 +
+        Chr(13) + Chr(10) + Chr(13) + Chr(10) +
+        'Download .NET Framework 4.8 from Microsoft:' + Chr(13) + Chr(10) +
+        DotNet48DownloadUrl + Chr(13) + Chr(10) + Chr(13) + Chr(10) +
         'Open the download page now?',
         mbError, MB_YESNO) = IDYES then
       begin
