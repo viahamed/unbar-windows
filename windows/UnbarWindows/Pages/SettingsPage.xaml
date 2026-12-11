@@ -178,7 +178,7 @@
                         <StackPanel x:Name="SavedResolversPanel" />
                         <TextBlock x:Name="SavedEmptyText" Text="No saved resolvers for this list yet — run a scan while connected." FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
                         <TextBlock x:Name="ResRememberText" Text="The app remembers healthy resolvers separately for each list. Tap a row's Copy to copy one address." FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
-                        <StackPanel Orientation="Horizontal" Margin="0,20,0,0">
+                        <StackPanel Orientation="Horizontal" Margin="0,28,0,0">
                             <Button x:Name="ScanButton" Content="Scan resolvers" Style="{StaticResource PrimaryButton}" Padding="18,8" MinHeight="40" FontSize="{StaticResource Type14}" VerticalAlignment="Center" Click="ScanButton_Click" />
                             <Button x:Name="ScanStopButton" Content="Stop" Style="{StaticResource OutlineButton}" VerticalAlignment="Center" Visibility="Collapsed" Click="ScanStopButton_Click" />
                             <Button x:Name="ScanPauseButton" Content="Pause" Style="{StaticResource OutlineButton}" VerticalAlignment="Center" Visibility="Collapsed" Click="ScanPauseButton_Click" />
