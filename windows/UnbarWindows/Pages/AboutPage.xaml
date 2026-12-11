@@ -105,7 +105,8 @@
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <Border Grid.Column="0" Width="36" Height="36" CornerRadius="8" Background="{DynamicResource SurfaceVariantBrush}">
-                                <TextBlock Text="✈" FontFamily="Segoe UI Symbol" FontSize="18" Foreground="{StaticResource BrandBlue}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                <Image Source="{StaticResource TelegramIcon}" Width="24" Height="24" Stretch="Uniform"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" FlowDirection="LeftToRight" />
                             </Border>
                             <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center">
                                 <TextBlock x:Name="TelegramTitle" Text="Telegram channel" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" />

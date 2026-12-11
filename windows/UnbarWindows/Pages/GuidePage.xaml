@@ -128,7 +128,7 @@
                                         </Trigger>
                                     </Style.Triggers>
                                 </Style>
-                            </Hyperlink.Style><Run Text="https://t.me/Unbarapp" FlowDirection="LeftToRight" /></Hyperlink>
+                            </Hyperlink.Style><InlineUIContainer BaselineAlignment="Center"><Image x:Name="ChannelIcon" Source="{StaticResource TelegramIcon}" Width="18" Height="18" Stretch="Uniform" FlowDirection="LeftToRight" /></InlineUIContainer><Run Text=" https://t.me/Unbarapp" FlowDirection="LeftToRight" /></Hyperlink>
                     </TextBlock>
                 </StackPanel>
             </Border>
