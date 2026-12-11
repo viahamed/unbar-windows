@@ -110,7 +110,23 @@
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <Border Grid.Column="0" Width="36" Height="36" CornerRadius="8" Background="{DynamicResource SurfaceVariantBrush}">
-                                <TextBlock Text="⌂" FontFamily="Segoe UI Symbol" FontSize="18" Foreground="{StaticResource BrandBlue}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                <!-- Support icon, option E: chat bubble
+                                     with a question mark. Vector strokes
+                                     use the theme primary brush; LTR
+                                     keeps the bubble tail at the
+                                     bottom-left in both languages, as
+                                     in the approved mockup, while the
+                                     tile itself mirrors with the row. -->
+                                <Canvas Width="24" Height="24" HorizontalAlignment="Center" VerticalAlignment="Center" FlowDirection="LeftToRight">
+                                    <Path Data="M5,4.5 L19,4.5 Q20.5,4.5 20.5,6 L20.5,15 Q20.5,16.5 19,16.5 L11,16.5 L6.2,20.8 L7,16.5 L5,16.5 Q3.5,16.5 3.5,15 L3.5,6 Q3.5,4.5 5,4.5 Z"
+                                          Fill="Transparent" Stroke="{DynamicResource PrimaryBrush}" StrokeThickness="1.6"
+                                          StrokeLineJoin="Round" />
+                                    <Path Data="M9.8,8.4 Q9.8,6.7 12,6.7 Q14.2,6.7 14.2,8.6 Q14.2,10.1 12,11.1 L12,12.3"
+                                          Fill="Transparent" Stroke="{DynamicResource PrimaryBrush}" StrokeThickness="1.6"
+                                          StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                                    <Ellipse Canvas.Left="11.1" Canvas.Top="13.7" Width="1.8" Height="1.8"
+                                             Fill="{DynamicResource PrimaryBrush}" />
+                                </Canvas>
                             </Border>
                             <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center">
                                 <TextBlock x:Name="SupportWebsiteTitle" Text="Support &amp; guides" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" />
