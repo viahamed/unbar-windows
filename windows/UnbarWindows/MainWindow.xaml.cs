@@ -61,6 +61,10 @@ namespace UnbarWindows
         public MainWindow()
         {
             InitializeComponent();
+            // Sidebar bottom version line: sourced from the single
+            // CurrentVersion constant, same Latin LTR text in both
+            // languages.
+            SidebarVersionText.Text = "Unbar Version " + UpdateChecker.CurrentVersion;
             _navButtons["home"] = NavHome;
             _navButtons["servers"] = NavServers;
             _navButtons["settings"] = NavSettings;
