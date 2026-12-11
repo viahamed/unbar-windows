@@ -634,9 +634,11 @@ namespace UnbarWindows.Pages
         // ---- Scan (compact Home card) ----
 
         // Preview .chip states, same as Settings: selected is solid
-        // brand orange with a white check; unselected is transparent
-        // with an outline border and theme text. Brushes resolve at
-        // paint time, so ThemeChanged repaints (see constructor).
+        // brand orange; unselected is transparent with an outline
+        // border and theme text. Scan mode chips carry no checkmark;
+        // selection shows by colour alone, so the label (and chip
+        // width) never changes. Brushes resolve at paint time, so
+        // ThemeChanged repaints (see constructor).
         private void PaintScanChip(Button chip, bool selected)
         {
             chip.Background = selected
@@ -647,8 +649,7 @@ namespace UnbarWindows.Pages
                 : (Brush)FindResource("OutlineBrush");
             chip.Foreground = selected ? Brushes.White : (Brush)FindResource("TextBrush");
             string label = chip.Content as string ?? string.Empty;
-            if (label.StartsWith("✓ ", StringComparison.Ordinal)) label = label.Substring(2);
-            chip.Content = selected ? "✓ " + label : label;
+            if (label.StartsWith("✓ ", StringComparison.Ordinal)) chip.Content = label.Substring(2);
         }
 
         private void UpdateScanChips()

@@ -434,12 +434,11 @@ namespace UnbarWindows.Pages
                 ? (Brush)chip.FindResource("BrandOrange")
                 : (Brush)chip.FindResource("OutlineBrush");
             chip.Foreground = selected ? Brushes.White : (Brush)chip.FindResource("TextBrush");
-            // Preview selected chip carries a white check before the
-            // label. Strip any previous check first so repainting
-            // (theme change, refresh) never stacks them.
+            // No checkmark on selected chips anywhere; selection
+            // shows by colour alone, so the label (and chip width)
+            // never changes. Strip any stale check from older builds.
             string label = chip.Content as string ?? string.Empty;
-            if (label.StartsWith("✓ ", StringComparison.Ordinal)) label = label.Substring(2);
-            chip.Content = selected ? "✓ " + label : label;
+            if (label.StartsWith("✓ ", StringComparison.Ordinal)) chip.Content = label.Substring(2);
         }
 
         // Repaint every chip group from the stored settings. Needed

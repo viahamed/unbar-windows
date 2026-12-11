@@ -85,7 +85,7 @@ namespace UnbarWindows.Dialogs
         }
 
         // Same selected-chip painting as Settings (solid brand
-        // orange, white text, white check).
+        // orange, white text, no checkmark).
         private static void PaintChip(Button chip, bool selected)
         {
             if (chip == null) return;
@@ -96,9 +96,10 @@ namespace UnbarWindows.Dialogs
                 ? (Brush)chip.FindResource("BrandOrange")
                 : (Brush)chip.FindResource("OutlineBrush");
             chip.Foreground = selected ? Brushes.White : (Brush)chip.FindResource("TextBrush");
+            // No checkmark on selected chips anywhere; selection
+            // shows by colour alone. Strip any stale check.
             string label = chip.Content as string ?? string.Empty;
-            if (label.StartsWith("✓ ", StringComparison.Ordinal)) label = label.Substring(2);
-            chip.Content = selected ? "✓ " + label : label;
+            if (label.StartsWith("✓ ", StringComparison.Ordinal)) chip.Content = label.Substring(2);
         }
 
         private void ConfigPasteButton_Click(object sender, RoutedEventArgs e)
