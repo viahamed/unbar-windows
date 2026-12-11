@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Navigation;
 
 namespace UnbarWindows.Pages
 {
@@ -11,7 +13,7 @@ namespace UnbarWindows.Pages
     // list as you type, a three-step quick start, the topic list from the
     // preview Space's HELP_TOPICS (same 18 topics, same order, same short
     // bodies — English), each expanding/collapsing on click, and a support
-    // section with copyable links. The bodies are honest about Windows:
+    // section with clickable links. The bodies are honest about Windows:
     // proxy-only, no VPN mode, no kill switch, no "Protected" claim, the
     // SOCKS proxy is not set by the system-proxy button for apps that
     // ignore it, and the proxy password is per-install random, DPAPI-
@@ -398,8 +400,11 @@ namespace UnbarWindows.Pages
             NoResultsText.Text = Strings.Get("help_no_results");
             SupportTitleText.Text = Strings.Get("help_support_t");
             SupportBodyText.Text = Strings.Get("help_support_b");
-            CopySupportButton.Content = Strings.Get("copy");
-            CopyChannelButton.Content = Strings.Get("copy");
+            // Support addresses are LTR runs; align them to the
+            // start edge (right in Persian, left in English).
+            TextAlignment linkAlign = Strings.IsPersian ? TextAlignment.Right : TextAlignment.Left;
+            SupportWebsiteLinkText.TextAlignment = linkAlign;
+            ChannelLinkText.TextAlignment = linkAlign;
             // The topics are built per language; rebuild when the
             // language changed (search text + open topic survive: the
             // search re-runs on the new list, the open topic id stays).
@@ -726,12 +731,30 @@ namespace UnbarWindows.Pages
             Clipboard.SetText("socks5://127.0.0.1:" + AppState.Current.Settings.SocksPort);
         }
 
+        // Topic-body link rows keep their Copy button (only the
+        // bottom support section switched to clickable links).
         private void CopyLinkButton_Click(object sender, RoutedEventArgs e)
         {
             if (sender is Button button && button.Tag is string url)
             {
                 Clipboard.SetText(url);
             }
+        }
+
+        // Support addresses open in the default browser/app, the
+        // same pattern as the About link rows.
+        private void SupportLink_RequestNavigate(object sender, RequestNavigateEventArgs e)
+        {
+            try
+            {
+                Process.Start(new ProcessStartInfo(e.Uri.AbsoluteUri) { UseShellExecute = true });
+            }
+            catch (Exception)
+            {
+                // Opening a browser must never crash the page; the
+                // address itself stays visible as the link text.
+            }
+            e.Handled = true;
         }
     }
 }
