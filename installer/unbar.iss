@@ -18,6 +18,7 @@ OutputBaseFilename=Unbar-Setup-1.0.5-beta1
 Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern
+SetupIconFile=..\windows\UnbarWindows\Assets\unbar.ico
 UninstallDisplayName={#MyAppName} {#MyAppVersion}
 UninstallDisplayIcon={app}\{#MyAppExeName}
 VersionInfoVersion=1.0.5.1

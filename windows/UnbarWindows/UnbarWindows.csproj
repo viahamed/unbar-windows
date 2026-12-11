@@ -15,6 +15,7 @@
     <LangVersion>7.3</LangVersion>
     <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
     <Deterministic>true</Deterministic>
+    <ApplicationIcon>Assets\unbar.ico</ApplicationIcon>
   </PropertyGroup>
   <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' ">
     <PlatformTarget>AnyCPU</PlatformTarget>
@@ -200,6 +201,10 @@
          Break The Barriers channel logo used in the About hero tile
          (same artwork as Android's btb_logo vector). -->
     <Resource Include="Assets\btb.png" />
+    <!-- Multi-size app icon (16-256) from the final square Unbar
+         artwork; also the ApplicationIcon above, so the exe,
+         shortcuts, taskbar and uninstall entry all show it. -->
+    <Resource Include="Assets\unbar.ico" />
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
 </Project>

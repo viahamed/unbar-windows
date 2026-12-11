@@ -27,6 +27,7 @@ namespace UnbarWindows
             new Dictionary<string, Button>(StringComparer.OrdinalIgnoreCase);
 
         private Forms.NotifyIcon _trayIcon;
+        private System.Drawing.Icon _trayIconImage;
         private Forms.ContextMenuStrip _trayMenu;
         private Forms.ToolStripMenuItem _trayShowItem;
         private Forms.ToolStripMenuItem _trayConnectItem;
@@ -209,9 +210,10 @@ namespace UnbarWindows
 
         private void SetupTrayIcon()
         {
+            _trayIconImage = LoadAppIcon();
             _trayIcon = new Forms.NotifyIcon
             {
-                Icon = SystemIcons.Application, // Placeholder: the real Ub icon is a full-UI item.
+                Icon = _trayIconImage,
                 Text = "Unbar — SOCKS",
                 Visible = true
             };
@@ -228,6 +230,31 @@ namespace UnbarWindows
             _trayIcon.ContextMenuStrip = menu;
             ApplyTrayTheme();
             _trayIcon.DoubleClick += (sender, e) => { Show(); Activate(); };
+        }
+
+        // The real Unbar icon from the embedded resource (same
+        // Assets/unbar.ico as the exe ApplicationIcon). Falls back to
+        // the stock icon only if the resource cannot be read.
+        private static System.Drawing.Icon LoadAppIcon()
+        {
+            try
+            {
+                var info = Application.GetResourceStream(
+                    new Uri("pack://application:,,,/Assets/unbar.ico"));
+                if (info != null && info.Stream != null)
+                {
+                    using (info.Stream)
+                    {
+                        return new System.Drawing.Icon(
+                            info.Stream, Forms.SystemInformation.SmallIconSize);
+                    }
+                }
+            }
+            catch (Exception)
+            {
+                // Tray icon must never block startup.
+            }
+            return SystemIcons.Application;
         }
 
         private async Task TrayConnectAsync()
