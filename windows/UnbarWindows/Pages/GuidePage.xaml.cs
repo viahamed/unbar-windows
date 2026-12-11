@@ -120,7 +120,7 @@ namespace UnbarWindows.Pages
                 "The SOCKS port and HTTP port are the same ports as in the Home proxy card and can be changed in either place; a change applies from the next connection.",
                 "The proxy username and password can be edited here too: they were generated randomly at install time, are different on every machine, are stored with DPAPI, and never appear in config exports. They cannot be saved empty either.",
                 "“Allow connections from the local network (LAN)” is off by default; when on, other devices on your network can also use the proxy.",
-                "“Run when I sign in to Windows” starts Unbar with Windows and keeps the proxy ready; you still start the tunnel yourself."
+                "“Run when I sign in to Windows” opens Unbar when you sign in to Windows. The connection and proxy do not start automatically; you still connect yourself."
             } },
             new Topic { Id = "set-conn", Title = "Settings: connection", Body = new[]
             {
@@ -283,7 +283,7 @@ namespace UnbarWindows.Pages
                     "پورت SOCKS و پورت HTTP همان پورت‌های کارت پروکسی صفحهٔ خانه‌اند و از هر دو جا قابل تغییرند؛ تغییر از اتصال بعدی اعمال می‌شود.",
                     "نام کاربری و رمز پروکسی اینجا هم قابل ویرایش است: هنگام نصب به‌صورت تصادفی ساخته شده‌اند، روی هر دستگاه متفاوت‌اند، با DPAPI نگه داشته می‌شوند و هرگز در خروجی تنظیمات نمی‌آیند. خالی هم ذخیره نمی‌شوند.",
                     "«اجازهٔ اتصال از شبکهٔ محلی (LAN)» پیش‌فرض خاموش است؛ روشن باشد، دستگاه‌های دیگر شبکهٔ شما هم می‌توانند از پروکسی استفاده کنند.",
-                    "«اجرا هنگام ورود به ویندوز» برنامه را با ویندوز اجرا می‌کند و پروکسی را آماده نگه می‌دارد؛ وصل کردن تونل همچنان با خودتان است.",
+                    "«اجرا هنگام ورود به ویندوز» هنگام ورود شما به ویندوز آنبار را باز می‌کند. اتصال و پراکسی خودکار شروع نمی‌شوند و وصل‌شدن همچنان با خودتان است.",
                 } },
             new Topic { Id = "set-conn", Title = "تنظیمات: اتصال",
                 Body = new[]
