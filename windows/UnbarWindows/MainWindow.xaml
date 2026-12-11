@@ -20,20 +20,17 @@
                     <RowDefinition Height="*" />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
-                <!-- Approved lockup (branding/svg/logo-tagline-light.svg):
-                     "Un" brand blue + "bar" brand orange, with the
-                     "Break The Barriers" tagline underneath in MutedBrush
-                     (light #5B6B82, dark #8FA0B6). More compact than the
-                     old 24px wordmark. The tagline is brand text: the
-                     same in both languages. (The About hero keeps its
-                     own "by Break The Barriers" byline — different
-                     wording, different place, intentional.) -->
-                <StackPanel Grid.Row="0" Margin="16,14,16,8">
-                    <TextBlock FontSize="20" FontWeight="Bold">
-                        <Run Foreground="{StaticResource BrandBlue}">Un</Run><Run Foreground="{StaticResource BrandOrange}">bar</Run>
-                    </TextBlock>
-                    <TextBlock Text="Break The Barriers" FontSize="10" Foreground="{DynamicResource MutedBrush}" Margin="0,1,0,0" />
-                </StackPanel>
+                <!-- Final approved Unbar lockup (wordmark + "by Break
+                     The Barriers"), the same artwork as the About hero
+                     and the preview sidebar (.side-brand: lockup image
+                     only, 42px tall, direction ltr so the artwork is
+                     never flipped in RTL). Light/dark artwork swaps
+                     with the theme in code-behind (ApplySidebarLockup),
+                     exactly like About. No split-colour text wordmark. -->
+                <Grid Grid.Row="0" Margin="16,14,16,8" FlowDirection="LeftToRight">
+                    <Image x:Name="SidebarLockupImage" Source="pack://application:,,,/Assets/lockup-light.png"
+                           Height="42" Stretch="Uniform" HorizontalAlignment="Left" />
+                </Grid>
                 <StackPanel Grid.Row="1" Margin="8,12,8,0">
                     <Button x:Name="NavHome" Content="Home" Style="{StaticResource NavButton}" Click="NavButton_Click" Tag="home" />
                     <Button x:Name="NavServers" Content="Servers" Style="{StaticResource NavButton}" Click="NavButton_Click" Tag="servers" />

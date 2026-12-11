@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using Forms = System.Windows.Forms;
 using UnbarWindows.Pages;
 
@@ -69,11 +70,13 @@ namespace UnbarWindows
             ThemeManager.ThemeChanged += (s, args) => Dispatcher.Invoke(() =>
             {
                 ApplyTrayTheme();
+                ApplySidebarLockup();
                 // The nav highlight brush is resolved in code, so it
                 // must be re-resolved when the theme instances swap.
                 PaintNavSelection();
             });
             ApplyShellLanguage();
+            ApplySidebarLockup();
             SidebarVersionText.Text = "Unbar " + UpdateChecker.CurrentVersion;
             if (!string.IsNullOrWhiteSpace(App.StartupProxyRestoreSummary))
                 AppState.Current.OnLog("Startup proxy restore: " + App.StartupProxyRestoreSummary);
@@ -116,6 +119,15 @@ namespace UnbarWindows
             if (_traySettingsItem != null) _traySettingsItem.Text = Strings.Get("nav_settings");
             if (_trayGuideItem != null) _trayGuideItem.Text = Strings.Get("nav_help");
             if (_trayExitItem != null) _trayExitItem.Text = Strings.Get("tray_exit");
+        }
+
+        // Sidebar brand: the final approved lockup artwork, light on
+        // the light theme and the dedicated dark lockup on dark —
+        // the same assets and swap rule as the About hero.
+        private void ApplySidebarLockup()
+        {
+            SidebarLockupImage.Source = new BitmapImage(new Uri(
+                "pack://application:,,,/Assets/lockup-" + (ThemeManager.IsDark ? "dark" : "light") + ".png"));
         }
 
         // The tray menu is WinForms, so its colours come from the
