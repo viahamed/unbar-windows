@@ -5,8 +5,8 @@
         Title="Set Telegram proxy" Width="440" SizeToContent="Height" ResizeMode="NoResize"
         WindowStartupLocation="CenterOwner" Background="{DynamicResource AppBackground}">
     <StackPanel Margin="16">
-        <TextBlock x:Name="TitleText" Text="Set Telegram proxy" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" />
-        <TextBlock x:Name="BodyText" FontSize="13" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" Margin="0,12,0,0" />
+        <TextBlock x:Name="TitleText" Text="Set Telegram proxy" Style="{StaticResource DialogTitleText}" />
+        <TextBlock x:Name="BodyText" FontSize="{StaticResource Type13}" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" Margin="0,12,0,0" />
 
         <!-- Phone QR: encodes the tg:// SOCKS5 link with the LAN IP.
              Black on white with a quiet zone in both themes. Shown
@@ -17,9 +17,9 @@
                 <Image x:Name="QrImage" Width="200" Height="200" Stretch="Uniform"
                        RenderOptions.BitmapScalingMode="NearestNeighbor" />
             </Border>
-            <TextBlock x:Name="QrNoteText" FontSize="12" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" TextAlignment="Center" Margin="0,10,0,0" />
+            <TextBlock x:Name="QrNoteText" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" TextAlignment="Center" Margin="0,10,0,0" />
         </StackPanel>
-        <TextBlock x:Name="LanOffNoteText" FontSize="12" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,16,0,0" Visibility="Collapsed" />
+        <TextBlock x:Name="LanOffNoteText" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,16,0,0" Visibility="Collapsed" />
 
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
             <!-- Confirmation carrying proxy credentials to Telegram: No is

@@ -135,6 +135,25 @@ namespace UnbarWindows
         }
     }
 
+    // Type scale for code-built text (design proposal 6): the
+    // same fixed steps as the Type11-Type28 tokens in App.xaml,
+    // which every XAML FontSize references. Keep the two lists in
+    // sync; no other font size may appear anywhere, and text is
+    // never scaled by a transform.
+    public static class TypeScale
+    {
+        public const double Caption = 11;
+        public const double Small = 12;
+        public const double Body = 13;
+        public const double BodyLarge = 14;
+        public const double Subtitle = 15;
+        public const double Emphasis = 16;
+        public const double Heading = 18;
+        public const double DialogTitle = 20;
+        public const double PageTitle = 24;
+        public const double Display = 28;
+    }
+
     // Sidebar navigation selection (design proposal 5): the shell
     // marks the current page's nav button with this attached
     // property and the NavButton template paints the orange

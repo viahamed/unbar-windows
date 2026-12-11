@@ -5,7 +5,7 @@
         Title="Add" Width="520" SizeToContent="Height" ResizeMode="NoResize"
         WindowStartupLocation="CenterOwner" Background="{DynamicResource AppBackground}">
     <StackPanel Margin="16">
-        <TextBlock x:Name="TitleText" Text="Add" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" />
+        <TextBlock x:Name="TitleText" Text="Add" Style="{StaticResource DialogTitleText}" />
 
         <!-- Mode switch: the two add modes live in this one window
              (user correction 2026-12-11): Import config and
@@ -20,10 +20,10 @@
         <!-- Config mode: paste an unbar:// link or a JSON config.
              Parsed here; the caller shows the fingerprint confirm. -->
         <StackPanel x:Name="ConfigPanel" Margin="0,12,0,0">
-            <TextBlock x:Name="ConfigHintText" Text="Enter an unbar:// link, a pasted config, or JSON." FontSize="13" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
-            <TextBox x:Name="ConfigInputBox" Height="104" Margin="0,8,0,0" Padding="12,10" FontSize="12.5" FlowDirection="LeftToRight" VerticalContentAlignment="Top" TextWrapping="Wrap" AcceptsReturn="True"
+            <TextBlock x:Name="ConfigHintText" Text="Enter an unbar:// link, a pasted config, or JSON." FontSize="{StaticResource Type13}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+            <TextBox x:Name="ConfigInputBox" Height="104" Margin="0,8,0,0" Padding="12,10" FontSize="{StaticResource Type12}" FlowDirection="LeftToRight" VerticalContentAlignment="Top" TextWrapping="Wrap" AcceptsReturn="True"
                      VerticalScrollBarVisibility="Auto" FontFamily="Consolas, ui-monospace, monospace" />
-            <TextBlock x:Name="ConfigErrorText" FontSize="12" FontWeight="Bold" Foreground="{StaticResource BrandOrange}" Margin="0,8,0,0" TextWrapping="Wrap" Visibility="Collapsed" />
+            <TextBlock x:Name="ConfigErrorText" FontSize="{StaticResource Type12}" FontWeight="Bold" Foreground="{StaticResource BrandOrange}" Margin="0,8,0,0" TextWrapping="Wrap" Visibility="Collapsed" />
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
                 <Button x:Name="ConfigPasteButton" Content="Paste" Style="{StaticResource OutlineButton}" Click="ConfigPasteButton_Click" />
                 <!-- Non-destructive add: Esc cancels, Enter activates the active
@@ -41,13 +41,13 @@
              SubscriptionAddForm). Also used to edit an existing
              subscription's URL. -->
         <StackPanel x:Name="SubPanel" Margin="0,12,0,0" Visibility="Collapsed">
-            <TextBlock x:Name="SubHintText" Text="Add a subscription link to keep servers up to date." FontSize="13" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
-            <TextBlock x:Name="SubUrlLabel" Text="Subscription link" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,12,0,0" />
-            <TextBox x:Name="SubUrlBox" MinHeight="44" Margin="0,4,0,0" Padding="12,10" FontSize="12.5" FlowDirection="LeftToRight"
+            <TextBlock x:Name="SubHintText" Text="Add a subscription link to keep servers up to date." FontSize="{StaticResource Type13}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+            <TextBlock x:Name="SubUrlLabel" Text="Subscription link" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,12,0,0" />
+            <TextBox x:Name="SubUrlBox" MinHeight="44" Margin="0,4,0,0" Padding="12,10" FontSize="{StaticResource Type12}" FlowDirection="LeftToRight"
                      VerticalContentAlignment="Center" FontFamily="Consolas, ui-monospace, monospace" />
-            <TextBlock x:Name="SubErrorText" FontSize="12" FontWeight="Bold" Foreground="{StaticResource BrandOrange}" Margin="0,8,0,0" TextWrapping="Wrap" Visibility="Collapsed" />
-            <TextBlock x:Name="SubStatusText" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,8,0,0" TextWrapping="Wrap" Visibility="Collapsed" />
-            <TextBlock x:Name="SubNoteText" Text="Only https:// URLs." FontSize="12" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
+            <TextBlock x:Name="SubErrorText" FontSize="{StaticResource Type12}" FontWeight="Bold" Foreground="{StaticResource BrandOrange}" Margin="0,8,0,0" TextWrapping="Wrap" Visibility="Collapsed" />
+            <TextBlock x:Name="SubStatusText" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,8,0,0" TextWrapping="Wrap" Visibility="Collapsed" />
+            <TextBlock x:Name="SubNoteText" Text="Only https:// URLs." FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
                 <Button x:Name="PasteButton" Content="Paste" Style="{StaticResource OutlineButton}" Click="PasteButton_Click" />
                 <Button x:Name="SubCancelButton" Content="Cancel" Style="{StaticResource OutlineButton}" Click="CancelButton_Click" />

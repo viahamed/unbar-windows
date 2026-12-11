@@ -4,7 +4,7 @@
              Background="{DynamicResource AppBackground}">
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <StackPanel Margin="16">
-            <TextBlock x:Name="TitleText" Text="Servers" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" />
+            <TextBlock x:Name="TitleText" Text="Servers" Style="{StaticResource PageTitleText}" />
 
             <!-- Toolbar: Add + Test all (preview renderServers toolbar).
                  Sized like the standard Home action pair (Set system /
@@ -12,8 +12,8 @@
                  instead of the larger Primary/Outline defaults, so the
                  toolbar harmonises with the rest of the app. -->
             <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
-                <Button x:Name="AddButton" Content="Add" Style="{StaticResource PrimaryButton}" Padding="16,6" MinHeight="36" FontSize="13" Click="AddButton_Click" />
-                <Button x:Name="TestAllButton" Content="Test all" Style="{StaticResource OutlineButton}" Padding="16,6" MinHeight="36" FontSize="13" Margin="0" Click="TestAllButton_Click" />
+                <Button x:Name="AddButton" Content="Add" Style="{StaticResource PrimaryButton}" Padding="16,6" MinHeight="36" FontSize="{StaticResource Type13}" Click="AddButton_Click" />
+                <Button x:Name="TestAllButton" Content="Test all" Style="{StaticResource OutlineButton}" Padding="16,6" MinHeight="36" FontSize="{StaticResource Type13}" Margin="0" Click="TestAllButton_Click" />
             </StackPanel>
 
             <!-- 1.0.5: Fastest + Auto-switch side by side. -->
@@ -24,16 +24,16 @@
                 </Grid.ColumnDefinitions>
                 <Border Grid.Column="0" Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource CardRadius}" Effect="{StaticResource CardShadow}" Padding="14,12" Margin="0,0,6,0">
                     <StackPanel>
-                        <CheckBox x:Name="FastestCheck" Content="Fastest" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"
+                        <CheckBox x:Name="FastestCheck" Content="Fastest" FontSize="{StaticResource Type14}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"
                                   Checked="FastestCheck_Changed" Unchecked="FastestCheck_Changed" />
-                        <TextBlock x:Name="FastestBody" Text="Measure all servers and pick the fastest one." FontSize="12" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                        <TextBlock x:Name="FastestBody" Text="Measure all servers and pick the fastest one." FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,0" />
                     </StackPanel>
                 </Border>
                 <Border Grid.Column="1" Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource CardRadius}" Effect="{StaticResource CardShadow}" Padding="14,12" Margin="6,0,0,0">
                     <StackPanel>
-                        <CheckBox x:Name="AutoSwitchCheck" Content="Auto-switch" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"
+                        <CheckBox x:Name="AutoSwitchCheck" Content="Auto-switch" FontSize="{StaticResource Type14}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"
                                   Checked="AutoSwitchCheck_Changed" Unchecked="AutoSwitchCheck_Changed" />
-                        <TextBlock x:Name="AutoSwitchBody" Text="If the connection drops, the core fails over to another server (about 45 s)." FontSize="12" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                        <TextBlock x:Name="AutoSwitchBody" Text="If the connection drops, the core fails over to another server (about 45 s)." FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,0" />
                     </StackPanel>
                 </Border>
             </Grid>
@@ -52,15 +52,15 @@
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <TextBlock x:Name="SubTitleText" Grid.Column="0" Text="Subscription" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
+                            <TextBlock x:Name="SubTitleText" Grid.Column="0" Text="Subscription" FontSize="{StaticResource Type14}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
                             <Border x:Name="SubStatusPill" Grid.Column="1" Background="{StaticResource BrandOrange}" CornerRadius="12" Padding="10,3,10,5" VerticalAlignment="Center" Visibility="Collapsed">
-                                <TextBlock x:Name="SubStatusPillText" FontSize="12" FontWeight="Bold" Foreground="White" FlowDirection="LeftToRight" />
+                                <TextBlock x:Name="SubStatusPillText" FontSize="{StaticResource Type12}" FontWeight="Bold" Foreground="White" FlowDirection="LeftToRight" />
                             </Border>
-                            <TextBlock x:Name="SubStatusText" Grid.Column="1" FontSize="12" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+                            <TextBlock x:Name="SubStatusText" Grid.Column="1" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
                         </Grid>
-                        <CheckBox x:Name="SubAutoCheck" Content="Update automatically" FontSize="13" Foreground="{DynamicResource MutedBrush}" Margin="0,10,0,0"
+                        <CheckBox x:Name="SubAutoCheck" Content="Update automatically" FontSize="{StaticResource Type13}" Foreground="{DynamicResource MutedBrush}" Margin="0,10,0,0"
                                   Checked="SubAutoCheck_Changed" Unchecked="SubAutoCheck_Changed" />
-                        <TextBlock x:Name="SubNoteText" Text="Only https:// URLs." FontSize="12" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
+                        <TextBlock x:Name="SubNoteText" Text="Only https:// URLs." FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
                     </StackPanel>
                 </Border>
                 <StackPanel x:Name="SubscriptionsList" Margin="0,12,0,0" />
@@ -69,15 +69,15 @@
             <!-- Empty state. -->
             <Border x:Name="EmptyState" Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource CardRadius}" Effect="{StaticResource CardShadow}" Padding="16" Margin="0,12,0,0" Visibility="Collapsed">
                 <StackPanel>
-                    <TextBlock x:Name="EmptyTitleText" Text="No servers yet" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" />
-                    <TextBlock x:Name="EmptyBodyText" Text="Add a server to connect. Paste an unbar:// link, or add a subscription above." FontSize="13" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                    <TextBlock x:Name="EmptyTitleText" Text="No servers yet" FontSize="{StaticResource Type14}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" />
+                    <TextBlock x:Name="EmptyBodyText" Text="Add a server to connect. Paste an unbar:// link, or add a subscription above." FontSize="{StaticResource Type13}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,0" />
                 </StackPanel>
             </Border>
 
             <!-- Server list — cards are built in the code-behind (one per server). -->
             <StackPanel x:Name="ServersList" Margin="0,12,0,0" />
 
-            <TextBlock x:Name="StatusText" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
+            <TextBlock x:Name="StatusText" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
         </StackPanel>
     </ScrollViewer>
 </UserControl>

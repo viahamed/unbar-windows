@@ -5,9 +5,9 @@
         Title="Delete this server?" Width="460" SizeToContent="Height" ResizeMode="NoResize"
         WindowStartupLocation="CenterOwner" Background="{DynamicResource AppBackground}">
     <StackPanel Margin="16">
-        <TextBlock x:Name="TitleText" Text="Delete this server?" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" />
-        <TextBlock x:Name="ServerText" FontSize="13" Foreground="{DynamicResource TextBrush}" FlowDirection="LeftToRight" TextWrapping="Wrap" Margin="0,8,0,0" />
-        <TextBlock x:Name="BodyText" Text="This cannot be undone. If this is the connected server, it is disconnected first." FontSize="13" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
+        <TextBlock x:Name="TitleText" Text="Delete this server?" Style="{StaticResource DialogTitleText}" />
+        <TextBlock x:Name="ServerText" FontSize="{StaticResource Type13}" Foreground="{DynamicResource TextBrush}" FlowDirection="LeftToRight" TextWrapping="Wrap" Margin="0,8,0,0" />
+        <TextBlock x:Name="BodyText" Text="This cannot be undone. If this is the connected server, it is disconnected first." FontSize="{StaticResource Type13}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
             <!-- Destructive: Cancel is BOTH the Enter default and the Esc
              button, and takes focus on open (code-behind), so neither

@@ -5,9 +5,9 @@
         Title="Export server" Width="520" SizeToContent="Height" ResizeMode="NoResize"
         WindowStartupLocation="CenterOwner" Background="{DynamicResource AppBackground}">
     <StackPanel Margin="16">
-        <TextBlock x:Name="TitleText" Text="Export server" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" />
-        <TextBlock x:Name="NoteText" Text="Share this link only with people you trust. It contains the server's public details only — no password is included." FontSize="13" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
-        <TextBox x:Name="LinkBox" Height="84" Margin="0,12,0,0" Padding="12,10" FontSize="12.5" FlowDirection="LeftToRight" VerticalContentAlignment="Top" TextWrapping="Wrap" IsReadOnly="True"
+        <TextBlock x:Name="TitleText" Text="Export server" Style="{StaticResource DialogTitleText}" />
+        <TextBlock x:Name="NoteText" Text="Share this link only with people you trust. It contains the server's public details only — no password is included." FontSize="{StaticResource Type13}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
+        <TextBox x:Name="LinkBox" Height="84" Margin="0,12,0,0" Padding="12,10" FontSize="{StaticResource Type12}" FlowDirection="LeftToRight" VerticalContentAlignment="Top" TextWrapping="Wrap" IsReadOnly="True"
                  VerticalScrollBarVisibility="Auto" FontFamily="Consolas, ui-monospace, monospace" />
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
             <!-- Info dialog: Esc closes, Enter copies (non-destructive

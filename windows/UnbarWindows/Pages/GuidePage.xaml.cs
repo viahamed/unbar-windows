@@ -524,7 +524,7 @@ namespace UnbarWindows.Pages
                 var title = new TextBlock
                 {
                     Text = topic.Title,
-                    FontSize = 13,
+                    FontSize = TypeScale.Body,
                     FontWeight = FontWeights.SemiBold,
                     Foreground = (Brush)FindResource("TextBrush"),
                     TextWrapping = TextWrapping.Wrap,
@@ -533,7 +533,7 @@ namespace UnbarWindows.Pages
                 var chevron = new TextBlock
                 {
                     Text = "▸",
-                    FontSize = 13,
+                    FontSize = TypeScale.Body,
                     Foreground = (Brush)FindResource("MutedBrush"),
                     Margin = new Thickness(8, 0, 0, 0),
                     VerticalAlignment = VerticalAlignment.Center
@@ -561,7 +561,7 @@ namespace UnbarWindows.Pages
                         var desc = new TextBlock
                         {
                             Text = key[1],
-                            FontSize = 13,
+                            FontSize = TypeScale.Body,
                             Foreground = (Brush)FindResource("TextBrush"),
                             VerticalAlignment = VerticalAlignment.Center
                         };
@@ -577,7 +577,7 @@ namespace UnbarWindows.Pages
                         kbd.Child = new TextBlock
                         {
                             Text = key[0],
-                            FontSize = 12,
+                            FontSize = TypeScale.Small,
                             FontFamily = new FontFamily("Consolas"),
                             Foreground = (Brush)FindResource("TextBrush"),
                             FlowDirection = FlowDirection.LeftToRight
@@ -598,7 +598,7 @@ namespace UnbarWindows.Pages
                             body.Children.Add(new TextBlock
                             {
                                 Text = paragraph.Substring(5),
-                                FontSize = 12,
+                                FontSize = TypeScale.Small,
                                 FontFamily = new FontFamily("Consolas"),
                                 Foreground = (Brush)FindResource("TextBrush"),
                                 Background = (Brush)FindResource("SurfaceVariantBrush"),
@@ -619,7 +619,7 @@ namespace UnbarWindows.Pages
                             {
                                 Text = url,
                                 IsReadOnly = true,
-                                FontSize = 13,
+                                FontSize = TypeScale.Body,
                                 Foreground = (Brush)FindResource("BrandBlue"),
                                 Background = Brushes.Transparent,
                                 BorderThickness = new Thickness(0),
@@ -647,7 +647,7 @@ namespace UnbarWindows.Pages
                             body.Children.Add(new TextBlock
                             {
                                 Text = paragraph,
-                                FontSize = 13,
+                                FontSize = TypeScale.Body,
                                 Foreground = (Brush)FindResource("TextBrush"),
                                 TextWrapping = TextWrapping.Wrap,
                                 Margin = new Thickness(0, 4, 0, 4)

@@ -4,11 +4,11 @@
              Background="{DynamicResource AppBackground}">
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <StackPanel Margin="16">
-            <TextBlock x:Name="IntroText" Text="Past connections: when, how long, how much." FontSize="13" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,12" />
+            <TextBlock x:Name="IntroText" Text="Past connections: when, how long, how much." FontSize="{StaticResource Type13}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,12" />
             <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource CardRadius}" Effect="{StaticResource CardShadow}" Padding="16">
                 <StackPanel>
                     <StackPanel x:Name="HistoryPanel" />
-                    <TextBlock x:Name="EmptyText" Text="No connection history yet. Entries appear here when a connection ends." FontSize="13" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+                    <TextBlock x:Name="EmptyText" Text="No connection history yet. Entries appear here when a connection ends." FontSize="{StaticResource Type13}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
                     <Button x:Name="ClearButton" Content="Clear history" Style="{StaticResource OutlineButton}" HorizontalAlignment="Left" Margin="0,12,0,0" Click="ClearButton_Click" />
                 </StackPanel>
             </Border>

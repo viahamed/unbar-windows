@@ -162,7 +162,7 @@ namespace UnbarWindows.Pages
             countryBadge.Child = new TextBlock
             {
                 Text = string.IsNullOrWhiteSpace(server.Country) ? "IR" : server.Country.ToUpperInvariant(),
-                FontSize = 11, FontWeight = FontWeights.Bold, Foreground = (Brush)FindResource("TextBrush"), FlowDirection = FlowDirection.LeftToRight, VerticalAlignment = VerticalAlignment.Center
+                FontSize = TypeScale.Caption, FontWeight = FontWeights.Bold, Foreground = (Brush)FindResource("TextBrush"), FlowDirection = FlowDirection.LeftToRight, VerticalAlignment = VerticalAlignment.Center
             };
             Grid.SetColumn(countryBadge, 1);
             header.Children.Add(countryBadge);
@@ -170,7 +170,7 @@ namespace UnbarWindows.Pages
             var nameText = new TextBlock
             {
                 Text = server.Name,
-                FontSize = 14, FontWeight = FontWeights.Bold,
+                FontSize = TypeScale.BodyLarge, FontWeight = FontWeights.Bold,
                 Foreground = (Brush)FindResource("TextBrush"),
                 FlowDirection = FlowDirection.LeftToRight,
                 TextAlignment = Strings.IsPersian ? TextAlignment.Right : TextAlignment.Left,
@@ -197,7 +197,7 @@ namespace UnbarWindows.Pages
                 };
                 subBadge.Child = new TextBlock
                 {
-                    Text = Strings.Get("sub_badge"), FontSize = 11, FontWeight = FontWeights.Bold, Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center
+                    Text = Strings.Get("sub_badge"), FontSize = TypeScale.Caption, FontWeight = FontWeights.Bold, Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center
                 };
                 Grid.SetColumn(subBadge, 3);
                 header.Children.Add(subBadge);
@@ -216,7 +216,7 @@ namespace UnbarWindows.Pages
             latencyPill.Child = new TextBlock
             {
                 Text = server.LatencyMs < 0 ? Strings.Get("untested") : Strings.FaNum(server.LatencyMs.ToString(System.Globalization.CultureInfo.InvariantCulture)) + " ms",
-                FontSize = 13.5, FontWeight = FontWeights.ExtraBold, FlowDirection = FlowDirection.LeftToRight,
+                FontSize = TypeScale.BodyLarge, FontWeight = FontWeights.ExtraBold, FlowDirection = FlowDirection.LeftToRight,
                 HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
                 Foreground = server.LatencyMs < 0 ? (Brush)FindResource("MutedBrush") : (Brush)FindResource("TextBrush")
             };
@@ -229,7 +229,7 @@ namespace UnbarWindows.Pages
             body.Children.Add(new TextBlock
             {
                 Text = server.Zone,
-                FontSize = 12,
+                FontSize = TypeScale.Small,
                 FontFamily = new FontFamily("Consolas, ui-monospace, monospace"),
                 Foreground = (Brush)FindResource("MutedBrush"),
                 FlowDirection = FlowDirection.LeftToRight,
@@ -252,7 +252,7 @@ namespace UnbarWindows.Pages
             });
             healthRow.Children.Add(new TextBlock
             {
-                Text = healthText, FontSize = 12, Foreground = (Brush)FindResource("MutedBrush"),
+                Text = healthText, FontSize = TypeScale.Small, Foreground = (Brush)FindResource("MutedBrush"),
                 VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0)
             });
             body.Children.Add(healthRow);
@@ -505,7 +505,7 @@ namespace UnbarWindows.Pages
             body.Children.Add(new TextBlock
             {
                 Text = sub.Url,
-                FontSize = 12.5,
+                FontSize = TypeScale.Small,
                 FontFamily = new FontFamily("Consolas, ui-monospace, monospace"),
                 Foreground = (Brush)FindResource("TextBrush"),
                 FlowDirection = FlowDirection.LeftToRight,
@@ -521,7 +521,7 @@ namespace UnbarWindows.Pages
             body.Children.Add(new TextBlock
             {
                 Text = updated + " · " + count,
-                FontSize = 12,
+                FontSize = TypeScale.Small,
                 Foreground = (Brush)FindResource("MutedBrush"),
                 TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(0, 4, 0, 0)

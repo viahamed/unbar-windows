@@ -54,7 +54,7 @@ namespace UnbarWindows.Pages
                 left.Children.Add(new TextBlock
                 {
                     Text = entry.ServerName,
-                    FontSize = 14,
+                    FontSize = TypeScale.BodyLarge,
                     FontWeight = FontWeights.Bold,
                     Foreground = (Brush)FindResource("TextBrush"),
                     FlowDirection = FlowDirection.LeftToRight,
@@ -64,7 +64,7 @@ namespace UnbarWindows.Pages
                 left.Children.Add(new TextBlock
                 {
                     Text = when.ToString("yyyy-MM-dd HH:mm", CultureInfo.CurrentCulture) + " · " + FormatDuration(TimeSpan.FromSeconds(entry.DurationSeconds)),
-                    FontSize = 12,
+                    FontSize = TypeScale.Small,
                     Foreground = (Brush)FindResource("MutedBrush"),
                     FlowDirection = FlowDirection.LeftToRight,
                     TextAlignment = Strings.IsPersian ? TextAlignment.Right : TextAlignment.Left
@@ -74,7 +74,7 @@ namespace UnbarWindows.Pages
                 var volume = new TextBlock
                 {
                     Text = "↓ " + FormatBytes(entry.DownBytes) + "  ↑ " + FormatBytes(entry.UpBytes),
-                    FontSize = 13,
+                    FontSize = TypeScale.Body,
                     FontWeight = FontWeights.Bold,
                     Foreground = (Brush)FindResource("TextBrush"),
                     FlowDirection = FlowDirection.LeftToRight,

@@ -35,9 +35,9 @@
                 <Border x:Name="HeroBand" Background="{StaticResource BrandBlue}" Padding="16,20">
                     <StackPanel>
                         <TextBlock x:Name="TaglineText" Text="Built for total blackouts,&#x0a;when DNS is the only way out."
-                                   FontSize="15" FontWeight="Medium" LineHeight="28.5" Foreground="White" TextWrapping="Wrap" />
+                                   FontSize="{StaticResource Type15}" FontWeight="Medium" LineHeight="28" Foreground="White" TextWrapping="Wrap" />
                         <TextBlock x:Name="Tagline2Text" Text="For people who refuse to be cut off."
-                                   FontSize="13" LineHeight="23.4" Foreground="#CFE0F0" TextWrapping="Wrap" Margin="0,12,0,0" />
+                                   FontSize="{StaticResource Type13}" LineHeight="24" Foreground="#CFE0F0" TextWrapping="Wrap" Margin="0,12,0,0" />
                     </StackPanel>
                 </Border>
                 <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="0,0,16,16">
@@ -50,23 +50,23 @@
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
                         <StackPanel Grid.Column="0" Margin="6,12">
-                            <TextBlock x:Name="AppVersionText" Text="1.0.5-beta1" FontSize="15" FontWeight="ExtraBold"
+                            <TextBlock x:Name="AppVersionText" Text="1.0.5-beta1" FontSize="{StaticResource Type15}" FontWeight="ExtraBold"
                                        Foreground="{DynamicResource TextBrush}" TextAlignment="Center" FlowDirection="LeftToRight" />
-                            <TextBlock x:Name="AppStatLabel" Text="App" FontSize="11.5"
+                            <TextBlock x:Name="AppStatLabel" Text="App" FontSize="{StaticResource Type11}"
                                        Foreground="{DynamicResource MutedBrush}" TextAlignment="Center" Margin="0,2,0,0" />
                         </StackPanel>
                         <Border Grid.Column="1" Background="{DynamicResource OutlineBrush}" />
                         <StackPanel Grid.Column="2" Margin="6,12">
-                            <TextBlock x:Name="CoreVersionText" Text="v0.2.6" FontSize="15" FontWeight="ExtraBold"
+                            <TextBlock x:Name="CoreVersionText" Text="v0.2.6" FontSize="{StaticResource Type15}" FontWeight="ExtraBold"
                                        Foreground="{DynamicResource TextBrush}" TextAlignment="Center" FlowDirection="LeftToRight" />
-                            <TextBlock x:Name="CoreStatLabel" Text="Soar core" FontSize="11.5"
+                            <TextBlock x:Name="CoreStatLabel" Text="Soar core" FontSize="{StaticResource Type11}"
                                        Foreground="{DynamicResource MutedBrush}" TextAlignment="Center" Margin="0,2,0,0" />
                         </StackPanel>
                         <Border Grid.Column="3" Background="{DynamicResource OutlineBrush}" />
                         <StackPanel Grid.Column="4" Margin="6,12">
-                            <TextBlock Text="GPL-3.0" FontSize="15" FontWeight="ExtraBold"
+                            <TextBlock Text="GPL-3.0" FontSize="{StaticResource Type15}" FontWeight="ExtraBold"
                                        Foreground="{DynamicResource TextBrush}" TextAlignment="Center" FlowDirection="LeftToRight" />
-                            <TextBlock x:Name="LicenseStatLabel" Text="Open source" FontSize="11.5"
+                            <TextBlock x:Name="LicenseStatLabel" Text="Open source" FontSize="{StaticResource Type11}"
                                        Foreground="{DynamicResource MutedBrush}" TextAlignment="Center" Margin="0,2,0,0" />
                         </StackPanel>
                     </Grid>
@@ -109,10 +109,10 @@
                                 </Canvas>
                             </Border>
                             <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center">
-                                <TextBlock x:Name="WebsiteTitle" Text="Website" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" />
-                                <TextBlock x:Name="WebsiteSub" Text="unbar.cc" FontSize="12" Foreground="{DynamicResource MutedBrush}" FlowDirection="LeftToRight" />
+                                <TextBlock x:Name="WebsiteTitle" Text="Website" FontSize="{StaticResource Type14}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" />
+                                <TextBlock x:Name="WebsiteSub" Text="unbar.cc" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" FlowDirection="LeftToRight" />
                             </StackPanel>
-                            <TextBlock Grid.Column="2" x:Name="WebsiteChevron" Text="›" FontSize="18" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="2" x:Name="WebsiteChevron" Text="›" FontSize="{StaticResource Type18}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
                         </Grid>
                     </Button>
                     <Border Height="1" Background="{DynamicResource OutlineBrush}" Margin="0,10" />
@@ -128,10 +128,10 @@
                                        HorizontalAlignment="Center" VerticalAlignment="Center" FlowDirection="LeftToRight" />
                             </Border>
                             <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center">
-                                <TextBlock x:Name="TelegramTitle" Text="Telegram channel" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" />
-                                <TextBlock x:Name="TelegramSub" Text="@Unbarapp" FontSize="12" Foreground="{DynamicResource MutedBrush}" FlowDirection="LeftToRight" />
+                                <TextBlock x:Name="TelegramTitle" Text="Telegram channel" FontSize="{StaticResource Type14}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" />
+                                <TextBlock x:Name="TelegramSub" Text="@Unbarapp" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" FlowDirection="LeftToRight" />
                             </StackPanel>
-                            <TextBlock Grid.Column="2" x:Name="TelegramChevron" Text="›" FontSize="18" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="2" x:Name="TelegramChevron" Text="›" FontSize="{StaticResource Type18}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
                         </Grid>
                     </Button>
                     <Border Height="1" Background="{DynamicResource OutlineBrush}" Margin="0,10" />
@@ -143,13 +143,13 @@
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <Border Grid.Column="0" Width="36" Height="36" CornerRadius="8" Background="{DynamicResource SurfaceVariantBrush}">
-                                <TextBlock Text="&lt;/&gt;" FontSize="13" FontWeight="Bold" Foreground="{StaticResource BrandBlue}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                <TextBlock Text="&lt;/&gt;" FontSize="{StaticResource Type13}" FontWeight="Bold" Foreground="{StaticResource BrandBlue}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Border>
                             <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center">
-                                <TextBlock x:Name="SourceTitle" Text="Source code" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" />
-                                <TextBlock x:Name="SourceSub" Text="github.com/viahamed/unbar-windows" FontSize="12" Foreground="{DynamicResource MutedBrush}" FlowDirection="LeftToRight" TextWrapping="Wrap" />
+                                <TextBlock x:Name="SourceTitle" Text="Source code" FontSize="{StaticResource Type14}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" />
+                                <TextBlock x:Name="SourceSub" Text="github.com/viahamed/unbar-windows" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" FlowDirection="LeftToRight" TextWrapping="Wrap" />
                             </StackPanel>
-                            <TextBlock Grid.Column="2" x:Name="SourceChevron" Text="›" FontSize="18" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="2" x:Name="SourceChevron" Text="›" FontSize="{StaticResource Type18}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
                         </Grid>
                     </Button>
                 </StackPanel>
@@ -173,9 +173,9 @@
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <Border Grid.Column="0" Width="36" Height="36" CornerRadius="8" Background="{DynamicResource SurfaceVariantBrush}">
-                                <TextBlock Text="♥" FontFamily="Segoe UI Symbol" FontSize="18" Foreground="{StaticResource BrandOrange}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                <TextBlock Text="♥" FontFamily="Segoe UI Symbol" FontSize="{StaticResource Type18}" Foreground="{StaticResource BrandOrange}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Border>
-                            <TextBlock Grid.Column="1" x:Name="DonateTitleText" Text="Support Unbar" FontSize="15" FontWeight="Bold"
+                            <TextBlock Grid.Column="1" x:Name="DonateTitleText" Text="Support Unbar" FontSize="{StaticResource Type15}" FontWeight="Bold"
                                        Foreground="{DynamicResource TextBrush}" Margin="10,0,0,0" VerticalAlignment="Center" />
                             <!-- Use the same glyph as the link-row chevrons
                                  above, rotated down/up. The separate
@@ -185,7 +185,7 @@
                                  the rotated glyph centred without
                                  stretching it; LTR keeps the rotation
                                  direction identical in Persian. -->
-                            <TextBlock Grid.Column="2" x:Name="DonateChevron" Text="›" FontSize="18"
+                            <TextBlock Grid.Column="2" x:Name="DonateChevron" Text="›" FontSize="{StaticResource Type18}"
                                        Foreground="{DynamicResource MutedBrush}"
                                        Width="18" Height="24" TextAlignment="Center"
                                        HorizontalAlignment="Center" VerticalAlignment="Center"
@@ -198,26 +198,26 @@
                     </Button>
                     <StackPanel x:Name="DonatePanel" Margin="0,12,0,0" Visibility="Collapsed">
                         <TextBlock x:Name="DonateNoteText" Text="Unbar is free and open source, with no ads and no subscriptions."
-                                   FontSize="13" LineHeight="23.4" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
-                        <TextBlock Text="USDT · BEP20" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource MutedBrush}" Margin="0,12,0,6" FlowDirection="LeftToRight" />
+                                   FontSize="{StaticResource Type13}" LineHeight="24" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+                        <TextBlock Text="USDT · BEP20" FontSize="{StaticResource Type12}" FontWeight="Bold" Foreground="{DynamicResource MutedBrush}" Margin="0,12,0,6" FlowDirection="LeftToRight" />
                         <Grid FlowDirection="LeftToRight">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <Border Grid.Column="0" Background="{DynamicResource SurfaceVariantBrush}" CornerRadius="8" Padding="12,10">
-                                <TextBlock Text="0x46f872b46BFa471607ad0F0042bdFFCB2B9c702b" FontFamily="Consolas" FontSize="12" LineHeight="18" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" />
+                                <TextBlock Text="0x46f872b46BFa471607ad0F0042bdFFCB2B9c702b" FontFamily="Consolas" FontSize="{StaticResource Type12}" LineHeight="18" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" />
                             </Border>
                             <Button Grid.Column="1" x:Name="CopyUsdtButton" Style="{StaticResource SquareIconButton}" Content="⧉" FontFamily="Segoe UI Symbol" Tag="0x46f872b46BFa471607ad0F0042bdFFCB2B9c702b" Click="CopyAddressButton_Click" Margin="8,0,0,0" VerticalAlignment="Center" />
                         </Grid>
-                        <TextBlock Text="TON" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource MutedBrush}" Margin="0,12,0,6" FlowDirection="LeftToRight" />
+                        <TextBlock Text="TON" FontSize="{StaticResource Type12}" FontWeight="Bold" Foreground="{DynamicResource MutedBrush}" Margin="0,12,0,6" FlowDirection="LeftToRight" />
                         <Grid FlowDirection="LeftToRight">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <Border Grid.Column="0" Background="{DynamicResource SurfaceVariantBrush}" CornerRadius="8" Padding="12,10">
-                                <TextBlock Text="UQBdKaKX61k56IaJMbjTTMvXd7fskpbJnzGUPlQAyZT6RJn5" FontFamily="Consolas" FontSize="12" LineHeight="18" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" />
+                                <TextBlock Text="UQBdKaKX61k56IaJMbjTTMvXd7fskpbJnzGUPlQAyZT6RJn5" FontFamily="Consolas" FontSize="{StaticResource Type12}" LineHeight="18" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" />
                             </Border>
                             <Button Grid.Column="1" x:Name="CopyTonButton" Style="{StaticResource SquareIconButton}" Content="⧉" FontFamily="Segoe UI Symbol" Tag="UQBdKaKX61k56IaJMbjTTMvXd7fskpbJnzGUPlQAyZT6RJn5" Click="CopyAddressButton_Click" Margin="8,0,0,0" VerticalAlignment="Center" />
                         </Grid>
@@ -229,20 +229,20 @@
             <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource CardRadius}" Effect="{StaticResource CardShadow}" Padding="18" Margin="0,0,0,14"
                     BorderBrush="{StaticResource BrandOrange}" BorderThickness="1">
                 <TextBlock x:Name="ProxyNoteText" Text="Windows Unbar is proxy-only: it sets a local SOCKS5 + HTTP proxy. There is no VPN mode and no kill switch — apps that do not use the proxy are not protected."
-                           FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" />
+                           FontSize="{StaticResource Type13}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" />
             </Border>
 
             <!-- 5. Update check (check-only: never downloads or installs). -->
             <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource CardRadius}" Effect="{StaticResource CardShadow}" Padding="18">
                 <StackPanel>
-                    <TextBlock x:Name="UpdatesTitleText" Text="Updates" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" />
+                    <TextBlock x:Name="UpdatesTitleText" Text="Updates" FontSize="{StaticResource Type15}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" />
                     <TextBlock x:Name="UpdatesSubText" Text="Check-only, with a download link; there is no automatic update. Current version is 1.0.5-beta1"
-                               FontSize="13" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,6,0,10" />
+                               FontSize="{StaticResource Type13}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,6,0,10" />
                     <StackPanel Orientation="Horizontal">
                         <Button x:Name="CheckUpdatesButton" Content="Check for updates" Style="{StaticResource BlueButton}"
                                 Click="CheckUpdatesButton_Click" />
                     </StackPanel>
-                    <TextBlock x:Name="UpdateResultText" Text="" FontSize="13" Foreground="{DynamicResource TextBrush}"
+                    <TextBlock x:Name="UpdateResultText" Text="" FontSize="{StaticResource Type13}" Foreground="{DynamicResource TextBrush}"
                                TextWrapping="Wrap" Margin="0,10,0,0" Visibility="Collapsed" />
                 </StackPanel>
             </Border>

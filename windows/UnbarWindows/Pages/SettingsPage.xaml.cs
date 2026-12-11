@@ -816,7 +816,7 @@ namespace UnbarWindows.Pages
                 TextBlock iface = new TextBlock
                 {
                     Text = entry.Key,
-                    FontSize = 12,
+                    FontSize = TypeScale.Small,
                     VerticalAlignment = VerticalAlignment.Center,
                     Margin = new Thickness(0, 0, 10, 0),
                     FlowDirection = FlowDirection.LeftToRight,
@@ -836,7 +836,7 @@ namespace UnbarWindows.Pages
                 TextBlock ipText = new TextBlock
                 {
                     Text = ip,
-                    FontSize = 13.5,
+                    FontSize = TypeScale.BodyLarge,
                     FontWeight = FontWeights.Bold,
                     FlowDirection = FlowDirection.LeftToRight,
                     FontFamily = new FontFamily("Consolas, ui-monospace, monospace"),
@@ -853,7 +853,7 @@ namespace UnbarWindows.Pages
                     Style = (Style)FindResource("BlueButton"),
                     Padding = new Thickness(11, 5, 11, 5),
                     MinHeight = 32,
-                    FontSize = 12,
+                    FontSize = TypeScale.Small,
                     Margin = new Thickness(10, 0, 0, 0),
                     VerticalAlignment = VerticalAlignment.Center,
                     Tag = ip,
@@ -869,7 +869,7 @@ namespace UnbarWindows.Pages
                 {
                     Text = "SOCKS5  " + ip + ":" + socksPort.ToString(CultureInfo.InvariantCulture)
                         + "   ·   HTTP  " + ip + ":" + httpPort.ToString(CultureInfo.InvariantCulture),
-                    FontSize = 12,
+                    FontSize = TypeScale.Small,
                     FontFamily = new FontFamily("Consolas, ui-monospace, monospace"),
                     FlowDirection = FlowDirection.LeftToRight,
                     Margin = new Thickness(0, 0, 0, 6),
@@ -1283,7 +1283,7 @@ namespace UnbarWindows.Pages
             {
                 Text = row.Addr,
                 FontFamily = new FontFamily("Consolas, ui-monospace, monospace"),
-                FontSize = 13,
+                FontSize = TypeScale.Body,
                 Foreground = (Brush)FindResource("TextBrush"),
                 FlowDirection = FlowDirection.LeftToRight,
                 TextAlignment = Strings.IsPersian ? TextAlignment.Right : TextAlignment.Left,
@@ -1314,7 +1314,7 @@ namespace UnbarWindows.Pages
                     Margin = new Thickness(8, 0, 8, 0),
                     VerticalAlignment = VerticalAlignment.Center
                 };
-                tagBorder.Child = new TextBlock { Text = tag, FontSize = 11, FontWeight = FontWeights.Bold, Foreground = tagFg, FlowDirection = FlowDirection.LeftToRight, VerticalAlignment = VerticalAlignment.Center };
+                tagBorder.Child = new TextBlock { Text = tag, FontSize = TypeScale.Caption, FontWeight = FontWeights.Bold, Foreground = tagFg, FlowDirection = FlowDirection.LeftToRight, VerticalAlignment = VerticalAlignment.Center };
                 Grid.SetColumn(tagBorder, 1);
                 grid.Children.Add(tagBorder);
             }
@@ -1322,7 +1322,7 @@ namespace UnbarWindows.Pages
             var ms = new TextBlock
             {
                 Text = row.RttMs >= 0 ? Strings.FaNum(row.RttMs.ToString(System.Globalization.CultureInfo.InvariantCulture)) + " ms" : "—",
-                FontSize = 12,
+                FontSize = TypeScale.Small,
                 Foreground = (Brush)FindResource("MutedBrush"),
                 FlowDirection = FlowDirection.LeftToRight,
                 VerticalAlignment = VerticalAlignment.Center,

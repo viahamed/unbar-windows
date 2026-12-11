@@ -3,6 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="clr-namespace:UnbarWindows"
              xmlns:presentation="http://schemas.microsoft.com/winfx/2006/xaml/presentation/options"
+             xmlns:sys="clr-namespace:System;assembly=mscorlib"
              StartupUri="MainWindow.xaml">
     <Application.Resources>
         <!-- Pill corner radius = half the button's actual height.
@@ -84,6 +85,47 @@
              shadow is a neutral dark wash that reads on both the
              light and the dark surface; the focus glow is brand
              blue at zero depth so it halos the focused element. -->
+        <!-- Type scale (design proposal 6): the ONLY font sizes in
+             the app. Fixed steps 11-28, no fractional sizes
+             anywhere; every FontSize in XAML references one of
+             these tokens and code-built text uses the matching
+             TypeScale constants (App.xaml.cs), so the whole scale
+             can be audited from this one list. Fractional sizes
+             were folded into the nearest step that keeps their
+             container's height: 11.5 tags/labels -> 11 (pill
+             heights unchanged), 12.5 mono fields -> 12 and small
+             buttons -> 13, 13.5 chips/mono addresses -> 13 and
+             buttons/numbers -> 14, 14.5 primary buttons -> 15 and
+             the search field -> 14. Page titles grew 20 -> 24 and
+             dialog titles 18 -> 20. Text is never scaled by a
+             transform; these tokens are the size, full stop.
+               Type11 caption/tag    Type16 icon/emphasis
+               Type12 small/mono     Type18 heading/chevron
+               Type13 body           Type20 dialog title
+               Type14 body large     Type24 page title
+               Type15 subtitle/stat  Type28 display (reserved) -->
+        <sys:Double x:Key="Type11">11</sys:Double>
+        <sys:Double x:Key="Type12">12</sys:Double>
+        <sys:Double x:Key="Type13">13</sys:Double>
+        <sys:Double x:Key="Type14">14</sys:Double>
+        <sys:Double x:Key="Type15">15</sys:Double>
+        <sys:Double x:Key="Type16">16</sys:Double>
+        <sys:Double x:Key="Type18">18</sys:Double>
+        <sys:Double x:Key="Type20">20</sys:Double>
+        <sys:Double x:Key="Type24">24</sys:Double>
+        <sys:Double x:Key="Type28">28</sys:Double>
+        <!-- Page title (24) and dialog title (20): the two title
+             steps of the scale as ready styles, theme text. -->
+        <Style x:Key="PageTitleText" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="{StaticResource Type24}" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+        </Style>
+        <Style x:Key="DialogTitleText" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="{StaticResource Type20}" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+        </Style>
         <CornerRadius x:Key="CardRadius">16</CornerRadius>
         <DropShadowEffect x:Key="CardShadow" presentation:Freeze="True"
                           Color="#172338" BlurRadius="16" ShadowDepth="2"
@@ -126,7 +168,7 @@
             <Setter Property="BorderBrush" Value="{DynamicResource OutlineBrush}" />
             <Setter Property="BorderThickness" Value="1.5" />
             <Setter Property="CaretBrush" Value="{DynamicResource TextBrush}" />
-            <Setter Property="FontSize" Value="14" />
+            <Setter Property="FontSize" Value="{StaticResource Type14}" />
             <Setter Property="Padding" Value="12,10" />
             <Setter Property="MinHeight" Value="32" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
@@ -169,7 +211,7 @@
             <Setter Property="BorderBrush" Value="{DynamicResource OutlineBrush}" />
             <Setter Property="BorderThickness" Value="1.5" />
             <Setter Property="CaretBrush" Value="{DynamicResource TextBrush}" />
-            <Setter Property="FontSize" Value="14" />
+            <Setter Property="FontSize" Value="{StaticResource Type14}" />
             <Setter Property="Padding" Value="12,10" />
             <Setter Property="MinHeight" Value="32" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
@@ -206,7 +248,7 @@
              corners, roomier padding. Same field template, rounder. -->
         <Style x:Key="SearchTextBox" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
             <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
-            <Setter Property="FontSize" Value="14.5" />
+            <Setter Property="FontSize" Value="{StaticResource Type14}" />
             <Setter Property="Padding" Value="14,12" />
             <Setter Property="Template">
                 <Setter.Value>
@@ -240,7 +282,7 @@
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource OutlineBrush}" />
             <Setter Property="BorderThickness" Value="1.5" />
-            <Setter Property="FontSize" Value="14" />
+            <Setter Property="FontSize" Value="{StaticResource Type14}" />
             <Setter Property="Padding" Value="12,8" />
             <Setter Property="MinHeight" Value="40" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
@@ -377,7 +419,7 @@
             <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="Background" Value="{DynamicResource SurfaceVariantBrush}" />
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
-            <Setter Property="FontSize" Value="16" />
+            <Setter Property="FontSize" Value="{StaticResource Type16}" />
             <Setter Property="Width" Value="44" />
             <Setter Property="Height" Value="44" />
             <Setter Property="BorderThickness" Value="0" />
@@ -417,7 +459,7 @@
             <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="Background" Value="{DynamicResource SurfaceVariantBrush}" />
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
-            <Setter Property="FontSize" Value="14" />
+            <Setter Property="FontSize" Value="{StaticResource Type14}" />
             <Setter Property="Width" Value="34" />
             <Setter Property="Height" Value="34" />
             <Setter Property="BorderThickness" Value="0" />
@@ -472,7 +514,7 @@
             <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
-            <Setter Property="FontSize" Value="14" />
+            <Setter Property="FontSize" Value="{StaticResource Type14}" />
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="HorizontalContentAlignment" Value="Left" />
             <Setter Property="Padding" Value="16,10,12,10" />
@@ -526,7 +568,7 @@
             <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
-            <Setter Property="FontSize" Value="13.5" />
+            <Setter Property="FontSize" Value="{StaticResource Type14}" />
             <Setter Property="FontWeight" Value="Bold" />
             <Setter Property="Padding" Value="18,8" />
             <Setter Property="MinHeight" Value="40" />
@@ -574,7 +616,7 @@
             <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="Background" Value="{StaticResource BrandOrange}" />
             <Setter Property="Foreground" Value="White" />
-            <Setter Property="FontSize" Value="14.5" />
+            <Setter Property="FontSize" Value="{StaticResource Type15}" />
             <Setter Property="FontWeight" Value="Bold" />
             <Setter Property="Padding" Value="22,10" />
             <Setter Property="MinHeight" Value="44" />
@@ -620,7 +662,7 @@
             <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="Background" Value="{StaticResource BrandBlue}" />
             <Setter Property="Foreground" Value="White" />
-            <Setter Property="FontSize" Value="14.5" />
+            <Setter Property="FontSize" Value="{StaticResource Type15}" />
             <Setter Property="FontWeight" Value="Bold" />
             <Setter Property="Padding" Value="22,10" />
             <Setter Property="MinHeight" Value="44" />
@@ -663,14 +705,15 @@
              read as ovals. Unselected: transparent, outline border,
              theme text; selected (painted from code-behind): solid
              brand orange, white text, white check. Metrics follow
-             the preview: 13.5px, padding 14/7, min-height 34. -->
+             the preview padding 14/7 and min-height 34, at Type13
+             (the old 13.5 folded down so the chip height holds). -->
         <Style x:Key="ChipButton" TargetType="Button">
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="HorizontalContentAlignment" Value="Center" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
-            <Setter Property="FontSize" Value="13.5" />
+            <Setter Property="FontSize" Value="{StaticResource Type13}" />
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Padding" Value="14,7" />
             <Setter Property="MinHeight" Value="34" />
