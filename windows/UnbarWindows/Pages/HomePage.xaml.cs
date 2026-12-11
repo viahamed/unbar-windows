@@ -33,6 +33,10 @@ namespace UnbarWindows.Pages
             ThemeManager.ThemeChanged += (sender, args) => Dispatcher.Invoke(() =>
             {
                 if (_state != null) UpdateScanChips();
+                // Segment brushes are assigned in code (not
+                // DynamicResource), so re-apply them for the new
+                // theme; the dash itself uses DynamicResource.
+                UpdateQualityBar();
             });
             Loaded += OnLoaded;
             Unloaded += OnUnloaded;
@@ -145,6 +149,12 @@ namespace UnbarWindows.Pages
             // The tag alone carries the status now; keep its label in
             // the current language even before the first status poll.
             UpdateStatusPill(_connection != null ? _connection.CurrentDisplay : DisplayStatus.Disconnected);
+            // Quality follows the same rule on every Refresh
+            // (startup, language/theme change, returning to Home):
+            // dash while disconnected, bar only once established.
+            // Without this the XAML default showed the segments
+            // before the first poll ever ran.
+            UpdateQualityBar();
         }
 
         private void UpdateStatusPill(DisplayStatus display)
@@ -180,6 +190,11 @@ namespace UnbarWindows.Pages
             Dispatcher.Invoke(() =>
             {
                 UpdateStatusPill(display);
+                // Quality flips with the tag: dash the moment a
+                // manual disconnect starts (the score is only reset
+                // after the core call returns), bar only once the
+                // connection is established again.
+                UpdateQualityBar();
                 if (display == DisplayStatus.Disconnected || display == DisplayStatus.Connecting)
                 {
                     // Name only, like Android: no stale IP/country
@@ -248,12 +263,24 @@ namespace UnbarWindows.Pages
         // Five-segment quality bar (Android QualityStatCard): lit
         // segments from the 0-100 score — >=80: 5, >=60: 4, >=40: 3,
         // >=20: 2, else 1. No shield icon (WPF never shows one), no
-        // word, no number — the bar alone shows the quality. Score
-        // -1 (disconnected / no live verified path) shows "—".
+        // word, no number — the bar alone shows the quality.
+        // Android shows "—" when !isConnected || score < 0; here the
+        // bar appears only once the connection is established
+        // (Proxy ready or a degraded established state) with a live
+        // score. Disconnected / connecting / authenticating, and
+        // score -1 (no live verified path), show "—" like the other
+        // stat cards — in both themes and both languages. The
+        // container height is fixed, so the card never jumps.
         private void UpdateQualityBar()
         {
             int score = _connection != null ? _connection.QualityScore : -1;
-            if (score < 0)
+            DisplayStatus display = _connection != null
+                ? _connection.CurrentDisplay : DisplayStatus.Disconnected;
+            bool established = _connection != null && _connection.IsConnected &&
+                display != DisplayStatus.Disconnected &&
+                display != DisplayStatus.Connecting &&
+                display != DisplayStatus.Authenticating;
+            if (!established || score < 0)
             {
                 QualityBar.Visibility = Visibility.Collapsed;
                 QualityEmptyText.Visibility = Visibility.Visible;

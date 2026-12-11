@@ -132,7 +132,11 @@
                     <StackPanel Grid.Row="0" Grid.Column="4">
                         <TextBlock x:Name="QualityLabel" Text="Quality" FontSize="11" Foreground="{DynamicResource MutedBrush}" />
                         <Grid Margin="0,5,0,0" Height="16" VerticalAlignment="Top">
-                            <Grid x:Name="QualityBar" Height="16">
+                            <!-- Collapsed until connected with a live
+                                 score (UpdateQualityBar): disconnected
+                                 shows the dash below, like every other
+                                 stat card, in both themes/languages. -->
+                            <Grid x:Name="QualityBar" Height="16" Visibility="Collapsed">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
