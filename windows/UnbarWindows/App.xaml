@@ -54,8 +54,13 @@
              transparent fill (never the big grey Windows box), 1.5px
              outline border, 8px corners, text vertically centred,
              brand-blue border on focus, surface-low + muted when
-             disabled (auth-off credentials). The template Border is
-             what carries the corner radius; local values on a page
+             disabled (auth-off credentials). The template Border only
+             carries the corner radius: Padding must NOT be bound on it,
+             because the text editor inside PART_ContentHost already
+             applies the control Padding (and VerticalContentAlignment)
+             itself; binding it on the Border as well double-counts
+             the vertical padding and pushes the text down until its
+             bottom is clipped in fixed-height fields. Local values on a page
              (e.g. Background="Transparent" BorderThickness="0" on the
              read-only address/log boxes) still win, and a borderless
              box drops the field padding via the trigger below. -->
@@ -75,7 +80,6 @@
                         <Border x:Name="Field" Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
-                                Padding="{TemplateBinding Padding}"
                                 CornerRadius="8" SnapsToDevicePixels="True">
                             <ScrollViewer x:Name="PART_ContentHost" Focusable="False"
                                           HorizontalScrollBarVisibility="{TemplateBinding HorizontalScrollBarVisibility}"
@@ -118,7 +122,6 @@
                         <Border x:Name="Field" Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
-                                Padding="{TemplateBinding Padding}"
                                 CornerRadius="8" SnapsToDevicePixels="True">
                             <ScrollViewer x:Name="PART_ContentHost" Focusable="False"
                                           HorizontalScrollBarVisibility="Hidden"
@@ -154,7 +157,6 @@
                         <Border x:Name="Field" Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
-                                Padding="{TemplateBinding Padding}"
                                 CornerRadius="12" SnapsToDevicePixels="True">
                             <ScrollViewer x:Name="PART_ContentHost" Focusable="False"
                                           HorizontalScrollBarVisibility="{TemplateBinding HorizontalScrollBarVisibility}"
