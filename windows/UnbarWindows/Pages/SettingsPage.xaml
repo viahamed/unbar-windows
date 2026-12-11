@@ -220,11 +220,11 @@
                             </Grid.ColumnDefinitions>
                             <StackPanel Grid.Column="0" Margin="0,0,8,0">
                                 <TextBlock x:Name="BwDownLabel" Text="Download cap" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,4" />
-                                <TextBox x:Name="BwDownBox" Height="40" Padding="12,10" FontSize="12.5" FlowDirection="LeftToRight" FontFamily="Consolas, ui-monospace, monospace" LostFocus="BandwidthBox_LostFocus" />
+                                <TextBox x:Name="BwDownBox" Width="112" Height="40" Padding="12,10" FontSize="12.5" FlowDirection="LeftToRight" HorizontalAlignment="Left" VerticalContentAlignment="Center" FontFamily="Consolas, ui-monospace, monospace" LostFocus="BandwidthBox_LostFocus" />
                             </StackPanel>
                             <StackPanel Grid.Column="1" Margin="8,0,0,0">
                                 <TextBlock x:Name="BwUpLabel" Text="Upload cap" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,4" />
-                                <TextBox x:Name="BwUpBox" Height="40" Padding="12,10" FontSize="12.5" FlowDirection="LeftToRight" FontFamily="Consolas, ui-monospace, monospace" LostFocus="BandwidthBox_LostFocus" />
+                                <TextBox x:Name="BwUpBox" Width="112" Height="40" Padding="12,10" FontSize="12.5" FlowDirection="LeftToRight" HorizontalAlignment="Left" VerticalContentAlignment="Center" FontFamily="Consolas, ui-monospace, monospace" LostFocus="BandwidthBox_LostFocus" />
                             </StackPanel>
                         </Grid>
                         <TextBlock x:Name="BwNoteText" Text="Zero means unlimited." FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
