@@ -432,14 +432,19 @@ namespace UnbarWindows.Pages
 
         private async void ScanButton_Click(object sender, RoutedEventArgs e)
         {
-            if (!_connection.IsConnected)
+            StoredServer server = _state == null ? null : _state.SelectedServer;
+            if (server == null)
             {
-                MessageBox.Show(Strings.Get("scan_no_conn"),
+                MessageBox.Show(Strings.Get("scan_no_server"),
                     "Unbar", MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
-            bool ok = await _connection.ScanStartAsync().ConfigureAwait(false);
-            if (!ok) return;
+            bool ok = await _connection.ScanStartAsync(server, _state.Settings).ConfigureAwait(false);
+            if (!ok)
+            {
+                Dispatcher.Invoke(() => { ScanStatusText.Text = Strings.Get("scan_start_fail"); });
+                return;
+            }
             _scanRunning = true;
             _scanPaused = false;
             Dispatcher.Invoke(() =>

@@ -695,13 +695,15 @@ namespace UnbarWindows.Pages
 
         private async void ScanButton_Click(object sender, RoutedEventArgs e)
         {
-            if (_connection == null || !_connection.IsConnected)
+            if (_connection == null) return;
+            if (_scanRunning) return;
+            StoredServer server = _state == null ? null : _state.SelectedServer;
+            if (server == null)
             {
-                ScanStatusText.Text = Strings.Get("scan_no_conn");
+                ScanStatusText.Text = Strings.Get("scan_no_server");
                 return;
             }
-            if (_scanRunning) return;
-            bool ok = await _connection.ScanStartAsync().ConfigureAwait(false);
+            bool ok = await _connection.ScanStartAsync(server, _state.Settings).ConfigureAwait(false);
             if (!ok)
             {
                 Dispatcher.Invoke(() => { ScanStatusText.Text = Strings.Get("scan_start_fail"); });
@@ -800,7 +802,7 @@ namespace UnbarWindows.Pages
                 _scanFinished = true;
                 _scanRunning = false;
                 _scanTimer.Stop();
-                SaveCurrentPool();
+                if (_scanTotal > 0) SaveCurrentPool();
                 ScanStatusText.Text = Strings.F("scan_finished",
                     "r", Strings.FaNum(_scanResponding.ToString(System.Globalization.CultureInfo.InvariantCulture)),
                     "v", Strings.FaNum(_scanVerified.ToString(System.Globalization.CultureInfo.InvariantCulture)));

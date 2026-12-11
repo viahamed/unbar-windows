@@ -386,12 +386,18 @@ namespace UnbarWindows
             return await _api.GetScanAsync().ConfigureAwait(false);
         }
 
-        public async Task<bool> ScanStartAsync()
+        // Starts a resolver scan. Like Android it works while
+        // disconnected: the core sidecar is started if needed and
+        // the selected server's config is sent, so the scan vets
+        // resolvers against that server without a tunnel. While
+        // connected the core scans on the live tunnel as before.
+        public async Task<bool> ScanStartAsync(StoredServer server, AppSettings settings)
         {
-            if (_api == null) return false;
+            if (server == null) return false;
+            if (!await EnsureCoreAsync().ConfigureAwait(false)) return false;
             try
             {
-                await _api.ScanStartAsync().ConfigureAwait(false);
+                await _api.ScanStartAsync(server.ToScanStartRequest(settings)).ConfigureAwait(false);
                 return true;
             }
             catch (Exception ex)

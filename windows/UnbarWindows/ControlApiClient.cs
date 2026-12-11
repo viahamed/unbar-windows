@@ -96,6 +96,22 @@ namespace UnbarWindows
             [DataMember(Name = "scanVerifiedCount")] public int ScanVerifiedCount { get; set; }
         }
 
+        // POST /v1/scan/start body: the selected server's config, so
+        // the scan can run while disconnected (like Android). While
+        // connected the core ignores the credentials and scans on
+        // the live tunnel; ScanOver applies either way.
+        [DataContract]
+        public sealed class ScanStartRequest
+        {
+            [DataMember(Name = "zone")] public string Zone { get; set; }
+            [DataMember(Name = "pubkey")] public string Pubkey { get; set; }
+            [DataMember(Name = "country")] public string Country { get; set; }
+            [DataMember(Name = "tcpMode")] public string TcpMode { get; set; }
+            [DataMember(Name = "resolverMode")] public string ResolverMode { get; set; }
+            [DataMember(Name = "resolvers")] public string Resolvers { get; set; }
+            [DataMember(Name = "scanOver")] public string ScanOver { get; set; }
+        }
+
         [DataContract]
         public sealed class ConnectRequest
         {
@@ -334,9 +350,9 @@ namespace UnbarWindows
             }
         }
 
-        public async Task ScanStartAsync()
+        public async Task ScanStartAsync(ScanStartRequest request)
         {
-            using (var content = new StringContent("{}", Encoding.UTF8, "application/json"))
+            using (var content = new StringContent(WriteJson(request), Encoding.UTF8, "application/json"))
             using (HttpResponseMessage response = await _http.PostAsync("v1/scan/start", content).ConfigureAwait(false))
             {
                 if (!response.IsSuccessStatusCode) throw new InvalidOperationException(await ReadErrorAsync(response).ConfigureAwait(false));

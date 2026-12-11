@@ -87,6 +87,42 @@ namespace UnbarWindows
             };
         }
 
+        // The scan request for this server: its credentials for the
+        // stage-2 vetting plus the resolver list from the global
+        // settings (built-in bundled list, the custom list, or the
+        // imported list), mirroring Android's scan entry. Works
+        // while disconnected; while connected the core scans on the
+        // live tunnel and only ScanOver applies.
+        public ControlApiClient.ScanStartRequest ToScanStartRequest(AppSettings settings)
+        {
+            string mode = settings == null ? "builtin" : (settings.ResolverMode ?? "builtin").Trim().ToLowerInvariant();
+            string resolverMode = "BUILTIN";
+            string resolvers = string.Empty;
+            if (mode == "custom")
+            {
+                resolverMode = "CUSTOM";
+                resolvers = settings.CustomResolvers ?? string.Empty;
+            }
+            else if (mode == "import")
+            {
+                resolverMode = "CUSTOM";
+                string csv;
+                if (settings.SavedPools != null &&
+                    settings.SavedPools.TryGetValue("import", out csv) && csv != null)
+                    resolvers = csv;
+            }
+            return new ControlApiClient.ScanStartRequest
+            {
+                Zone = Zone,
+                Pubkey = Pubkey,
+                Country = Country ?? "IR",
+                TcpMode = settings == null ? "auto" : settings.TcpMode,
+                ResolverMode = resolverMode,
+                Resolvers = resolvers,
+                ScanOver = settings == null ? "udp" : settings.ScanOver
+            };
+        }
+
         // Chip settings are stored as "auto" or a decimal size;
         // the control API takes 0 for Auto/default.
         private static int ParseAutoInt(string value)

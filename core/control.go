@@ -91,6 +91,16 @@ type ControlServer struct {
 	// lastNetTest is the Tunnel the most recent network test ran on
 	// (the live tunnel or netTestTun); /v1/nettest reads its result.
 	lastNetTest *Tunnel
+	// scanTun is the dedicated Tunnel a resolver scan runs on while
+	// disconnected (never started; the scan only reads its vet
+	// credentials and probe list, like Android's bridge tunnel
+	// object). Kept so /v1/scan keeps reading its result and a
+	// second start can see the running scan.
+	scanTun *Tunnel
+	// lastScan is the Tunnel the most recent resolver scan ran on
+	// (the live tunnel or scanTun); /v1/scan and stop/pause/resume
+	// act on it, so they keep working after a disconnect mid-scan.
+	lastScan *Tunnel
 
 	mu  sync.RWMutex
 	tun *Tunnel
@@ -181,6 +191,40 @@ func (s *ControlServer) netTestThrowaway() *Tunnel {
 		s.netTestTun = NewTunnel()
 	}
 	return s.netTestTun
+}
+
+// scanThrowaway returns the dedicated Tunnel for resolver scans
+// that run while disconnected. It is never started.
+func (s *ControlServer) scanThrowaway() *Tunnel {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.scanTun == nil {
+		s.scanTun = NewTunnel()
+	}
+	return s.scanTun
+}
+
+// scanRunningOn reports whether a resolver scan is currently
+// running on tun (nil-safe).
+func scanRunningOn(tun *Tunnel) bool {
+	if tun == nil {
+		return false
+	}
+	snap, err := parseStats(tun.Stats())
+	return err == nil && snap.ScanRunning
+}
+
+// scanTarget returns the Tunnel scan stop/pause/resume/get act on:
+// the one the most recent scan ran on, else the live tunnel.
+func (s *ControlServer) scanTarget() *Tunnel {
+	s.mu.RLock()
+	last := s.lastScan
+	s.mu.RUnlock()
+	if last != nil {
+		return last
+	}
+	tun, _ := s.snapshot()
+	return tun
 }
 
 // netTestRunning reports whether a network test is currently running
@@ -825,20 +869,143 @@ type scanResponse struct {
 	ScanVerifiedCount   int    `json:"scanVerifiedCount"`
 }
 
+// scanStartRequest is the optional /v1/scan/start body. With a live
+// tunnel every field is optional and the scan runs on that tunnel
+// exactly as before (only ScanOver is applied). While disconnected
+// the selected server's config is required — zone + pubkey for the
+// stage-2 Soar vetting, country/TCP mode as on Android — plus the
+// resolver list to scan: ResolverMode DISCOVERY/BUILTIN (or empty)
+// scans the bundled list, CUSTOM scans Resolvers (CSV). ScanOver is
+// the stage-1 transport: "udp" (default) or "udptcp".
+type scanStartRequest struct {
+	Zone         string `json:"zone"`
+	Pubkey       string `json:"pubkey"`
+	Country      string `json:"country"`
+	TCPMode      string `json:"tcpMode"`
+	ResolverMode string `json:"resolverMode"`
+	Resolvers    string `json:"resolvers"`
+	ScanOver     string `json:"scanOver"`
+}
+
+// validateScanStart checks the request body. It returns a fixed
+// error message (never echoing the zone or key) on failure. A
+// config counts as present when either credential field is set;
+// then both are required, exactly as Android hands the selected
+// server's credentials to the scan.
+func validateScanStart(req *scanStartRequest) error {
+	zone := strings.TrimSpace(req.Zone)
+	pubkey := strings.TrimSpace(req.Pubkey)
+	if (zone == "") != (pubkey == "") {
+		return errors.New("zone and pubkey must both be set or both empty")
+	}
+	if pubkey != "" {
+		keyBytes, err := base64.StdEncoding.DecodeString(pubkey)
+		if err != nil || len(keyBytes) != 32 {
+			return errors.New("server public key must be base64 of 32 bytes")
+		}
+	}
+	switch strings.ToUpper(strings.TrimSpace(req.ResolverMode)) {
+	case "", "DISCOVERY", "BUILTIN", "CUSTOM":
+	default:
+		return errors.New("resolverMode must be DISCOVERY, BUILTIN, or CUSTOM")
+	}
+	switch strings.ToLower(strings.TrimSpace(req.TCPMode)) {
+	case "", "auto", "on", "only", "off":
+	default:
+		return errors.New("tcpMode must be auto, on, only, or off")
+	}
+	switch strings.ToLower(strings.TrimSpace(req.ScanOver)) {
+	case "", "udp", "udptcp", "udp+tcp":
+	default:
+		return errors.New("scanOver must be udp or udptcp")
+	}
+	return nil
+}
+
 func (s *ControlServer) handleScanStart(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
-	tun, _ := s.snapshot()
-	if tun == nil {
-		// TestResolvers is a no-op on a Tunnel with no probe list,
-		// and there is no probe list without a connection, so a
-		// scan with nothing to scan would silently do nothing.
-		writeError(w, http.StatusConflict, "not connected")
+	// The body is optional (the pre-standalone UI sent {}): an empty
+	// body means "no config", which is only valid while connected.
+	var req scanStartRequest
+	if r.Body != nil {
+		dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxConnectBody))
+		if err := dec.Decode(&req); err != nil && err != io.EOF {
+			writeError(w, http.StatusBadRequest, "invalid request body")
+			return
+		}
+	}
+	if err := validateScanStart(&req); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	tun.TestResolvers()
+	scanOver := strings.ToLower(strings.TrimSpace(req.ScanOver))
+
+	live, _ := s.snapshot()
+	s.mu.RLock()
+	standalone := s.scanTun
+	s.mu.RUnlock()
+
+	if live != nil {
+		// Connected: the scan runs on the live tunnel, unchanged.
+		// A standalone scan still running from before the connect
+		// owns the scan slot — never run two scans at once.
+		if standalone != nil && scanRunningOn(standalone) {
+			writeError(w, http.StatusConflict, "resolver scan is running")
+			return
+		}
+		if scanOver != "" {
+			live.SetScanTransport(scanOver)
+		}
+		live.TestResolvers()
+		s.mu.Lock()
+		s.lastScan = live
+		s.mu.Unlock()
+		writeOK(w)
+		return
+	}
+
+	// Disconnected: like Android, the scan runs standalone on the
+	// selected server's config — the vetting credentials and probe
+	// list are set on a dedicated, never-started Tunnel and the
+	// same 3-stage scan runs on it. Without a config there is
+	// nothing to vet against, so refuse clearly instead of
+	// silently doing nothing.
+	if strings.TrimSpace(req.Zone) == "" {
+		writeError(w, http.StatusConflict, "not connected and no server config given")
+		return
+	}
+	mode := strings.ToUpper(strings.TrimSpace(req.ResolverMode))
+	discovery := mode != "CUSTOM"
+	if !discovery && strings.TrimSpace(req.Resolvers) == "" {
+		writeError(w, http.StatusBadRequest, "no resolvers to scan")
+		return
+	}
+	target := s.scanThrowaway()
+	if scanRunningOn(target) {
+		// One scan at a time; the running one keeps its config.
+		writeError(w, http.StatusConflict, "resolver scan is running")
+		return
+	}
+	tcpMode := strings.ToLower(strings.TrimSpace(req.TCPMode))
+	if tcpMode == "" {
+		tcpMode = "auto"
+	}
+	target.SetVetCredentials(req.Zone, req.Pubkey, req.Country, tcpMode)
+	resolversCSV := ""
+	if !discovery {
+		resolversCSV = req.Resolvers
+	}
+	target.SetProbeResolvers(resolversCSV, discovery)
+	if scanOver != "" {
+		target.SetScanTransport(scanOver)
+	}
+	target.TestResolvers()
+	s.mu.Lock()
+	s.lastScan = target
+	s.mu.Unlock()
 	writeOK(w)
 }
 
@@ -847,21 +1014,22 @@ func (s *ControlServer) handleScanStop(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
-	if tun, _ := s.snapshot(); tun != nil {
+	if tun := s.scanTarget(); tun != nil {
 		tun.StopScan()
 	}
 	writeOK(w)
 }
 
 // Pause / resume a running full scan (Pause / Resume buttons). Both are
-// idempotent no-ops when there is no tunnel or no scan running, mirroring
-// StopScan's idempotence — the UI shows/hides the buttons from /v1/scan.
+// idempotent no-ops when no scan is running, mirroring StopScan's
+// idempotence — the UI shows/hides the buttons from /v1/scan. They act
+// on the tunnel the scan ran on, so they work while disconnected too.
 func (s *ControlServer) handleScanPause(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
-	if tun, _ := s.snapshot(); tun != nil {
+	if tun := s.scanTarget(); tun != nil {
 		tun.PauseScan()
 	}
 	writeOK(w)
@@ -872,7 +1040,7 @@ func (s *ControlServer) handleScanResume(w http.ResponseWriter, r *http.Request)
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
-	if tun, _ := s.snapshot(); tun != nil {
+	if tun := s.scanTarget(); tun != nil {
 		tun.ResumeScan()
 	}
 	writeOK(w)
@@ -884,7 +1052,7 @@ func (s *ControlServer) handleScan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	resp := scanResponse{LastResult: `{"responding":[],"total":0}`}
-	tun, _ := s.snapshot()
+	tun := s.scanTarget()
 	if tun == nil {
 		writeJSON(w, http.StatusOK, resp)
 		return
@@ -964,6 +1132,13 @@ func (s *ControlServer) handleNetTestStart(w http.ResponseWriter, r *http.Reques
 			writeError(w, http.StatusConflict, "resolver scan is running")
 			return
 		}
+	}
+	s.mu.RLock()
+	scanTun := s.scanTun
+	s.mu.RUnlock()
+	if scanRunningOn(scanTun) {
+		writeError(w, http.StatusConflict, "resolver scan is running")
+		return
 	}
 
 	var target *Tunnel

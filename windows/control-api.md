@@ -77,7 +77,7 @@ name (S3).
 | `GET /v1/stats` | The core's full `Stats()` JSON, verbatim | Same fields the Android app reads. Large; poll at most once per second, less when the window is hidden. |
 | `POST /v1/connect` | Body: `{name, zone, pubkey, resolverMode, resolvers, country, tcpMode, maxAnswer, mtu, socksPort, httpPort, proxyUser, proxyPass, lan, auth}`. Response: `{ok:true}` or `{ok:false, error:"..."}` | Creates a **new** Tunnel (a stopped Tunnel is single-use; the core refuses to restart one). Starts the tunnel, then SOCKS, then HTTP proxy. Fails (409) if already connected. `resolverMode`: `DISCOVERY`, `BUILTIN`, or `CUSTOM`; `resolvers` is a CSV string (CUSTOM) or empty. `proxyUser`/`proxyPass` must both be set or both empty; a password without a username is rejected (core rule, 1.0.4 M1). `lan` (default `false`): when `true`, SOCKS + HTTP bind all interfaces (`0.0.0.0`) so other devices on the local network can use the proxy; when `false` they bind `127.0.0.1` only. `auth` (optional boolean): `true` requires both credentials; `false` requires both empty and runs both proxies without authentication (the stored credentials are untouched — turning auth back on restores them). Absent means legacy: auth is on exactly when credentials are present. LAN mode with `auth:false` is allowed as an explicit user choice — the proxy is then open to the whole local network, and the UI must warn strongly about it. LAN mode without credentials and without an explicit `auth:false` is refused (400): an open LAN proxy must never start by accident. `maxAnswer` (optional integer) is the DNS answer-size cap: absent/`0` = Auto (paths probe up to 1232); manual class boundaries below 1232 are kept, legacy `768`/`1024` snap to `752`/`992`, and `1232` or above or any other invalid value becomes Auto. `mtu` (optional integer) is the tunnel MTU: absent/`0` = Auto/default (`1400`); only `1280`, `1400`, and `1500` are accepted, and invalid values fall back to `1400`. The bind, auth flag, DNS answer size, and MTU apply at connect time; changing any of them means reconnecting. The control API itself always stays loopback-only. |
 | `POST /v1/disconnect` | `{ok:true}` | Stops HTTP proxy, SOCKS, then the tunnel; discards the Tunnel. Idempotent — disconnecting while already disconnected is ok. |
-| `POST /v1/scan/start` | `{ok:true}` or `{ok:false, error:"..."}` | Triggers `TestResolvers` (async, one scan at a time in the core). Only the token holder can trigger it. |
+| `POST /v1/scan/start` | Body (all optional): `{zone, pubkey, country, tcpMode, resolverMode, resolvers, scanOver}`. Response: `{ok:true}` or `{ok:false, error:"..."}` | Triggers `TestResolvers` (async, one scan at a time in the core). **Connected:** scans on the live tunnel exactly as before (only `scanOver` — `udp`/`udptcp` — is applied). **Disconnected:** like Android, scans standalone on a dedicated never-started Tunnel using the selected server's config: `zone`+`pubkey` (both required, pubkey base64 of 32 bytes) for stage-2 vetting, `country`/`tcpMode` as on connect, and the list to scan (`resolverMode` `DISCOVERY`/`BUILTIN`/empty = bundled list, `CUSTOM` = `resolvers` CSV). No config while disconnected → 409; `CUSTOM` with no resolvers → 400; a scan already running anywhere → 409. Only the token holder can trigger it. |
 | `POST /v1/scan/stop` | `{ok:true}` | `StopScan`. |
 | `POST /v1/scan/pause` | `{ok:true}` | `PauseScan` (Pause button). Idempotent no-op when no scan is running. Added in the full-UI build: the core already had PauseScan/ResumeScan, but the API did not expose them. |
 | `POST /v1/scan/resume` | `{ok:true}` | `ResumeScan` (Resume button). Idempotent no-op when no scan is running. |
@@ -185,10 +185,11 @@ the spec, these are the answers where it was silent.
    called by main. Port 0 in a connect request falls back to the run
    default; a 0 that survives means that proxy is disabled for that
    connect.
-2. `/v1/scan/start` while disconnected → **409 "not connected"**:
-   `TestResolvers` on a Tunnel with no probe list is a silent no-op, so
-   returning ok would lie. `/v1/scan/stop` while disconnected stays ok
-   (idempotent); `/v1/scan` returns the empty idle result.
+2. `/v1/scan/start` while disconnected **without a server config** → **409 "not connected and no server config given"** (with the selected server's config it runs standalone, like Android):
+   without credentials there is nothing to vet against, so returning ok
+   would lie. `/v1/scan/stop`/`pause`/`resume` act on the tunnel the
+   scan ran on (live or standalone), so they keep working after a
+   disconnect mid-scan; `/v1/scan` reads that same tunnel's result.
 3. `/v1/stats` while disconnected returns the full `Stats()` schema from a
    fresh never-started Tunnel, with `state` normalized to `"disconnected"`
    (all fields zeroed), so the UI sees a stable schema instead of an error.
