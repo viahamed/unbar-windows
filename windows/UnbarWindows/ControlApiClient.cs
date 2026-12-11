@@ -90,6 +90,12 @@ namespace UnbarWindows
             [DataMember(Name = "down")] public long Down { get; set; }
             [DataMember(Name = "wireUp")] public ulong WireUp { get; set; }
             [DataMember(Name = "wireDown")] public ulong WireDown { get; set; }
+            // Effective Auto values measured/set by the core:
+            // largest accepted DNS answer size (0 before any
+            // measurement) and the tunnel MTU in effect (the
+            // measured Auto value while disconnected).
+            [DataMember(Name = "effectiveMaxAnswer")] public int EffectiveMaxAnswer { get; set; }
+            [DataMember(Name = "effectiveMtu")] public int EffectiveMtu { get; set; }
         }
 
         [DataContract]

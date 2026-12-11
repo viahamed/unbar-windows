@@ -423,6 +423,8 @@ type statsSnapshot struct {
 	ScanTotal           int    `json:"scanTotal"`
 	TestedResolvers     int    `json:"testedResolvers"`
 	ScanDone            bool   `json:"scanDone"`
+	EffectiveMaxAnswer  int    `json:"effectiveMaxAnswer"`
+	EffectiveMtu        int    `json:"effectiveMtu"`
 }
 
 func parseStats(jsonStr string) (statsSnapshot, error) {
@@ -480,6 +482,13 @@ type statusResponse struct {
 	Down             uint64 `json:"down"`
 	WireUp           uint64 `json:"wireUp"`
 	WireDown         uint64 `json:"wireDown"`
+	// EffectiveMaxAnswer is the largest DNS answer size (bytes) a
+	// healthy/verified path has accepted in Auto, 0 before any
+	// measurement. EffectiveMtu is the tunnel MTU in effect; while
+	// disconnected it is the measured Auto value for the next
+	// connect. Both let Settings show what Auto measured/set.
+	EffectiveMaxAnswer int `json:"effectiveMaxAnswer"`
+	EffectiveMtu       int `json:"effectiveMtu"`
 }
 
 func (s *ControlServer) handleStatus(w http.ResponseWriter, r *http.Request) {
@@ -502,6 +511,7 @@ func (s *ControlServer) handleStatus(w http.ResponseWriter, r *http.Request) {
 		BindHost:       cfg.BindHost,
 		Auth:           cfg.Auth,
 		ServerSilentMs: -1,
+		EffectiveMtu:   measuredAutoMTU(),
 	}
 	if tun == nil {
 		writeJSON(w, http.StatusOK, resp)
@@ -526,6 +536,10 @@ func (s *ControlServer) handleStatus(w http.ResponseWriter, r *http.Request) {
 	resp.Down = snap.Down
 	resp.WireUp = snap.WireUp
 	resp.WireDown = snap.WireDown
+	resp.EffectiveMaxAnswer = snap.EffectiveMaxAnswer
+	if snap.EffectiveMtu > 0 {
+		resp.EffectiveMtu = snap.EffectiveMtu
+	}
 	if !cfg.ConnectedAt.IsZero() {
 		resp.UptimeMs = time.Since(cfg.ConnectedAt).Milliseconds()
 	}
@@ -577,9 +591,10 @@ type connectRequest struct {
 	// normalizeConnectMaxAnswer), so legacy/invalid values cannot
 	// reach Soar.
 	MaxAnswer int `json:"maxAnswer"`
-	// MTU is the optional tunnel MTU: 0/absent = Auto/default
-	// (1400), otherwise one of the UI's manual values
-	// (1280/1400/1500). Invalid values fall back to the default.
+	// MTU is the optional tunnel MTU: 0/absent = Auto (measured
+	// interface MTU minus overhead, like Android), otherwise one
+	// of the UI's manual values (1280/1400/1500). Invalid values
+	// fall back to Auto.
 	MTU       int    `json:"mtu"`
 	SocksPort int    `json:"socksPort"`
 	HTTPPort  int    `json:"httpPort"`
@@ -671,16 +686,76 @@ func normalizeConnectMaxAnswer(n int) int {
 }
 
 // normalizeConnectMTU accepts only the manual MTU values the UI
-// offers. Absent/0 (Auto) and anything invalid use the Tunnel
-// default, 1400, rather than clamping an arbitrary request value
-// into a setting the user never chose.
+// offers. Absent/0 (Auto) and anything invalid resolve like
+// Android's MTU Auto: measure the active interface MTU, subtract
+// the tunnel overhead, clamp to [1280, 1500].
 func normalizeConnectMTU(n int) int {
 	switch n {
 	case 1280, 1400, 1500:
 		return n
 	default:
+		return measuredAutoMTU()
+	}
+}
+
+const mtuAutoOverhead = 200
+
+// resolveAutoMTU is Android's resolveMtu arithmetic: interface MTU
+// minus overhead, clamped to [1280, 1500]; no measurement (0)
+// falls back to the previous Windows default, 1400.
+func resolveAutoMTU(ifaceMTU int) int {
+	if ifaceMTU <= 0 {
 		return 1400
 	}
+	effective := ifaceMTU - mtuAutoOverhead
+	if effective < 1280 {
+		effective = 1280
+	}
+	if effective > 1500 {
+		effective = 1500
+	}
+	return effective
+}
+
+// measureInterfaceMTU is a var so tests can stub the machine's
+// interfaces. It returns the MTU of the likeliest physical
+// interface carrying traffic: up, non-loopback, addressed, and
+// not a known virtual adapter. The largest such MTU wins (Wi-Fi
+// and Ethernet normally agree at 1500).
+var measureInterfaceMTU = func() int {
+	ifaces, err := net.Interfaces()
+	if err != nil {
+		return 0
+	}
+	best := 0
+	for _, iface := range ifaces {
+		if iface.Flags&net.FlagUp == 0 || iface.Flags&net.FlagLoopback != 0 || iface.MTU <= 0 {
+			continue
+		}
+		name := strings.ToLower(iface.Name)
+		virtual := false
+		for _, hint := range []string{"vmware", "hyper-v", "virtual", "docker", "wsl", "tap", "tun", "loopback", "vethernet"} {
+			if strings.Contains(name, hint) {
+				virtual = true
+				break
+			}
+		}
+		if virtual {
+			continue
+		}
+		addrs, err := iface.Addrs()
+		if err != nil || len(addrs) == 0 {
+			continue
+		}
+		if iface.MTU > best {
+			best = iface.MTU
+		}
+	}
+	return best
+}
+
+func measuredAutoMTU() int {
+	return resolveAutoMTU(measureInterfaceMTU())
 }
 
 func (s *ControlServer) handleConnect(w http.ResponseWriter, r *http.Request) {
@@ -1085,7 +1160,6 @@ func (s *ControlServer) handleScan(w http.ResponseWriter, r *http.Request) {
 	resp.LastResult = tun.LastScanResult()
 	writeJSON(w, http.StatusOK, resp)
 }
-
 
 // --- server test (Android testServer parity) ---
 

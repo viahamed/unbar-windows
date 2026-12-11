@@ -86,6 +86,7 @@
                             <Button x:Name="Dns992Chip" Content="992 B" Style="{StaticResource ChipButton}" Tag="992" Click="DnsChip_Click" />
                         </StackPanel>
                         <TextBlock x:Name="DnsAutoNoteText" Text="Auto lets the tunnel find the largest answer size that gets through." FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                        <TextBlock x:Name="DnsAutoValueText" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="0,2,0,0" TextWrapping="Wrap" />
                         <TextBlock x:Name="MtuLabel" Text="MTU" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,12,0,4" />
                         <StackPanel Orientation="Horizontal">
                             <Button x:Name="MtuAutoChip" Content="Auto" Style="{StaticResource ChipButton}" Tag="auto" Click="MtuChip_Click" />
@@ -94,6 +95,7 @@
                             <Button x:Name="Mtu1500Chip" Content="1500" Style="{StaticResource ChipButton}" Tag="1500" Click="MtuChip_Click" />
                         </StackPanel>
                         <TextBlock x:Name="MtuNoteText" Text="MTU is the largest packet the tunnel sends. Lower it if large answers keep failing." FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                        <TextBlock x:Name="MtuAutoValueText" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="0,2,0,0" TextWrapping="Wrap" />
                         <TextBlock x:Name="AppliesNoteText" Text="TCP, DNS size and MTU apply on the next connect." FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,8,0,0" TextWrapping="Wrap" />
                         <Border BorderBrush="{DynamicResource OutlineBrush}" BorderThickness="0,1,0,0" Margin="0,12,0,0" />
                         <Button x:Name="NetTestRowButton" Style="{StaticResource ListRowButton}" Margin="0,8,0,0" Click="NetTestRowButton_Click">

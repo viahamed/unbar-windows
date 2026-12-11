@@ -95,6 +95,7 @@ namespace UnbarWindows.Pages
             _connection = _state != null ? _state.Connection : null;
             if (_state != null) _state.SettingsChanged += OnSettingsChanged;
             if (_connection != null) _connection.ConnectionChanged += OnConnectionChanged;
+            if (_connection != null) _connection.StatusUpdated += OnStatusUpdated;
             ThemeManager.ThemeChanged += (sender, args) => Dispatcher.Invoke(PaintAllChips);
             _scanTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
             _scanTimer.Tick += async (sender, e) => { await PollScanOnceAsync().ConfigureAwait(false); };
@@ -128,6 +129,41 @@ namespace UnbarWindows.Pages
             Dispatcher.Invoke(() => Refresh());
         }
 
+        private void OnStatusUpdated(object sender, ControlApiClient.StatusInfo status)
+        {
+            Dispatcher.Invoke(UpdateAutoValues);
+        }
+
+        // Under the Auto chips, like Android's measured Auto: show
+        // the amount Auto measured/set. DNS answer size is measured
+        // on live paths, so before connecting it says so; MTU Auto
+        // is measured from the interface, so the core reports it
+        // even while disconnected. Manual chip: no value line.
+        private void UpdateAutoValues()
+        {
+            if (_state == null || _state.Settings == null) return;
+            AppSettings s = _state.Settings;
+            ControlApiClient.StatusInfo status = _connection != null ? _connection.LastStatus : null;
+            bool dnsAuto = string.Equals(s.DnsSize, "auto", StringComparison.OrdinalIgnoreCase);
+            DnsAutoValueText.Visibility = dnsAuto ? Visibility.Visible : Visibility.Collapsed;
+            if (dnsAuto)
+            {
+                int v = status != null && status.Connected && _connection.IsConnected ? status.EffectiveMaxAnswer : 0;
+                DnsAutoValueText.Text = v > 0
+                    ? Strings.F("auto_value", "v", v.ToString(CultureInfo.InvariantCulture))
+                    : Strings.Get("auto_pending");
+            }
+            bool mtuAuto = string.Equals(s.Mtu, "auto", StringComparison.OrdinalIgnoreCase);
+            MtuAutoValueText.Visibility = mtuAuto ? Visibility.Visible : Visibility.Collapsed;
+            if (mtuAuto)
+            {
+                int v = status != null ? status.EffectiveMtu : 0;
+                MtuAutoValueText.Text = v > 0
+                    ? Strings.F("auto_value", "v", v.ToString(CultureInfo.InvariantCulture))
+                    : Strings.Get("auto_pending");
+            }
+        }
+
         private void OnConnectionChanged(object sender, bool connected)
         {
             Dispatcher.Invoke(() =>
@@ -138,6 +174,7 @@ namespace UnbarWindows.Pages
                 // note (the "applies on the next connect" suffix).
                 UpdateLanNote();
                 UpdateAuthNote();
+                UpdateAutoValues();
             });
         }
 
@@ -284,6 +321,8 @@ namespace UnbarWindows.Pages
                 string.Equals(s.TcpMode, "only", StringComparison.OrdinalIgnoreCase);
             PaintChipGroup(s.DnsSize, DnsAutoChip, Dns512Chip, Dns752Chip, Dns992Chip);
             PaintChipGroup(s.Mtu, MtuAutoChip, Mtu1280Chip, Mtu1400Chip, Mtu1500Chip);
+            UpdateAutoValues();
+            if (_connection != null) { var ignored = _connection.FetchStatusOnceAsync(); }
 
             PaintChipGroup(NormalizeResolverMode(s.ResolverMode), ResModeBuiltinChip, ResModeCustomChip, ResModeImportChip);
             UpdateResolverModePanels();
@@ -941,6 +980,7 @@ namespace UnbarWindows.Pages
             _state.Settings.DnsSize = chip.Tag.ToString();
             _state.SaveSettings();
             PaintChipGroup(_state.Settings.DnsSize, DnsAutoChip, Dns512Chip, Dns752Chip, Dns992Chip);
+            UpdateAutoValues();
             AppliesNoteText.Text = Strings.F("applies_dns", "v", _state.Settings.DnsSize == "auto" ? Strings.Get("auto") : _state.Settings.DnsSize);
         }
 
@@ -951,6 +991,7 @@ namespace UnbarWindows.Pages
             _state.Settings.Mtu = chip.Tag.ToString();
             _state.SaveSettings();
             PaintChipGroup(_state.Settings.Mtu, MtuAutoChip, Mtu1280Chip, Mtu1400Chip, Mtu1500Chip);
+            UpdateAutoValues();
             AppliesNoteText.Text = Strings.F("applies_mtu", "v", _state.Settings.Mtu == "auto" ? Strings.Get("auto") : _state.Settings.Mtu);
         }
 

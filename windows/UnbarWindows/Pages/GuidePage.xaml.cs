@@ -127,7 +127,7 @@ namespace UnbarWindows.Pages
             {
                 "TCP mode — adds a TCP/53 path for every resolver next to UDP. It helps when UDP is blocked, but uses more resources. When off, TCP is used only where UDP fails. It applies on the next connect.",
                 "DNS answer size — the maximum size of each DNS answer (default Auto). Auto probes up to 1232 bytes and picks the best value; the manual choices 512, 752 and 992 cap it lower (the tunnel works in 48-byte steps). With Auto on and connected, a line under the chips shows how many bytes Auto is using right now. Change it only if you have a problem; a change applies on the next connect.",
-                "Tunnel MTU — the size of each tunnel packet; Auto is best for most networks, with a one-line explanation under it. The Network test lives in this section too, and suggests the best TCP mode and answer size for your current network.",
+                "Tunnel MTU — the size of each tunnel packet; Auto measures your network interface and a line under the chips shows the value it set; it is best for most networks. The Network test lives in this section too, and suggests the best TCP mode and answer size for your current network.",
                 "Answers to DNS lookups are cached; if the tunnel drops for a moment, names resolved in the last day still answer so apps keep working."
             } },
             new Topic { Id = "set-res", Title = "Settings: resolvers", Body = new[]
@@ -291,7 +291,7 @@ namespace UnbarWindows.Pages
                 {
                     "حالت TCP — برای هر ریزالور، کنار UDP یک مسیر TCP/53 هم اضافه می‌کند. وقتی UDP مسدود است کمک می‌کند، ولی منابع بیشتری مصرف می‌کند. در حالت خاموش، TCP فقط جایی به کار می‌رود که UDP جواب ندهد. از اتصال بعدی اعمال می‌شود.",
                     "اندازهٔ پاسخ DNS — حداکثر حجم هر پاسخ DNS است (پیش‌فرض خودکار). خودکار تا ۱۲۳۲ بایت را امتحان می‌کند و بهترین مقدار را انتخاب می‌کند؛ گزینه‌های دستی ۵۱۲، ۷۵۲ و ۹۹۲ سقف را پایین‌تر می‌گذارند (تونل با پله‌های ۴۸ بایتی کار می‌کند). وقتی روی «خودکار» است و وصل هستید، زیر گزینه‌ها نوشته می‌شود خودکار همین الآن چند بایت استفاده می‌کند. فقط در صورت مشکل آن را تغییر دهید؛ تغییر با اتصال بعدی اعمال می‌شود.",
-                    "MTU تونل — اندازهٔ هر بستهٔ تونل است؛ «خودکار» برای بیشتر شبکه‌ها بهترین است و یک توضیح یک‌خطی زیرش هست. «تست شبکه» هم در همین بخش است و برای شبکهٔ فعلی‌تان بهترین حالت TCP و اندازهٔ جواب را پیشنهاد می‌دهد.",
+                    "MTU تونل — اندازهٔ هر بستهٔ تونل است؛ «خودکار» کارت شبکه را اندازه می‌گیرد و مقداری را که تنظیم کرده زیر گزینه‌ها نشان می‌دهد؛ برای بیشتر شبکه‌ها بهترین است. «تست شبکه» هم در همین بخش است و برای شبکهٔ فعلی‌تان بهترین حالت TCP و اندازهٔ جواب را پیشنهاد می‌دهد.",
                     "پاسخ‌های جستجوی DNS در حافظه نگه داشته می‌شوند؛ اگر تونل لحظه‌ای قطع شود، نام‌هایی که در یک روز گذشته پیدا شده‌اند همچنان جواب می‌گیرند تا برنامه‌ها از کار نیفتند.",
                 } },
             new Topic { Id = "set-res", Title = "تنظیمات: ریزالورها",

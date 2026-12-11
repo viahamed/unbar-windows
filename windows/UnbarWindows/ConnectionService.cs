@@ -62,6 +62,27 @@ namespace UnbarWindows
         public bool SystemProxyOn { get; private set; }
         public DisplayStatus CurrentDisplay { get { return _statusTracker.Current; } }
         public StoredServer CurrentServer { get { return _currentServer; } }
+        // Last /v1/status seen (poll or one-off fetch); Settings
+        // reads the core's effective Auto values from it.
+        public ControlApiClient.StatusInfo LastStatus { get; private set; }
+
+        // One-off status fetch for pages that need core-measured
+        // values while disconnected (Settings Auto DNS/MTU lines),
+        // where the 1 s poll does not run.
+        public async Task<ControlApiClient.StatusInfo> FetchStatusOnceAsync()
+        {
+            if (!await EnsureCoreAsync().ConfigureAwait(false) || _api == null) return LastStatus;
+            try
+            {
+                ControlApiClient.StatusInfo status = await _api.GetStatusAsync().ConfigureAwait(false);
+                _dispatcher.Invoke(() => { LastStatus = status; RaiseStatus(status); });
+                return status;
+            }
+            catch (Exception)
+            {
+                return LastStatus;
+            }
+        }
         public string CoreVersion { get; private set; }
 
         public ConnectionService(Dispatcher dispatcher)
@@ -398,6 +419,7 @@ namespace UnbarWindows
 
             long silentMs = status.ServerSilentMs < 0 ? 0 : status.ServerSilentMs;
             _statusTracker.Update(state, silentMs, status.ServerEverAuth, killSwitchHolding: false, isStatsTick: true);
+            LastStatus = status;
             RaiseStatus(status);
         }
 

@@ -559,8 +559,8 @@ type Tunnel struct {
 	scanTotal atomic.Int32
 	scanDone  atomic.Bool
 	state     atomic.Value // "stopped" | "connecting" | "connected"
-	stopCh     chan struct{}
-	stopOnce   sync.Once
+	stopCh    chan struct{}
+	stopOnce  sync.Once
 	// startupSem bounds how many tunnel streams may be in their
 	// STARTUP phase at once (1.0.11). When ~124 streams open at
 	// once in VPN mode, none completes its connection preface
@@ -3164,6 +3164,7 @@ func (t *Tunnel) Stats() string {
 	serverCountry := t.serverCountry
 	geoError := t.geoError
 	totalResolvers := t.resolverTotal
+	effectiveMtu := t.mtu
 	maxStreams := t.maxStreams
 	socks := t.socks
 	httpProxy := t.httpProxy
@@ -3264,6 +3265,23 @@ func (t *Tunnel) Stats() string {
 	// DNS alone never counts as healthy).
 	healthyResolvers := len(verified)
 	t.healthyResolvers.Store(int32(healthyResolvers))
+	// Effective Auto answer size: the largest answer limit a
+	// healthy path has accepted (falling back to any verified
+	// path); 0 until a path verifies. Settings shows this under
+	// the Auto chip so the user sees what Auto measured/set.
+	effectiveMaxAnswer := 0
+	for _, p := range pathStats {
+		if p.Healthy && p.AnswerLimit > effectiveMaxAnswer {
+			effectiveMaxAnswer = p.AnswerLimit
+		}
+	}
+	if effectiveMaxAnswer == 0 {
+		for _, p := range pathStats {
+			if p.Verified && p.AnswerLimit > effectiveMaxAnswer {
+				effectiveMaxAnswer = p.AnswerLimit
+			}
+		}
+	}
 	// Stage 1 (plain DNS + RTT): how many resolvers have answered
 	// so far. Live (1.0.32): incremented as each probe completes,
 	// so the UI shows real progress during a scan instead of a
@@ -3306,15 +3324,17 @@ func (t *Tunnel) Stats() string {
 		"up":   t.up.Load(),
 		"down": t.down.Load(),
 		// (1.0.51) True wire payload bytes; see wireUp/wireDown above.
-		"wireUp":           wireUp,
-		"wireDown":         wireDown,
-		"rttMs":            t.rttMs.Load(),
-		"state":            state,
-		"serverIP":         serverIP,
-		"serverCountry":    serverCountry,
-		"geoError":         geoError,
-		"healthyResolvers": healthyResolvers,
-		"totalResolvers":   totalResolvers,
+		"wireUp":             wireUp,
+		"wireDown":           wireDown,
+		"rttMs":              t.rttMs.Load(),
+		"state":              state,
+		"serverIP":           serverIP,
+		"serverCountry":      serverCountry,
+		"geoError":           geoError,
+		"healthyResolvers":   healthyResolvers,
+		"effectiveMaxAnswer": effectiveMaxAnswer,
+		"effectiveMtu":       effectiveMtu,
+		"totalResolvers":     totalResolvers,
 		// 1.0.3: what the custom resolver list expansion left out
 		// (see CheckResolverList). Empty array / 0 when nothing.
 		"resolverListWarnings": listWarnings,
