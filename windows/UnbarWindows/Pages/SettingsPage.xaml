@@ -35,22 +35,22 @@
                         <CheckBox x:Name="AuthSwitch" Content="Require a username and password for the proxy" FontSize="13" Foreground="{DynamicResource TextBrush}" Margin="0,12,0,0" Checked="AuthSwitch_Changed" Unchecked="AuthSwitch_Changed" />
                         <Grid Margin="0,12,0,0">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <StackPanel Grid.Column="0" Margin="0,0,8,0">
                                 <TextBlock x:Name="ProxyUserLabel" Text="Proxy username" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,4" />
-                                <TextBox x:Name="ProxyUserBox" Height="40" Padding="12,10" FontSize="12.5" FlowDirection="LeftToRight" FontFamily="Consolas, ui-monospace, monospace" TextChanged="CredsBox_TextChanged" />
+                                <TextBox x:Name="ProxyUserBox" Width="220" Height="40" Padding="12,10" FontSize="12.5" FlowDirection="LeftToRight" HorizontalAlignment="Left" FontFamily="Consolas, ui-monospace, monospace" TextChanged="CredsBox_TextChanged" />
                             </StackPanel>
                             <StackPanel Grid.Column="1" Margin="0,0,8,0">
                                 <TextBlock x:Name="ProxyPassLabel" Text="Proxy password" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,4" />
                                 <Grid>
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
-                                    <PasswordBox x:Name="ProxyPassBox" Grid.Column="0" Height="40" Padding="12,10" FontSize="12.5" FlowDirection="LeftToRight" FontFamily="Consolas, ui-monospace, monospace" PasswordChanged="CredsBox_PasswordChanged" />
+                                    <PasswordBox x:Name="ProxyPassBox" Grid.Column="0" Width="220" Height="40" Padding="12,10" FontSize="12.5" FlowDirection="LeftToRight" HorizontalAlignment="Left" FontFamily="Consolas, ui-monospace, monospace" PasswordChanged="CredsBox_PasswordChanged" />
                                     <Button x:Name="PassEyeButton" Grid.Column="1" Content="Show" Style="{StaticResource OutlineButton}" Padding="9,2" MinHeight="26" FontSize="11" Margin="8,0,0,0" VerticalAlignment="Center" Click="PassEyeButton_Click" />
                                 </Grid>
                             </StackPanel>
