@@ -73,8 +73,7 @@
             <Border x:Name="EmptyState" Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource CardRadius}" Effect="{StaticResource CardShadow}" Padding="24,28" Margin="0,12,0,0" Visibility="Collapsed">
                 <StackPanel HorizontalAlignment="Center">
                     <Border Width="64" Height="64" CornerRadius="32" HorizontalAlignment="Center"
-                            Background="{DynamicResource SurfaceVariantBrush}"
-                            AutomationProperties.AccessibilityView="Raw">
+                            Background="{DynamicResource SurfaceVariantBrush}">
                         <Grid Width="32" Height="32" HorizontalAlignment="Center" VerticalAlignment="Center">
                             <Path Data="M8,5 H24 A3,3 0 0 1 27,8 V12 A3,3 0 0 1 24,15 H8 A3,3 0 0 1 5,12 V8 A3,3 0 0 1 8,5 Z M8,17 H24 A3,3 0 0 1 27,20 V24 A3,3 0 0 1 24,27 H8 A3,3 0 0 1 5,24 V20 A3,3 0 0 1 8,17 Z" Fill="Transparent" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Stroke="{DynamicResource PrimaryBrush}" />
                             <Ellipse Width="3" Height="3" Margin="8.5,8.5,0,0" HorizontalAlignment="Left" VerticalAlignment="Top" Fill="{DynamicResource PrimaryBrush}" />
