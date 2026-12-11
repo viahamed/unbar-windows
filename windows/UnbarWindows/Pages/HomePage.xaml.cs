@@ -773,6 +773,9 @@ namespace UnbarWindows.Pages
                     if (!scan.Running)
                     {
                         _scanRunning = false;
+                        _state.OnLog("Resolver scan finished: " + scan.Tested + " tested, " +
+                            scan.RespondingResolvers + " responding, " +
+                            scan.ScanVerifiedCount + " verified.");
                         Dispatcher.Invoke(() =>
                         {
                             ScanButton.Visibility = Visibility.Visible;

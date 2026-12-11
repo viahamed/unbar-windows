@@ -104,6 +104,19 @@ namespace UnbarWindows
             if (LogLine != null) LogLine(this, message);
         }
 
+        // Log every display-state transition once (connecting,
+        // authenticating, proxy ready, not answering, blocked,
+        // disconnected) so a debug log shows the whole story
+        // without a line per 1 s poll.
+        private DisplayStatus _lastLoggedDisplay = DisplayStatus.Disconnected;
+        private void LogDisplayTransition()
+        {
+            DisplayStatus current = _statusTracker.Current;
+            if (current == _lastLoggedDisplay) return;
+            Log("Connection state: " + _lastLoggedDisplay + " -> " + current + ".");
+            _lastLoggedDisplay = current;
+        }
+
         private void RaiseStatus(ControlApiClient.StatusInfo status)
         {
             if (StatusUpdated != null) StatusUpdated(this, status);
@@ -186,8 +199,17 @@ namespace UnbarWindows
 
             _connecting = true;
             _statusTracker.Update(CoreConnectionState.Connecting, 0, false, false);
+            LogDisplayTransition();
             RaiseDisplayStatusChanged();
-            Log("Connecting to " + server.Name + " (" + server.Zone + ")...");
+            // Never log the zone/pubkey/config: country + mode only.
+            Log("Connecting (country: " + (string.IsNullOrEmpty(server.Country) ? "?" : server.Country) +
+                ", LAN: " + (settings.Lan ? "on" : "off") +
+                ", proxy auth: " + (authOn ? "on" : "off") +
+                ", SOCKS port: " + settings.SocksPort +
+                ", HTTP port: " + settings.HttpPort +
+                ", TCP mode: " + settings.TcpMode +
+                ", DNS answer size: " + settings.DnsSize +
+                ", MTU: " + settings.Mtu + ")...");
             try
             {
                 ControlApiClient.ConnectRequest request = server.ToConnectRequest(
@@ -214,6 +236,7 @@ namespace UnbarWindows
             {
                 _connecting = false;
                 _statusTracker.Update(CoreConnectionState.Disconnected, 0, false, false);
+                LogDisplayTransition();
                 RaiseDisplayStatusChanged();
                 Log("ERROR: connect failed: " + ex.Message);
                 _dispatcher.Invoke(() => RaiseConnectionChanged());
@@ -245,6 +268,7 @@ namespace UnbarWindows
             _connected = false;
             _currentServer = null;
             _statusTracker.Update(CoreConnectionState.Disconnected, 0, false, false);
+            LogDisplayTransition();
             RaiseDisplayStatusChanged();
             _dispatcher.Invoke(() =>
             {
@@ -260,6 +284,7 @@ namespace UnbarWindows
         {
             if (_exiting) return;
             _exiting = true;
+            Log("Core stopping (app exit).");
             _pollTimer.Stop();
             if (_api != null)
             {
@@ -419,6 +444,7 @@ namespace UnbarWindows
 
             long silentMs = status.ServerSilentMs < 0 ? 0 : status.ServerSilentMs;
             _statusTracker.Update(state, silentMs, status.ServerEverAuth, killSwitchHolding: false, isStatsTick: true);
+            LogDisplayTransition();
             LastStatus = status;
             RaiseStatus(status);
         }
@@ -446,6 +472,7 @@ namespace UnbarWindows
             // Home tag reads CurrentDisplay and no poll will run
             // again to correct it.
             _statusTracker.Update(CoreConnectionState.Disconnected, 0, false, false);
+            LogDisplayTransition();
             RaiseDisplayStatusChanged();
             _qualityScore = -1;
             _smoothedQualityScore = null;
@@ -499,6 +526,8 @@ namespace UnbarWindows
             try
             {
                 await _api.ScanStartAsync(server.ToScanStartRequest(settings)).ConfigureAwait(false);
+                Log("Resolver scan started (mode: " + settings.ScanOver +
+                    ", " + (_connected ? "on the live tunnel" : "standalone") + ").");
                 return true;
             }
             catch (Exception ex)
@@ -511,21 +540,21 @@ namespace UnbarWindows
         public async Task ScanStopAsync()
         {
             if (_api == null) return;
-            try { await _api.ScanStopAsync().ConfigureAwait(false); }
+            try { await _api.ScanStopAsync().ConfigureAwait(false); Log("Resolver scan stopped by the user."); }
             catch (Exception ex) { Log("Scan stop error (ignored): " + ex.Message); }
         }
 
         public async Task ScanPauseAsync()
         {
             if (_api == null) return;
-            try { await _api.ScanPauseAsync().ConfigureAwait(false); }
+            try { await _api.ScanPauseAsync().ConfigureAwait(false); Log("Resolver scan paused."); }
             catch (Exception ex) { Log("Scan pause error (ignored): " + ex.Message); }
         }
 
         public async Task ScanResumeAsync()
         {
             if (_api == null) return;
-            try { await _api.ScanResumeAsync().ConfigureAwait(false); }
+            try { await _api.ScanResumeAsync().ConfigureAwait(false); Log("Resolver scan resumed."); }
             catch (Exception ex) { Log("Scan resume error (ignored): " + ex.Message); }
         }
 

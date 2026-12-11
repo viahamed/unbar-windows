@@ -60,6 +60,13 @@ namespace UnbarWindows
                     return new CheckResult { Error = "The release answer was empty." };
                 string latest = info.TagName.Trim().TrimStart('v', 'V');
                 bool newer = CompareVersions(latest, CurrentVersion) > 0;
+                try
+                {
+                    AppState.Current.OnLog(newer && !info.Draft && !info.Prerelease
+                        ? "Update check: version " + latest + " is available (current " + CurrentVersion + ")."
+                        : "Update check: up to date (current " + CurrentVersion + ", latest " + latest + ").");
+                }
+                catch (Exception) { /* logging must never break the check */ }
                 return new CheckResult
                 {
                     UpdateAvailable = newer && !info.Draft && !info.Prerelease,
@@ -73,6 +80,8 @@ namespace UnbarWindows
             }
             catch (Exception ex)
             {
+                try { AppState.Current.OnLog("ERROR: update check failed: " + ex.Message); }
+                catch (Exception) { /* logging must never break the check */ }
                 return new CheckResult { Error = "Could not check for updates: " + ex.Message };
             }
         }

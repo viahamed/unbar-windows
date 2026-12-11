@@ -582,7 +582,8 @@ namespace UnbarWindows.Pages
                 Strings.F("sub_delete_b", "n",
                     Strings.FaNum(sub.ServerCount.ToString(System.Globalization.CultureInfo.InvariantCulture))),
                 Strings.Get("sub_delete_t"),
-                MessageBoxButton.YesNo, MessageBoxImage.Question);
+                MessageBoxButton.YesNo, MessageBoxImage.Question,
+                MessageBoxResult.No);
             if (confirm != MessageBoxResult.Yes) return;
 
             // Never remove the connected server under a live tunnel.

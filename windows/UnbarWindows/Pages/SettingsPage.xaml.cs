@@ -638,7 +638,7 @@ namespace UnbarWindows.Pages
             }
             if (socks) _state.Settings.SocksPort = v; else _state.Settings.HttpPort = v;
             _state.SaveSettings();
-            _state.OnLog("Proxy port changed to " + v + ". It applies on the next connect.");
+            _state.OnLog((socks ? "SOCKS5" : "HTTP") + " proxy port changed to " + v + ". It applies on the next connect.");
         }
 
         private void AuthSwitch_Changed(object sender, RoutedEventArgs e)
@@ -646,6 +646,9 @@ namespace UnbarWindows.Pages
             if (_state == null || _syncingAuth) return;
             _state.Settings.ProxyAuth = AuthSwitch.IsChecked == true;
             _state.SaveSettings();
+            _state.OnLog(_state.Settings.ProxyAuthEnabled
+                ? "Proxy authentication turned on. It applies on the next connect."
+                : "WARN: proxy authentication turned off; the proxy will accept connections without a password. It applies on the next connect.");
             UpdateAuthFields();
         }
 
@@ -686,6 +689,9 @@ namespace UnbarWindows.Pages
             if (_state == null) return;
             _state.Settings.Lan = LanSwitch.IsChecked == true;
             _state.SaveSettings();
+            _state.OnLog(_state.Settings.Lan
+                ? "LAN access turned on; other devices on the local network can reach the proxy. It applies on the next connect."
+                : "LAN access turned off; only this computer can use the proxy. It applies on the next connect.");
             UpdateLanNote();
             UpdateLanAddress();
         }
@@ -701,6 +707,7 @@ namespace UnbarWindows.Pages
                 _autostartFailed = false;
                 _state.Settings.Autostart = want;
                 _state.SaveSettings();
+                _state.OnLog(want ? "Autostart turned on." : "Autostart turned off.");
                 AutostartNoteText.Text = Strings.Get("f_autostart_note");
             }
             catch (Exception ex)
@@ -1119,6 +1126,8 @@ namespace UnbarWindows.Pages
                 _scanRunning = false;
                 _scanTimer.Stop();
                 if (_scanTotal > 0) SaveCurrentPool();
+                _state.OnLog("Resolver scan finished: " + _scanTested + " tested, " +
+                    _scanResponding + " responding, " + _scanVerified + " verified.");
                 ScanStatusText.Text = Strings.F("scan_finished",
                     "r", Strings.FaNum(_scanResponding.ToString(System.Globalization.CultureInfo.InvariantCulture)),
                     "v", Strings.FaNum(_scanVerified.ToString(System.Globalization.CultureInfo.InvariantCulture)));
@@ -1484,6 +1493,9 @@ namespace UnbarWindows.Pages
             if (_state == null) return;
             _state.Settings.LogsEnabled = LogsSwitch.IsChecked == true;
             _state.SaveSettings();
+            // Logged after the switch so turning logging on records
+            // itself; turning it off writes nothing further.
+            _state.OnLog("Diagnostic logging turned on (bounded, rotates at 2 MB).");
         }
 
         // ---- (6) Logs & troubleshooting ----

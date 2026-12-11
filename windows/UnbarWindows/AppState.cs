@@ -289,21 +289,73 @@ namespace UnbarWindows
             if (SettingsChanged != null) SettingsChanged(this, EventArgs.Empty);
         }
 
+        // Bounded diagnostic log: unbar.log rotates to unbar.log.1
+        // at 2 MB (one backup kept), so debug logging can stay on
+        // without growing forever. Every line carries a timestamp
+        // and a level (INFO / WARN / ERROR, inferred from the
+        // existing "ERROR:" / "WARN:" prefixes) in both the viewer
+        // and the file. Callers must never pass credentials,
+        // subscription URLs, server zone/pubkey/config, or traffic
+        // destinations — only events, counts, hosts, and errors.
+        private const long MaxLogBytes = 2L * 1024 * 1024;
+        private readonly object _logLock = new object();
+        private long _logBytes = -1;
+
         public void OnLog(string message)
         {
-            if (LogLine != null) LogLine(this, message);
-            if (Settings != null && Settings.LogsEnabled)
+            if (string.IsNullOrEmpty(message)) return;
+            string level = message.StartsWith("ERROR", StringComparison.OrdinalIgnoreCase)
+                ? "ERROR"
+                : message.StartsWith("WARN", StringComparison.OrdinalIgnoreCase)
+                    ? "WARN" : "INFO";
+            string line = "[" + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") +
+                          "] [" + level + "] " + message;
+            if (LogLine != null) LogLine(this, line);
+            if (Settings == null || !Settings.LogsEnabled) return;
+            lock (_logLock)
             {
                 try
                 {
-                    string line = "[" + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "] " + message + Environment.NewLine;
-                    System.IO.File.AppendAllText(AppDataPaths.LogFile, line);
+                    string path = AppDataPaths.LogFile;
+                    if (_logBytes < 0)
+                        _logBytes = System.IO.File.Exists(path)
+                            ? new System.IO.FileInfo(path).Length : 0;
+                    long add = System.Text.Encoding.UTF8.GetByteCount(line) +
+                               Environment.NewLine.Length;
+                    if (_logBytes + add > MaxLogBytes)
+                    {
+                        string backup = path + ".1";
+                        if (System.IO.File.Exists(backup))
+                            System.IO.File.Delete(backup);
+                        if (System.IO.File.Exists(path))
+                            System.IO.File.Move(path, backup);
+                        _logBytes = 0;
+                    }
+                    System.IO.File.AppendAllText(path, line + Environment.NewLine);
+                    _logBytes += add;
                 }
                 catch (Exception)
                 {
                     // Logging must never break the app.
                 }
             }
+        }
+
+        // After the Logs page clears the file, forget the byte
+        // counter so rotation timing starts from the empty file.
+        public void ResetLogCounter()
+        {
+            lock (_logLock) { _logBytes = 0; }
+        }
+
+        // Host only, for subscription logs: the URL path/query is a
+        // bearer token and must never reach the log.
+        internal static string SafeHost(string url)
+        {
+            Uri uri;
+            return Uri.TryCreate(url, UriKind.Absolute, out uri) &&
+                   !string.IsNullOrEmpty(uri.Host)
+                ? uri.Host : "(unknown host)";
         }
 
         // ---- Subscriptions (Android parity) ----
@@ -439,7 +491,7 @@ namespace UnbarWindows
             RaiseSubscriptionsChanged();
             if (ServersChanged != null) ServersChanged(this, EventArgs.Empty);
             if (SelectedServerChanged != null) SelectedServerChanged(this, EventArgs.Empty);
-            OnLog("Subscription deleted.");
+            OnLog("Subscription deleted (its servers were removed with it).");
         }
 
         public async Task RefreshAllSubscriptionsAsync()
@@ -472,6 +524,7 @@ namespace UnbarWindows
                 _updatingSubscriptions.Add(id);
             }
             RaiseSubscriptionsChanged();
+            OnLog("Subscription refresh started (host: " + SafeHost(sub.Url) + ").");
             try
             {
                 SubscriptionClient.FetchResult fetched =
@@ -581,7 +634,7 @@ namespace UnbarWindows
                 }
                 SaveServers();
                 SaveSubscriptions();
-                OnLog("Subscription updated: " + accepted.Count + " servers, " + skipped + " skipped.");
+                OnLog("Subscription refresh succeeded (host: " + SafeHost(sub.Url) + "): " + accepted.Count + " servers, " + skipped + " skipped.");
                 if (ServersChanged != null) ServersChanged(this, EventArgs.Empty);
                 if (SelectedServerChanged != null) SelectedServerChanged(this, EventArgs.Empty);
                 return new SubscriptionRefreshResult
@@ -593,7 +646,7 @@ namespace UnbarWindows
             }
             catch (Exception ex)
             {
-                OnLog("ERROR: subscription refresh failed: " + ex.Message);
+                OnLog("ERROR: subscription refresh failed (host: " + SafeHost(sub.Url) + "): " + ex.Message);
                 return new SubscriptionRefreshResult { Success = false, Error = ex.Message };
             }
             finally
@@ -652,6 +705,9 @@ namespace UnbarWindows
                 }
             }
             if (!applied) return;
+            OnLog(ms < 0
+                ? "Server test: unreachable through the tunnel."
+                : "Server test: reachable, latency " + ms + " ms.");
             // Keep the caller's object in step for its status line
             // when it is not the live entry.
             server.LatencyMs = ms;
@@ -669,7 +725,9 @@ namespace UnbarWindows
         // mid-run; neither may break the enumeration.
         public async Task TestAllLatenciesAsync()
         {
-            foreach (var s in ServersSnapshot())
+            System.Collections.Generic.List<StoredServer> snapshot = ServersSnapshot();
+            OnLog("Server test-all started: " + snapshot.Count + " server(s).");
+            foreach (var s in snapshot)
             {
                 try { await TestLatencyAsync(s).ConfigureAwait(false); }
                 catch (Exception ex)
@@ -680,6 +738,12 @@ namespace UnbarWindows
                     OnLog("Server latency test failed: " + ex.Message);
                 }
             }
+            int reachable = 0;
+            foreach (var s in ServersSnapshot())
+                if (s.LatencyMs >= 0 &&
+                    !string.Equals(s.Health, "bad", StringComparison.OrdinalIgnoreCase))
+                    reachable++;
+            OnLog("Server test-all finished: " + reachable + " reachable.");
         }
 
         public StoredServer PickFastest()

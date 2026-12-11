@@ -66,6 +66,14 @@ namespace UnbarWindows
             object sender, UnobservedTaskExceptionEventArgs e)
         {
             WriteLog("UnobservedTaskException", e.Exception);
+            try
+            {
+                Exception inner = e.Exception != null ? e.Exception.GetBaseException() : null;
+                AppState.Current.OnLog("ERROR: unhandled background exception: " +
+                    (inner != null ? inner.GetType().Name + ": " + inner.Message : "unknown") +
+                    " Details in crash.log.");
+            }
+            catch (Exception) { /* app log may not be ready yet */ }
             e.SetObserved();
             Application app = Application.Current;
             if (app != null)
@@ -78,6 +86,13 @@ namespace UnbarWindows
         private static void Report(string source, Exception ex)
         {
             WriteLog(source, ex);
+            try
+            {
+                AppState.Current.OnLog("ERROR: unhandled exception (" + source + "): " +
+                    (ex != null ? ex.GetType().Name + ": " + ex.Message : "unknown") +
+                    " Details in crash.log.");
+            }
+            catch (Exception) { /* app log may not be ready yet */ }
             ShowMessage(ex, true);
         }
 
@@ -87,9 +102,23 @@ namespace UnbarWindows
             {
                 string dir = Path.GetDirectoryName(LogPath);
                 if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+                // Bounded like unbar.log: rotate at 1 MB, one backup.
+                try
+                {
+                    if (File.Exists(LogPath) && new FileInfo(LogPath).Length > 1024 * 1024)
+                    {
+                        string backup = LogPath + ".1";
+                        if (File.Exists(backup)) File.Delete(backup);
+                        File.Move(LogPath, backup);
+                    }
+                }
+                catch (Exception) { /* rotation must never crash */ }
                 var sb = new StringBuilder();
                 sb.AppendLine("==== " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") +
                               " " + source + " ====");
+                sb.AppendLine("Unbar for Windows " + UpdateChecker.CurrentVersion +
+                              " on " + Environment.OSVersion.VersionString +
+                              (Environment.Is64BitProcess ? " (64-bit)" : " (32-bit)"));
                 sb.AppendLine(ex != null ? ex.ToString() : "(no exception object)");
                 sb.AppendLine();
                 File.AppendAllText(LogPath, sb.ToString(), Encoding.UTF8);

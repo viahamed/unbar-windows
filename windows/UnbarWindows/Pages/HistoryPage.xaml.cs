@@ -87,6 +87,13 @@ namespace UnbarWindows.Pages
 
         private void ClearButton_Click(object sender, RoutedEventArgs e)
         {
+            // Destructive: confirm first, with No as the default so
+            // Enter / an accidental click keeps the history.
+            MessageBoxResult confirm = MessageBox.Show(
+                Strings.Get("hist_clear_b"), Strings.Get("hist_clear_t"),
+                MessageBoxButton.YesNo, MessageBoxImage.Warning,
+                MessageBoxResult.No);
+            if (confirm != MessageBoxResult.Yes) return;
             HistoryStore.Save(new List<HistoryEntry>());
             Render(new List<HistoryEntry>());
         }

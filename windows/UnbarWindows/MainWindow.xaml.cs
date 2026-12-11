@@ -85,7 +85,10 @@ namespace UnbarWindows
             ApplySidebarLockup();
             if (!string.IsNullOrWhiteSpace(App.StartupProxyRestoreSummary))
                 AppState.Current.OnLog("Startup proxy restore: " + App.StartupProxyRestoreSummary);
-            AppState.Current.OnLog("Unbar for Windows " + UpdateChecker.CurrentVersion + " — proxy-only (SOCKS + HTTP).");
+            AppState.Current.OnLog("App started: Unbar for Windows " + UpdateChecker.CurrentVersion +
+                " on " + Environment.OSVersion.VersionString +
+                (Environment.Is64BitProcess ? " (64-bit)" : " (32-bit)") +
+                " — proxy-only (SOCKS + HTTP).");
             ShowPage("home");
             _ = EnsureCoreInBackgroundAsync();
         }
@@ -332,6 +335,7 @@ namespace UnbarWindows
             {
                 connection.SetSystemProxy(false);
             }
+            AppState.Current.OnLog("App exiting (tray Exit).");
             await connection.ShutdownAsync().ConfigureAwait(false);
             connection.Dispose();
             Dispatcher.Invoke(() =>

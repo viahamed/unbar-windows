@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using Microsoft.Win32;
 
 namespace UnbarWindows.Pages
 {
@@ -40,13 +41,17 @@ namespace UnbarWindows.Pages
             IntroText.Text = Strings.Get("logs_intro");
             OffNoteText.Text = Strings.Get("logs_off_note");
             CopyButton.Content = Strings.Get("copy");
+            ExportButton.Content = Strings.Get("log_export");
             ClearButton.Content = Strings.Get("clear");
             OffNoteText.Visibility = _state.Settings != null && _state.Settings.LogsEnabled
                 ? Visibility.Collapsed : Visibility.Visible;
             if (!_fileLoaded)
             {
                 _fileLoaded = true;
-                LoadFileLines();
+                // If live lines already arrived, this page was
+                // constructed before them and captured everything;
+                // loading the file too would duplicate them.
+                if (_lines.Count == 0) LoadFileLines();
             }
             Render();
         }
@@ -99,13 +104,56 @@ namespace UnbarWindows.Pages
             }
         }
 
+        private void ExportButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (string.IsNullOrEmpty(LogBox.Text))
+            {
+                StatusText.Text = Strings.Get("copy_nothing");
+                return;
+            }
+            var dialog = new SaveFileDialog
+            {
+                Title = Strings.Get("log_export"),
+                Filter = "Text files (*.txt)|*.txt|All files (*.*)|*.*",
+                FileName = "unbar-log-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".txt"
+            };
+            if (dialog.ShowDialog(Window.GetWindow(this)) != true) return;
+            try
+            {
+                // Export the whole kept log (rotated backup + current
+                // file) when it exists; the view only holds 500 lines.
+                string text = LogBox.Text;
+                string path = AppDataPaths.LogFile;
+                if (File.Exists(path))
+                {
+                    text = (File.Exists(path + ".1")
+                        ? File.ReadAllText(path + ".1") : string.Empty) +
+                        File.ReadAllText(path);
+                }
+                File.WriteAllText(dialog.FileName, text, System.Text.Encoding.UTF8);
+                StatusText.Text = Strings.Get("log_exported");
+            }
+            catch (Exception ex)
+            {
+                StatusText.Text = Strings.F("log_export_fail", "e", ex.Message);
+            }
+        }
+
         private void ClearButton_Click(object sender, RoutedEventArgs e)
         {
+            // Destructive: confirm first, with No as the default so
+            // Enter / an accidental click keeps the log.
+            MessageBoxResult confirm = MessageBox.Show(
+                Strings.Get("log_clear_b"), Strings.Get("log_clear_t"),
+                MessageBoxButton.YesNo, MessageBoxImage.Warning,
+                MessageBoxResult.No);
+            if (confirm != MessageBoxResult.Yes) return;
             _lines.Clear();
             try
             {
                 string path = AppDataPaths.LogFile;
                 if (File.Exists(path)) File.WriteAllText(path, string.Empty);
+                if (File.Exists(path + ".1")) File.Delete(path + ".1");
             }
             catch (Exception ex)
             {
@@ -113,6 +161,7 @@ namespace UnbarWindows.Pages
                 Render();
                 return;
             }
+            if (_state != null) _state.ResetLogCounter();
             StatusText.Text = Strings.Get("log_cleared");
             Render();
         }

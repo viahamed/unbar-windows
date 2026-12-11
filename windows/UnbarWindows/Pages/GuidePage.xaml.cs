@@ -145,7 +145,7 @@ namespace UnbarWindows.Pages
             {
                 "Language — the default language is the system language: Persian if Windows is Persian, otherwise English, and you can change it here any time. The theme has three options: System, Light and Dark.",
                 "“Show speed in the taskbar” shows the live tunnel speed next to the Windows clock.",
-                "Diagnostic logs — off by default; they stay only on this device, are never uploaded, and traffic destinations are not recorded in them. The log page shows connection events, errors and warnings, with Copy and Clear buttons.",
+                "Diagnostic logs — on by default and size-bounded; they stay only on this device, are never uploaded, and passwords, subscription links, and traffic destinations are not recorded in them. The log page shows timestamped connection events, errors and warnings, with Copy, Export and Clear buttons.",
                 "Path troubleshooting — shows the resolver paths the tunnel uses, with their state, transport (UDP/TCP) and response time. The “Copy for support” button puts the whole report on the clipboard to send to support; tap any path to copy that resolver in full IP:53 form, or use “Copy all” for every resolver at once.",
                 "Connection history — previous sessions on this device, with the server name, time, duration and data used.",
                 "Check for a new version — it only checks and gives a download link; the app never updates itself automatically."
@@ -173,7 +173,7 @@ namespace UnbarWindows.Pages
             } },
             new Topic { Id = "privacy", Title = "Privacy & security", Body = new[]
             {
-                "Unbar has no account and no tracking. Logs are off by default, stay only on this device, are never uploaded, and traffic destinations are not recorded in them.",
+                "Unbar has no account and no tracking. Logs are on by default and size-bounded, stay only on this device, are never uploaded, and passwords, subscription links, and traffic destinations are not recorded in them.",
                 "The proxy username and password are generated randomly at install time and are different on every machine; they are kept on this device with DPAPI and never appear in config exports.",
                 "“Allow connections from the local network (LAN)” is off by default; turn it on only when you want other devices on your network to use your proxy too.",
                 "“Iran direct bypass” is off by default as well; when on, .ir domains and Iranian IP ranges connect directly and your real IP is visible to them."
@@ -312,7 +312,7 @@ namespace UnbarWindows.Pages
                 {
                     "زبان — زبان پیش‌فرض، زبان سیستم است: اگر ویندوز فارسی باشد فارسی، وگرنه انگلیسی؛ هر وقت خواستید از همین‌جا عوضش کنید. پوسته هم سه حالت دارد: سیستم، روشن و تیره.",
                     "«نمایش سرعت در نوار وظیفه» سرعت زندهٔ تونل را کنار ساعت ویندوز نشان می‌دهد.",
-                    "لاگ‌های عیب‌یابی — پیش‌فرض خاموش‌اند و فقط روی همین دستگاه می‌مانند و هیچ‌وقت آپلود نمی‌شوند؛ مقصدهای ترافیک هم در آن‌ها ثبت نمی‌شود. صفحهٔ لاگ رویدادهای اتصال، خطاها و هشدارها را نشان می‌دهد و دکمه‌های کپی و پاک‌کردن دارد.",
+                    "لاگ‌های عیب‌یابی — پیش‌فرض روشن‌اند و اندازه‌شان محدود می‌ماند؛ فقط روی همین دستگاه می‌مانند و هیچ‌وقت آپلود نمی‌شوند؛ رمز، لینک اشتراک و مقصدهای ترافیک هم در آن‌ها ثبت نمی‌شود. صفحهٔ لاگ رویدادهای اتصال، خطاها و هشدارها را با زمان نشان می‌دهد و دکمه‌های کپی، خروجی و پاک‌کردن دارد.",
                     "عیب‌یابی مسیرها — مسیرهای ریزالوری را که تونل استفاده می‌کند با وضعیت، نوع انتقال (UDP/TCP) و زمان پاسخ نشان می‌دهد. دکمهٔ «کپی برای پشتیبانی» کل گزارش را در کلیپ‌بورد می‌گذارد تا برای پشتیبانی بفرستید؛ روی هر مسیر بزنید تا همان ریزالور به‌صورت کامل (IP:53) کپی شود و «کپی همه» همهٔ ریزالورها را یکجا کپی می‌کند.",
                     "سابقهٔ اتصال — نشست‌های قبلی روی همین دستگاه، با نام سرور، زمان، مدت و حجم مصرفی.",
                     "بررسی نسخهٔ جدید — فقط بررسی می‌کند و لینک دانلود می‌دهد؛ برنامه خودش را خودکار به‌روز نمی‌کند.",
@@ -344,7 +344,7 @@ namespace UnbarWindows.Pages
             new Topic { Id = "privacy", Title = "حریم خصوصی و امنیت",
                 Body = new[]
                 {
-                    "آنبار حساب کاربری ندارد و ردیابی نمی‌کند. لاگ‌ها به‌طور پیش‌فرض خاموش‌اند، فقط روی همین دستگاه می‌مانند، هیچ‌وقت آپلود نمی‌شوند و مقصدهای ترافیک در آن‌ها ثبت نمی‌شود.",
+                    "آنبار حساب کاربری ندارد و ردیابی نمی‌کند. لاگ‌ها به‌طور پیش‌فرض روشن‌اند و اندازه‌شان محدود می‌ماند، فقط روی همین دستگاه می‌مانند، هیچ‌وقت آپلود نمی‌شوند و رمز، لینک اشتراک و مقصدهای ترافیک در آن‌ها ثبت نمی‌شود.",
                     "نام کاربری و رمز پروکسی هنگام نصب به‌صورت تصادفی ساخته می‌شوند و روی هر دستگاه متفاوت‌اند؛ با DPAPI روی همین دستگاه نگه داشته می‌شوند و هرگز در خروجی تنظیمات نمی‌آیند.",
                     "«اجازهٔ اتصال از شبکهٔ محلی (LAN)» پیش‌فرض خاموش است؛ فقط وقتی روشنش کنید که می‌خواهید دستگاه‌های دیگر شبکه‌تان هم از پروکسی شما استفاده کنند.",
                     "«عبور مستقیم ایران» هم پیش‌فرض خاموش است؛ روشن باشد، دامنه‌های ‎.ir‎ و بازه‌های IP ایران مستقیم وصل می‌شوند و IP واقعی شما برای آن‌ها دیده می‌شود.",

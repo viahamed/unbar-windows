@@ -72,6 +72,8 @@ namespace UnbarWindows
             _sessionServer = null;
             List<HistoryEntry> entries = HistoryStore.Load();
             entries.Add(entry);
+            // Bounded: keep the newest 500 sessions.
+            while (entries.Count > 500) entries.RemoveAt(0);
             HistoryStore.Save(entries);
             if (EntryRecorded != null) EntryRecorded(this, EventArgs.Empty);
         }
