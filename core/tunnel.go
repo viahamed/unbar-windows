@@ -406,6 +406,14 @@ type Tunnel struct {
 	up        atomic.Int64
 	down      atomic.Int64
 	rttMs     atomic.Int64
+	// openStreams counts live tunnel streams opened by dialTunnel
+	// (every SOCKS/HTTP/internal dial through the tunnel), decremented
+	// once when the stream conn closes. Stats reports it (max with
+	// the proxy session count) as activeStreams: proxy sessions
+	// alone undercount — one HTTP proxy session dials a stream per
+	// request, and short sessions can open and close between the
+	// UI's 1 s polls, leaving the card on 0 during real traffic.
+	openStreams atomic.Int64
 	// dialErrMu guards dialErrSeq and dialErrs.
 	// (1.0.4, H7): diagnostic logging switch, off by default.
 	// When off, recordDialError stores only a fixed error kind —
@@ -2414,7 +2422,8 @@ func (t *Tunnel) dialTunnel(ctx context.Context, client *soar.Client, network, a
 	}
 	log.Printf("event=stream_allocated dial_id=%d phase=dial_return dial_ms=%d err=<nil>", dialID, dialMs)
 	timed := newDialTimingConn(conn, dialID, dialStart)
-	return &countingConn{Conn: newStartupConn(timed, release), dialID: dialID, up: &t.up, down: &t.down, limiter: t.limiter}, nil
+	t.openStreams.Add(1)
+	return &countingConn{Conn: newStartupConn(timed, release), dialID: dialID, up: &t.up, down: &t.down, limiter: t.limiter, onClose: func() { t.openStreams.Add(-1) }}, nil
 }
 
 // streamAllocSeq numbers stream_allocated diagnostics so concurrent
@@ -3140,6 +3149,27 @@ func verifiedResolversFrom(pathStats []soar.PathStat, cap int) []verifiedResolve
 	return verified
 }
 
+// liveRTTMs is the current tunnel latency: the median smoothed
+// RTT of the live (verified, not suspended) resolver paths, in
+// milliseconds, 0 when no path is live yet. The connect-time
+// probe value (t.rttMs) alone froze the latency card on one
+// number for the whole session; the path RTTs move with every
+// answer, so Stats reports this live value whenever it exists.
+func liveRTTMs(pathStats []soar.PathStat) int64 {
+	var rtts []int64
+	for _, ps := range pathStats {
+		if !ps.Verified || ps.Suspended || ps.RTT <= 0 {
+			continue
+		}
+		rtts = append(rtts, ps.RTT.Milliseconds())
+	}
+	if len(rtts) == 0 {
+		return 0
+	}
+	sort.Slice(rtts, func(i, j int) bool { return rtts[i] < rtts[j] })
+	return rtts[len(rtts)/2]
+}
+
 // Stats returns a JSON string with live counters:
 // {"up":bytes, "down":bytes, "rttMs":int, "state":"...","serverIP":"...",
 // "serverCountry":"...", "healthyResolvers":int, "totalResolvers":int}.
@@ -3236,6 +3266,9 @@ func (t *Tunnel) Stats() string {
 	if httpProxy != nil {
 		activeStreams += httpProxy.activeConns()
 	}
+	if open := int(t.openStreams.Load()); open > activeStreams {
+		activeStreams = open
+	}
 	// Pipe byte totals + stall flags (DIAGNOSTIC 1.0.12): how much
 	// data actually crossed the SOCKS bridge, and whether either
 	// direction has stalled. Read outside t.mu (atomics).
@@ -3261,6 +3294,15 @@ func (t *Tunnel) Stats() string {
 	// the pool (item 40) — the live client only ever holds a few
 	// dozen paths, so the payload stays small.
 	verified := verifiedResolversFrom(pathStats, 0)
+	// Live latency for the status card (see liveRTTMs); keep
+	// t.rttMs current too so the SOCKS pipe grace timeout follows
+	// the same live value instead of the connect-time probe.
+	rttMs := liveRTTMs(pathStats)
+	if rttMs > 0 {
+		t.rttMs.Store(rttMs)
+	} else {
+		rttMs = t.rttMs.Load()
+	}
 	// healthyResolvers IS the Soar-verified count (hard rule: plain
 	// DNS alone never counts as healthy).
 	healthyResolvers := len(verified)
@@ -3326,7 +3368,7 @@ func (t *Tunnel) Stats() string {
 		// (1.0.51) True wire payload bytes; see wireUp/wireDown above.
 		"wireUp":             wireUp,
 		"wireDown":           wireDown,
-		"rttMs":              t.rttMs.Load(),
+		"rttMs":              rttMs,
 		"state":              state,
 		"serverIP":           serverIP,
 		"serverCountry":      serverCountry,
@@ -3434,6 +3476,19 @@ type countingConn struct {
 	up      *atomic.Int64
 	down    *atomic.Int64
 	limiter *limiter
+	// onClose runs once, on the first Close (openStreams accounting).
+	onClose   func()
+	closeOnce sync.Once
+}
+
+// Close closes the stream and runs onClose exactly once, however
+// many times the pipes call it.
+func (c *countingConn) Close() error {
+	err := c.Conn.Close()
+	if c.onClose != nil {
+		c.closeOnce.Do(c.onClose)
+	}
+	return err
 }
 
 // Unwrap returns the wrapped connection (1.0.5-beta35), so the SOCKS

@@ -183,6 +183,11 @@ namespace UnbarWindows.Pages
             // Without this the XAML default showed the segments
             // before the first poll ever ran.
             UpdateQualityBar();
+            // Returning to Home shows the latest polled values at
+            // once instead of whatever the cards held when the page
+            // was left; the 1 s poll keeps them live from there.
+            if (_connection != null && _connection.LastStatus != null)
+                ApplyStatus(_connection.LastStatus);
         }
 
         private void UpdateStatusPill(DisplayStatus display)
@@ -349,16 +354,27 @@ namespace UnbarWindows.Pages
                 // IP/country left over from a previous connection.
                 ServerText.Text = _state.SelectedServer != null ? _state.SelectedServer.Name : string.Empty;
             }
+            if (!status.Connected)
+            {
+                // Disconnected: every card dashes, never a stale
+                // 0 ms / 0-of-total from a one-off status fetch.
+                ClearStats();
+                return;
+            }
             if (display.IsProblem())
             {
                 SetEmpty(DownNumber, DownUnit); SetEmpty(UpNumber, UpUnit);
             }
             else
             {
-                SetValue(DownNumber, DownUnit, status.Down, perSecond: true);
-                SetValue(UpNumber, UpUnit, status.Up, perSecond: true);
+                // Instant speed (bytes/s), computed by
+                // ConnectionService from the wire-counter delta on
+                // each 1 s poll — not the cumulative volume. The
+                // session volume lives in the Session total card.
+                SetValue(DownNumber, DownUnit, (long)Math.Round(_connection.DownRate), perSecond: true);
+                SetValue(UpNumber, UpUnit, (long)Math.Round(_connection.UpRate), perSecond: true);
             }
-            if (status.RttMs >= 0)
+            if (status.RttMs > 0)
             {
                 RttNumber.Text = Strings.FaNum(status.RttMs.ToString(System.Globalization.CultureInfo.InvariantCulture));
                 RttUnit.Text = " ms";

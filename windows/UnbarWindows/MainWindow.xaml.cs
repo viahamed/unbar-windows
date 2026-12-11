@@ -36,14 +36,9 @@ namespace UnbarWindows
         private bool _trayIconIsColour;
         // "Show speed in the taskbar": the icon itself always stays
         // the Ub icon; the live down/up rates appear only in the
-        // hover tooltip. Rates are deltas of the core's cumulative
-        // up/down counters between status polls.
-        private long _lastDownCounter;
-        private long _lastUpCounter;
-        private DateTime _lastRateSampleAt;
-        private bool _hasRateSample;
-        private double _downRate;
-        private double _upRate;
+        // hover tooltip. Rates come from ConnectionService
+        // (wire-counter delta per poll), the same instant speed
+        // the Home cards show.
         private Forms.ContextMenuStrip _trayMenu;
         private Forms.ToolStripMenuItem _trayShowItem;
         private Forms.ToolStripMenuItem _trayConnectItem;
@@ -369,31 +364,11 @@ namespace UnbarWindows
             _trayIcon.DoubleClick += (sender, e) => { Show(); Activate(); };
         }
 
-        // Status poll feed for the tray speed tooltip. The core's
-        // up/down are cumulative byte counters, so the live rate
-        // is the delta over the real elapsed time between polls
-        // (1 s visible, 5 s hidden without the speed tooltip).
+        // Status poll feed for the tray speed tooltip: repaint on
+        // every poll so the hover rates stay live (1 s visible and
+        // hidden-with-speed-tooltip, 5 s hidden without).
         private void OnTrayStatus(ControlApiClient.StatusInfo status)
         {
-            var connection = AppState.Current != null ? AppState.Current.Connection : null;
-            if (status != null && connection != null && connection.IsConnected && status.Connected)
-            {
-                DateTime now = DateTime.UtcNow;
-                if (_hasRateSample &&
-                    status.Down >= _lastDownCounter && status.Up >= _lastUpCounter)
-                {
-                    double seconds = (now - _lastRateSampleAt).TotalSeconds;
-                    if (seconds >= 0.2 && seconds <= 30)
-                    {
-                        _downRate = (status.Down - _lastDownCounter) / seconds;
-                        _upRate = (status.Up - _lastUpCounter) / seconds;
-                    }
-                }
-                _lastDownCounter = status.Down;
-                _lastUpCounter = status.Up;
-                _lastRateSampleAt = now;
-                _hasRateSample = true;
-            }
             UpdateTrayIcon();
         }
 
@@ -410,12 +385,6 @@ namespace UnbarWindows
             if (_trayIcon == null) return;
             var connection = AppState.Current != null ? AppState.Current.Connection : null;
             bool connected = connection != null && connection.IsConnected;
-            if (!connected)
-            {
-                _hasRateSample = false;
-                _downRate = 0;
-                _upRate = 0;
-            }
             // The tracker is reset on disconnect / connect failure /
             // core death, so it can be read directly: the tooltip
             // then also names Connecting/Authenticating instead of
@@ -434,8 +403,8 @@ namespace UnbarWindows
             }
             if (speedOn && colour)
             {
-                tooltip += "  \u2193 " + FormatFullRate(_downRate) +
-                    "  \u2191 " + FormatFullRate(_upRate);
+                tooltip += "  \u2193 " + FormatFullRate(connection.DownRate) +
+                    "  \u2191 " + FormatFullRate(connection.UpRate);
             }
             // NotifyIcon.Text is capped (127 chars on .NET Framework).
             if (tooltip.Length > 120) tooltip = tooltip.Substring(0, 120);

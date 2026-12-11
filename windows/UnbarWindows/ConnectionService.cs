@@ -38,6 +38,28 @@ namespace UnbarWindows
         // Home quality score, 0-100, or -1 when there is no live
         // verified path (see ComputeQualityScore). -1 also means the
         // bar shows "—", like the other cards.
+        // Instant down/up speed (bytes/s), computed centrally on
+        // every status poll from the delta of the core's cumulative
+        // wire counters over the real elapsed time — the same wire
+        // basis Android's dashboard speeds use. The core's up/down
+        // fields are cumulative volume, NOT rates: showing them
+        // with a "/s" unit was the "volume instead of speed" bug.
+        // Home cards and the tray tooltip both read these, so they
+        // can never disagree. 0 until the second sample.
+        private ulong _lastWireDown;
+        private ulong _lastWireUp;
+        private DateTime _lastRateSampleAt;
+        private bool _hasRateSample;
+        public double DownRate { get; private set; }
+        public double UpRate { get; private set; }
+
+        private void ResetRates()
+        {
+            _hasRateSample = false;
+            DownRate = 0;
+            UpRate = 0;
+        }
+
         private int _qualityScore = -1;
         private double? _smoothedQualityScore;
         public int QualityScore { get { return _qualityScore; } }
@@ -221,6 +243,7 @@ namespace UnbarWindows
                 _pollFailures = 0;
                 _dispatcher.Invoke(() =>
                 {
+                    ResetRates();
                     _pollTimer.Start();
                     Log("Connected (tunnel establishing in the background).");
                     RaiseConnectionChanged();
@@ -273,6 +296,7 @@ namespace UnbarWindows
             _dispatcher.Invoke(() =>
             {
                 _pollTimer.Stop();
+                ResetRates();
                 _qualityScore = -1;
                 _smoothedQualityScore = null;
                 Log("Disconnected.");
@@ -317,6 +341,9 @@ namespace UnbarWindows
             _pollTimer.Interval = TimeSpan.FromMilliseconds(
                 visible || speedTray ? PollIntervalMs : 5000);
             if (_connected && !_pollTimer.IsEnabled) _pollTimer.Start();
+            // Resume instantly when the window comes back from the
+            // tray: fresh cards now, not up to a tick later.
+            if (visible && _connected) _ = PollOnceAsync();
         }
 
         private async Task PollOnceAsync()
@@ -324,12 +351,21 @@ namespace UnbarWindows
             if (_api == null) return;
             if (_polling) return; // Re-entrancy guard: a slow core must not let polls pile up.
             _polling = true;
+            DateTime pollStartedAt = DateTime.UtcNow;
             try
             {
+                // Status and stats in parallel: fetching them one
+                // after another delayed every card by the second
+                // call. A stats failure keeps the previous quality
+                // score — it is not a poll failure, and the bar must
+                // not flicker to "—" on one slow stats call.
+                Task<ControlApiClient.StatusInfo> statusTask = _api.GetStatusAsync();
+                Task<System.Collections.Generic.List<ControlApiClient.StatsPath>> statsTask =
+                    _api.GetStatsPathsAsync();
                 ControlApiClient.StatusInfo status;
                 try
                 {
-                    status = await _api.GetStatusAsync().ConfigureAwait(false);
+                    status = await statusTask.ConfigureAwait(false);
                     _pollFailures = 0;
                 }
                 catch (Exception)
@@ -342,16 +378,13 @@ namespace UnbarWindows
                     }
                     return;
                 }
-                // Quality score (Android's formula) from /v1/stats, on
-                // the same tick. A stats failure keeps the previous
-                // score — it is not a poll failure, and the bar must
-                // not flicker to "—" on one slow stats call.
+                DateTime sampleAt = DateTime.UtcNow;
                 int? rawQualityScore = null;
                 if (status.Connected)
                 {
                     try
                     {
-                        var paths = await _api.GetStatsPathsAsync().ConfigureAwait(false);
+                        var paths = await statsTask.ConfigureAwait(false);
                         rawQualityScore = ComputeQualityScore(paths);
                     }
                     catch (Exception)
@@ -359,11 +392,19 @@ namespace UnbarWindows
                         rawQualityScore = null;
                     }
                 }
-                _dispatcher.Invoke(() => ApplyStatus(status, rawQualityScore));
+                _dispatcher.Invoke(() => ApplyStatus(status, rawQualityScore, sampleAt));
             }
             finally
             {
                 _polling = false;
+                // A tick that arrived while this poll was running was
+                // dropped by the guard; if a full interval has
+                // already elapsed, poll again at once instead of
+                // waiting another interval (cards would otherwise
+                // update every 2 s whenever a poll runs long).
+                if (_connected && _pollTimer.IsEnabled &&
+                    (DateTime.UtcNow - pollStartedAt).TotalMilliseconds >= PollIntervalMs)
+                    _ = PollOnceAsync();
             }
         }
 
@@ -404,7 +445,7 @@ namespace UnbarWindows
             return (int)Math.Round(score, MidpointRounding.AwayFromZero);
         }
 
-        private void ApplyStatus(ControlApiClient.StatusInfo status, int? rawQualityScore)
+        private void ApplyStatus(ControlApiClient.StatusInfo status, int? rawQualityScore, DateTime sampleAt)
         {
             // A poll that was in flight across a manual disconnect
             // (or core death) carries the pre-teardown "connected"
@@ -448,6 +489,28 @@ namespace UnbarWindows
             long silentMs = status.ServerSilentMs < 0 ? 0 : status.ServerSilentMs;
             _statusTracker.Update(state, silentMs, status.ServerEverAuth, killSwitchHolding: false, isStatsTick: true);
             LogDisplayTransition();
+            // Instant speed from the wire-counter delta over the
+            // real time since the previous sample (1 s visible,
+            // 5 s hidden without the speed tooltip, longer after a
+            // slow poll — the division keeps it a true per-second
+            // rate in every case). Counter reset (reconnect) or a
+            // stale baseline restarts sampling at 0.
+            if (status.Connected && _hasRateSample &&
+                status.WireDown >= _lastWireDown && status.WireUp >= _lastWireUp)
+            {
+                double seconds = (sampleAt - _lastRateSampleAt).TotalSeconds;
+                if (seconds >= 0.2 && seconds <= 30)
+                {
+                    DownRate = (status.WireDown - _lastWireDown) / seconds;
+                    UpRate = (status.WireUp - _lastWireUp) / seconds;
+                }
+                else { DownRate = 0; UpRate = 0; }
+            }
+            else { DownRate = 0; UpRate = 0; }
+            _lastWireDown = status.WireDown;
+            _lastWireUp = status.WireUp;
+            _lastRateSampleAt = sampleAt;
+            _hasRateSample = status.Connected;
             LastStatus = status;
             RaiseStatus(status);
         }
@@ -477,6 +540,7 @@ namespace UnbarWindows
             _statusTracker.Update(CoreConnectionState.Disconnected, 0, false, false);
             LogDisplayTransition();
             RaiseDisplayStatusChanged();
+            ResetRates();
             _qualityScore = -1;
             _smoothedQualityScore = null;
             Log("ERROR: the core died (" + reason + "). Restoring the system proxy and showing a clear error — not silently staying disconnected.");

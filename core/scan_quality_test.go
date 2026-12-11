@@ -3,6 +3,8 @@ package core
 import (
 	"crypto/ed25519"
 	"crypto/rand"
+	"net"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -133,5 +135,41 @@ func TestTunnelAddDiscoveryCandidatesStagedWithoutClient(t *testing.T) {
 	tun.AddDiscoveryCandidates("8.8.8.8:53, 9.9.9.9:53")
 	if got := tun.discoveryCandidates; len(got) != 3 || got[2] != "9.9.9.9:53" {
 		t.Fatalf("discoveryCandidates after re-feed = %v, want [1.1.1.1:53 8.8.8.8:53 9.9.9.9:53]", got)
+	}
+}
+
+func TestLiveRTTMsMedianOfLivePaths(t *testing.T) {
+	paths := []soar.PathStat{
+		{Verified: true, RTT: 700 * time.Millisecond},
+		{Verified: true, RTT: 500 * time.Millisecond},
+		{Verified: true, RTT: 900 * time.Millisecond},
+		{Verified: true, Suspended: true, RTT: 100 * time.Millisecond},
+		{Verified: false, RTT: 50 * time.Millisecond},
+		{Verified: true, RTT: 0},
+	}
+	if got := liveRTTMs(paths); got != 700 {
+		t.Fatalf("liveRTTMs = %d, want median 700", got)
+	}
+	if got := liveRTTMs(nil); got != 0 {
+		t.Fatalf("liveRTTMs(nil) = %d, want 0", got)
+	}
+	// The value must move when path RTTs move (not frozen).
+	paths[0].RTT = 300 * time.Millisecond
+	if got := liveRTTMs(paths); got != 500 {
+		t.Fatalf("liveRTTMs after change = %d, want 500", got)
+	}
+}
+
+func TestCountingConnCloseRunsOnCloseOnce(t *testing.T) {
+	var open atomic.Int64
+	open.Add(1)
+	client, server := net.Pipe()
+	defer server.Close()
+	c := &countingConn{Conn: client, up: &atomic.Int64{}, down: &atomic.Int64{},
+		onClose: func() { open.Add(-1) }}
+	_ = c.Close()
+	_ = c.Close()
+	if got := open.Load(); got != 0 {
+		t.Fatalf("open streams after double Close = %d, want 0", got)
 	}
 }
