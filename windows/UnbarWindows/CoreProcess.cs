@@ -27,7 +27,7 @@ namespace UnbarWindows
         private const int ReadyTimeoutMs = 10000;
 
         // Job Object: kill the child when the job (our process) closes.
-        private const uint JobObjectBasicLimitInformation = 2;
+        private const uint JobObjectBasicLimitInformationClass = 2;
         private const uint JobObjectLimitKillOnJobClose = 0x2000;
 
         [StructLayout(LayoutKind.Sequential)]
@@ -177,7 +177,7 @@ namespace UnbarWindows
                         LimitFlags = JobObjectLimitKillOnJobClose
                     };
                     uint size = (uint)Marshal.SizeOf(typeof(JobObjectBasicLimitInformation));
-                    if (SetInformationJobObject(job, JobObjectBasicLimitInformation, ref limits, size))
+                    if (SetInformationJobObject(job, JobObjectBasicLimitInformationClass, ref limits, size))
                     {
                         if (!AssignProcessToJobObject(job, process.Handle))
                         {

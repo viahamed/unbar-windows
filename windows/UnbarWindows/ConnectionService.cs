@@ -42,7 +42,7 @@ namespace UnbarWindows
         private double? _smoothedQualityScore;
         public int QualityScore { get { return _qualityScore; } }
 
-        public event EventHandler<StatusInfo> StatusUpdated;
+        public event EventHandler<ControlApiClient.StatusInfo> StatusUpdated;
         public event EventHandler<string> LogLine;
         public event EventHandler<string> CoreDied;
         public event EventHandler<bool> ConnectionChanged;
