@@ -12,7 +12,7 @@
   DPAPI per-user settings), even when installed for all users.
 -->
 <assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
-  <assemblyIdentity version="1.0.5.1" name="UnbarWindows.app" />
+  <assemblyIdentity version="1.0.5.0" name="UnbarWindows.app" />
   <trustInfo xmlns="urn:schemas-microsoft-com:asm.v2">
     <security>
       <requestedPrivileges xmlns="urn:schemas-microsoft-com:asm.v3">

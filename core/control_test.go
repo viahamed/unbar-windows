@@ -88,8 +88,8 @@ func TestControlVersion(t *testing.T) {
 	if out["api"] != float64(1) {
 		t.Errorf("api = %v, want 1", out["api"])
 	}
-	if out["core"] != "1.0.5-beta1" {
-		t.Errorf("core = %v, want 1.0.5-beta1", out["core"])
+	if out["core"] != "1.0.5" {
+		t.Errorf("core = %v, want 1.0.5", out["core"])
 	}
 	if out["soar"] != "v0.2.6" {
 		t.Errorf("soar = %v, want v0.2.6", out["soar"])

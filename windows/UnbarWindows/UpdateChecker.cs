@@ -16,8 +16,8 @@ namespace UnbarWindows
     // system proxy (direct HTTPS) so it works even while disconnected.
     public static class UpdateChecker
     {
-        public const string CurrentVersion = "1.0.5-beta1";
-        private const string LatestReleaseUrl = "https://api.github.com/repos/viahamed/unbar/releases/latest";
+        public const string CurrentVersion = "1.0.5";
+        private const string LatestReleaseUrl = "https://api.github.com/repos/viahamed/unbar-windows/releases/latest";
 
         public sealed class CheckResult
         {

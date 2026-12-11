@@ -50,7 +50,7 @@
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
                         <StackPanel Grid.Column="0" Margin="6,12">
-                            <TextBlock x:Name="AppVersionText" Text="1.0.5-beta1" FontSize="{StaticResource Type15}" FontWeight="ExtraBold"
+                            <TextBlock x:Name="AppVersionText" Text="1.0.5" FontSize="{StaticResource Type15}" FontWeight="ExtraBold"
                                        Foreground="{DynamicResource TextBrush}" TextAlignment="Center" FlowDirection="LeftToRight" />
                             <TextBlock x:Name="AppStatLabel" Text="App" FontSize="{StaticResource Type11}"
                                        Foreground="{DynamicResource MutedBrush}" TextAlignment="Center" Margin="0,2,0,0" />
@@ -236,7 +236,7 @@
             <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource CardRadius}" Effect="{StaticResource CardShadow}" Padding="18">
                 <StackPanel>
                     <TextBlock x:Name="UpdatesTitleText" Text="Updates" FontSize="{StaticResource Type15}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" />
-                    <TextBlock x:Name="UpdatesSubText" Text="Check-only, with a download link; there is no automatic update. Current version is 1.0.5-beta1"
+                    <TextBlock x:Name="UpdatesSubText" Text="Check-only, with a download link; there is no automatic update. Current version is 1.0.5"
                                FontSize="{StaticResource Type13}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,6,0,10" />
                     <StackPanel Orientation="Horizontal">
                         <Button x:Name="CheckUpdatesButton" Content="Check for updates" Style="{StaticResource BlueButton}"

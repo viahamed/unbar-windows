@@ -90,7 +90,7 @@ namespace UnbarWindows.Pages
             HeroBand.Background = band;
         }
 
-        // "core: 1.0.5-beta1 (Soar v0.2.6, go-legacy-win7 ...)" → the
+        // "core: 1.0.5 (Soar v0.2.6, go-legacy-win7 ...)" → the
         // facts-strip value "v0.2.6". Falls back to the static value
         // when the core has not started or the format is unexpected.
         private static string CoreVersionFromLive()

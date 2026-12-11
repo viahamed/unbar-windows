@@ -1,5 +1,5 @@
 #define MyAppName "Unbar"
-#define MyAppVersion "1.0.5-beta1"
+#define MyAppVersion "1.0.5"
 #define MyAppPublisher "Break The Barriers"
 #define MyAppExeName "UnbarWindows.exe"
 
@@ -50,15 +50,15 @@ CloseApplications=yes
 CloseApplicationsFilter=*.exe
 RestartApplications=no
 OutputDir=..\dist-installer
-OutputBaseFilename=Unbar-Setup-1.0.5-beta1
+OutputBaseFilename=Unbar-Setup-1.0.5
 Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern
 SetupIconFile=..\windows\UnbarWindows\Assets\unbar.ico
 UninstallDisplayName={#MyAppName} {#MyAppVersion}
 UninstallDisplayIcon={app}\{#MyAppExeName}
-VersionInfoVersion=1.0.5.1
-VersionInfoProductVersion=1.0.5.1
+VersionInfoVersion=1.0.5.0
+VersionInfoProductVersion=1.0.5.0
 VersionInfoCompany={#MyAppPublisher}
 VersionInfoDescription=Unbar for Windows installer
 
