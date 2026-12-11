@@ -1,16 +1,22 @@
 using System;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
 
 namespace UnbarWindows.Dialogs
 {
-    // The Servers "Add" dialog, mirroring Android's Add sheet without
-    // QR in the add flow: first a choice of two cards — Import config (paste an
-    // unbar:// link or JSON; the caller then opens ImportDialog +
-    // ImportConfirmDialog, unchanged) and Subscription (enter a
+    // The Servers "Add" window (user correction 2026-12-11): the Add
+    // button stays in its place on the Servers page and opens this
+    // one window holding BOTH add modes, switched by chips —
+    // Import config (paste an unbar:// link or JSON, parsed here;
+    // the caller then shows ImportConfirmDialog with the
+    // fingerprint, unchanged) and Subscription (paste a
     // subscription link; several subscriptions can be added, each
-    // fetched and stored separately by AppState). Constructed with a
-    // StoredSubscription it opens straight on the subscription page
-    // to edit that subscription's URL (Android edit pencil).
+    // fetched and stored separately by AppState). Each mode has its
+    // own field and Paste button. No QR in the add flow.
+    // Constructed with a StoredSubscription it opens straight on
+    // the subscription mode, chips hidden, to edit that
+    // subscription's URL (Android edit pencil).
     public partial class AddDialog : Window
     {
         public enum Choice { None, Config, Subscription }
@@ -18,9 +24,13 @@ namespace UnbarWindows.Dialogs
         private readonly StoredSubscription _editSubscription;
         private bool _busy;
 
-        // Which card was picked; Subscription also means the fetch
+        // Which mode completed; Subscription also means the fetch
         // already ran and succeeded inside this dialog.
         public Choice ResultChoice { get; private set; }
+
+        // Set on a successful config parse; the caller confirms the
+        // fingerprint before anything is added.
+        public ServerConfig ParsedConfig { get; private set; }
 
         public AddDialog()
         {
@@ -28,20 +38,19 @@ namespace UnbarWindows.Dialogs
             FlowDirection = Strings.Direction;
             Title = Strings.Get("add_title");
             TitleText.Text = Strings.Get("add_title");
-            ConfigTitleText.Text = Strings.Get("add_import_t");
-            ConfigSubText.Text = Strings.Get("add_import_s");
-            SubCardTitleText.Text = Strings.Get("add_sub_t");
-            SubCardSubText.Text = Strings.Get("add_sub_s");
-            string chevron = Strings.IsPersian ? "‹" : "›";
-            ConfigChevron.Text = chevron;
-            SubChevron.Text = chevron;
-            ChoiceCancelButton.Content = Strings.Get("cancel");
-            BackButton.Content = (Strings.IsPersian ? "› " : "‹ ") + Strings.Get("back");
+            ConfigChip.Content = Strings.Get("add_import_t");
+            SubChip.Content = Strings.Get("add_sub_t");
+            ConfigHintText.Text = Strings.Get("add_import_s");
+            ConfigPasteButton.Content = Strings.Get("sub_paste");
+            ConfigCancelButton.Content = Strings.Get("cancel");
+            ConfigOkButton.Content = Strings.Get("add");
+            SubHintText.Text = Strings.Get("add_sub_s");
             SubUrlLabel.Text = Strings.Get("sub_url");
             SubNoteText.Text = Strings.Get("sub_https") + " " + Strings.Get("sub_fetch");
             PasteButton.Content = Strings.Get("sub_paste");
             SubCancelButton.Content = Strings.Get("cancel");
             SubOkButton.Content = Strings.Get("add");
+            ShowMode(subscription: false);
         }
 
         public AddDialog(StoredSubscription subscription) : this()
@@ -52,34 +61,79 @@ namespace UnbarWindows.Dialogs
             TitleText.Text = Strings.Get("sub_title");
             SubOkButton.Content = Strings.Get("save");
             SubUrlBox.Text = subscription.Url ?? string.Empty;
-            ShowSubscriptionPage();
-            BackButton.Visibility = Visibility.Collapsed;
-        }
-
-        private void ShowSubscriptionPage()
-        {
-            ChoicePanel.Visibility = Visibility.Collapsed;
-            SubPanel.Visibility = Visibility.Visible;
-            SubUrlBox.Focus();
+            ModeChips.Visibility = Visibility.Collapsed;
+            ShowMode(subscription: true);
             SubUrlBox.SelectAll();
         }
 
-        private void ConfigCardButton_Click(object sender, RoutedEventArgs e)
-        {
-            ResultChoice = Choice.Config;
-            DialogResult = true;
-        }
-
-        private void SubCardButton_Click(object sender, RoutedEventArgs e)
-        {
-            ShowSubscriptionPage();
-        }
-
-        private void BackButton_Click(object sender, RoutedEventArgs e)
+        private void ModeChip_Click(object sender, RoutedEventArgs e)
         {
             if (_busy) return;
-            SubPanel.Visibility = Visibility.Collapsed;
-            ChoicePanel.Visibility = Visibility.Visible;
+            var chip = sender as Button;
+            ShowMode(subscription: chip != null
+                && string.Equals(chip.Tag as string, "subscription", StringComparison.Ordinal));
+        }
+
+        private void ShowMode(bool subscription)
+        {
+            ConfigPanel.Visibility = subscription ? Visibility.Collapsed : Visibility.Visible;
+            SubPanel.Visibility = subscription ? Visibility.Visible : Visibility.Collapsed;
+            PaintChip(ConfigChip, !subscription);
+            PaintChip(SubChip, subscription);
+            if (subscription) SubUrlBox.Focus();
+            else ConfigInputBox.Focus();
+        }
+
+        // Same selected-chip painting as Settings (solid brand
+        // orange, white text, white check).
+        private static void PaintChip(Button chip, bool selected)
+        {
+            if (chip == null) return;
+            chip.Background = selected
+                ? (Brush)chip.FindResource("BrandOrange")
+                : Brushes.Transparent;
+            chip.BorderBrush = selected
+                ? (Brush)chip.FindResource("BrandOrange")
+                : (Brush)chip.FindResource("OutlineBrush");
+            chip.Foreground = selected ? Brushes.White : (Brush)chip.FindResource("TextBrush");
+            string label = chip.Content as string ?? string.Empty;
+            if (label.StartsWith("✓ ", StringComparison.Ordinal)) label = label.Substring(2);
+            chip.Content = selected ? "✓ " + label : label;
+        }
+
+        private void ConfigPasteButton_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                string pasted = Clipboard.GetText();
+                if (!string.IsNullOrWhiteSpace(pasted))
+                    ConfigInputBox.Text = pasted.Trim();
+            }
+            catch (Exception)
+            {
+                // Clipboard busy/unavailable: leave the field as is.
+            }
+            ConfigInputBox.Focus();
+        }
+
+        private void ConfigOkButton_Click(object sender, RoutedEventArgs e)
+        {
+            ServerConfig config;
+            try
+            {
+                config = ServerLink.Parse(ConfigInputBox.Text);
+            }
+            catch (Exception ex)
+            {
+                // Stay open and show the error; the input is never
+                // logged (it may hold a key).
+                ConfigErrorText.Text = Strings.F("import_fail", "e", ex.Message);
+                ConfigErrorText.Visibility = Visibility.Visible;
+                return;
+            }
+            ParsedConfig = config;
+            ResultChoice = Choice.Config;
+            DialogResult = true;
         }
 
         private void PasteButton_Click(object sender, RoutedEventArgs e)
@@ -94,6 +148,7 @@ namespace UnbarWindows.Dialogs
             {
                 // Clipboard busy/unavailable: leave the field as is.
             }
+            SubUrlBox.Focus();
         }
 
         private async void SubOkButton_Click(object sender, RoutedEventArgs e)
@@ -132,6 +187,8 @@ namespace UnbarWindows.Dialogs
             _busy = true;
             SubOkButton.IsEnabled = false;
             PasteButton.IsEnabled = false;
+            ConfigChip.IsEnabled = false;
+            SubChip.IsEnabled = false;
             SubErrorText.Visibility = Visibility.Collapsed;
             SubStatusText.Text = Strings.Get("sub_updating");
             SubStatusText.Visibility = Visibility.Visible;
@@ -156,6 +213,8 @@ namespace UnbarWindows.Dialogs
                 _busy = false;
                 SubOkButton.IsEnabled = true;
                 PasteButton.IsEnabled = true;
+                ConfigChip.IsEnabled = true;
+                SubChip.IsEnabled = true;
                 SubStatusText.Visibility = Visibility.Collapsed;
             }
         }

@@ -304,21 +304,20 @@ namespace UnbarWindows.Pages
 
         // ---- Toolbar ----
 
-        // Add opens the two-mode dialog (Android Add sheet, no QR in the add flow):
-        // Import config runs the existing import + fingerprint
-        // confirm; Subscription fetches and stores inside the dialog.
+        // Add stays in its place and opens one window with both
+        // modes (Import config / Subscription, each with Paste; no
+        // QR in the add flow). Config parses inside the dialog and
+        // then runs the fingerprint confirm; Subscription fetches
+        // and stores inside the dialog.
         private void AddButton_Click(object sender, RoutedEventArgs e)
         {
             var dialog = new AddDialog { Owner = Window.GetWindow(this) };
             bool? result = dialog.ShowDialog();
-            if (result == true && dialog.ResultChoice == AddDialog.Choice.Config)
+            if (result == true && dialog.ResultChoice == AddDialog.Choice.Config
+                && dialog.ParsedConfig != null)
             {
-                var import = new ImportDialog { Owner = Window.GetWindow(this) };
-                if (import.ShowDialog() == true && import.ParsedConfig != null)
-                {
-                    var confirm = new ImportConfirmDialog(import.ParsedConfig) { Owner = Window.GetWindow(this) };
-                    confirm.ShowDialog();
-                }
+                var confirm = new ImportConfirmDialog(dialog.ParsedConfig) { Owner = Window.GetWindow(this) };
+                confirm.ShowDialog();
             }
             Refresh();
         }

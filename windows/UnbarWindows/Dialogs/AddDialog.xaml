@@ -7,53 +7,35 @@
     <StackPanel Margin="16">
         <TextBlock x:Name="TitleText" Text="Add" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" />
 
-        <!-- Choice page: Add config / Subscription (Android Add sheet,
-             without QR in the add flow). -->
-        <StackPanel x:Name="ChoicePanel" Margin="0,12,0,0">
-            <Button x:Name="ConfigCardButton" Style="{StaticResource ListRowButton}" Click="ConfigCardButton_Click">
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <Border Grid.Column="0" Width="36" Height="36" CornerRadius="10" Background="{DynamicResource SurfaceVariantBrush}" VerticalAlignment="Center">
-                        <TextBlock Text="⧉" FontFamily="Segoe UI Symbol" FontSize="17" Foreground="{StaticResource BrandBlue}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                    </Border>
-                    <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
-                        <TextBlock x:Name="ConfigTitleText" Text="Import config" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" />
-                        <TextBlock x:Name="ConfigSubText" Text="Enter an unbar:// link, a pasted config, or JSON." FontSize="12" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,2,0,0" />
-                    </StackPanel>
-                    <TextBlock x:Name="ConfigChevron" Grid.Column="2" Text="›" FontSize="20" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="8,0,0,0" />
-                </Grid>
-            </Button>
-            <Button x:Name="SubCardButton" Style="{StaticResource ListRowButton}" Margin="0,4,0,0" Click="SubCardButton_Click">
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <Border Grid.Column="0" Width="36" Height="36" CornerRadius="10" Background="{DynamicResource SurfaceVariantBrush}" VerticalAlignment="Center">
-                        <TextBlock Text="≡" FontFamily="Segoe UI Symbol" FontSize="18" Foreground="{StaticResource BrandOrange}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                    </Border>
-                    <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
-                        <TextBlock x:Name="SubCardTitleText" Text="Subscription" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" />
-                        <TextBlock x:Name="SubCardSubText" Text="Add a subscription link to keep servers up to date." FontSize="12" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,2,0,0" />
-                    </StackPanel>
-                    <TextBlock x:Name="SubChevron" Grid.Column="2" Text="›" FontSize="20" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="8,0,0,0" />
-                </Grid>
-            </Button>
+        <!-- Mode switch: the two add modes live in this one window
+             (user correction 2026-12-11): Import config and
+             Subscription, each with its own field + Paste button.
+             No QR in the add flow. Hidden when editing an existing
+             subscription. -->
+        <StackPanel x:Name="ModeChips" Orientation="Horizontal" Margin="0,12,0,0">
+            <Button x:Name="ConfigChip" Content="Import config" Style="{StaticResource ChipButton}" Tag="config" Click="ModeChip_Click" />
+            <Button x:Name="SubChip" Content="Subscription" Style="{StaticResource ChipButton}" Tag="subscription" Margin="0" Click="ModeChip_Click" />
+        </StackPanel>
+
+        <!-- Config mode: paste an unbar:// link or a JSON config.
+             Parsed here; the caller shows the fingerprint confirm. -->
+        <StackPanel x:Name="ConfigPanel" Margin="0,12,0,0">
+            <TextBlock x:Name="ConfigHintText" Text="Enter an unbar:// link, a pasted config, or JSON." FontSize="13" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+            <TextBox x:Name="ConfigInputBox" Height="104" Margin="0,8,0,0" Padding="12,10" FontSize="12.5" FlowDirection="LeftToRight" VerticalContentAlignment="Top" TextWrapping="Wrap" AcceptsReturn="True"
+                     VerticalScrollBarVisibility="Auto" FontFamily="Consolas, ui-monospace, monospace" />
+            <TextBlock x:Name="ConfigErrorText" FontSize="12" FontWeight="Bold" Foreground="{StaticResource BrandOrange}" Margin="0,8,0,0" TextWrapping="Wrap" Visibility="Collapsed" />
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
-                <Button x:Name="ChoiceCancelButton" Content="Cancel" Style="{StaticResource OutlineButton}" Click="CancelButton_Click" />
+                <Button x:Name="ConfigPasteButton" Content="Paste" Style="{StaticResource OutlineButton}" Click="ConfigPasteButton_Click" />
+                <Button x:Name="ConfigCancelButton" Content="Cancel" Style="{StaticResource OutlineButton}" Click="CancelButton_Click" />
+                <Button x:Name="ConfigOkButton" Content="Add" Style="{StaticResource PrimaryButton}" Margin="0" Click="ConfigOkButton_Click" />
             </StackPanel>
         </StackPanel>
 
-        <!-- Subscription page: URL + Paste + Add/Save (Android
+        <!-- Subscription mode: URL + Paste + Add/Save (Android
              SubscriptionAddForm). Also used to edit an existing
              subscription's URL. -->
         <StackPanel x:Name="SubPanel" Margin="0,12,0,0" Visibility="Collapsed">
-            <Button x:Name="BackButton" Content="‹ Back" Style="{StaticResource OutlineButton}" HorizontalAlignment="Left" Click="BackButton_Click" />
+            <TextBlock x:Name="SubHintText" Text="Add a subscription link to keep servers up to date." FontSize="13" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
             <TextBlock x:Name="SubUrlLabel" Text="Subscription link" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,12,0,0" />
             <TextBox x:Name="SubUrlBox" MinHeight="44" Margin="0,4,0,0" Padding="12,10" FontSize="12.5" FlowDirection="LeftToRight"
                      VerticalContentAlignment="Center" FontFamily="Consolas, ui-monospace, monospace" />
@@ -63,7 +45,7 @@
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
                 <Button x:Name="PasteButton" Content="Paste" Style="{StaticResource OutlineButton}" Click="PasteButton_Click" />
                 <Button x:Name="SubCancelButton" Content="Cancel" Style="{StaticResource OutlineButton}" Click="CancelButton_Click" />
-                <Button x:Name="SubOkButton" Content="Add" Style="{StaticResource PrimaryButton}" Click="SubOkButton_Click" />
+                <Button x:Name="SubOkButton" Content="Add" Style="{StaticResource PrimaryButton}" Margin="0" Click="SubOkButton_Click" />
             </StackPanel>
         </StackPanel>
     </StackPanel>
