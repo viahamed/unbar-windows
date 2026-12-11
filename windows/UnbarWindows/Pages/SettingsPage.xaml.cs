@@ -12,6 +12,7 @@ using System.Text;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Microsoft.Win32;
@@ -84,8 +85,8 @@ namespace UnbarWindows.Pages
         private bool _syncingAuth;
         private bool _passwordRevealed;
         private bool _syncingPasswordReveal;
-        private readonly DispatcherTimer _passwordRevealTimer =
-            new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
+        private readonly DispatcherTimer _passwordRevealSafetyTimer =
+            new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
 
         public SettingsPage()
         {
@@ -97,7 +98,10 @@ namespace UnbarWindows.Pages
             ThemeManager.ThemeChanged += (sender, args) => Dispatcher.Invoke(PaintAllChips);
             _scanTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
             _scanTimer.Tick += async (sender, e) => { await PollScanOnceAsync().ConfigureAwait(false); };
-            _passwordRevealTimer.Tick += (sender, args) => HidePasswordReveal();
+            _passwordRevealSafetyTimer.Tick += (sender, args) => HidePasswordReveal();
+            ProxyPassTextBox.GotKeyboardFocus += ProxyPassTextBox_GotKeyboardFocus;
+            ProxyPassTextBox.LostKeyboardFocus += PasswordReveal_LostKeyboardFocus;
+            PassEyeButton.LostKeyboardFocus += PasswordReveal_LostKeyboardFocus;
             Loaded += OnLoaded;
             Unloaded += OnUnloaded;
             IsVisibleChanged += OnPageVisibleChanged;
@@ -128,7 +132,7 @@ namespace UnbarWindows.Pages
         {
             Dispatcher.Invoke(() =>
             {
-                if (!connected) HidePasswordReveal();
+                if (!connected) HidePasswordReveal(true);
                 if (!connected && _scanRunning) StopScanUi("Disconnected — the scan stopped.");
                 // Connection state changes the LAN note and the auth
                 // note (the "applies on the next connect" suffix).
@@ -140,8 +144,9 @@ namespace UnbarWindows.Pages
         public void Refresh()
         {
             // A refresh (page shown again, language/theme/settings
-            // change) never leaves the password revealed.
-            HidePasswordReveal();
+            // change) never leaves the password revealed. If the user
+            // was editing it, keep focus in the dotted field.
+            HidePasswordReveal(true);
             if (_state == null || _state.Settings == null) return;
             AppSettings s = _state.Settings;
 
@@ -462,11 +467,17 @@ namespace UnbarWindows.Pages
 
         // Show/Hide reveals the password in the same field (a
         // plain TextBox occupying the PasswordBox's exact slot —
-        // PasswordBox itself has no reveal), for five seconds
-        // only. No dialog. Pressing Hide, the timer, leaving the
-        // page, a refresh, disconnecting, or turning auth off all
-        // put the dots back and clear the plain-text copy. Auth
-        // off disables Show (UpdateAuthFields).
+        // PasswordBox itself has no reveal). No dialog. Typing a
+        // new password is dotted by default; after Show it stays
+        // visible while this field keeps keyboard focus, so the
+        // user can verify every character they type. It hides as
+        // soon as focus moves elsewhere. The one exception is the
+        // Hide button itself: focus may move there so it can be
+        // pressed, and a 30-second safety timer hides the password
+        // if the user then goes idle. Pressing Hide, leaving the
+        // page, a refresh, disconnecting, core death, or turning
+        // auth off also put the dots back and clear the plain-text
+        // copy. Auth off disables Show.
         private void PassEyeButton_Click(object sender, RoutedEventArgs e)
         {
             if (_passwordRevealed)
@@ -482,15 +493,45 @@ namespace UnbarWindows.Pages
             ProxyPassTextBox.Visibility = Visibility.Visible;
             _passwordRevealed = true;
             PassEyeButton.Content = Strings.Get("hide");
-            _passwordRevealTimer.Stop();
-            _passwordRevealTimer.Start();
+            _passwordRevealSafetyTimer.Stop();
             ProxyPassTextBox.Focus();
             ProxyPassTextBox.CaretIndex = ProxyPassTextBox.Text.Length;
+            // Focus normally lands in the revealed field, where there
+            // is deliberately no time limit. If it somehow does not,
+            // the safety timer still bounds the exposure.
+            if (!ProxyPassTextBox.IsKeyboardFocusWithin)
+                _passwordRevealSafetyTimer.Start();
         }
 
-        private void HidePasswordReveal()
+        private void ProxyPassTextBox_GotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
         {
-            _passwordRevealTimer.Stop();
+            // Back in the field: editing may continue without a
+            // time limit until focus leaves again.
+            _passwordRevealSafetyTimer.Stop();
+        }
+
+        private void PasswordReveal_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
+        {
+            if (!_passwordRevealed) return;
+            if (e.NewFocus == ProxyPassTextBox)
+            {
+                _passwordRevealSafetyTimer.Stop();
+                return;
+            }
+            if (e.NewFocus == PassEyeButton)
+            {
+                // Let the user press Hide. If they instead go idle
+                // with focus on that button, hide after 30 seconds.
+                _passwordRevealSafetyTimer.Stop();
+                _passwordRevealSafetyTimer.Start();
+                return;
+            }
+            HidePasswordReveal();
+        }
+
+        private void HidePasswordReveal(bool restoreFocus = false)
+        {
+            _passwordRevealSafetyTimer.Stop();
             if (!_passwordRevealed) return;
             bool hadFocus = ProxyPassTextBox.IsKeyboardFocusWithin;
             _syncingPasswordReveal = true;
@@ -505,12 +546,13 @@ namespace UnbarWindows.Pages
             ProxyPassBox.Visibility = Visibility.Visible;
             _passwordRevealed = false;
             PassEyeButton.Content = Strings.Get("show");
-            if (hadFocus && IsVisible) ProxyPassBox.Focus();
+            if (restoreFocus && hadFocus && IsVisible) ProxyPassBox.Focus();
         }
 
         private void ProxyPassTextBox_TextChanged(object sender, TextChangedEventArgs e)
         {
             if (_syncingPasswordReveal || !_passwordRevealed) return;
+            _passwordRevealSafetyTimer.Stop();
             _syncingPasswordReveal = true;
             try { ProxyPassBox.Password = ProxyPassTextBox.Text ?? string.Empty; }
             finally { _syncingPasswordReveal = false; }
