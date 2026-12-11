@@ -4,7 +4,10 @@ Graphical Windows version of [Unbar](https://github.com/viahamed/unbar), the DNS
 
 **Proxy-only / SOCKS-only. No VPN mode on any version.** Windows has no system tunnel, so there is no kill switch — this is an inherent limitation of proxy mode, not a bug. The app exposes a local SOCKS5 proxy (`127.0.0.1:1080`) and an HTTP proxy (`127.0.0.1:8080`) with a shared per-install password, and can set the Windows system proxy (WinINet) for apps that use it.
 
-- Windows 7 / 8 / 8.1 / 10 / 11, x64 + x86 only (no ARM64).
+- Windows 7 SP1 / 8.1 / 10 / 11, x64 + x86 only (no ARM64). Plain
+  Windows 8 cannot run it: .NET Framework 4.8 needs 8.1 or later.
+  The core is built with go-legacy-win7 so it starts on 7 / 8.1;
+  CI downloads the pinned toolchain and verifies its checksum.
 - Same blue (`#1A5BAA`) and orange (`#F7853A`) scheme as the Android app, Help & Guide included.
 - Window 1000×650.
 

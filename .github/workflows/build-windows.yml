@@ -22,24 +22,53 @@ jobs:
       - name: Build WPF UI (.NET Framework 4.8)
         run: msbuild windows/UnbarWindows/UnbarWindows.csproj /p:Configuration=Release /p:Platform=AnyCPU /m /nologo
 
-      - name: Setup Go
-        uses: actions/setup-go@v5
+      # The core MUST be built with go-legacy-win7, not stock Go: stock
+      # Go >= 1.21 stamps executables for Windows 10+, so the sidecar
+      # would not start on Windows 7 / 8 / 8.1 at all. Pinned release
+      # v1.27.4-1, checksum-verified against the published digest.
+      - name: Cache go-legacy-win7 toolchain
+        id: cache-legacy-go
+        uses: actions/cache@v4
         with:
-          go-version: '1.26'
+          path: ${{ runner.temp }}/go-legacy-win7
+          key: go-legacy-win7-1.27.4-1-windows_amd64-f8718d445d4a6559
+
+      - name: Download go-legacy-win7 1.27.4-1
+        if: steps.cache-legacy-go.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $url = 'https://github.com/thongtech/go-legacy-win7/releases/download/v1.27.4-1/go-legacy-win7-1.27.4-1.windows_amd64.zip'
+          $expected = 'f8718d445d4a65590027cca434f164d665a04ee2dde96d7a3dc0abad840b6c2d'
+          $zip = Join-Path $env:RUNNER_TEMP 'go-legacy-win7.zip'
+          Invoke-WebRequest -Uri $url -OutFile $zip
+          $actual = (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLowerInvariant()
+          if ($actual -ne $expected) {
+            throw "go-legacy-win7 checksum mismatch: $actual"
+          }
+          Expand-Archive -Path $zip -DestinationPath $env:RUNNER_TEMP -Force
 
       - name: Build Go sidecar (amd64)
         working-directory: core
+        shell: pwsh
         env:
           GOOS: windows
           GOARCH: amd64
-        run: go build -trimpath -o unbar-core.exe ./cmd/unbar-core
+        run: |
+          $go = Join-Path $env:RUNNER_TEMP 'go-legacy-win7\bin\go.exe'
+          & $go version
+          & $go build -trimpath -o unbar-core.exe ./cmd/unbar-core
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Build Go sidecar (386)
         working-directory: core
+        shell: pwsh
         env:
           GOOS: windows
           GOARCH: '386'
-        run: go build -trimpath -o unbar-core-386.exe ./cmd/unbar-core
+        run: |
+          $go = Join-Path $env:RUNNER_TEMP 'go-legacy-win7\bin\go.exe'
+          & $go build -trimpath -o unbar-core-386.exe ./cmd/unbar-core
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Package
         shell: pwsh
