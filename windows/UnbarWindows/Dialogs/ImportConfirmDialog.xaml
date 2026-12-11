@@ -41,7 +41,7 @@
                     </Grid.ColumnDefinitions>
                     <TextBlock x:Name="FpLabel" Grid.Column="0" Text="Fingerprint" FontSize="13" Foreground="{DynamicResource MutedBrush}" />
                     <TextBox Grid.Column="1" x:Name="FingerprintText" FontSize="12" Foreground="{DynamicResource TextBrush}"
-                             FontFamily="Consolas, ui-monospace, monospace" IsReadOnly="True" TextWrapping="Wrap"
+                             FontFamily="Consolas, ui-monospace, monospace" IsReadOnly="True" TextWrapping="Wrap" FlowDirection="LeftToRight" VerticalContentAlignment="Top"
                              BorderThickness="0" Background="Transparent" />
                 </Grid>
             </StackPanel>

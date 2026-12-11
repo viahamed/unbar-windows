@@ -8,7 +8,7 @@
             <TextBlock x:Name="OffNoteText" Text="Logging is off. Turn it on in Settings → Appearance to keep a log file. Lines from this session are still shown below." FontSize="13" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,12" Visibility="Collapsed" />
             <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="16" Padding="16">
                 <StackPanel>
-                    <TextBox x:Name="LogBox" Height="380" IsReadOnly="True" FontFamily="Consolas, ui-monospace, monospace" FontSize="12" AcceptsReturn="True" TextWrapping="NoWrap" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" BorderThickness="0" Background="Transparent" />
+                    <TextBox x:Name="LogBox" Height="380" IsReadOnly="True" FontFamily="Consolas, ui-monospace, monospace" FontSize="12" FlowDirection="LeftToRight" VerticalContentAlignment="Top" AcceptsReturn="True" TextWrapping="NoWrap" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" BorderThickness="0" Background="Transparent" />
                     <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
                         <Button x:Name="CopyButton" Content="Copy" Style="{StaticResource OutlineButton}" Click="CopyButton_Click" />
                         <Button x:Name="ClearButton" Content="Clear" Style="{StaticResource OutlineButton}" Click="ClearButton_Click" />

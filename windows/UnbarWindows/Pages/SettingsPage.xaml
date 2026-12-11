@@ -14,8 +14,8 @@
                     <StackPanel>
                         <StackPanel Orientation="Horizontal">
                             <TextBlock x:Name="ProxySectionTitle" Text="Local proxy" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" />
-                            <Border CornerRadius="8" Background="{DynamicResource SurfaceVariantBrush}" Padding="8,4" Margin="12,0,0,0" VerticalAlignment="Center">
-                                <TextBlock Text="SOCKS" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource MutedBrush}" />
+                            <Border CornerRadius="8" Background="{StaticResource BrandOrange}" Padding="10,3" Margin="12,0,0,0" VerticalAlignment="Center">
+                                <TextBlock Text="SOCKS" FontSize="11.5" FontWeight="Bold" Foreground="White" FlowDirection="LeftToRight" VerticalAlignment="Center" />
                             </Border>
                         </StackPanel>
                         <Grid Margin="0,12,0,0">
@@ -25,11 +25,11 @@
                             </Grid.ColumnDefinitions>
                             <StackPanel Grid.Column="0" Margin="0,0,8,0">
                                 <TextBlock x:Name="SocksPortLabel" Text="SOCKS port" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,4" />
-                                <TextBox x:Name="SocksPortBox" Height="30" FontFamily="Consolas, ui-monospace, monospace" LostFocus="PortBox_LostFocus" />
+                                <TextBox x:Name="SocksPortBox" Width="76" Height="36" Padding="8,4" FontSize="13" FlowDirection="LeftToRight" HorizontalAlignment="Left" FontFamily="Consolas, ui-monospace, monospace" TextAlignment="Center" VerticalContentAlignment="Center" LostFocus="PortBox_LostFocus" />
                             </StackPanel>
                             <StackPanel Grid.Column="1" Margin="8,0,0,0">
                                 <TextBlock x:Name="HttpPortLabel" Text="HTTP port" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,4" />
-                                <TextBox x:Name="HttpPortBox" Height="30" FontFamily="Consolas, ui-monospace, monospace" LostFocus="PortBox_LostFocus" />
+                                <TextBox x:Name="HttpPortBox" Width="76" Height="36" Padding="8,4" FontSize="13" FlowDirection="LeftToRight" HorizontalAlignment="Left" FontFamily="Consolas, ui-monospace, monospace" TextAlignment="Center" VerticalContentAlignment="Center" LostFocus="PortBox_LostFocus" />
                             </StackPanel>
                         </Grid>
                         <CheckBox x:Name="AuthSwitch" Content="Require a username and password for the proxy" FontSize="13" Foreground="{DynamicResource TextBrush}" Margin="0,12,0,0" Checked="AuthSwitch_Changed" Unchecked="AuthSwitch_Changed" />
@@ -41,7 +41,7 @@
                             </Grid.ColumnDefinitions>
                             <StackPanel Grid.Column="0" Margin="0,0,8,0">
                                 <TextBlock x:Name="ProxyUserLabel" Text="Proxy username" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,4" />
-                                <TextBox x:Name="ProxyUserBox" Height="30" FontFamily="Consolas, ui-monospace, monospace" TextChanged="CredsBox_TextChanged" />
+                                <TextBox x:Name="ProxyUserBox" Height="40" Padding="12,10" FontSize="12.5" FlowDirection="LeftToRight" FontFamily="Consolas, ui-monospace, monospace" TextChanged="CredsBox_TextChanged" />
                             </StackPanel>
                             <StackPanel Grid.Column="1" Margin="0,0,8,0">
                                 <TextBlock x:Name="ProxyPassLabel" Text="Proxy password" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,4" />
@@ -50,11 +50,11 @@
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
-                                    <PasswordBox x:Name="ProxyPassBox" Grid.Column="0" Height="30" FontFamily="Consolas, ui-monospace, monospace" PasswordChanged="CredsBox_PasswordChanged" />
+                                    <PasswordBox x:Name="ProxyPassBox" Grid.Column="0" Height="40" Padding="12,10" FontSize="12.5" FlowDirection="LeftToRight" FontFamily="Consolas, ui-monospace, monospace" PasswordChanged="CredsBox_PasswordChanged" />
                                     <Button x:Name="PassEyeButton" Grid.Column="1" Content="Show" Style="{StaticResource OutlineButton}" Padding="9,2" MinHeight="26" FontSize="11" Margin="8,0,0,0" VerticalAlignment="Center" Click="PassEyeButton_Click" />
                                 </Grid>
                             </StackPanel>
-                            <Button Grid.Column="2" x:Name="CredsSaveButton" Content="Save" Style="{StaticResource PrimaryButton}" Padding="18,5" MinHeight="30" FontSize="12.5" Margin="0" VerticalAlignment="Bottom" IsEnabled="False" Click="CredsSaveButton_Click" />
+                            <Button Grid.Column="2" x:Name="CredsSaveButton" Content="Save" Style="{StaticResource PrimaryButton}" Padding="18,5" MinHeight="40" FontSize="12.5" Margin="0" VerticalAlignment="Bottom" IsEnabled="False" Click="CredsSaveButton_Click" />
                         </Grid>
                         <TextBlock x:Name="CredsNoteText" Text="The username and password protect both proxies. They are stored on this PC only (DPAPI) and are never empty. They apply on the next connect." FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,8,0,0" TextWrapping="Wrap" />
                         <CheckBox x:Name="LanSwitch" Content="Allow connections from the local network (LAN)" FontSize="13" Foreground="{DynamicResource TextBrush}" Margin="0,12,0,0" Checked="LanSwitch_Changed" Unchecked="LanSwitch_Changed" />
@@ -118,7 +118,7 @@
                         <TextBlock x:Name="ResModeNoteText" Text="Built-in: the resolvers bundled with the app." FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
                         <StackPanel x:Name="CustomListPanel" Visibility="Collapsed" Margin="0,12,0,0">
                             <TextBlock x:Name="CustomListLabel" Text="Custom resolver list" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,4" />
-                            <TextBox x:Name="CustomBox" Height="80" FontFamily="Consolas, ui-monospace, monospace" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" TextChanged="CustomBox_TextChanged" LostFocus="CustomBox_LostFocus" />
+                            <TextBox x:Name="CustomBox" Height="104" Padding="12,10" FontSize="12.5" FlowDirection="LeftToRight" VerticalContentAlignment="Top" FontFamily="Consolas, ui-monospace, monospace" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" TextChanged="CustomBox_TextChanged" LostFocus="CustomBox_LostFocus" />
                             <TextBlock x:Name="CustomCheckText" Text="" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
                             <TextBlock x:Name="CustomHintText" Text="One address per line, or comma-separated. Each entry is an IP, optionally with :port (default 53). Invalid entries are dropped on save." FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
                         </StackPanel>
@@ -210,7 +210,7 @@
                         <TextBlock x:Name="GeoStatusText" Text="" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
                         <TextBlock x:Name="GeoNoteText" Text="The lists are not bundled, so the app stays small: they download through the tunnel after the first connect, and update only with this button." FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
                         <TextBlock x:Name="BypassListLabel" Text="Custom bypass list" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,12,0,4" />
-                        <TextBox x:Name="BypassBox" Height="52" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" LostFocus="BypassBox_LostFocus" />
+                        <TextBox x:Name="BypassBox" Height="68" Padding="12,10" FontSize="14" VerticalContentAlignment="Top" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" LostFocus="BypassBox_LostFocus" />
                         <TextBlock x:Name="BypassHintText" Text="One domain or IP per line; these always go direct. A single label such as “com” would match all of .com — do not use one." FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
                         <TextBlock x:Name="BwTitleText" Text="Bandwidth caps (KB/s)" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,12,0,4" />
                         <Grid>
@@ -220,11 +220,11 @@
                             </Grid.ColumnDefinitions>
                             <StackPanel Grid.Column="0" Margin="0,0,8,0">
                                 <TextBlock x:Name="BwDownLabel" Text="Download cap" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,4" />
-                                <TextBox x:Name="BwDownBox" Height="30" FontFamily="Consolas, ui-monospace, monospace" LostFocus="BandwidthBox_LostFocus" />
+                                <TextBox x:Name="BwDownBox" Height="40" Padding="12,10" FontSize="12.5" FlowDirection="LeftToRight" FontFamily="Consolas, ui-monospace, monospace" LostFocus="BandwidthBox_LostFocus" />
                             </StackPanel>
                             <StackPanel Grid.Column="1" Margin="8,0,0,0">
                                 <TextBlock x:Name="BwUpLabel" Text="Upload cap" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,4" />
-                                <TextBox x:Name="BwUpBox" Height="30" FontFamily="Consolas, ui-monospace, monospace" LostFocus="BandwidthBox_LostFocus" />
+                                <TextBox x:Name="BwUpBox" Height="40" Padding="12,10" FontSize="12.5" FlowDirection="LeftToRight" FontFamily="Consolas, ui-monospace, monospace" LostFocus="BandwidthBox_LostFocus" />
                             </StackPanel>
                         </Grid>
                         <TextBlock x:Name="BwNoteText" Text="Zero means unlimited." FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />

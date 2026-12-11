@@ -28,7 +28,7 @@
                     <CheckBox x:Name="BypassSwitch" Content="Iran geo bypass (Iranian sites &amp; IPs)" FontSize="13" Foreground="{DynamicResource TextBrush}" Margin="0,12,0,0" Checked="BypassSwitch_Changed" Unchecked="BypassSwitch_Changed" />
                     <TextBlock x:Name="BypassNoteText" Text="Off by default. When on, .ir domains, Iranian IP ranges and a large list of Iranian sites outside .ir connect directly and your real IP is visible to them. If the direct connection fails within 5 seconds, it falls back to the tunnel." FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
                     <TextBlock x:Name="BypassListLabel" Text="Custom bypass list" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,12,0,4" />
-                    <TextBox x:Name="BypassBox" Height="80" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" LostFocus="BypassBox_LostFocus" />
+                    <TextBox x:Name="BypassBox" Height="68" Padding="12,10" FontSize="14" VerticalContentAlignment="Top" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" LostFocus="BypassBox_LostFocus" />
                     <TextBlock x:Name="BypassHintText" Text="One domain or IP per line; these always go direct. A single label such as “com” would match all of .com — do not use one." FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
                 </StackPanel>
             </Border>

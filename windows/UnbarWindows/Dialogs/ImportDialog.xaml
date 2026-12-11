@@ -10,7 +10,7 @@
         <!-- Import mode: paste an unbar:// link or a JSON config. -->
         <StackPanel x:Name="ImportPanel" Margin="0,12,0,0">
             <TextBlock x:Name="HintText" Text="Paste an unbar:// link or a JSON config. The link is parsed here and never stored or logged." FontSize="13" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
-            <TextBox x:Name="InputBox" Height="110" Margin="0,8,0,0" TextWrapping="Wrap" AcceptsReturn="True"
+            <TextBox x:Name="InputBox" Height="104" Margin="0,8,0,0" Padding="12,10" FontSize="12.5" FlowDirection="LeftToRight" VerticalContentAlignment="Top" TextWrapping="Wrap" AcceptsReturn="True"
                      VerticalScrollBarVisibility="Auto" FontFamily="Consolas, ui-monospace, monospace" />
             <TextBlock x:Name="ErrorText" FontSize="12" FontWeight="Bold" Foreground="{StaticResource BrandOrange}" Margin="0,8,0,0" TextWrapping="Wrap" Visibility="Collapsed" />
         </StackPanel>
@@ -18,11 +18,11 @@
         <!-- Edit mode: name / zone / public key fields for an existing server. -->
         <StackPanel x:Name="EditPanel" Margin="0,12,0,0" Visibility="Collapsed">
             <TextBlock x:Name="NameLabel" Text="Server name" FontSize="12" Foreground="{DynamicResource MutedBrush}" />
-            <TextBox x:Name="NameBox" Height="30" Margin="0,4,0,8" VerticalContentAlignment="Center" />
+            <TextBox x:Name="NameBox" Height="44" Margin="0,4,0,8" Padding="12,10" FontSize="14" VerticalContentAlignment="Center" />
             <TextBlock x:Name="ZoneLabel" Text="Zone" FontSize="12" Foreground="{DynamicResource MutedBrush}" />
-            <TextBox x:Name="ZoneBox" Height="30" Margin="0,4,0,8" VerticalContentAlignment="Center" FontFamily="Consolas, ui-monospace, monospace" />
+            <TextBox x:Name="ZoneBox" Height="40" Margin="0,4,0,8" Padding="12,10" FontSize="12.5" FlowDirection="LeftToRight" VerticalContentAlignment="Center" FontFamily="Consolas, ui-monospace, monospace" />
             <TextBlock x:Name="PubkeyLabel" Text="Public key" FontSize="12" Foreground="{DynamicResource MutedBrush}" />
-            <TextBox x:Name="PubkeyBox" Height="60" Margin="0,4,0,0" TextWrapping="Wrap" AcceptsReturn="True"
+            <TextBox x:Name="PubkeyBox" Height="64" Margin="0,4,0,0" Padding="12,10" FontSize="12.5" FlowDirection="LeftToRight" VerticalContentAlignment="Top" TextWrapping="Wrap" AcceptsReturn="True"
                      VerticalScrollBarVisibility="Auto" FontFamily="Consolas, ui-monospace, monospace" />
             <TextBlock x:Name="EditErrorText" FontSize="12" FontWeight="Bold" Foreground="{StaticResource BrandOrange}" Margin="0,8,0,0" TextWrapping="Wrap" Visibility="Collapsed" />
         </StackPanel>

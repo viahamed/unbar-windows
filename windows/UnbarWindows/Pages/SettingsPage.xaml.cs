@@ -955,11 +955,11 @@ namespace UnbarWindows.Pages
                 {
                     CornerRadius = new CornerRadius(8),
                     Background = tagBg,
-                    Padding = new Thickness(6, 1, 6, 1),
+                    Padding = new Thickness(7, 1, 7, 1),
                     Margin = new Thickness(8, 0, 8, 0),
                     VerticalAlignment = VerticalAlignment.Center
                 };
-                tagBorder.Child = new TextBlock { Text = tag, FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = tagFg };
+                tagBorder.Child = new TextBlock { Text = tag, FontSize = 11, FontWeight = FontWeights.Bold, Foreground = tagFg, FlowDirection = FlowDirection.LeftToRight, VerticalAlignment = VerticalAlignment.Center };
                 Grid.SetColumn(tagBorder, 1);
                 grid.Children.Add(tagBorder);
             }

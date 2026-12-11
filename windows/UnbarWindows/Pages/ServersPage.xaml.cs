@@ -152,14 +152,14 @@ namespace UnbarWindows.Pages
             {
                 Background = (Brush)FindResource("SurfaceVariantBrush"),
                 CornerRadius = new CornerRadius(6),
-                Padding = new Thickness(6, 3, 6, 3),
+                Padding = new Thickness(8, 2, 8, 2),
                 Margin = new Thickness(8, 0, 0, 0),
                 VerticalAlignment = VerticalAlignment.Center
             };
             countryBadge.Child = new TextBlock
             {
                 Text = string.IsNullOrWhiteSpace(server.Country) ? "IR" : server.Country.ToUpperInvariant(),
-                FontSize = 12, FontWeight = FontWeights.Bold, Foreground = (Brush)FindResource("MutedBrush")
+                FontSize = 11, FontWeight = FontWeights.Bold, Foreground = (Brush)FindResource("TextBrush"), FlowDirection = FlowDirection.LeftToRight, VerticalAlignment = VerticalAlignment.Center
             };
             Grid.SetColumn(countryBadge, 1);
             header.Children.Add(countryBadge);
@@ -186,13 +186,13 @@ namespace UnbarWindows.Pages
                 {
                     Background = (Brush)FindResource("BrandOrange"),
                     CornerRadius = new CornerRadius(6),
-                    Padding = new Thickness(6, 2, 6, 2),
+                    Padding = new Thickness(8, 2, 8, 2),
                     Margin = new Thickness(8, 0, 0, 0),
                     VerticalAlignment = VerticalAlignment.Center
                 };
                 subBadge.Child = new TextBlock
                 {
-                    Text = Strings.Get("sub_badge"), FontSize = 11, FontWeight = FontWeights.Bold, Foreground = Brushes.White
+                    Text = Strings.Get("sub_badge"), FontSize = 11, FontWeight = FontWeights.Bold, Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center
                 };
                 Grid.SetColumn(subBadge, 3);
                 header.Children.Add(subBadge);
@@ -201,15 +201,18 @@ namespace UnbarWindows.Pages
             var latencyPill = new Border
             {
                 Background = (Brush)FindResource("SurfaceVariantBrush"),
-                CornerRadius = new CornerRadius(8),
-                Padding = new Thickness(8, 4, 8, 4),
+                CornerRadius = new CornerRadius(12),
+                Padding = new Thickness(10, 4, 10, 4),
+                MinWidth = 52,
+                MinHeight = 24,
                 Margin = new Thickness(8, 0, 0, 0),
                 VerticalAlignment = VerticalAlignment.Center
             };
             latencyPill.Child = new TextBlock
             {
                 Text = server.LatencyMs < 0 ? Strings.Get("untested") : Strings.FaNum(server.LatencyMs.ToString(System.Globalization.CultureInfo.InvariantCulture)) + " ms",
-                FontSize = 12, FontWeight = FontWeights.Bold,
+                FontSize = 13.5, FontWeight = FontWeights.ExtraBold, FlowDirection = FlowDirection.LeftToRight,
+                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
                 Foreground = server.LatencyMs < 0 ? (Brush)FindResource("MutedBrush") : (Brush)FindResource("TextBrush")
             };
             Grid.SetColumn(latencyPill, 4);

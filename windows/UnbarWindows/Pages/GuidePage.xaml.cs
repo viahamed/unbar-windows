@@ -544,6 +544,9 @@ namespace UnbarWindows.Pages
                                 Foreground = (Brush)FindResource("BrandBlue"),
                                 Background = Brushes.Transparent,
                                 BorderThickness = new Thickness(0),
+                                Padding = new Thickness(0),
+                                FlowDirection = FlowDirection.LeftToRight,
+                                VerticalContentAlignment = VerticalAlignment.Center,
                                 VerticalAlignment = VerticalAlignment.Center
                             };
                             var copy = new Button

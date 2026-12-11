@@ -87,6 +87,7 @@ namespace UnbarWindows
                 SetBrush(app.Resources, "SurfaceBrush", Surface);
                 SetBrush(app.Resources, "SurfaceVariantBrush", SurfaceVariant);
                 SetBrush(app.Resources, "SurfaceLowBrush", SurfaceLow);
+                SetBrush(app.Resources, "PrimaryBrush", ColorFrom(dark ? "#6E9FDB" : "#1A5BAA"));
                 SetBrush(app.Resources, "TextBrush", Text);
                 SetBrush(app.Resources, "MutedBrush", Muted);
                 SetBrush(app.Resources, "OutlineBrush", Outline);

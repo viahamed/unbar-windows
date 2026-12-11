@@ -10,7 +10,7 @@
 
             <!-- Search: filters the topic list as you type. -->
             <TextBlock x:Name="SearchLabelText" Text="Search the guide…" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,4" />
-            <TextBox x:Name="SearchBox" FontSize="13" Padding="10,7" Margin="0,0,0,12"
+            <TextBox x:Name="SearchBox" Style="{StaticResource SearchTextBox}" Height="48" Margin="0,0,0,12"
                      TextChanged="SearchBox_TextChanged" />
 
             <!-- Quick start: three steps to connect. -->
@@ -97,8 +97,8 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <TextBox Grid.Column="0" x:Name="SupportWebsiteBox" Text="https://unbar.cc/support.html"
-                                 IsReadOnly="True" FontSize="13" Foreground="{DynamicResource TextBrush}"
-                                 Background="Transparent" BorderThickness="0" VerticalAlignment="Center" />
+                                 IsReadOnly="True" FontSize="13" Foreground="{DynamicResource TextBrush}" FlowDirection="LeftToRight"
+                                 Background="Transparent" BorderThickness="0" VerticalContentAlignment="Center" VerticalAlignment="Center" />
                         <Button Grid.Column="1" x:Name="CopySupportButton" Content="Copy" Style="{StaticResource OutlineButton}"
                                 Tag="https://unbar.cc/support.html" Click="CopyLinkButton_Click" VerticalAlignment="Center" />
                     </Grid>
@@ -108,8 +108,8 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <TextBox Grid.Column="0" x:Name="ChannelBox" Text="https://t.me/Unbarapp"
-                                 IsReadOnly="True" FontSize="13" Foreground="{DynamicResource TextBrush}"
-                                 Background="Transparent" BorderThickness="0" VerticalAlignment="Center" />
+                                 IsReadOnly="True" FontSize="13" Foreground="{DynamicResource TextBrush}" FlowDirection="LeftToRight"
+                                 Background="Transparent" BorderThickness="0" VerticalContentAlignment="Center" VerticalAlignment="Center" />
                         <Button Grid.Column="1" x:Name="CopyChannelButton" Content="Copy" Style="{StaticResource OutlineButton}"
                                 Tag="https://t.me/Unbarapp" Click="CopyLinkButton_Click" VerticalAlignment="Center" />
                     </Grid>
