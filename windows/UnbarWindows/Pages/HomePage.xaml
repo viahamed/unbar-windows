@@ -8,7 +8,7 @@
                  + honest status tag. No separate status text: the tag alone
                  carries the status. The grid is fixed LTR so the tag stays
                  at the physical right in both FA and EN (F1 tag rule). -->
-            <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="16" Padding="14,12" Margin="0,0,0,12">
+            <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource CardRadius}" Effect="{StaticResource CardShadow}" Padding="14,12" Margin="0,0,0,12">
                 <Grid FlowDirection="LeftToRight">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
@@ -31,7 +31,7 @@
             </Border>
 
             <!-- No-server prompt (only when there is no server at all). -->
-            <Border x:Name="NoServerPrompt" Background="{DynamicResource SurfaceBrush}" CornerRadius="16" Padding="16" Margin="0,0,0,12" Visibility="Collapsed">
+            <Border x:Name="NoServerPrompt" Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource CardRadius}" Effect="{StaticResource CardShadow}" Padding="16" Margin="0,0,0,12" Visibility="Collapsed">
                 <StackPanel Orientation="Horizontal">
                     <TextBlock x:Name="NoServerText" Text="No server yet — add one to connect." FontSize="14" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
                     <Button x:Name="NoServerAddButton" Content="Add server" Style="{StaticResource PrimaryButton}" Margin="16,0,0,0" Click="AddServerButton_Click" />
@@ -45,7 +45,7 @@
                  Ports are editable only in Settings; no port fields
                  here. The long credentials note is gone; the note
                  line shows only when authentication is off. -->
-            <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="16" Padding="16" Margin="0,0,0,12">
+            <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource CardRadius}" Effect="{StaticResource CardShadow}" Padding="16" Margin="0,0,0,12">
                 <StackPanel>
                     <StackPanel Orientation="Horizontal">
                         <TextBlock x:Name="ProxyCardTitle" Text="Local proxy" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
@@ -131,7 +131,7 @@
                  "123 ms"); Streams / Active resolvers are plain
                  numbers. Quality is a five-segment bar (Android
                  QualityStatCard, no shield icon, no word, no number). -->
-            <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="16" Padding="16" Margin="0,0,0,12">
+            <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource CardRadius}" Effect="{StaticResource CardShadow}" Padding="16" Margin="0,0,0,12">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" />
@@ -175,7 +175,7 @@
             <!-- Scan card (compact, Home): title + UDP/UDP+TCP chips + Scan/Stop/Pause.
                  No stage timeline and no saved-resolver list here — the full
                  3-stage scan lives in Settings only. -->
-            <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="16" Padding="16" Margin="0,0,0,12">
+            <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource CardRadius}" Effect="{StaticResource CardShadow}" Padding="16" Margin="0,0,0,12">
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock x:Name="ScanCardTitle" Text="Resolvers" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
                     <Button x:Name="ScanUdpChip" Content="UDP" Style="{StaticResource ChipButton}" Padding="14,7" MinHeight="34" FontSize="13.5" Margin="16,0,8,0" VerticalAlignment="Center" Click="ScanChip_Click" Tag="udp" />

@@ -2,6 +2,7 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="clr-namespace:UnbarWindows"
+             xmlns:presentation="http://schemas.microsoft.com/winfx/2006/xaml/presentation/options"
              StartupUri="MainWindow.xaml">
     <Application.Resources>
         <!-- Pill corner radius = half the button's actual height.
@@ -74,6 +75,24 @@
              ThemeManager swaps it with the rest of the palette. -->
         <SolidColorBrush x:Key="PrimaryBrush" Color="#1A5BAA" />
 
+        <!-- Option 7 (user decision 2026-12-11): soft card shadow +
+             ONE uniform card corner radius everywhere, and keyboard
+             focus shown as a soft brand-blue shadow glow instead of
+             a focus ring (option 1's ring was rejected in favour of
+             this shadow state). Effects are frozen/shared and the
+             blur is modest so scrolling stays smooth. The card
+             shadow is a neutral dark wash that reads on both the
+             light and the dark surface; the focus glow is brand
+             blue at zero depth so it halos the focused element. -->
+        <CornerRadius x:Key="CardRadius">16</CornerRadius>
+        <DropShadowEffect x:Key="CardShadow" presentation:Freeze="True"
+                          Color="#172338" BlurRadius="16" ShadowDepth="2"
+                          Direction="270" Opacity="0.14"
+                          RenderingBias="Performance" />
+        <DropShadowEffect x:Key="FocusShadow" presentation:Freeze="True"
+                          Color="#1A5BAA" BlurRadius="14" ShadowDepth="0"
+                          Opacity="0.55" RenderingBias="Performance" />
+
         <!-- Theme-aware defaults for the stock controls. Local values in
              a page (e.g. Background="Transparent" on the address boxes)
              still win over these; they only fill in what a page leaves
@@ -84,8 +103,8 @@
         <!-- Input fields (preview .textfield / .cred-input / .port-in):
              transparent fill (never the big grey Windows box), 1.5px
              outline border, 8px corners, text vertically centred,
-             brand-blue border on focus, surface-low + muted when
-             disabled (auth-off credentials). The template Border only
+             soft brand-blue shadow glow on keyboard focus (no ring),
+             surface-low + muted when disabled (auth-off credentials). The template Border only
              carries the corner radius: Padding must NOT be bound on it,
              because the text editor inside PART_ContentHost already
              applies the control Padding (and VerticalContentAlignment)
@@ -101,6 +120,7 @@
              read-only address/log boxes) still win, and a borderless
              box drops the field padding via the trigger below. -->
         <Style TargetType="TextBox">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource OutlineBrush}" />
@@ -122,8 +142,8 @@
                                           VerticalScrollBarVisibility="{TemplateBinding VerticalScrollBarVisibility}" />
                         </Border>
                         <ControlTemplate.Triggers>
-                            <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Field" Property="BorderBrush" Value="{DynamicResource PrimaryBrush}" />
+                            <Trigger Property="local:FocusGlow.IsGlowing" Value="True">
+                                <Setter TargetName="Field" Property="Effect" Value="{StaticResource FocusShadow}" />
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter TargetName="Field" Property="Background" Value="{DynamicResource SurfaceLowBrush}" />
@@ -143,6 +163,7 @@
             </Style.Triggers>
         </Style>
         <Style TargetType="PasswordBox">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource OutlineBrush}" />
@@ -164,8 +185,8 @@
                                           VerticalScrollBarVisibility="Hidden" />
                         </Border>
                         <ControlTemplate.Triggers>
-                            <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Field" Property="BorderBrush" Value="{DynamicResource PrimaryBrush}" />
+                            <Trigger Property="local:FocusGlow.IsGlowing" Value="True">
+                                <Setter TargetName="Field" Property="Effect" Value="{StaticResource FocusShadow}" />
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter TargetName="Field" Property="Background" Value="{DynamicResource SurfaceLowBrush}" />
@@ -199,8 +220,8 @@
                                           VerticalScrollBarVisibility="{TemplateBinding VerticalScrollBarVisibility}" />
                         </Border>
                         <ControlTemplate.Triggers>
-                            <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Field" Property="BorderBrush" Value="{DynamicResource PrimaryBrush}" />
+                            <Trigger Property="local:FocusGlow.IsGlowing" Value="True">
+                                <Setter TargetName="Field" Property="Effect" Value="{StaticResource FocusShadow}" />
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter TargetName="Field" Property="Background" Value="{DynamicResource SurfaceLowBrush}" />
@@ -214,6 +235,7 @@
         <!-- No ComboBox is used anywhere in the app; these setters only
              keep a future one on-palette instead of stock grey. -->
         <Style TargetType="ComboBox">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource OutlineBrush}" />
@@ -222,22 +244,25 @@
             <Setter Property="Padding" Value="12,8" />
             <Setter Property="MinHeight" Value="40" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Style.Triggers>
+                <Trigger Property="local:FocusGlow.IsGlowing" Value="True">
+                    <Setter Property="Effect" Value="{StaticResource FocusShadow}" />
+                </Trigger>
+            </Style.Triggers>
         </Style>
         <Style TargetType="CheckBox">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Style.Triggers>
+                <Trigger Property="local:FocusGlow.IsGlowing" Value="True">
+                    <Setter Property="Effect" Value="{StaticResource FocusShadow}" />
+                </Trigger>
+            </Style.Triggers>
         </Style>
 
-        <!-- Flat surfaces, like the preview: no drop shadow anywhere.
-             Nothing in the app sets an Effect; these implicit styles
-             pin Effect to null so no theme/default chrome can add a
-             grey shadow wash to cards or rows. (The heavy grey
-             fringe in the beta 1 build was Windows bitmap-stretching
-             the DPI-unaware window; app.manifest now declares
-             PerMonitorV2 so it renders at the designed size.) -->
-        <Style TargetType="Border">
-            <Setter Property="Effect" Value="{x:Null}" />
-        </Style>
+        <!-- Cards carry the soft CardShadow above (option 7);
+             no implicit Border style pins Effect any more. -->
 
         <!-- Thin flat scrollbar (preview .view: 6px, outline thumb,
              no grey track) instead of the wide grey Windows default
@@ -299,6 +324,7 @@
              header): no chrome, hover tints the row. Not a pill — a row
              is a row, and the pill styles are for actions. -->
         <Style x:Key="LinkRowButton" TargetType="Button">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
@@ -313,6 +339,9 @@
                             <ContentPresenter Margin="0,-1,0,1" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
                         </Border>
                         <ControlTemplate.Triggers>
+                            <Trigger Property="local:FocusGlow.IsGlowing" Value="True">
+                                <Setter TargetName="Row" Property="Effect" Value="{StaticResource FocusShadow}" />
+                            </Trigger>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Row" Property="Background" Value="{DynamicResource SurfaceVariantBrush}" />
                             </Trigger>
@@ -343,6 +372,7 @@
              the preview/Android filled-tonal copy button. The copied
              state (solid brand blue, white check) is set in code. -->
         <Style x:Key="SquareIconButton" TargetType="Button">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="HorizontalContentAlignment" Value="Center" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="Background" Value="{DynamicResource SurfaceVariantBrush}" />
@@ -359,6 +389,9 @@
                             <ContentPresenter Margin="0,-1.25,0,1.25" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
                         </Border>
                         <ControlTemplate.Triggers>
+                            <Trigger Property="local:FocusGlow.IsGlowing" Value="True">
+                                <Setter TargetName="Tile" Property="Effect" Value="{StaticResource FocusShadow}" />
+                            </Trigger>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Tile" Property="Opacity" Value="0.8" />
                             </Trigger>
@@ -379,6 +412,7 @@
              34x34 circle matching the address frame height,
              surface-variant background, theme text. -->
         <Style x:Key="CopyIconButton" TargetType="Button">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="HorizontalContentAlignment" Value="Center" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="Background" Value="{DynamicResource SurfaceVariantBrush}" />
@@ -395,6 +429,9 @@
                             <ContentPresenter Margin="0,-1.25,0,1.25" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
                         </Border>
                         <ControlTemplate.Triggers>
+                            <Trigger Property="local:FocusGlow.IsGlowing" Value="True">
+                                <Setter TargetName="Tile" Property="Effect" Value="{StaticResource FocusShadow}" />
+                            </Trigger>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Tile" Property="Opacity" Value="0.8" />
                             </Trigger>
@@ -413,6 +450,7 @@
         <!-- Sidebar navigation button (MainWindow shell). Selected state is
              set from code-behind (background = SurfaceVariantBrush). -->
         <Style x:Key="NavButton" TargetType="Button">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
@@ -431,6 +469,9 @@
                             <ContentPresenter Margin="0,-1.25,0,1.25" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
                         </Border>
                         <ControlTemplate.Triggers>
+                            <Trigger Property="local:FocusGlow.IsGlowing" Value="True">
+                                <Setter TargetName="Row" Property="Effect" Value="{StaticResource FocusShadow}" />
+                            </Trigger>
                             <Trigger Property="IsPressed" Value="True">
                                 <Setter TargetName="Row" Property="Opacity" Value="0.75" />
                             </Trigger>
@@ -453,6 +494,7 @@
              CornerRadius of its own. Disabled swaps to the disabled
              colours AND fades to 0.5 (preview behaviour). -->
         <Style x:Key="OutlineButton" TargetType="Button">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="HorizontalContentAlignment" Value="Center" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
@@ -472,6 +514,9 @@
                             <ContentPresenter Margin="0,-1.25,0,1.25" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
                         </Border>
                         <ControlTemplate.Triggers>
+                            <Trigger Property="local:FocusGlow.IsGlowing" Value="True">
+                                <Setter TargetName="Pill" Property="Effect" Value="{StaticResource FocusShadow}" />
+                            </Trigger>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Pill" Property="Opacity" Value="0.88" />
                             </Trigger>
@@ -497,6 +542,7 @@
              preview .btn.orange): orange #F7853A, white bold text.
              Same in both themes (brand orange never changes). -->
         <Style x:Key="PrimaryButton" TargetType="Button">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="HorizontalContentAlignment" Value="Center" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="Background" Value="{StaticResource BrandOrange}" />
@@ -515,6 +561,9 @@
                             <ContentPresenter Margin="0,-1.25,0,1.25" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
                         </Border>
                         <ControlTemplate.Triggers>
+                            <Trigger Property="local:FocusGlow.IsGlowing" Value="True">
+                                <Setter TargetName="Pill" Property="Effect" Value="{StaticResource FocusShadow}" />
+                            </Trigger>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Pill" Property="Opacity" Value="0.88" />
                             </Trigger>
@@ -539,6 +588,7 @@
         <!-- Primary blue action button. Full pill (Android / preview
              .btn): blue #1A5BAA, white bold text. Same in both themes. -->
         <Style x:Key="BlueButton" TargetType="Button">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="HorizontalContentAlignment" Value="Center" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="Background" Value="{StaticResource BrandBlue}" />
@@ -557,6 +607,9 @@
                             <ContentPresenter Margin="0,-1.25,0,1.25" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
                         </Border>
                         <ControlTemplate.Triggers>
+                            <Trigger Property="local:FocusGlow.IsGlowing" Value="True">
+                                <Setter TargetName="Pill" Property="Effect" Value="{StaticResource FocusShadow}" />
+                            </Trigger>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Pill" Property="Opacity" Value="0.88" />
                             </Trigger>
@@ -585,6 +638,7 @@
              brand orange, white text, white check. Metrics follow
              the preview: 13.5px, padding 14/7, min-height 34. -->
         <Style x:Key="ChipButton" TargetType="Button">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="HorizontalContentAlignment" Value="Center" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="Background" Value="Transparent" />
@@ -604,6 +658,9 @@
                             <ContentPresenter Margin="0,-1.25,0,1.25" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
                         </Border>
                         <ControlTemplate.Triggers>
+                            <Trigger Property="local:FocusGlow.IsGlowing" Value="True">
+                                <Setter TargetName="Chip" Property="Effect" Value="{StaticResource FocusShadow}" />
+                            </Trigger>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Chip" Property="Opacity" Value="0.88" />
                             </Trigger>

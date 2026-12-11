@@ -4,6 +4,7 @@ using System.Net;
 using System.Threading;
 using System.Windows;
 using System.Windows.Data;
+using System.Windows.Input;
 
 namespace UnbarWindows
 {
@@ -29,6 +30,7 @@ namespace UnbarWindows
             // Crash handler + log before anything else, so a startup
             // failure is recorded and shown instead of dying silently.
             CrashLog.Install();
+            FocusGlow.Install();
 
             // Single instance: only one UI (and therefore one core) runs.
             bool createdNew;
@@ -130,6 +132,78 @@ namespace UnbarWindows
         public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
         {
             throw new NotSupportedException();
+        }
+    }
+
+    // Keyboard-focus shadow glow (user decision 2026-12-11: option
+    // 7's shadow state instead of option 1's focus ring). WPF's
+    // IsKeyboardFocused is also true after a mouse click, so it
+    // cannot tell Tab navigation from clicking; this tracks the
+    // input modality instead. Tab turns the glow on for the newly
+    // focused element, a mouse press turns it off, and losing
+    // keyboard focus always clears it. Templates trigger on the
+    // attached IsGlowing property and paint FocusShadow; the stock
+    // dotted focus visual is nulled in every style.
+    public static class FocusGlow
+    {
+        public static readonly DependencyProperty IsGlowingProperty =
+            DependencyProperty.RegisterAttached(
+                "IsGlowing", typeof(bool), typeof(FocusGlow),
+                new PropertyMetadata(false));
+
+        public static bool GetIsGlowing(DependencyObject obj)
+        {
+            return (bool)obj.GetValue(IsGlowingProperty);
+        }
+
+        public static void SetIsGlowing(DependencyObject obj, bool value)
+        {
+            obj.SetValue(IsGlowingProperty, value);
+        }
+
+        private static bool _installed;
+        private static bool _keyboardModality;
+
+        public static void Install()
+        {
+            if (_installed) return;
+            _installed = true;
+            EventManager.RegisterClassHandler(typeof(UIElement),
+                UIElement.PreviewMouseDownEvent,
+                new MouseButtonEventHandler(OnPreviewMouseDown), true);
+            EventManager.RegisterClassHandler(typeof(UIElement),
+                UIElement.PreviewKeyDownEvent,
+                new KeyEventHandler(OnPreviewKeyDown), true);
+            EventManager.RegisterClassHandler(typeof(UIElement),
+                UIElement.GotKeyboardFocusEvent,
+                new KeyboardFocusChangedEventHandler(OnGotKeyboardFocus), true);
+            EventManager.RegisterClassHandler(typeof(UIElement),
+                UIElement.LostKeyboardFocusEvent,
+                new KeyboardFocusChangedEventHandler(OnLostKeyboardFocus), true);
+        }
+
+        private static void OnPreviewMouseDown(object sender, MouseButtonEventArgs e)
+        {
+            _keyboardModality = false;
+            var focused = Keyboard.FocusedElement as UIElement;
+            if (focused != null) SetIsGlowing(focused, false);
+        }
+
+        private static void OnPreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key == Key.Tab) _keyboardModality = true;
+        }
+
+        private static void OnGotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
+        {
+            var element = sender as UIElement;
+            if (element != null) SetIsGlowing(element, _keyboardModality);
+        }
+
+        private static void OnLostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
+        {
+            var element = sender as UIElement;
+            if (element != null) SetIsGlowing(element, false);
         }
     }
 }

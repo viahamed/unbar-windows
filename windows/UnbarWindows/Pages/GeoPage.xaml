@@ -5,7 +5,7 @@
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <StackPanel Margin="16">
             <TextBlock x:Name="IntroText" Text="Iran geo bypass &amp; the geo files (1.0.5)" FontSize="13" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,12" />
-            <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="16" Padding="16" Margin="0,0,0,12">
+            <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource CardRadius}" Effect="{StaticResource CardShadow}" Padding="16" Margin="0,0,0,12">
                 <StackPanel>
                     <TextBlock x:Name="GeoListsTitle" Text="Geo lists" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" />
                     <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
@@ -22,7 +22,7 @@
                     <TextBlock x:Name="GeoNoteText" Text="The lists are not bundled, so the app stays small: they download through the tunnel after the first connect, and after that only when you press “Update geo files”. A download error is shown as a short, clear message." FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,8,0,0" TextWrapping="Wrap" />
                 </StackPanel>
             </Border>
-            <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="16" Padding="16">
+            <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource CardRadius}" Effect="{StaticResource CardShadow}" Padding="16">
                 <StackPanel>
                     <TextBlock x:Name="BypassTitle" Text="Bypass" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" />
                     <CheckBox x:Name="BypassSwitch" Content="Iran geo bypass (Iranian sites &amp; IPs)" FontSize="13" Foreground="{DynamicResource TextBrush}" Margin="0,12,0,0" Checked="BypassSwitch_Changed" Unchecked="BypassSwitch_Changed" />

@@ -22,14 +22,14 @@
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
-                <Border Grid.Column="0" Background="{DynamicResource SurfaceBrush}" CornerRadius="16" Padding="14,12" Margin="0,0,6,0">
+                <Border Grid.Column="0" Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource CardRadius}" Effect="{StaticResource CardShadow}" Padding="14,12" Margin="0,0,6,0">
                     <StackPanel>
                         <CheckBox x:Name="FastestCheck" Content="Fastest" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"
                                   Checked="FastestCheck_Changed" Unchecked="FastestCheck_Changed" />
                         <TextBlock x:Name="FastestBody" Text="Measure all servers and pick the fastest one." FontSize="12" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,0" />
                     </StackPanel>
                 </Border>
-                <Border Grid.Column="1" Background="{DynamicResource SurfaceBrush}" CornerRadius="16" Padding="14,12" Margin="6,0,0,0">
+                <Border Grid.Column="1" Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource CardRadius}" Effect="{StaticResource CardShadow}" Padding="14,12" Margin="6,0,0,0">
                     <StackPanel>
                         <CheckBox x:Name="AutoSwitchCheck" Content="Auto-switch" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"
                                   Checked="AutoSwitchCheck_Changed" Unchecked="AutoSwitchCheck_Changed" />
@@ -44,7 +44,7 @@
                  subscription (built in code-behind). Adding happens
                  through the Add button's two-mode dialog. -->
             <StackPanel x:Name="SubSection" Visibility="Collapsed">
-                <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="16" Padding="16" Margin="0,12,0,0"
+                <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource CardRadius}" Effect="{StaticResource CardShadow}" Padding="16" Margin="0,12,0,0"
                         BorderBrush="{StaticResource BrandOrange}" BorderThickness="1.5">
                     <StackPanel>
                         <Grid>
@@ -67,7 +67,7 @@
             </StackPanel>
 
             <!-- Empty state. -->
-            <Border x:Name="EmptyState" Background="{DynamicResource SurfaceBrush}" CornerRadius="16" Padding="16" Margin="0,12,0,0" Visibility="Collapsed">
+            <Border x:Name="EmptyState" Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource CardRadius}" Effect="{StaticResource CardShadow}" Padding="16" Margin="0,12,0,0" Visibility="Collapsed">
                 <StackPanel>
                     <TextBlock x:Name="EmptyTitleText" Text="No servers yet" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" />
                     <TextBlock x:Name="EmptyBodyText" Text="Add a server to connect. Paste an unbar:// link, or add a subscription above." FontSize="13" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,0" />

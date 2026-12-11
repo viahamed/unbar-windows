@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Effects;
 using UnbarWindows.Dialogs;
 
 namespace UnbarWindows.Pages
@@ -119,7 +120,8 @@ namespace UnbarWindows.Pages
             var card = new Border
             {
                 Background = (Brush)FindResource("SurfaceBrush"),
-                CornerRadius = new CornerRadius(16),
+                CornerRadius = (CornerRadius)FindResource("CardRadius"),
+                Effect = (Effect)FindResource("CardShadow"),
                 Padding = new Thickness(14, 12, 14, 12),
                 Margin = new Thickness(0, 0, 0, 12),
                 BorderBrush = selected ? (Brush)FindResource("BrandBlue") : (Brush)FindResource("OutlineBrush"),
@@ -481,7 +483,8 @@ namespace UnbarWindows.Pages
             var card = new Border
             {
                 Background = (Brush)FindResource("SurfaceBrush"),
-                CornerRadius = new CornerRadius(16),
+                CornerRadius = (CornerRadius)FindResource("CardRadius"),
+                Effect = (Effect)FindResource("CardShadow"),
                 Padding = new Thickness(14, 12, 14, 12),
                 Margin = new Thickness(0, 0, 0, 12)
             };

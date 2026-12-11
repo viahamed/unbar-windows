@@ -5,7 +5,7 @@
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <StackPanel Margin="16">
             <TextBlock x:Name="IntroText" Text="Past connections: when, how long, how much." FontSize="13" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,12" />
-            <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="16" Padding="16">
+            <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource CardRadius}" Effect="{StaticResource CardShadow}" Padding="16">
                 <StackPanel>
                     <StackPanel x:Name="HistoryPanel" />
                     <TextBlock x:Name="EmptyText" Text="No connection history yet. Entries appear here when a connection ends." FontSize="13" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />

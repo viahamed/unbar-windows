@@ -5,7 +5,7 @@
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <StackPanel Margin="16">
             <TextBlock x:Name="IntroText" Text="Check plain DNS, the server over UDP and TCP, and the tunnel handshake. It changes nothing; it suggests a TCP mode and an answer size, and you can save them for this network (up to 16 networks)." FontSize="13" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,12" />
-            <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="16" Padding="16">
+            <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource CardRadius}" Effect="{StaticResource CardShadow}" Padding="16">
                 <StackPanel>
                     <Grid Margin="0,0,0,6">
                         <Grid.ColumnDefinitions>
