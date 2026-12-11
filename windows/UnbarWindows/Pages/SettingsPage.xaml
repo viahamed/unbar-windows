@@ -4,7 +4,7 @@
              Background="{DynamicResource AppBackground}">
     <Grid>
         <!-- ============ Main Settings list ============ -->
-        <ScrollViewer x:Name="MainView" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <ScrollViewer Style="{StaticResource OverlayScrollViewer}" x:Name="MainView" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <StackPanel Margin="16">
                 <TextBlock x:Name="SettingsTitleText" Text="Settings" Style="{StaticResource PageTitleText}" />
                 <TextBlock x:Name="SettingsSubText" Text="Changes are saved automatically." FontSize="{StaticResource Type13}" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,12" />
@@ -357,7 +357,7 @@
             <ContentControl x:Name="SubHost" Grid.Row="1" />
             <!-- Paths is a small built-in view (no extra file): the saved
                  resolvers for the current list, with Copy-all. -->
-            <ScrollViewer x:Name="PathsView" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Visibility="Collapsed">
+            <ScrollViewer Style="{StaticResource OverlayScrollViewer}" x:Name="PathsView" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Visibility="Collapsed">
                 <StackPanel Margin="16">
                     <TextBlock x:Name="PathsIntroText" Text="The resolvers the scan saved for the current list. They are remembered separately for each list." FontSize="{StaticResource Type13}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,12" />
                     <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource CardRadius}" Effect="{StaticResource CardShadow}" Padding="16">

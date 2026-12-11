@@ -92,6 +92,10 @@ namespace UnbarWindows
                 SetBrush(app.Resources, "MutedBrush", Muted);
                 SetBrush(app.Resources, "OutlineBrush", Outline);
                 SetBrush(app.Resources, "DisabledBrush", Disabled);
+                // Scrollbar thumb (design proposal 8): blue-grey
+                // on both surfaces, darker/lighter on hover.
+                SetBrush(app.Resources, "ScrollThumbBrush", ColorFrom(dark ? "#36465C" : "#C3CFDE"));
+                SetBrush(app.Resources, "ScrollThumbHoverBrush", ColorFrom(dark ? "#5B6B82" : "#8FA3BC"));
                 // GreyBrush is the same colour in both themes; set it
                 // once so code that reads it never finds it missing.
                 SetBrush(app.Resources, "GreyBrush", ColorFrom("#8A94A6"));

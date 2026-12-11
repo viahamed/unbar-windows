@@ -75,6 +75,12 @@
         <!-- Primary (preview primary token): light #1A5BAA, dark #6E9FDB;
              ThemeManager swaps it with the rest of the palette. -->
         <SolidColorBrush x:Key="PrimaryBrush" Color="#1A5BAA" />
+        <!-- Scrollbar thumb (design proposal 8): a blue-grey that
+             reads on both surfaces; ThemeManager swaps both with
+             the palette. Light #C3CFDE / hover #8FA3BC,
+             dark #36465C / hover #5B6B82. -->
+        <SolidColorBrush x:Key="ScrollThumbBrush" Color="#C3CFDE" />
+        <SolidColorBrush x:Key="ScrollThumbHoverBrush" Color="#8FA3BC" />
 
         <!-- Option 7 (user decision 2026-12-11): soft card shadow +
              ONE uniform card corner radius everywhere, and keyboard
@@ -306,46 +312,178 @@
         <!-- Cards carry the soft CardShadow above (option 7);
              no implicit Border style pins Effect any more. -->
 
-        <!-- Thin flat scrollbar (preview .view: 6px, outline thumb,
-             no grey track) instead of the wide grey Windows default
-             that showed on every page. -->
-        <Style TargetType="ScrollBar">
-            <Setter Property="Width" Value="6" />
-            <Setter Property="MinWidth" Value="6" />
+        <!-- Scrollbar (design proposal 8): thin, rounded,
+             Windows 11 style. The bar reserves a fixed 12px
+             track, so nothing ever shifts: the thumb visual is
+             6px at rest and widens to 10px inside that reserved
+             track while the pointer is over the bar or the thumb
+             is being dragged, and the track itself only fades in
+             a surface-variant wash on hover. The implicit style
+             reaches every scrollbar in the app — page viewers,
+             Guide, Logs, dialog fields and text fields alike —
+             and the theme brushes follow light/dark through
+             {DynamicResource}. Thumb drag and track click
+             (page up/down) are the stock Track behaviours; the
+             transparent RepeatButtons keep the full track
+             clickable. In RTL the shell mirroring puts the bar
+             at the visual left and the thumb hugs that outer
+             edge, because HorizontalAlignment="Right" mirrors
+             with FlowDirection; fields forced LTR keep theirs
+             on the right, matching their text. -->
+        <Style x:Key="ScrollTrackButton" TargetType="RepeatButton">
+            <Setter Property="Focusable" Value="False" />
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="Template">
                 <Setter.Value>
+                    <ControlTemplate TargetType="RepeatButton">
+                        <Border Background="{TemplateBinding Background}" />
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style TargetType="ScrollBar">
+            <Setter Property="Width" Value="12" />
+            <Setter Property="MinWidth" Value="12" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="SnapsToDevicePixels" Value="True" />
+            <Setter Property="Template">
+                <Setter.Value>
                     <ControlTemplate TargetType="ScrollBar">
-                        <!-- ScrollBar.IsDirectionReversed is not a dependency
-                             property, so it cannot be TemplateBound; a
-                             vertical track is reversed, horizontal is
-                             reset by the Orientation trigger below. -->
-                        <Track x:Name="PART_Track" IsDirectionReversed="True">
-                            <Track.DecreaseRepeatButton>
-                                <RepeatButton Command="ScrollBar.PageUpCommand" Opacity="0" Focusable="False" />
-                            </Track.DecreaseRepeatButton>
-                            <Track.Thumb>
-                                <Thumb>
-                                    <Thumb.Template>
-                                        <ControlTemplate TargetType="Thumb">
-                                            <Border Background="{DynamicResource OutlineBrush}" CornerRadius="3" />
-                                        </ControlTemplate>
-                                    </Thumb.Template>
-                                </Thumb>
-                            </Track.Thumb>
-                            <Track.IncreaseRepeatButton>
-                                <RepeatButton Command="ScrollBar.PageDownCommand" Opacity="0" Focusable="False" />
-                            </Track.IncreaseRepeatButton>
-                        </Track>
+                        <Grid>
+                            <Border x:Name="TrackBg" Background="{DynamicResource SurfaceVariantBrush}"
+                                    CornerRadius="6" Opacity="0" />
+                            <!-- ScrollBar.IsDirectionReversed is not a dependency
+                                 property, so it cannot be TemplateBound; a
+                                 vertical track is reversed, horizontal is
+                                 reset by the Orientation trigger below. -->
+                            <Track x:Name="PART_Track" IsDirectionReversed="True">
+                                <Track.DecreaseRepeatButton>
+                                    <RepeatButton Style="{StaticResource ScrollTrackButton}" Command="ScrollBar.PageUpCommand" />
+                                </Track.DecreaseRepeatButton>
+                                <Track.Thumb>
+                                    <Thumb>
+                                        <Thumb.Template>
+                                            <ControlTemplate TargetType="Thumb">
+                                                <Border x:Name="ThumbVisual" Width="6" CornerRadius="3"
+                                                        Margin="0,2,2,2" HorizontalAlignment="Right"
+                                                        Background="{DynamicResource ScrollThumbBrush}" />
+                                                <ControlTemplate.Triggers>
+                                                    <!-- Horizontal bar: the thumb lies along
+                                                         the bottom edge instead. -->
+                                                    <DataTrigger Binding="{Binding Orientation, RelativeSource={RelativeSource AncestorType={x:Type ScrollBar}}}" Value="Horizontal">
+                                                        <Setter TargetName="ThumbVisual" Property="Width" Value="Auto" />
+                                                        <Setter TargetName="ThumbVisual" Property="Height" Value="6" />
+                                                        <Setter TargetName="ThumbVisual" Property="HorizontalAlignment" Value="Stretch" />
+                                                        <Setter TargetName="ThumbVisual" Property="VerticalAlignment" Value="Bottom" />
+                                                        <Setter TargetName="ThumbVisual" Property="Margin" Value="2,0,2,2" />
+                                                    </DataTrigger>
+                                                    <!-- Widen on hover / drag, inside the
+                                                         reserved track: no layout shift. -->
+                                                    <MultiDataTrigger>
+                                                        <MultiDataTrigger.Conditions>
+                                                            <Condition Binding="{Binding Orientation, RelativeSource={RelativeSource AncestorType={x:Type ScrollBar}}}" Value="Vertical" />
+                                                            <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType={x:Type ScrollBar}}}" Value="True" />
+                                                        </MultiDataTrigger.Conditions>
+                                                        <Setter TargetName="ThumbVisual" Property="Width" Value="10" />
+                                                        <Setter TargetName="ThumbVisual" Property="CornerRadius" Value="5" />
+                                                        <Setter TargetName="ThumbVisual" Property="Background" Value="{DynamicResource ScrollThumbHoverBrush}" />
+                                                    </MultiDataTrigger>
+                                                    <MultiDataTrigger>
+                                                        <MultiDataTrigger.Conditions>
+                                                            <Condition Binding="{Binding Orientation, RelativeSource={RelativeSource AncestorType={x:Type ScrollBar}}}" Value="Vertical" />
+                                                            <Condition Binding="{Binding IsDragging, RelativeSource={RelativeSource Self}}" Value="True" />
+                                                        </MultiDataTrigger.Conditions>
+                                                        <Setter TargetName="ThumbVisual" Property="Width" Value="10" />
+                                                        <Setter TargetName="ThumbVisual" Property="CornerRadius" Value="5" />
+                                                        <Setter TargetName="ThumbVisual" Property="Background" Value="{DynamicResource ScrollThumbHoverBrush}" />
+                                                    </MultiDataTrigger>
+                                                    <MultiDataTrigger>
+                                                        <MultiDataTrigger.Conditions>
+                                                            <Condition Binding="{Binding Orientation, RelativeSource={RelativeSource AncestorType={x:Type ScrollBar}}}" Value="Horizontal" />
+                                                            <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType={x:Type ScrollBar}}}" Value="True" />
+                                                        </MultiDataTrigger.Conditions>
+                                                        <Setter TargetName="ThumbVisual" Property="Height" Value="10" />
+                                                        <Setter TargetName="ThumbVisual" Property="CornerRadius" Value="5" />
+                                                        <Setter TargetName="ThumbVisual" Property="Background" Value="{DynamicResource ScrollThumbHoverBrush}" />
+                                                    </MultiDataTrigger>
+                                                    <MultiDataTrigger>
+                                                        <MultiDataTrigger.Conditions>
+                                                            <Condition Binding="{Binding Orientation, RelativeSource={RelativeSource AncestorType={x:Type ScrollBar}}}" Value="Horizontal" />
+                                                            <Condition Binding="{Binding IsDragging, RelativeSource={RelativeSource Self}}" Value="True" />
+                                                        </MultiDataTrigger.Conditions>
+                                                        <Setter TargetName="ThumbVisual" Property="Height" Value="10" />
+                                                        <Setter TargetName="ThumbVisual" Property="CornerRadius" Value="5" />
+                                                        <Setter TargetName="ThumbVisual" Property="Background" Value="{DynamicResource ScrollThumbHoverBrush}" />
+                                                    </MultiDataTrigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Thumb.Template>
+                                    </Thumb>
+                                </Track.Thumb>
+                                <Track.IncreaseRepeatButton>
+                                    <RepeatButton Style="{StaticResource ScrollTrackButton}" Command="ScrollBar.PageDownCommand" />
+                                </Track.IncreaseRepeatButton>
+                            </Track>
+                        </Grid>
                         <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="TrackBg" Property="Opacity" Value="0.55" />
+                            </Trigger>
                             <Trigger Property="Orientation" Value="Horizontal">
                                 <Setter Property="Width" Value="Auto" />
                                 <Setter Property="MinWidth" Value="0" />
-                                <Setter Property="Height" Value="6" />
-                                <Setter Property="MinHeight" Value="6" />
+                                <Setter Property="Height" Value="12" />
+                                <Setter Property="MinHeight" Value="12" />
                                 <Setter TargetName="PART_Track" Property="IsDirectionReversed" Value="False" />
                             </Trigger>
                         </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Every scroll viewer: no focus ring (the shadow focus
+             state is for controls) and touch panning both ways.
+             Fields keep this implicit style, so their scrollbar
+             reserves its 12px inside the field consistently. -->
+        <Style TargetType="ScrollViewer">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="PanningMode" Value="Both" />
+        </Style>
+
+        <!-- Page-level viewers (design proposal 8): overlay-like.
+             The content keeps the full width and the bar floats
+             over the page margin at the end edge (the visual
+             left in RTL, through the same mirroring), so the
+             bar appearing or disappearing never reflows the
+             page — no layout jump. Visibility follows the
+             computed visibility, so Auto still hides the bar
+             when the content fits. -->
+        <Style x:Key="OverlayScrollViewer" TargetType="ScrollViewer" BasedOn="{StaticResource {x:Type ScrollViewer}}">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ScrollViewer">
+                        <Grid Background="{TemplateBinding Background}">
+                            <ScrollContentPresenter x:Name="PART_ScrollContentPresenter"
+                                                    Margin="{TemplateBinding Padding}"
+                                                    Content="{TemplateBinding Content}"
+                                                    ContentTemplate="{TemplateBinding ContentTemplate}"
+                                                    CanContentScroll="{TemplateBinding CanContentScroll}" />
+                            <ScrollBar x:Name="PART_VerticalScrollBar" Orientation="Vertical"
+                                       HorizontalAlignment="Right" VerticalAlignment="Stretch"
+                                       Visibility="{TemplateBinding ComputedVerticalScrollBarVisibility}"
+                                       Value="{Binding VerticalOffset, Mode=OneWay, RelativeSource={RelativeSource TemplatedParent}}"
+                                       Maximum="{Binding ScrollableHeight, RelativeSource={RelativeSource TemplatedParent}}"
+                                       ViewportSize="{Binding ViewportHeight, RelativeSource={RelativeSource TemplatedParent}}" />
+                            <ScrollBar x:Name="PART_HorizontalScrollBar" Orientation="Horizontal"
+                                       HorizontalAlignment="Stretch" VerticalAlignment="Bottom"
+                                       Margin="0,0,12,0"
+                                       Visibility="{TemplateBinding ComputedHorizontalScrollBarVisibility}"
+                                       Value="{Binding HorizontalOffset, Mode=OneWay, RelativeSource={RelativeSource TemplatedParent}}"
+                                       Maximum="{Binding ScrollableWidth, RelativeSource={RelativeSource TemplatedParent}}"
+                                       ViewportSize="{Binding ViewportWidth, RelativeSource={RelativeSource TemplatedParent}}" />
+                        </Grid>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
