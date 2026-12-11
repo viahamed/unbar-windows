@@ -131,8 +131,9 @@ installable on 7 SP1 / 8.1), Visual Studio 2019+ (with the
 1. Build the core first (from the repo root, with go-legacy-win7
    1.27.4-1):
    `go build -o unbar-core.exe ./core/cmd/unbar-core`
-   (386: `GOARCH=386 go build -o unbar-core-386.exe ./core/cmd/unbar-core`)
-2. Copy `unbar-core.exe` (amd64 or x86) next to the built
+   (386: `GOARCH=386 go build -o unbar-core-386.exe ./core/cmd/unbar-core`;
+   ARM64 with stock Go: `GOOS=windows GOARCH=arm64 go build -o unbar-core-arm64.exe ./core/cmd/unbar-core`)
+2. Copy the core exes (amd64, x86 and ARM64) next to the built
    `UnbarWindows.exe`.
 3. Open `UnbarWindows.csproj` in Visual Studio and press F5, or from a
    Developer Command Prompt:
@@ -166,6 +167,8 @@ installable on 7 SP1 / 8.1), Visual Studio 2019+ (with the
 - [ ] Change the proxy manually in Windows Settings, then kill the UI:
       the next run must NOT overwrite the manual setting (exact-match rule).
 - [ ] Run on Windows 7 SP1 (KB4474419, KB3125574) and 8.1: core starts,
+      window opens, connect works.
+- [ ] Run on ARM64 Windows 10/11: the native ARM64 core is selected,
       window opens, connect works.
 - [ ] Close the window: it hides to the tray and the proxy stays on.
       Exit from the tray menu: proxy restored, core stopped.

@@ -4,10 +4,15 @@ Graphical Windows version of [Unbar](https://github.com/viahamed/unbar), the DNS
 
 **Proxy-only / SOCKS-only. No VPN mode on any version.** Windows has no system tunnel, so there is no kill switch — this is an inherent limitation of proxy mode, not a bug. The app exposes a local SOCKS5 proxy (`127.0.0.1:1080`) and an HTTP proxy (`127.0.0.1:8080`) with a shared per-install password, and can set the Windows system proxy (WinINet) for apps that use it.
 
-- Windows 7 SP1 / 8.1 / 10 / 11, x64 + x86 only (no ARM64). Plain
-  Windows 8 cannot run it: .NET Framework 4.8 needs 8.1 or later.
-  The core is built with go-legacy-win7 so it starts on 7 / 8.1;
-  CI downloads the pinned toolchain and verifies its checksum.
+- Windows 7 SP1 / 8.1 / 10 / 11, x64 + x86 + ARM64, one installer
+  for all of them. Plain Windows 8 cannot run it: .NET Framework 4.8
+  needs 8.1 or later. The amd64/386 cores are built with
+  go-legacy-win7 so they start on 7 / 8.1 (CI downloads the pinned
+  toolchain and verifies its checksum); the ARM64 core (Windows
+  10/11 only) is built with stock Go. The WPF UI has no native
+  ARM64 build and runs under x86 emulation there, while the core
+  itself is native ARM64; the app selects the right core by the
+  native processor architecture.
 - Same blue (`#1A5BAA`) and orange (`#F7853A`) scheme as the Android app, Help & Guide included.
 - Window 1000×650.
 
@@ -35,6 +40,8 @@ The sidecar needs the legacy Go toolchain for Windows 7 support:
 ~/workspace/toolchains/go-legacy-win7/bin/go build ./...
 GOOS=windows GOARCH=amd64 ~/workspace/toolchains/go-legacy-win7/bin/go build -o unbar-core.exe ./cmd/unbar-core
 GOOS=windows GOARCH=386  ~/workspace/toolchains/go-legacy-win7/bin/go build -o unbar-core-386.exe ./cmd/unbar-core
+# ARM64 (Windows 10/11 only) uses stock Go:
+GOOS=windows GOARCH=arm64 go build -o unbar-core-arm64.exe ./cmd/unbar-core
 ```
 
 Tests:
@@ -47,7 +54,7 @@ The UI talks to the sidecar over a local HTTP/JSON control API (`127.0.0.1`, eph
 
 ## Build — WPF UI
 
-Open `windows/UnbarWindows/UnbarWindows.csproj` in Visual Studio (or build with MSBuild), targeting **.NET Framework 4.8**. Copy `unbar-core.exe` next to the built UI exe. See `windows/UnbarWindows/README.md` for the real-Windows test checklist.
+Open `windows/UnbarWindows/UnbarWindows.csproj` in Visual Studio (or build with MSBuild), targeting **.NET Framework 4.8**. Copy the core exes (`unbar-core.exe`, `unbar-core-386.exe`, `unbar-core-arm64.exe`) next to the built UI exe. See `windows/UnbarWindows/README.md` for the real-Windows test checklist.
 
 The WPF UI is written but **not compiled in this Linux environment** (no .NET toolchain here); it needs a real Windows machine to build and run.
 

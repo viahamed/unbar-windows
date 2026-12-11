@@ -180,7 +180,7 @@ namespace UnbarWindows
                 if (coreExe == null)
                 {
                     Log("ERROR: unbar-core.exe not found next to UnbarWindows.exe. " +
-                        "Copy the amd64 or x86 unbar-core.exe next to this exe and restart.");
+                        "Copy the amd64, x86 or ARM64 unbar-core exe next to this exe and restart.");
                     return false;
                 }
                 int port = await _core.StartAsync(coreExe, 1080, 8080).ConfigureAwait(false);

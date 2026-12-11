@@ -13,6 +13,13 @@ DefaultDirName={localappdata}\Programs\Unbar
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
+; One installer for every architecture and Windows 7 SP1 through 11:
+; x86, x64 and ARM64 all run this 32-bit setup (ARM64 under emulation)
+; and all three cores are installed; the app picks the native one.
+; Plain Windows 8 is not blocked here so the .NET check below can
+; explain that 8.1 is required instead of failing silently.
+ArchitecturesAllowed=x86compatible x64compatible arm64
+MinVersion=6.1sp1
 ; The app holds this exact single-instance mutex for its whole lifetime
 ; (App.xaml.cs). Setup and Uninstall check it at startup and will not
 ; proceed until the user exits Unbar from the tray, so an old tray
@@ -50,6 +57,7 @@ Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription:
 Source: "..\dist\UnbarWindows.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\dist\unbar-core.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\dist\unbar-core-386.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\dist\unbar-core-arm64.exe"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{userprograms}\Unbar"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"
@@ -101,7 +109,8 @@ begin
     if not WizardSilent then
     begin
       if MsgBox(
-        'Unbar requires Microsoft .NET Framework 4.8, which is not installed on this computer.' +
+        'Unbar requires Microsoft .NET Framework 4.8, which is not installed on this computer. ' +
+        'It runs on Windows 7 SP1, 8.1, 10 and 11 (plain Windows 8 must be upgraded to 8.1 first).' +
         Chr(13) + Chr(10) + Chr(13) + Chr(10) +
         'Download .NET Framework 4.8 from Microsoft:' + Chr(13) + Chr(10) +
         DotNet48DownloadUrl + Chr(13) + Chr(10) + Chr(13) + Chr(10) +

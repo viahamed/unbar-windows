@@ -59,6 +59,26 @@ jobs:
           & $go build -trimpath -o unbar-core.exe ./cmd/unbar-core
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      # ARM64 only exists on Windows 10/11, so the ARM64 core is built
+      # with stock Go (pinned by core/go.mod); go-legacy-win7 is only
+      # needed for the amd64/386 cores that must start on Windows 7.
+      - name: Setup stock Go (ARM64 core)
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: core/go.mod
+          cache-dependency-path: core/go.sum
+
+      - name: Build Go sidecar (arm64)
+        working-directory: core
+        shell: pwsh
+        env:
+          GOOS: windows
+          GOARCH: arm64
+        run: |
+          go version
+          go build -trimpath -o unbar-core-arm64.exe ./cmd/unbar-core
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: Build Go sidecar (386)
         working-directory: core
         shell: pwsh
@@ -80,6 +100,7 @@ jobs:
           }
           Copy-Item core/unbar-core.exe dist/
           Copy-Item core/unbar-core-386.exe dist/
+          Copy-Item core/unbar-core-arm64.exe dist/
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4

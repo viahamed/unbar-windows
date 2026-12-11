@@ -58,6 +58,35 @@ namespace UnbarWindows
         [DllImport("kernel32.dll", SetLastError = true)]
         private static extern bool CloseHandle(IntPtr hObject);
 
+        // Native processor architecture, even when this UI process runs
+        // under emulation (on ARM64 Windows the .NET Framework UI is an
+        // emulated x86 process, so the process architecture and the
+        // PROCESSOR_ARCHITECTURE variable both say x86; only the native
+        // architecture reveals ARM64). GetNativeSystemInfo exists since
+        // Windows XP, so Windows 7 is covered.
+        [StructLayout(LayoutKind.Sequential)]
+        private struct SYSTEM_INFO
+        {
+            public ushort wProcessorArchitecture;
+            public ushort wReserved;
+            public uint dwPageSize;
+            public IntPtr lpMinimumApplicationAddress;
+            public IntPtr lpMaximumApplicationAddress;
+            public UIntPtr dwActiveProcessorMask;
+            public uint dwNumberOfProcessors;
+            public uint dwProcessorType;
+            public uint dwAllocationGranularity;
+            public ushort wProcessorLevel;
+            public ushort wProcessorRevision;
+        }
+
+        [DllImport("kernel32.dll")]
+        private static extern void GetNativeSystemInfo(out SYSTEM_INFO lpSystemInfo);
+
+        private const ushort ProcessorArchitectureIntel = 0;
+        private const ushort ProcessorArchitectureAmd64 = 9;
+        private const ushort ProcessorArchitectureArm64 = 12;
+
         public event EventHandler<string> LogLine;
         public event EventHandler Exited;
 
@@ -79,18 +108,35 @@ namespace UnbarWindows
                 .TrimEnd('=').Replace('+', '-').Replace('/', '_');
         }
 
-        // Find the core exe for this Windows: unbar-core.exe is amd64,
-        // unbar-core-386.exe is x86. A 32-bit Windows cannot run the amd64
-        // core at all, so it must get the 386 one; 64-bit Windows (incl.
-        // ARM64, where the amd64 core runs under emulation) prefers amd64
-        // and falls back to 386. Look next to the UI exe first, then a
-        // "core" subfolder.
+        // Find the core exe for this Windows. One package carries all
+        // three cores: unbar-core.exe (amd64), unbar-core-386.exe (x86)
+        // and unbar-core-arm64.exe (ARM64). Selection is by the NATIVE
+        // architecture: ARM64 Windows gets the native ARM64 core (the
+        // amd64/386 cores remain as emulation fallbacks), x64 Windows
+        // prefers amd64 then 386, and 32-bit Windows can only run the
+        // 386 core. Look next to the UI exe first, then a "core"
+        // subfolder.
         public static string FindCoreExe()
         {
             string dir = AppDomain.CurrentDomain.BaseDirectory;
-            string[] names = Environment.Is64BitOperatingSystem
-                ? new[] { "unbar-core.exe", "unbar-core-386.exe" }
-                : new[] { "unbar-core-386.exe" };
+            string[] names;
+            switch (NativeProcessorArchitecture())
+            {
+                case ProcessorArchitectureArm64:
+                    names = new[] { "unbar-core-arm64.exe", "unbar-core.exe", "unbar-core-386.exe" };
+                    break;
+                case ProcessorArchitectureAmd64:
+                    names = new[] { "unbar-core.exe", "unbar-core-386.exe" };
+                    break;
+                case ProcessorArchitectureIntel:
+                    names = new[] { "unbar-core-386.exe" };
+                    break;
+                default:
+                    names = Environment.Is64BitOperatingSystem
+                        ? new[] { "unbar-core.exe", "unbar-core-386.exe" }
+                        : new[] { "unbar-core-386.exe" };
+                    break;
+            }
             foreach (string name in names)
             {
                 string nextToUi = Path.Combine(dir, name);
@@ -99,6 +145,31 @@ namespace UnbarWindows
                 if (File.Exists(subfolder)) return subfolder;
             }
             return null;
+        }
+
+        private static ushort NativeProcessorArchitecture()
+        {
+            try
+            {
+                SYSTEM_INFO info;
+                GetNativeSystemInfo(out info);
+                return info.wProcessorArchitecture;
+            }
+            catch (Exception)
+            {
+                // Fall back to the environment: under emulation
+                // PROCESSOR_ARCHITEW6432 carries the native architecture.
+                string arch = Environment.GetEnvironmentVariable("PROCESSOR_ARCHITEW6432")
+                    ?? Environment.GetEnvironmentVariable("PROCESSOR_ARCHITECTURE")
+                    ?? string.Empty;
+                if (string.Equals(arch, "ARM64", StringComparison.OrdinalIgnoreCase))
+                    return ProcessorArchitectureArm64;
+                if (string.Equals(arch, "AMD64", StringComparison.OrdinalIgnoreCase))
+                    return ProcessorArchitectureAmd64;
+                if (string.Equals(arch, "x86", StringComparison.OrdinalIgnoreCase))
+                    return ProcessorArchitectureIntel;
+                return ushort.MaxValue;
+            }
         }
 
         // Start the core and wait for its READY line (up to 10 s).
