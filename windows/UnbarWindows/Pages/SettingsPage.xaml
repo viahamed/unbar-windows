@@ -89,15 +89,15 @@
                         <TextBlock x:Name="MtuNoteText" Text="MTU is the largest packet the tunnel sends. Lower it if large answers keep failing." FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
                         <TextBlock x:Name="AppliesNoteText" Text="TCP, DNS size and MTU apply on the next connect." FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,8,0,0" TextWrapping="Wrap" />
                         <Border BorderBrush="{DynamicResource OutlineBrush}" BorderThickness="0,1,0,0" Margin="0,12,0,0" />
-                        <Button x:Name="NetTestRowButton" Style="{StaticResource OutlineButton}" BorderThickness="0" HorizontalContentAlignment="Stretch" Margin="0,8,0,0" Click="NetTestRowButton_Click">
+                        <Button x:Name="NetTestRowButton" Style="{StaticResource ListRowButton}" Margin="0,8,0,0" Click="NetTestRowButton_Click">
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0">
-                                    <TextBlock x:Name="NetTestRowTitle" Text="Network test" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" HorizontalAlignment="Left" />
-                                    <TextBlock x:Name="NetTestRowSub" Text="Check plain DNS, the server over UDP and TCP, and the tunnel handshake." FontSize="12" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Left" TextWrapping="Wrap" />
+                                    <TextBlock x:Name="NetTestRowTitle" Text="Network test" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
+                                    <TextBlock x:Name="NetTestRowSub" Text="Check plain DNS, the server over UDP and TCP, and the tunnel handshake." FontSize="12" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
                                 </StackPanel>
                                 <TextBlock x:Name="NetTestChevron" Grid.Column="1" Text="›" FontSize="18" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
                             </Grid>
@@ -258,66 +258,66 @@
                 <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="16" Padding="16" Margin="0,0,0,12">
                     <StackPanel>
                         <TextBlock x:Name="LogsSectionTitle" Text="Logs &amp; troubleshooting" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" />
-                        <Button x:Name="LogsRowButton" Style="{StaticResource OutlineButton}" BorderThickness="0" HorizontalContentAlignment="Stretch" Margin="0,8,0,0" Click="LogsRowButton_Click">
+                        <Button x:Name="LogsRowButton" Style="{StaticResource ListRowButton}" Margin="0,8,0,0" Click="LogsRowButton_Click">
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <TextBlock x:Name="LogsRowTitle" Grid.Column="0" Text="Logs" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" HorizontalAlignment="Left" />
+                                <TextBlock x:Name="LogsRowTitle" Grid.Column="0" Text="Logs" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
                                 <TextBlock x:Name="LogsChevron" Grid.Column="1" Text="›" FontSize="18" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
                             </Grid>
                         </Button>
-                        <Button x:Name="PathsRowButton" Style="{StaticResource OutlineButton}" BorderThickness="0" HorizontalContentAlignment="Stretch" Margin="0,4,0,0" Click="PathsRowButton_Click">
+                        <Button x:Name="PathsRowButton" Style="{StaticResource ListRowButton}" Margin="0,4,0,0" Click="PathsRowButton_Click">
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0">
-                                    <TextBlock x:Name="PathsRowTitle" Text="Saved paths" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" HorizontalAlignment="Left" />
-                                    <TextBlock x:Name="PathsRowSub" Text="The resolvers the scan saved for the current list." FontSize="12" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Left" TextWrapping="Wrap" />
+                                    <TextBlock x:Name="PathsRowTitle" Text="Saved paths" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
+                                    <TextBlock x:Name="PathsRowSub" Text="The resolvers the scan saved for the current list." FontSize="12" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
                                 </StackPanel>
                                 <TextBlock x:Name="PathsChevron" Grid.Column="1" Text="›" FontSize="18" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
                             </Grid>
                         </Button>
-                        <Button x:Name="HistoryRowButton" Style="{StaticResource OutlineButton}" BorderThickness="0" HorizontalContentAlignment="Stretch" Margin="0,4,0,0" Click="HistoryRowButton_Click">
+                        <Button x:Name="HistoryRowButton" Style="{StaticResource ListRowButton}" Margin="0,4,0,0" Click="HistoryRowButton_Click">
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0">
-                                    <TextBlock x:Name="HistoryRowTitle" Text="Connection history" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" HorizontalAlignment="Left" />
-                                    <TextBlock x:Name="HistoryRowSub" Text="Past connections: when, how long, how much." FontSize="12" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Left" TextWrapping="Wrap" />
+                                    <TextBlock x:Name="HistoryRowTitle" Text="Connection history" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
+                                    <TextBlock x:Name="HistoryRowSub" Text="Past connections: when, how long, how much." FontSize="12" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
                                 </StackPanel>
                                 <TextBlock x:Name="HistoryChevron" Grid.Column="1" Text="›" FontSize="18" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
                             </Grid>
                         </Button>
-                        <Button x:Name="UpdateRowButton" Style="{StaticResource OutlineButton}" BorderThickness="0" HorizontalContentAlignment="Stretch" Margin="0,4,0,0" Click="UpdateRowButton_Click">
+                        <Button x:Name="UpdateRowButton" Style="{StaticResource ListRowButton}" Margin="0,4,0,0" Click="UpdateRowButton_Click">
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0">
-                                    <TextBlock x:Name="UpdateRowTitle" Text="Check for updates" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" HorizontalAlignment="Left" />
-                                    <TextBlock x:Name="UpdateRowSub" Text="Check-only: the app never updates itself. Unbar 1.0.5 is installed." FontSize="12" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Left" TextWrapping="Wrap" />
+                                    <TextBlock x:Name="UpdateRowTitle" Text="Check for updates" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
+                                    <TextBlock x:Name="UpdateRowSub" Text="Check-only: the app never updates itself. Unbar 1.0.5 is installed." FontSize="12" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
                                 </StackPanel>
                                 <TextBlock x:Name="UpdateChevron" Grid.Column="1" Text="›" FontSize="18" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
                             </Grid>
                         </Button>
                         <TextBlock x:Name="UpdateResultText" Text="" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,8,0,0" TextWrapping="Wrap" />
                         <Button x:Name="OpenReleaseButton" Content="Open the release page" Style="{StaticResource BlueButton}" Visibility="Collapsed" Margin="0,8,0,0" HorizontalAlignment="Left" Click="OpenReleaseButton_Click" />
-                        <Button x:Name="GeoRowButton" Style="{StaticResource OutlineButton}" BorderThickness="0" HorizontalContentAlignment="Stretch" Margin="0,4,0,0" Click="GeoRowButton_Click">
+                        <Button x:Name="GeoRowButton" Style="{StaticResource ListRowButton}" Margin="0,4,0,0" Click="GeoRowButton_Click">
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0">
-                                    <TextBlock x:Name="GeoRowTitle" Text="Geo bypass details" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" HorizontalAlignment="Left" />
-                                    <TextBlock x:Name="GeoRowSub" Text="Geo list version, updates, and the bypass list." FontSize="12" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Left" TextWrapping="Wrap" />
+                                    <TextBlock x:Name="GeoRowTitle" Text="Geo bypass details" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
+                                    <TextBlock x:Name="GeoRowSub" Text="Geo list version, updates, and the bypass list." FontSize="12" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
                                 </StackPanel>
                                 <TextBlock x:Name="GeoChevron" Grid.Column="1" Text="›" FontSize="18" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
                             </Grid>

@@ -435,9 +435,10 @@ namespace UnbarWindows.Pages
 
                 var header = new Button
                 {
-                    Background = Brushes.Transparent,
-                    BorderThickness = new Thickness(0),
-                    HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                    // Same row style as About/Settings rows: transparent,
+                    // hover wash, content stretched (title at the start
+                    // edge, chevron at the end edge, mirrored in RTL).
+                    Style = (Style)FindResource("LinkRowButton"),
                     Padding = new Thickness(10, 9, 10, 9),
                     Cursor = System.Windows.Input.Cursors.Hand,
                     Tag = topic.Id
