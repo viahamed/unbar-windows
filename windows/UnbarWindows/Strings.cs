@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
 
 namespace UnbarWindows
 {
@@ -41,6 +43,24 @@ namespace UnbarWindows
             { "about_title", "دربارهٔ آنبار" },
             { "about_toolchain", "ابزار ساخت هسته: go-legacy-win7 1.27.4 (نسخهٔ پین‌شده)" },
             { "about_version", "نسخهٔ ۱٫۰٫۵ · ویندوز (SOCKS)" },
+            { "a11y_copy_http", "کپی آدرس پراکسی HTTP" },
+            { "a11y_copy_server_link", "کپی لینک سرور {name}" },
+            { "a11y_copy_socks", "کپی آدرس پراکسی SOCKS5" },
+            { "a11y_copy_ton", "کپی آدرس TON" },
+            { "a11y_copy_usdt", "کپی آدرس USDT" },
+            { "a11y_copy_value", "کپی {v}" },
+            { "a11y_hide_password", "پنهان کردن رمز پراکسی" },
+            { "a11y_log_clear", "پاک کردن لاگ" },
+            { "a11y_log_copy", "کپی لاگ" },
+            { "a11y_log_export", "خروجی گرفتن از لاگ" },
+            { "a11y_server_delete", "حذف سرور {name}" },
+            { "a11y_server_edit", "ویرایش سرور {name}" },
+            { "a11y_server_export", "خروجی گرفتن از سرور {name}" },
+            { "a11y_server_test", "تست سرور {name}" },
+            { "a11y_show_password", "نمایش رمز پراکسی" },
+            { "a11y_sub_delete", "حذف اشتراک" },
+            { "a11y_sub_edit", "ویرایش اشتراک" },
+            { "a11y_sub_refresh", "تازه‌سازی اشتراک" },
             { "add", "افزودن" },
             { "add_import_s", "لینک unbar://‎، کانفیگ چسبانده‌شده یا JSON را وارد کنید." },
             { "add_import_t", "ورودی تنظیمات" },
@@ -516,6 +536,24 @@ namespace UnbarWindows
             { "about_title", "About Unbar" },
             { "about_toolchain", "Core build toolchain: go-legacy-win7 1.27.4 (pinned version)" },
             { "about_version", "Version 1.0.5 · Windows (SOCKS)" },
+            { "a11y_copy_http", "Copy HTTP proxy address" },
+            { "a11y_copy_server_link", "Copy link for server {name}" },
+            { "a11y_copy_socks", "Copy SOCKS5 proxy address" },
+            { "a11y_copy_ton", "Copy TON address" },
+            { "a11y_copy_usdt", "Copy USDT address" },
+            { "a11y_copy_value", "Copy {v}" },
+            { "a11y_hide_password", "Hide proxy password" },
+            { "a11y_log_clear", "Clear log" },
+            { "a11y_log_copy", "Copy log" },
+            { "a11y_log_export", "Export log" },
+            { "a11y_server_delete", "Delete server {name}" },
+            { "a11y_server_edit", "Edit server {name}" },
+            { "a11y_server_export", "Export server {name}" },
+            { "a11y_server_test", "Test server {name}" },
+            { "a11y_show_password", "Show proxy password" },
+            { "a11y_sub_delete", "Delete subscription" },
+            { "a11y_sub_edit", "Edit subscription" },
+            { "a11y_sub_refresh", "Refresh subscription" },
             { "add", "Add" },
             { "add_import_s", "Enter an unbar:// link, a pasted config, or JSON." },
             { "add_import_t", "Import config" },
@@ -1087,6 +1125,22 @@ namespace UnbarWindows
                 .Replace("{" + name1 + "}", value1 == null ? string.Empty : value1.ToString())
                 .Replace("{" + name2 + "}", value2 == null ? string.Empty : value2.ToString())
                 .Replace("{" + name3 + "}", value3 == null ? string.Empty : value3.ToString());
+        }
+    }
+
+    // Accessible name + tooltip for icon-only (and otherwise
+    // ambiguous) buttons, always set together from the same
+    // localized string so a screen reader and a hover agree, in
+    // the current language. Callers re-apply it wherever they
+    // re-apply the button's other labels (Refresh / rebuild), so
+    // a language switch updates it like every other label.
+    public static class A11y
+    {
+        public static void Label(Button button, string text)
+        {
+            if (button == null) return;
+            AutomationProperties.SetName(button, text);
+            button.ToolTip = text;
         }
     }
 }

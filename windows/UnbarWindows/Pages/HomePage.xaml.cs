@@ -2,7 +2,6 @@ using System;
 using System.Diagnostics;
 using System.Threading.Tasks;
 using System.Windows;
-using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Documents;
@@ -146,6 +145,7 @@ namespace UnbarWindows.Pages
             ProxyPassLabel.Text = Strings.Get("proxy_pass");
             CredsSaveButton.Content = Strings.Get("save");
             PassEyeButton.Content = Strings.Get(_passwordRevealed ? "hide" : "show");
+            A11y.Label(PassEyeButton, Strings.Get(_passwordRevealed ? "a11y_hide_password" : "a11y_show_password"));
             // Design B drops the long credentials note from the
             // card; the line appears only when authentication is
             // off, so that state stays explained (the full note
@@ -155,10 +155,8 @@ namespace UnbarWindows.Pages
             // Copy is an icon now (design A icon at the right of
             // each address); the word lives in tooltip + accessible
             // name, in the current language.
-            CopySocksButton.ToolTip = Strings.Get("copy");
-            CopyHttpButton.ToolTip = Strings.Get("copy");
-            AutomationProperties.SetName(CopySocksButton, Strings.Get("copy"));
-            AutomationProperties.SetName(CopyHttpButton, Strings.Get("copy"));
+            A11y.Label(CopySocksButton, Strings.Get("a11y_copy_socks"));
+            A11y.Label(CopyHttpButton, Strings.Get("a11y_copy_http"));
             TelegramProxyButton.Content = Strings.Get("tgproxy_set");
             ScanCardTitle.Text = Strings.Get("resolvers_title");
             ScanButton.Content = Strings.Get("scan_btn");
@@ -463,6 +461,7 @@ namespace UnbarWindows.Pages
             ProxyPassTextBox.Visibility = Visibility.Visible;
             _passwordRevealed = true;
             PassEyeButton.Content = Strings.Get("hide");
+            A11y.Label(PassEyeButton, Strings.Get("a11y_hide_password"));
             _passwordRevealSafetyTimer.Stop();
             ProxyPassTextBox.Focus();
             ProxyPassTextBox.CaretIndex = ProxyPassTextBox.Text.Length;
@@ -516,6 +515,7 @@ namespace UnbarWindows.Pages
             ProxyPassBox.Visibility = Visibility.Visible;
             _passwordRevealed = false;
             PassEyeButton.Content = Strings.Get("show");
+            A11y.Label(PassEyeButton, Strings.Get("a11y_show_password"));
             if (restoreFocus && hadFocus && IsVisible) ProxyPassBox.Focus();
         }
 

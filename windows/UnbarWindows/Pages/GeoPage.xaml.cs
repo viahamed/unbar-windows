@@ -33,6 +33,7 @@ namespace UnbarWindows.Pages
             VersionLabel.Text = Strings.Get("geo_ver") + ":";
             UpdatedLabel.Text = Strings.Get("geo_updated") + ":";
             GeoUpdateButton.Content = Strings.Get("geo_update_btn");
+            A11y.Label(GeoUpdateButton, Strings.Get("geo_update_btn"));
             GeoNoteText.Text = Strings.Get("f_geo_note");
             BypassTitle.Text = Strings.Get("bypass_title");
             BypassSwitch.Content = Strings.Get("f_bypass");

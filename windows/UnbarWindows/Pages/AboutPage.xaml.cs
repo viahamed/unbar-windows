@@ -63,8 +63,14 @@ namespace UnbarWindows.Pages
             UpdatesTitleText.Text = Strings.Get("upd_title");
             UpdatesSubText.Text = Strings.F("f_update_sub", "v", UpdateChecker.CurrentVersion);
             CheckUpdatesButton.Content = Strings.Get("f_update");
-            CopyUsdtButton.ToolTip = Strings.Get("copy");
-            CopyTonButton.ToolTip = Strings.Get("copy");
+            A11y.Label(CopyUsdtButton, Strings.Get("a11y_copy_usdt"));
+            A11y.Label(CopyTonButton, Strings.Get("a11y_copy_ton"));
+            // Icon + chevron rows: title as accessible name +
+            // tooltip (Grid content gives the button no name).
+            A11y.Label(WebsiteRow, Strings.Get("about_link_website"));
+            A11y.Label(TelegramRow, Strings.Get("about_link_telegram"));
+            A11y.Label(SourceRow, Strings.Get("about_link_source"));
+            A11y.Label(DonateToggleButton, Strings.Get("donate"));
         }
 
         // Hero artwork follows the theme like the preview: dark
@@ -134,7 +140,7 @@ namespace UnbarWindows.Pages
             button.Content = "✓";
             button.Background = (Brush)FindResource("BrandBlue");
             button.Foreground = Brushes.White;
-            button.ToolTip = Strings.Get("copied");
+            A11y.Label(button, Strings.Get("copied"));
             if (_copyTimer == null)
             {
                 _copyTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1500) };
@@ -152,7 +158,8 @@ namespace UnbarWindows.Pages
                 _copyingButton.Content = "⧉";
                 _copyingButton.ClearValue(Button.BackgroundProperty);
                 _copyingButton.ClearValue(Button.ForegroundProperty);
-                _copyingButton.ToolTip = Strings.Get("copy");
+                A11y.Label(_copyingButton, Strings.Get(
+                    _copyingButton == CopyUsdtButton ? "a11y_copy_usdt" : "a11y_copy_ton"));
                 _copyingButton = null;
             }
         }

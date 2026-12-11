@@ -471,6 +471,9 @@ namespace UnbarWindows.Pages
             TextAlignment subAlign = Strings.IsPersian ? TextAlignment.Right : TextAlignment.Left;
             SupportWebsiteSub.TextAlignment = subAlign;
             SupportTelegramSub.TextAlignment = subAlign;
+            A11y.Label(SupportWebsiteRow, Strings.Get("al_support"));
+            A11y.Label(SupportTelegramRow, Strings.Get("about_link_telegram"));
+            A11y.Label(CopyProxyButton, Strings.Get("qs_copy_proxy"));
             // The topics are built per language; rebuild when the
             // language changed (search text + open topic survive: the
             // search re-runs on the new list, the open topic id stays).
@@ -540,6 +543,7 @@ namespace UnbarWindows.Pages
                 headerGrid.Children.Add(title);
                 headerGrid.Children.Add(chevron);
                 header.Content = headerGrid;
+                A11y.Label(header, topic.Title);
                 header.Click += TopicHeader_Click;
 
                 var body = new StackPanel
@@ -626,10 +630,11 @@ namespace UnbarWindows.Pages
                             };
                             var copy = new Button
                             {
-                                Content = "Copy",
+                                Content = Strings.Get("copy"),
                                 Style = (Style)FindResource("OutlineButton"),
                                 Tag = url
                             };
+                            A11y.Label(copy, Strings.F("a11y_copy_value", "v", url));
                             copy.Click += CopyLinkButton_Click;
                             Grid.SetColumn(box, 0);
                             Grid.SetColumn(copy, 1);

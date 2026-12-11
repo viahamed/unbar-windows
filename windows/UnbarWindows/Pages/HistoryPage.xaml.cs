@@ -35,6 +35,7 @@ namespace UnbarWindows.Pages
             IntroText.Text = Strings.Get("hist_sub");
             EmptyText.Text = Strings.Get("hist_empty");
             ClearButton.Content = Strings.Get("hist_clear");
+            A11y.Label(ClearButton, Strings.Get("hist_clear"));
             Render(HistoryStore.Load());
         }
 

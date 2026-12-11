@@ -200,6 +200,7 @@ namespace UnbarWindows.Pages
             ProxyUserLabel.Text = Strings.Get("f_user");
             ProxyPassLabel.Text = Strings.Get("f_pass");
             PassEyeButton.Content = Strings.Get(_passwordRevealed ? "hide" : "show");
+            A11y.Label(PassEyeButton, Strings.Get(_passwordRevealed ? "a11y_hide_password" : "a11y_show_password"));
             CredsSaveButton.Content = Strings.Get("save");
             AuthSwitch.Content = Strings.Get("f_proxy_auth");
             LanSwitch.Content = Strings.Get("f_lan");
@@ -284,6 +285,19 @@ namespace UnbarWindows.Pages
             HistoryChevron.Text = chevron;
             UpdateChevron.Text = chevron;
             GeoChevron.Text = chevron;
+            // Chevron rows carry their title as accessible name +
+            // tooltip (the row content is a Grid, so without this
+            // a screen reader gets no name for the button).
+            A11y.Label(NetTestRowButton, Strings.Get("nt_title"));
+            A11y.Label(LogsRowButton, Strings.Get("f_logs"));
+            A11y.Label(PathsRowButton, Strings.Get("saved_paths"));
+            A11y.Label(HistoryRowButton, Strings.Get("hist_title"));
+            A11y.Label(UpdateRowButton, Strings.Get("f_update"));
+            A11y.Label(GeoRowButton, Strings.Get("geo_title"));
+            A11y.Label(GeoUpdateButton, Strings.Get("geo_update_btn"));
+            A11y.Label(BackButton, Strings.Get("back"));
+            A11y.Label(ScanCopyAllButton, Strings.Get("copy_all"));
+            A11y.Label(PathsCopyAllButton, Strings.Get("copy_all"));
 
             // Do not overwrite a field the user is typing in, and
             // never overwrite unsaved credential edits just because
@@ -302,6 +316,7 @@ namespace UnbarWindows.Pages
                 finally { _syncingCreds = false; }
             }
             PassEyeButton.Content = Strings.Get(_passwordRevealed ? "hide" : "show");
+            A11y.Label(PassEyeButton, Strings.Get(_passwordRevealed ? "a11y_hide_password" : "a11y_show_password"));
             _syncingAuth = true;
             try { AuthSwitch.IsChecked = s.ProxyAuthEnabled; }
             finally { _syncingAuth = false; }
@@ -536,6 +551,7 @@ namespace UnbarWindows.Pages
             ProxyPassTextBox.Visibility = Visibility.Visible;
             _passwordRevealed = true;
             PassEyeButton.Content = Strings.Get("hide");
+            A11y.Label(PassEyeButton, Strings.Get("a11y_hide_password"));
             _passwordRevealSafetyTimer.Stop();
             ProxyPassTextBox.Focus();
             ProxyPassTextBox.CaretIndex = ProxyPassTextBox.Text.Length;
@@ -589,6 +605,7 @@ namespace UnbarWindows.Pages
             ProxyPassBox.Visibility = Visibility.Visible;
             _passwordRevealed = false;
             PassEyeButton.Content = Strings.Get("show");
+            A11y.Label(PassEyeButton, Strings.Get("a11y_show_password"));
             if (restoreFocus && hadFocus && IsVisible) ProxyPassBox.Focus();
         }
 
@@ -841,6 +858,7 @@ namespace UnbarWindows.Pages
                     VerticalAlignment = VerticalAlignment.Center,
                     Tag = ip,
                 };
+                A11y.Label(copy, Strings.F("a11y_copy_value", "v", ip));
                 copy.Click += LanAddressCopy_Click;
                 Grid.SetColumn(copy, 2);
                 row.Children.Add(copy);
@@ -869,11 +887,13 @@ namespace UnbarWindows.Pages
             try { Clipboard.SetText(button.Tag.ToString()); }
             catch (Exception) { return; }
             button.Content = Strings.Get("copied");
+            A11y.Label(button, Strings.Get("copied"));
             DispatcherTimer revert = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1500) };
             revert.Tick += (s, args) =>
             {
                 revert.Stop();
                 button.Content = Strings.Get("copy");
+                A11y.Label(button, Strings.F("a11y_copy_value", "v", button.Tag));
             };
             revert.Start();
         }
@@ -1317,6 +1337,7 @@ namespace UnbarWindows.Pages
                 Style = (Style)FindResource("OutlineButton"),
                 Tag = row.Addr
             };
+            A11y.Label(copy, Strings.F("a11y_copy_value", "v", row.Addr));
             copy.Click += ResolverCopy_Click;
             Grid.SetColumn(copy, 3);
             grid.Children.Add(copy);

@@ -36,6 +36,8 @@ namespace UnbarWindows.Dialogs
             NoteText.Text = Strings.Get("export_note");
             CloseButton.Content = Strings.Get("close");
             CopyButton.Content = Strings.Get("copy");
+            A11y.Label(CopyButton, Strings.F("a11y_copy_server_link", "name", server.Name));
+            A11y.Label(CloseButton, Strings.Get("close"));
             TitleText.Text = Strings.Get("export_t") + " — " + server.Name;
             LinkBox.Text = BuildLink(server);
         }

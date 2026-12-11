@@ -259,17 +259,27 @@ namespace UnbarWindows.Pages
 
             // Actions: Test / Edit / Export / Delete.
             var actions = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0) };
-            actions.Children.Add(MakeActionButton(Strings.Get("test"), server.Id, TestButton_Click));
-            actions.Children.Add(MakeActionButton(Strings.Get("edit"), server.Id, EditButton_Click));
-            actions.Children.Add(MakeActionButton(Strings.Get("export_btn"), server.Id, ExportButton_Click));
-            actions.Children.Add(MakeActionButton(Strings.Get("delete"), server.Id, DeleteButton_Click));
+            actions.Children.Add(MakeActionButton(Strings.Get("test"), server.Id, TestButton_Click,
+                Strings.F("a11y_server_test", "name", server.Name)));
+            actions.Children.Add(MakeActionButton(Strings.Get("edit"), server.Id, EditButton_Click,
+                Strings.F("a11y_server_edit", "name", server.Name)));
+            actions.Children.Add(MakeActionButton(Strings.Get("export_btn"), server.Id, ExportButton_Click,
+                Strings.F("a11y_server_export", "name", server.Name)));
+            actions.Children.Add(MakeActionButton(Strings.Get("delete"), server.Id, DeleteButton_Click,
+                Strings.F("a11y_server_delete", "name", server.Name)));
             body.Children.Add(actions);
 
             card.Child = body;
             return card;
         }
 
-        private Button MakeActionButton(string content, int serverId, RoutedEventHandler handler)
+        // accessibleName names WHICH server/subscription the
+        // action applies to (the visible label alone — Edit,
+        // Delete, Refresh… — does not); it becomes both the
+        // AutomationProperties.Name and the tooltip. Cards are
+        // rebuilt on every Refresh, so it follows the language.
+        private Button MakeActionButton(string content, int serverId, RoutedEventHandler handler,
+            string accessibleName)
         {
             var button = new Button
             {
@@ -277,6 +287,7 @@ namespace UnbarWindows.Pages
                 Style = (Style)FindResource("OutlineButton"),
                 Tag = serverId
             };
+            A11y.Label(button, accessibleName);
             button.Click += handler;
             return button;
         }
@@ -518,11 +529,14 @@ namespace UnbarWindows.Pages
 
             var actions = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0) };
             Button refresh = MakeActionButton(
-                updating ? Strings.Get("sub_updating") : Strings.Get("sub_refresh"), sub.Id, SubRefreshButton_Click);
+                updating ? Strings.Get("sub_updating") : Strings.Get("sub_refresh"), sub.Id, SubRefreshButton_Click,
+                Strings.Get("a11y_sub_refresh"));
             refresh.IsEnabled = !updating;
             actions.Children.Add(refresh);
-            actions.Children.Add(MakeActionButton(Strings.Get("edit"), sub.Id, SubEditButton_Click));
-            actions.Children.Add(MakeActionButton(Strings.Get("delete"), sub.Id, SubDeleteButton_Click));
+            actions.Children.Add(MakeActionButton(Strings.Get("edit"), sub.Id, SubEditButton_Click,
+                Strings.Get("a11y_sub_edit")));
+            actions.Children.Add(MakeActionButton(Strings.Get("delete"), sub.Id, SubDeleteButton_Click,
+                Strings.Get("a11y_sub_delete")));
             body.Children.Add(actions);
 
             card.Child = body;

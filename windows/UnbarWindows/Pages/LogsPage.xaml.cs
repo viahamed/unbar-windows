@@ -43,6 +43,9 @@ namespace UnbarWindows.Pages
             CopyButton.Content = Strings.Get("copy");
             ExportButton.Content = Strings.Get("log_export");
             ClearButton.Content = Strings.Get("clear");
+            A11y.Label(CopyButton, Strings.Get("a11y_log_copy"));
+            A11y.Label(ExportButton, Strings.Get("a11y_log_export"));
+            A11y.Label(ClearButton, Strings.Get("a11y_log_clear"));
             OffNoteText.Visibility = _state.Settings != null && _state.Settings.LogsEnabled
                 ? Visibility.Collapsed : Visibility.Visible;
             if (!_fileLoaded)
