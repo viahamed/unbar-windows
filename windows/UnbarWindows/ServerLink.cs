@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Runtime.Serialization;
 using System.Runtime.Serialization.Json;
@@ -84,11 +85,57 @@ namespace UnbarWindows
             {
                 int eq = pair.IndexOf('=');
                 if (eq < 0) continue;
-                string k = Uri.UnescapeDataString(pair.Substring(0, eq));
+                string k = Unescape(pair.Substring(0, eq));
                 if (string.Equals(k, key, StringComparison.OrdinalIgnoreCase))
-                    return Uri.UnescapeDataString(pair.Substring(eq + 1));
+                    return Unescape(pair.Substring(eq + 1));
             }
             return null;
+        }
+
+        // Percent-decoding only (%XX, UTF-8). '+' is left as-is, matching
+        // Uri.UnescapeDataString, so base64 pubkeys keep their '+' signs.
+        private static string Unescape(string s)
+        {
+            if (string.IsNullOrEmpty(s) || s.IndexOf('%') < 0) return s;
+            var bytes = new List<byte>(s.Length);
+            for (int i = 0; i < s.Length; i++)
+            {
+                char c = s[i];
+                if (c == '%' && i + 2 < s.Length)
+                {
+                    int hi = HexValue(s[i + 1]);
+                    int lo = HexValue(s[i + 2]);
+                    if (hi >= 0 && lo >= 0)
+                    {
+                        bytes.Add((byte)((hi << 4) | lo));
+                        i += 2;
+                        continue;
+                    }
+                }
+                bytes.AddRange(Encoding.UTF8.GetBytes(new[] { c }));
+            }
+            return Encoding.UTF8.GetString(bytes.ToArray());
+        }
+
+        private static int HexValue(char c)
+        {
+            if (c >= '0' && c <= '9') return c - '0';
+            if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+            if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+            return -1;
+        }
+
+        // Pasted links may wrap across lines; base64 payloads carry no
+        // meaningful whitespace, so it is stripped before decoding.
+        private static string StripWhitespace(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return string.Empty;
+            var sb = new StringBuilder(s.Length);
+            foreach (char c in s)
+            {
+                if (!char.IsWhiteSpace(c)) sb.Append(c);
+            }
+            return sb.ToString();
         }
 
         public static ServerConfig Parse(string input)
@@ -98,21 +145,38 @@ namespace UnbarWindows
 
             if (trimmed.StartsWith("unbar://", StringComparison.OrdinalIgnoreCase))
             {
-                var uri = new Uri(trimmed);
-                string data = QueryValue(uri.Query, "data");
+                // Manual parsing, never System.Uri: .NET would read the
+                // long base64 payload as a hostname and throw
+                // UriFormatException before the config is even looked at.
+                // Android's Uri.parse is lenient; .NET is not.
+                string rest = trimmed.Substring("unbar://".Length);
+                int fi = rest.IndexOf('#');
+                if (fi >= 0) rest = rest.Substring(0, fi); // fragment ignored
+                string head = rest;
+                string query = string.Empty;
+                int qi = rest.IndexOf('?');
+                if (qi >= 0)
+                {
+                    head = rest.Substring(0, qi);
+                    query = rest.Substring(qi + 1);
+                }
+                head = head.Trim();
+
+                // Old form: unbar://import?data=<base64> (data= wins
+                // whatever the head is).
+                string data = QueryValue(query, "data");
                 if (!string.IsNullOrEmpty(data))
                 {
-                    return ParseJsonConfig(DecodeB64Lenient(data));
+                    return ParseJsonConfig(DecodeB64Lenient(StripWhitespace(data)));
                 }
-                string afterScheme = trimmed.Substring(trimmed.IndexOf("://", StringComparison.Ordinal) + 3);
-                int qi = afterScheme.IndexOf('?');
-                if (qi >= 0) afterScheme = afterScheme.Substring(0, qi);
-                afterScheme = afterScheme.Trim();
-                if (afterScheme.Length > 0)
+
+                // Current form: unbar://<base64 JSON>.
+                string payload = StripWhitespace(head);
+                if (payload.Length > 0)
                 {
                     try
                     {
-                        byte[] raw = DecodeB64Lenient(afterScheme);
+                        byte[] raw = DecodeB64Lenient(payload);
                         string asText = Encoding.UTF8.GetString(raw).Trim();
                         if (asText.StartsWith("{", StringComparison.Ordinal))
                             return ParseJsonConfig(raw);
@@ -120,20 +184,27 @@ namespace UnbarWindows
                     catch (FormatException) { /* Not base64 JSON: fall through to legacy. */ }
                     catch (DecoderFallbackException) { /* Not base64 JSON: fall through. */ }
                 }
+
                 // Legacy param-style link: unbar://<zone>?pubkey=...
-                string zone = QueryValue(uri.Query, "zone");
-                if (string.IsNullOrEmpty(zone) && !string.IsNullOrEmpty(uri.Host) &&
-                    !string.Equals(uri.Host, "import", StringComparison.OrdinalIgnoreCase))
-                    zone = uri.Host;
-                string pubkey = QueryValue(uri.Query, "pubkey") ?? QueryValue(uri.Query, "key");
+                string zone = QueryValue(query, "zone");
+                if (string.IsNullOrEmpty(zone))
+                {
+                    string host = head;
+                    int slash = host.IndexOf('/');
+                    if (slash >= 0) host = host.Substring(0, slash);
+                    if (host.Length > 0 &&
+                        !string.Equals(host, "import", StringComparison.OrdinalIgnoreCase))
+                        zone = host;
+                }
+                string pubkey = QueryValue(query, "pubkey") ?? QueryValue(query, "key");
                 if (string.IsNullOrEmpty(zone)) throw new FormatException("missing zone in link");
                 if (string.IsNullOrEmpty(pubkey)) throw new FormatException("missing pubkey in link");
-                string resolvers = QueryValue(uri.Query, "resolvers") ?? string.Empty;
-                string mode = QueryValue(uri.Query, "resolverMode");
+                string resolvers = QueryValue(query, "resolvers") ?? string.Empty;
+                string mode = QueryValue(query, "resolverMode");
                 if (string.IsNullOrEmpty(mode)) mode = "DISCOVERY";
-                string country = QueryValue(uri.Query, "country");
+                string country = QueryValue(query, "country");
                 if (string.IsNullOrEmpty(country)) country = "IR";
-                string name = QueryValue(uri.Query, "name");
+                string name = QueryValue(query, "name");
                 if (string.IsNullOrEmpty(name)) name = zone;
                 return new ServerConfig
                 {
@@ -148,7 +219,8 @@ namespace UnbarWindows
                 return ParseJsonConfig(Encoding.UTF8.GetBytes(trimmed));
             }
 
-            return ParseJsonConfig(DecodeB64Lenient(trimmed));
+            // Bare base64 payload (pasted text may wrap).
+            return ParseJsonConfig(DecodeB64Lenient(StripWhitespace(trimmed)));
         }
     }
 }
