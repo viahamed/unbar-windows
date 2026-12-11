@@ -5,7 +5,6 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Navigation;
 
 namespace UnbarWindows.Pages
 {
@@ -13,7 +12,7 @@ namespace UnbarWindows.Pages
     // list as you type, a three-step quick start, the topic list from the
     // preview Space's HELP_TOPICS (same 18 topics, same order, same short
     // bodies — English), each expanding/collapsing on click, and a support
-    // section with clickable links. The bodies are honest about Windows:
+    // section with About-style link rows. The bodies are honest about Windows:
     // proxy-only, no VPN mode, no kill switch, no "Protected" claim, the
     // SOCKS proxy is not set by the system-proxy button for apps that
     // ignore it, and the proxy password is per-install random and
@@ -401,11 +400,17 @@ namespace UnbarWindows.Pages
             NoResultsText.Text = Strings.Get("help_no_results");
             SupportTitleText.Text = Strings.Get("help_support_t");
             SupportBodyText.Text = Strings.Get("help_support_b");
-            // Support addresses are LTR runs; align them to the
-            // start edge (right in Persian, left in English).
-            TextAlignment linkAlign = Strings.IsPersian ? TextAlignment.Right : TextAlignment.Left;
-            SupportWebsiteLinkText.TextAlignment = linkAlign;
-            ChannelLinkText.TextAlignment = linkAlign;
+            SupportWebsiteTitle.Text = Strings.Get("al_support");
+            SupportTelegramTitle.Text = Strings.Get("about_link_telegram");
+            string supportChevron = Strings.IsPersian ? "‹" : "›";
+            SupportWebsiteChevron.Text = supportChevron;
+            SupportTelegramChevron.Text = supportChevron;
+            // LTR address subtitles align to the start edge in both
+            // languages, exactly like the About link rows: left in
+            // English, right in Persian.
+            TextAlignment subAlign = Strings.IsPersian ? TextAlignment.Right : TextAlignment.Left;
+            SupportWebsiteSub.TextAlignment = subAlign;
+            SupportTelegramSub.TextAlignment = subAlign;
             // The topics are built per language; rebuild when the
             // language changed (search text + open topic survive: the
             // search re-runs on the new list, the open topic id stays).
@@ -733,7 +738,7 @@ namespace UnbarWindows.Pages
         }
 
         // Topic-body link rows keep their Copy button (only the
-        // bottom support section switched to clickable links).
+        // bottom support section uses About-style link rows).
         private void CopyLinkButton_Click(object sender, RoutedEventArgs e)
         {
             if (sender is Button button && button.Tag is string url)
@@ -742,20 +747,22 @@ namespace UnbarWindows.Pages
             }
         }
 
-        // Support addresses open in the default browser/app, the
-        // same pattern as the About link rows.
-        private void SupportLink_RequestNavigate(object sender, RequestNavigateEventArgs e)
+        // Whole support rows open their target in the default
+        // browser/app, the same pattern as the About link rows.
+        private void SupportRow_Click(object sender, RoutedEventArgs e)
         {
-            try
+            if (sender is Button button && button.Tag is string url && !string.IsNullOrWhiteSpace(url))
             {
-                Process.Start(new ProcessStartInfo(e.Uri.AbsoluteUri) { UseShellExecute = true });
+                try
+                {
+                    Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+                }
+                catch (Exception)
+                {
+                    // Opening a browser must never crash the page; the
+                    // address stays visible in the row subtitle.
+                }
             }
-            catch (Exception)
-            {
-                // Opening a browser must never crash the page; the
-                // address itself stays visible as the link text.
-            }
-            e.Handled = true;
         }
     }
 }

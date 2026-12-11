@@ -92,44 +92,52 @@
                 </StackPanel>
             </Border>
 
-            <!-- Support: the addresses themselves are clickable links
-                 (brand blue, underline on hover, hand cursor), opening
-                 in the default browser/app. No Copy buttons here. The
-                 URL runs stay LTR; Refresh aligns them to the start
-                 edge in both languages. -->
+            <!-- Support links use the same list rows as the About
+                 links card: 36px icon tile + title/address subtitle
+                 + chevron, with the whole row clickable. No Copy
+                 buttons here. Subtitles stay LTR; Refresh aligns
+                 them to the start edge in both languages. -->
             <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="8" Padding="14">
                 <StackPanel>
                     <TextBlock x:Name="SupportTitleText" Text="Still have a question or a problem?" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" />
                     <TextBlock x:Name="SupportBodyText" Text="The full guide lives on the Unbar website, and news and fresh guides are posted on the Telegram channel."
                                FontSize="13" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,6,0,10" />
-                    <TextBlock x:Name="SupportWebsiteLinkText" FontSize="13" Margin="0,0,0,6">
-                        <Hyperlink NavigateUri="https://unbar.cc/support.html" RequestNavigate="SupportLink_RequestNavigate"
-                                   Foreground="{DynamicResource PrimaryBrush}" TextDecorations="{x:Null}">
-                            <Hyperlink.Style>
-                                <Style TargetType="Hyperlink">
-                                    <Setter Property="Cursor" Value="Hand" />
-                                    <Style.Triggers>
-                                        <Trigger Property="IsMouseOver" Value="True">
-                                            <Setter Property="TextDecorations" Value="Underline" />
-                                        </Trigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Hyperlink.Style><Run Text="https://unbar.cc/support.html" FlowDirection="LeftToRight" /></Hyperlink>
-                    </TextBlock>
-                    <TextBlock x:Name="ChannelLinkText" FontSize="13">
-                        <Hyperlink NavigateUri="https://t.me/Unbarapp" RequestNavigate="SupportLink_RequestNavigate"
-                                   Foreground="{DynamicResource PrimaryBrush}" TextDecorations="{x:Null}">
-                            <Hyperlink.Style>
-                                <Style TargetType="Hyperlink">
-                                    <Setter Property="Cursor" Value="Hand" />
-                                    <Style.Triggers>
-                                        <Trigger Property="IsMouseOver" Value="True">
-                                            <Setter Property="TextDecorations" Value="Underline" />
-                                        </Trigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Hyperlink.Style><InlineUIContainer BaselineAlignment="Center"><Image x:Name="ChannelIcon" Source="{StaticResource TelegramIcon}" Width="18" Height="18" Stretch="Uniform" FlowDirection="LeftToRight" /></InlineUIContainer><Run Text=" https://t.me/Unbarapp" FlowDirection="LeftToRight" /></Hyperlink>
-                    </TextBlock>
+                    <Button x:Name="SupportWebsiteRow" Style="{StaticResource ListRowButton}" Tag="https://unbar.cc/support.html" Click="SupportRow_Click">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="36" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Border Grid.Column="0" Width="36" Height="36" CornerRadius="8" Background="{DynamicResource SurfaceVariantBrush}">
+                                <TextBlock Text="⌂" FontFamily="Segoe UI Symbol" FontSize="18" Foreground="{StaticResource BrandBlue}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center">
+                                <TextBlock x:Name="SupportWebsiteTitle" Text="Support &amp; guides" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" />
+                                <TextBlock x:Name="SupportWebsiteSub" Text="unbar.cc/support.html" FontSize="12" Foreground="{DynamicResource MutedBrush}" FlowDirection="LeftToRight" />
+                            </StackPanel>
+                            <TextBlock Grid.Column="2" x:Name="SupportWebsiteChevron" Text="›" FontSize="18" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+                        </Grid>
+                    </Button>
+                    <Border Height="1" Background="{DynamicResource OutlineBrush}" Margin="0,10" />
+                    <Button x:Name="SupportTelegramRow" Style="{StaticResource ListRowButton}" Tag="https://t.me/Unbarapp" Click="SupportRow_Click">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="36" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Border Grid.Column="0" Width="36" Height="36" CornerRadius="8" Background="{DynamicResource SurfaceVariantBrush}">
+                                <Image Source="{StaticResource TelegramIcon}" Width="24" Height="24" Stretch="Uniform"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" FlowDirection="LeftToRight" />
+                            </Border>
+                            <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center">
+                                <TextBlock x:Name="SupportTelegramTitle" Text="Telegram channel" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" />
+                                <TextBlock x:Name="SupportTelegramSub" Text="@Unbarapp" FontSize="12" Foreground="{DynamicResource MutedBrush}" FlowDirection="LeftToRight" />
+                            </StackPanel>
+                            <TextBlock Grid.Column="2" x:Name="SupportTelegramChevron" Text="›" FontSize="18" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+                        </Grid>
+                    </Button>
                 </StackPanel>
             </Border>
         </StackPanel>
