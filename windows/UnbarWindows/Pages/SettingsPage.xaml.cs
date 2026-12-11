@@ -209,10 +209,10 @@ namespace UnbarWindows.Pages
             GeoChevron.Text = chevron;
 
             // Do not overwrite a field the user is typing in.
-            if (!SocksPortBox.IsFocused) SocksPortBox.Text = s.SocksPort.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            if (!HttpPortBox.IsFocused) HttpPortBox.Text = s.HttpPort.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            if (!ProxyUserBox.IsFocused) ProxyUserBox.Text = s.ProxyUser ?? string.Empty;
-            if (!ProxyPassBox.IsFocused) ProxyPassBox.Password = s.ProxyPassword ?? string.Empty;
+            if (!SocksPortBox.IsKeyboardFocusWithin) SocksPortBox.Text = s.SocksPort.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            if (!HttpPortBox.IsKeyboardFocusWithin) HttpPortBox.Text = s.HttpPort.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            if (!ProxyUserBox.IsKeyboardFocusWithin) ProxyUserBox.Text = s.ProxyUser ?? string.Empty;
+            if (!ProxyPassBox.IsKeyboardFocusWithin) ProxyPassBox.Password = s.ProxyPassword ?? string.Empty;
             CredsSaveButton.IsEnabled = false;
             PassEyeButton.Content = "Show";
             AuthSwitch.IsChecked = s.ProxyAuthEnabled;
@@ -240,7 +240,7 @@ namespace UnbarWindows.Pages
 
             PaintChipGroup(NormalizeResolverMode(s.ResolverMode), ResModeBuiltinChip, ResModeCustomChip, ResModeImportChip);
             UpdateResolverModePanels();
-            if (!CustomBox.IsFocused) CustomBox.Text = s.CustomResolvers ?? string.Empty;
+            if (!CustomBox.IsKeyboardFocusWithin) CustomBox.Text = s.CustomResolvers ?? string.Empty;
             UpdateCustomCheck();
             PaintChipGroup(s.ScanOver, ScanUdpChip, ScanUdpTcpChip);
             ScanUdpChip.IsEnabled = !_scanRunning;
@@ -249,9 +249,9 @@ namespace UnbarWindows.Pages
             BypassSwitch.IsChecked = s.BypassEnabled;
             GeoVersionText.Text = string.IsNullOrWhiteSpace(s.GeoVersion) ? Strings.Get("geo_not_downloaded") : s.GeoVersion;
             GeoUpdatedText.Text = string.IsNullOrWhiteSpace(s.GeoUpdated) ? "—" : s.GeoUpdated;
-            if (!BypassBox.IsFocused) BypassBox.Text = s.BypassList ?? string.Empty;
-            if (!BwDownBox.IsFocused) BwDownBox.Text = s.BwDown.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            if (!BwUpBox.IsFocused) BwUpBox.Text = s.BwUp.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            if (!BypassBox.IsKeyboardFocusWithin) BypassBox.Text = s.BypassList ?? string.Empty;
+            if (!BwDownBox.IsKeyboardFocusWithin) BwDownBox.Text = s.BwDown.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            if (!BwUpBox.IsKeyboardFocusWithin) BwUpBox.Text = s.BwUp.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
             // Language chips paint the effective language: the
             // stored default is "system", which matches neither chip.

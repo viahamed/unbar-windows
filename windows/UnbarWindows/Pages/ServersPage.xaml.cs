@@ -67,7 +67,7 @@ namespace UnbarWindows.Pages
                 FastestCheck.IsChecked = _state.Settings.Fastest;
                 AutoSwitchCheck.IsChecked = _state.Settings.AutoSwitch;
                 SubAutoCheck.IsChecked = _state.Settings.SubAuto;
-                if (!SubUrlBox.IsFocused) SubUrlBox.Text = _state.Settings.SubUrl ?? string.Empty;
+                if (!SubUrlBox.IsKeyboardFocusWithin) SubUrlBox.Text = _state.Settings.SubUrl ?? string.Empty;
             }
             finally
             {
@@ -385,8 +385,9 @@ namespace UnbarWindows.Pages
             string url = SubUrlBox.Text.Trim();
             if (url.Length == 0)
             {
-                _state.Settings.SubUrl = string.Empty;
-                _state.SaveSettings();
+                // Never erase a stored subscription URL just because
+                // the box was clicked into and out of; restore it.
+                SubUrlBox.Text = _state.Settings.SubUrl ?? string.Empty;
                 return;
             }
             if (SubscriptionClient.IsValidSubscriptionUrl(url))

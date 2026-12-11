@@ -42,7 +42,7 @@ namespace UnbarWindows.Pages
             GeoVersionText.Text = string.IsNullOrWhiteSpace(s.GeoVersion) ? Strings.Get("geo_not_downloaded") : s.GeoVersion;
             GeoUpdatedText.Text = string.IsNullOrWhiteSpace(s.GeoUpdated) ? "—" : s.GeoUpdated;
             BypassSwitch.IsChecked = s.BypassEnabled;
-            if (!BypassBox.IsFocused) BypassBox.Text = s.BypassList ?? string.Empty;
+            if (!BypassBox.IsKeyboardFocusWithin) BypassBox.Text = s.BypassList ?? string.Empty;
             // Fill the counts (ranges / domains) from the core when it
             // is running; the saved version/date above stay until then.
             _ = RefreshGeoInfoAsync();
