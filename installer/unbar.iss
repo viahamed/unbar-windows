@@ -9,10 +9,24 @@ AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppVerName={#MyAppName} {#MyAppVersion}
 AppPublisher={#MyAppPublisher}
-DefaultDirName={localappdata}\Programs\Unbar
+DefaultDirName={code:GetDefaultDirName}
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
+; Let the user choose at startup: install only for me (the default
+; above: %LOCALAPPDATA%\Programs\Unbar, no administrator rights) or
+; for all users (Program Files, UAC elevation). Allowing the dialog
+; also allows the /CURRENTUSER and /ALLUSERS command-line switches.
+; UsePreviousPrivileges (explicit, though it is the default) makes an
+; upgrade reuse the mode of the existing installation instead of
+; asking again, so an existing per-user install stays per-user.
+; Deliberately no ArchitecturesInstallIn64BitMode: previous builds
+; installed in 32-bit install mode, and changing that would make
+; Setup treat an upgrade as a different, side-by-side application.
+; GetDefaultDirName below still targets the native Program Files
+; folder for an all-users install on 64-bit Windows.
+PrivilegesRequiredOverridesAllowed=dialog
+UsePreviousPrivileges=yes
 ; One installer for every architecture and Windows 7 SP1 through 11:
 ; x86, x64 and ARM64 all run this 32-bit setup (ARM64 under emulation)
 ; and all three cores are installed; the app picks the native one.
@@ -24,8 +38,9 @@ MinVersion=6.1sp1
 ; (App.xaml.cs). Setup and Uninstall check it at startup and will not
 ; proceed until the user exits Unbar from the tray, so an old tray
 ; instance cannot keep running and shadow the newly installed build.
-; The Local\ namespace is correct here: this is a per-user install run
-; in the same Windows session as the app. CloseApplications is a second
+; The Local\ namespace matches the app's mutex in the same Windows
+; session. An all-users install run from a different session cannot
+; see another session's mutex; CloseApplications is a second
 ; layer for a process that starts after the mutex check or otherwise
 ; locks one of the executables. The app does not call
 ; RegisterApplicationRestart, so do not claim Restart Manager can
@@ -60,14 +75,14 @@ Source: "..\dist\unbar-core-386.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\dist\unbar-core-arm64.exe"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{userprograms}\Unbar"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"
-Name: "{userdesktop}\Unbar"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; Tasks: desktopicon
+Name: "{autoprograms}\Unbar"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"
+Name: "{autodesktop}\Unbar"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Run]
 ; Finish-page checkbox (checked by default; the user can uncheck it).
 ; AppMutex above has already required any running instance to exit, so
 ; launching here starts the newly installed build. runascurrentuser
-; keeps it unelevated for this per-user install, and skipifsilent means
+; keeps it unelevated even after an all-users install, and skipifsilent means
 ; a silent install never launches the app.
 Filename: "{app}\{#MyAppExeName}"; Description: "Run Unbar"; WorkingDir: "{app}"; Flags: postinstall nowait skipifsilent runascurrentuser
 
@@ -75,6 +90,19 @@ Filename: "{app}\{#MyAppExeName}"; Description: "Run Unbar"; WorkingDir: "{app}"
 const
   DotNet48MinimumRelease = 528040;
   DotNet48DownloadUrl = 'https://dotnet.microsoft.com/en-us/download/dotnet-framework/net48';
+
+function GetDefaultDirName(Param: string): string;
+begin
+  if IsAdminInstallMode then
+  begin
+    if IsWin64 then
+      Result := ExpandConstant('{commonpf64}\Unbar')
+    else
+      Result := ExpandConstant('{commonpf}\Unbar');
+  end
+  else
+    Result := ExpandConstant('{localappdata}\Programs\Unbar');
+end;
 
 function IsDotNetFramework48Installed: Boolean;
 var

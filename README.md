@@ -13,6 +13,11 @@ Graphical Windows version of [Unbar](https://github.com/viahamed/unbar), the DNS
   ARM64 build and runs under x86 emulation there, while the core
   itself is native ARM64; the app selects the right core by the
   native processor architecture.
+- The installer asks whether to install only for the current user
+  (default, `%LOCALAPPDATA%\Programs\Unbar`, no administrator
+  rights) or for all users (`Program Files`, UAC elevation).
+  Upgrades reuse the existing installation's mode; settings and
+  the autostart entry stay per user either way.
 - Same blue (`#1A5BAA`) and orange (`#F7853A`) scheme as the Android app, Help & Guide included.
 - Window 1000×650.
 

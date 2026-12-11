@@ -196,7 +196,7 @@ namespace UnbarWindows.Pages
                     "The About page shows the app version, the Soar core version, and links to the website, the Telegram channel and the source code. It also states plainly that the Windows edition is proxy-only, with no VPN mode and no kill switch.",
                     "Check for a new version only checks: if a newer version exists, it shows the version and a download link to the release page. Nothing is downloaded or installed automatically.",
                     "The support section holds the donation addresses with copy buttons, for anyone who wants to support development. Copying an address never sends anything by itself.",
-                    "The portable zip and the installer contain the same app; keep the core files next to the app file, because the interface starts the core beside it. The installer installs per user without administrator rights, and uninstalling keeps your settings and servers in your user folder while removing the autostart entry.",
+                    "The portable zip and the installer contain the same app; keep the core files next to the app file, because the interface starts the core beside it. The installer lets you choose: install only for yourself without administrator rights, or for all users in Program Files with administrator approval. Uninstalling keeps your settings and servers in your user folder while removing your autostart entry.",
                 } },
             new Topic { Id = "fix", Title = "Troubleshooting",
                 Body = new[]
@@ -388,7 +388,7 @@ namespace UnbarWindows.Pages
                     "صفحهٔ «درباره» نسخهٔ برنامه، نسخهٔ هستهٔ Soar و لینک‌های وب‌سایت، کانال تلگرام و کد منبع را نشان می‌دهد. همان‌جا روشن نوشته شده که نسخهٔ ویندوز فقط پراکسی است و حالت VPN و kill switch ندارد.",
                     "«بررسی نسخهٔ جدید» فقط بررسی می‌کند: اگر نسخهٔ تازه‌تری باشد، نسخه و لینک دانلود صفحهٔ انتشار را نشان می‌دهد. هیچ چیزی خودکار دانلود یا نصب نمی‌شود.",
                     "بخش حمایت، نشانی‌های کمک مالی را با دکمهٔ کپی دارد، برای هر کسی که بخواهد از توسعه حمایت کند. کپی‌کردن نشانی به‌خودی‌خود چیزی نمی‌فرستد.",
-                    "فایل قابل‌حمل و نصب‌کننده همان یک برنامه‌اند؛ فایل‌های هسته را کنار فایل برنامه نگه دارید، چون رابط کاربری هسته را کنار خودش اجرا می‌کند. نصب‌کننده بدون دسترسی مدیر و فقط برای کاربر فعلی نصب می‌کند و حذف نصب، تنظیمات و سرورهایتان را در پوشهٔ کاربری نگه می‌دارد و ورودی اجرای خودکار را پاک می‌کند.",
+                    "فایل قابل‌حمل و نصب‌کننده همان یک برنامه‌اند؛ فایل‌های هسته را کنار فایل برنامه نگه دارید، چون رابط کاربری هسته را کنار خودش اجرا می‌کند. نصب‌کننده انتخاب می‌دهد: فقط برای خودتان و بدون دسترسی مدیر نصب کنید، یا برای همهٔ کاربران در Program Files با تأیید مدیر. حذف نصب، تنظیمات و سرورهایتان را در پوشهٔ کاربری نگه می‌دارد و ورودی اجرای خودکارتان را پاک می‌کند.",
                 } },
             new Topic { Id = "fix", Title = "عیب‌یابی اتصال",
                 Body = new[]
