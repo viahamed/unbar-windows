@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -94,8 +95,9 @@ namespace UnbarWindows
             {
                 ApplyTrayTheme();
                 ApplySidebarLockup();
-                // The nav highlight brush is resolved in code, so it
-                // must be re-resolved when the theme instances swap.
+                // Nav brushes are resource references and follow
+                // the theme swap by themselves; repaint anyway so
+                // the selection state is re-asserted with the theme.
                 PaintNavSelection();
             });
             ApplyShellLanguage();
@@ -126,11 +128,16 @@ namespace UnbarWindows
         private void ApplyShellLanguage()
         {
             FlowDirection = Strings.Direction;
-            NavHome.Content = Strings.Get("nav_home");
-            NavServers.Content = Strings.Get("nav_servers");
-            NavSettings.Content = Strings.Get("nav_settings");
-            NavHelp.Content = Strings.Get("nav_help");
-            NavAbout.Content = Strings.Get("nav_about");
+            // Nav content is icon + label (design proposal 5), so
+            // the language updates the label text only — never
+            // Button.Content, which would replace the icon. The
+            // accessible name follows the label, as it did when
+            // the content was the plain string.
+            SetNavLabel(NavHome, NavHomeLabel, Strings.Get("nav_home"));
+            SetNavLabel(NavServers, NavServersLabel, Strings.Get("nav_servers"));
+            SetNavLabel(NavSettings, NavSettingsLabel, Strings.Get("nav_settings"));
+            SetNavLabel(NavHelp, NavHelpLabel, Strings.Get("nav_help"));
+            SetNavLabel(NavAbout, NavAboutLabel, Strings.Get("nav_about"));
             if (_trayShowItem != null) _trayShowItem.Text = Strings.Get("tray_show");
             if (_trayConnectItem != null) _trayConnectItem.Text = Strings.Get("tray_connect");
             if (_trayDisconnectItem != null) _trayDisconnectItem.Text = Strings.Get("tray_disconnect");
@@ -180,14 +187,34 @@ namespace UnbarWindows
             if (page is IPageRefreshable refreshable) refreshable.Refresh();
         }
 
+        private static void SetNavLabel(Button button, TextBlock label, string text)
+        {
+            label.Text = text;
+            AutomationProperties.SetName(button, text);
+        }
+
+        // Selected nav item (design proposal 5, NavigationView
+        // style): tinted background, brand-blue icon + label
+        // (PrimaryBrush, so it follows the theme) and the orange
+        // selection bar at the start edge, which the NavButton
+        // template paints from NavSelection.IsSelected. Brushes
+        // are set as resource references, not resolved instances,
+        // so a theme swap repaints them by itself; the unselected
+        // background is cleared rather than set transparent, so
+        // the style's hover tint can still show (a local value
+        // would outrank the style trigger).
         private void PaintNavSelection()
         {
             foreach (var kv in _navButtons)
             {
                 bool selected = string.Equals(kv.Key, _currentPage, StringComparison.OrdinalIgnoreCase);
-                kv.Value.Background = selected
-                    ? (System.Windows.Media.Brush)FindResource("SurfaceVariantBrush")
-                    : System.Windows.Media.Brushes.Transparent;
+                NavSelection.SetIsSelected(kv.Value, selected);
+                if (selected)
+                    kv.Value.SetResourceReference(Control.BackgroundProperty, "SurfaceVariantBrush");
+                else
+                    kv.Value.ClearValue(Control.BackgroundProperty);
+                kv.Value.SetResourceReference(Control.ForegroundProperty,
+                    selected ? "PrimaryBrush" : "TextBrush");
             }
         }
 

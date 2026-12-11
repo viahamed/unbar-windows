@@ -32,12 +32,59 @@
                     <Image x:Name="SidebarLockupImage" Source="pack://application:,,,/Assets/lockup-light.png"
                            Height="42" Stretch="Uniform" HorizontalAlignment="Left" />
                 </Grid>
+                <!-- Nav items (design proposal 5): a 20px line icon
+                     beside each label, one stroke style throughout
+                     (1.7px, round caps/joins, no fill). The icon
+                     stroke binds to the button Foreground, so the
+                     selected item's icon turns brand blue with its
+                     label; the orange selection bar is painted by
+                     the NavButton template. Every icon is a
+                     symmetric design, so RTL mirroring puts the
+                     icon at the start edge without ever flipping
+                     it the wrong way. The label margin carries the
+                     optical-centring shift (see App.xaml). The
+                     accessible name is the label text, set here and
+                     re-set with the language in ApplyShellLanguage,
+                     because composite content has no automatic
+                     name. -->
                 <StackPanel Grid.Row="1" Margin="8,12,8,0">
-                    <Button x:Name="NavHome" Content="Home" Style="{StaticResource NavButton}" Click="NavButton_Click" Tag="home" />
-                    <Button x:Name="NavServers" Content="Servers" Style="{StaticResource NavButton}" Click="NavButton_Click" Tag="servers" />
-                    <Button x:Name="NavSettings" Content="Settings" Style="{StaticResource NavButton}" Click="NavButton_Click" Tag="settings" />
-                    <Button x:Name="NavHelp" Content="Guide" Style="{StaticResource NavButton}" Click="NavButton_Click" Tag="help" />
-                    <Button x:Name="NavAbout" Content="About" Style="{StaticResource NavButton}" Click="NavButton_Click" Tag="about" />
+                    <Button x:Name="NavHome" Style="{StaticResource NavButton}" Click="NavButton_Click" Tag="home" AutomationProperties.Name="Home">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Path Width="20" Height="20" VerticalAlignment="Center" Data="M3,10.2 L10,3.6 L17,10.2 M5.6,8.6 V16.4 H14.4 V8.6 M8.6,16.4 V12.6 H11.4 V16.4" Fill="Transparent" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                            <TextBlock x:Name="NavHomeLabel" Text="Home" Margin="10,-1,0,1" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="NavServers" Style="{StaticResource NavButton}" Click="NavButton_Click" Tag="servers" AutomationProperties.Name="Servers">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Grid Width="20" Height="20" VerticalAlignment="Center">
+                                <Path Data="M5.6,3.6 H14.4 A1.6,1.6 0 0 1 16,5.2 V7.8 A1.6,1.6 0 0 1 14.4,9.4 H5.6 A1.6,1.6 0 0 1 4,7.8 V5.2 A1.6,1.6 0 0 1 5.6,3.6 Z M5.6,10.6 H14.4 A1.6,1.6 0 0 1 16,12.2 V14.8 A1.6,1.6 0 0 1 14.4,16.4 H5.6 A1.6,1.6 0 0 1 4,14.8 V12.2 A1.6,1.6 0 0 1 5.6,10.6 Z" Fill="Transparent" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                                <Ellipse Width="2.2" Height="2.2" Margin="6.4, 5.4,0,0" HorizontalAlignment="Left" VerticalAlignment="Top" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                                <Ellipse Width="2.2" Height="2.2" Margin="6.4, 12.4,0,0" HorizontalAlignment="Left" VerticalAlignment="Top" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                            </Grid>
+                            <TextBlock x:Name="NavServersLabel" Text="Servers" Margin="10,-1,0,1" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="NavSettings" Style="{StaticResource NavButton}" Click="NavButton_Click" Tag="settings" AutomationProperties.Name="Settings">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Path Width="20" Height="20" VerticalAlignment="Center" Data="M7,10 A3,3 0 1 0 13,10 A3,3 0 1 0 7,10 M10,3.4 V6.2 M10,13.8 V16.6 M3.4,10 H6.2 M13.8,10 H16.6 M5.3,5.3 L7.3,7.3 M12.7,12.7 L14.7,14.7 M14.7,5.3 L12.7,7.3 M7.3,12.7 L5.3,14.7" Fill="Transparent" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                            <TextBlock x:Name="NavSettingsLabel" Text="Settings" Margin="10,-1,0,1" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="NavHelp" Style="{StaticResource NavButton}" Click="NavButton_Click" Tag="help" AutomationProperties.Name="Guide">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Path Width="20" Height="20" VerticalAlignment="Center" Data="M10,5.2 C8.1,4 5.6,3.7 3.6,4.2 V15.8 C5.6,15.3 8.1,15.6 10,16.8 C11.9,15.6 14.4,15.3 16.4,15.8 V4.2 C14.4,3.7 11.9,4 10,5.2 Z M10,5.2 V16.8" Fill="Transparent" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                            <TextBlock x:Name="NavHelpLabel" Text="Guide" Margin="10,-1,0,1" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="NavAbout" Style="{StaticResource NavButton}" Click="NavButton_Click" Tag="about" AutomationProperties.Name="About">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Grid Width="20" Height="20" VerticalAlignment="Center">
+                                <Path Data="M2.6,10 A7.4,7.4 0 1 0 17.4,10 A7.4,7.4 0 1 0 2.6,10 M10,9.6 V13.8" Fill="Transparent" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                                <Ellipse Width="2.2" Height="2.2" Margin="9, 5.1,0,0" HorizontalAlignment="Left" VerticalAlignment="Top" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                            </Grid>
+                            <TextBlock x:Name="NavAboutLabel" Text="About" Margin="10,-1,0,1" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
                 </StackPanel>
             </Grid>
         </Border>

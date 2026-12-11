@@ -135,6 +135,31 @@ namespace UnbarWindows
         }
     }
 
+    // Sidebar navigation selection (design proposal 5): the shell
+    // marks the current page's nav button with this attached
+    // property and the NavButton template paints the orange
+    // selection bar at the start edge (NavigationView style) while
+    // it is true. Background/foreground are painted by the shell
+    // alongside it; the bar itself lives only in the template, so
+    // no page or button content has to know about it.
+    public static class NavSelection
+    {
+        public static readonly DependencyProperty IsSelectedProperty =
+            DependencyProperty.RegisterAttached(
+                "IsSelected", typeof(bool), typeof(NavSelection),
+                new PropertyMetadata(false));
+
+        public static bool GetIsSelected(DependencyObject obj)
+        {
+            return (bool)obj.GetValue(IsSelectedProperty);
+        }
+
+        public static void SetIsSelected(DependencyObject obj, bool value)
+        {
+            obj.SetValue(IsSelectedProperty, value);
+        }
+    }
+
     // Keyboard-focus shadow glow (user decision 2026-12-11: option
     // 7's shadow state instead of option 1's focus ring). WPF's
     // IsKeyboardFocused is also true after a mouse click, so it

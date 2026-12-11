@@ -447,8 +447,26 @@
             </Setter>
         </Style>
 
-        <!-- Sidebar navigation button (MainWindow shell). Selected state is
-             set from code-behind (background = SurfaceVariantBrush). -->
+        <!-- Sidebar navigation button (MainWindow shell, design
+             proposal 5: NavigationView style). Content is a line
+             icon + label (MainWindow.xaml); the icon strokes bind
+             to this button's Foreground, so icon and label always
+             share one colour. Selected state is set from
+             code-behind: SurfaceVariantBrush background,
+             PrimaryBrush foreground (brand blue on light, light
+             blue on dark) and the NavSelection attached property,
+             which reveals the orange selection bar below. The bar
+             sits at the START edge: HorizontalAlignment="Left"
+             inside the shell's FlowDirection mirroring is the
+             visual left in LTR and the visual right in RTL, the
+             same mirroring that already put the label at the start
+             edge; the icons themselves are symmetric designs, so
+             mirroring never turns one the wrong way. Start padding
+             16 leaves room for the bar (4px wide at 5px inset)
+             before the icon. The optical-centring shift lives on
+             the label's own margin in MainWindow.xaml, not on the
+             ContentPresenter, so the icon stays centred on the
+             bar. -->
         <Style x:Key="NavButton" TargetType="Button">
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
@@ -457,7 +475,7 @@
             <Setter Property="FontSize" Value="14" />
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="HorizontalContentAlignment" Value="Left" />
-            <Setter Property="Padding" Value="12,10" />
+            <Setter Property="Padding" Value="16,10,12,10" />
             <Setter Property="MinHeight" Value="44" />
             <Setter Property="Margin" Value="0,1" />
             <Setter Property="BorderThickness" Value="0" />
@@ -465,15 +483,24 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Row" Background="{TemplateBinding Background}" CornerRadius="8" Padding="{TemplateBinding Padding}">
-                            <ContentPresenter Margin="0,-1.25,0,1.25" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
-                        </Border>
+                        <Grid x:Name="Root">
+                            <Border x:Name="Row" Background="{TemplateBinding Background}" CornerRadius="8" Padding="{TemplateBinding Padding}">
+                                <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                            </Border>
+                            <Border x:Name="SelectionBar" Width="4" Height="20" CornerRadius="2"
+                                    Background="{StaticResource BrandOrange}" Opacity="0"
+                                    HorizontalAlignment="Left" VerticalAlignment="Center"
+                                    Margin="5,0,0,0" IsHitTestVisible="False" />
+                        </Grid>
                         <ControlTemplate.Triggers>
+                            <Trigger Property="local:NavSelection.IsSelected" Value="True">
+                                <Setter TargetName="SelectionBar" Property="Opacity" Value="1" />
+                            </Trigger>
                             <Trigger Property="local:FocusGlow.IsGlowing" Value="True">
                                 <Setter TargetName="Row" Property="Effect" Value="{StaticResource FocusShadow}" />
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Row" Property="Opacity" Value="0.75" />
+                                <Setter TargetName="Root" Property="Opacity" Value="0.75" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
