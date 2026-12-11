@@ -84,13 +84,15 @@
 
         <!-- Option 7 (user decision 2026-12-11): soft card shadow +
              ONE uniform card corner radius everywhere, and keyboard
-             focus shown as a soft brand-blue shadow glow instead of
+             focus shown as a soft neutral-grey shadow instead of
              a focus ring (option 1's ring was rejected in favour of
-             this shadow state). Effects are frozen/shared and the
-             blur is modest so scrolling stays smooth. The card
+             this shadow state, and the user later rejected a blue
+             focus indication too). Effects are frozen/shared and
+             the blur is modest so scrolling stays smooth. The card
              shadow is a neutral dark wash that reads on both the
-             light and the dark surface; the focus glow is brand
-             blue at zero depth so it halos the focused element. -->
+             light and the dark surface; the focus shadow is pure
+             grey at zero depth so it softly elevates the focused
+             element without any blue halo or outline. -->
         <!-- Type scale (design proposal 6): the ONLY font sizes in
              the app. Fixed steps 11-28, no fractional sizes
              anywhere; every FontSize in XAML references one of
@@ -138,8 +140,8 @@
                           Direction="270" Opacity="0.14"
                           RenderingBias="Performance" />
         <DropShadowEffect x:Key="FocusShadow" presentation:Freeze="True"
-                          Color="#1A5BAA" BlurRadius="14" ShadowDepth="0"
-                          Opacity="0.55" RenderingBias="Performance" />
+                          Color="#808080" BlurRadius="14" ShadowDepth="0"
+                          Opacity="0.60" RenderingBias="Performance" />
 
         <!-- Theme-aware defaults for the stock controls. Local values in
              a page (e.g. Background="Transparent" on the address boxes)
@@ -151,7 +153,7 @@
         <!-- Input fields (preview .textfield / .cred-input / .port-in):
              transparent fill (never the big grey Windows box), 1.5px
              outline border, 8px corners, text vertically centred,
-             soft brand-blue shadow glow on keyboard focus (no ring),
+             soft neutral-grey shadow on keyboard focus (no ring),
              surface-low + muted when disabled (auth-off credentials). The template Border only
              carries the corner radius: Padding must NOT be bound on it,
              because the text editor inside PART_ContentHost already
