@@ -110,7 +110,7 @@
                 </StackPanel>
             </Border>
 
-            <!-- Action buttons: system proxy + Telegram proxy (dialog, never a t.me link with the password). -->
+            <!-- Action buttons: system proxy + Telegram proxy (tg:// link after confirmation). -->
             <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
                 <Button x:Name="SystemProxyButton" Content="Set system proxy" Style="{StaticResource BlueButton}" Padding="16,6" MinHeight="36" FontSize="13" Click="SystemProxyButton_Click" />
                 <Button x:Name="TelegramProxyButton" Content="Set Telegram proxy" Style="{StaticResource OutlineButton}" Padding="16,6" MinHeight="36" FontSize="13" Margin="0" Click="TelegramProxyButton_Click" />

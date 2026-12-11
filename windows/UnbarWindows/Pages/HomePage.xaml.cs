@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -594,16 +595,46 @@ namespace UnbarWindows.Pages
             }
         }
 
-        // Telegram proxy: show the proxy specs in an in-app dialog for
-        // manual entry. The password is NEVER put in a t.me link (a t.me
-        // link is a URL that can be shared / logged).
+        // Telegram proxy: build the standard tg:// SOCKS5 link from
+        // the SAVED credentials and, after one confirmation, hand it
+        // to the local Telegram app via the shell. The link is never
+        // copied, logged, or sent anywhere else; the confirmation
+        // never shows the password.
         private void TelegramProxyButton_Click(object sender, RoutedEventArgs e)
         {
             var settings = _state.Settings;
-            string message = Strings.F("tgproxy_msg",
-                "port", settings.SocksPort.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                "user", settings.ProxyUser);
-            MessageBox.Show(message, "Unbar — " + Strings.Get("tgproxy_set"), MessageBoxButton.OK, MessageBoxImage.Information);
+            // Unsaved credential edits must not silently send the
+            // stale saved values to Telegram.
+            if (settings.ProxyAuthEnabled && _credsDirty)
+            {
+                MessageBox.Show(Strings.Get("tgproxy_save_first"),
+                    "Unbar — " + Strings.Get("tgproxy_set"),
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            string port = settings.SocksPort.ToString(
+                System.Globalization.CultureInfo.InvariantCulture);
+            string link = "tg://socks?server=127.0.0.1&port=" + port;
+            if (settings.ProxyAuthEnabled)
+            {
+                link += "&user=" + Uri.EscapeDataString(settings.ProxyUser ?? string.Empty)
+                      + "&pass=" + Uri.EscapeDataString(settings.ProxyPassword ?? string.Empty);
+            }
+            var confirm = MessageBox.Show(
+                Strings.F("tgproxy_confirm", "port", port),
+                "Unbar — " + Strings.Get("tgproxy_set"),
+                MessageBoxButton.YesNo, MessageBoxImage.Question);
+            if (confirm != MessageBoxResult.Yes) return;
+            try
+            {
+                Process.Start(new ProcessStartInfo(link) { UseShellExecute = true });
+            }
+            catch (Exception)
+            {
+                MessageBox.Show(Strings.Get("tgproxy_open_fail"),
+                    "Unbar — " + Strings.Get("tgproxy_set"),
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
         }
 
         // ---- Scan (compact Home card) ----
