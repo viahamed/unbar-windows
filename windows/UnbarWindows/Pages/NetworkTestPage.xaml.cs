@@ -168,7 +168,7 @@ namespace UnbarWindows.Pages
             string systemCsv = SystemResolversCsv();
             string resolversCsv = TestResolversCsv();
             StoredServer server = _state.SelectedServer;
-            EndpointStartResult start = await _connection.NetTestStartAsync(
+            ConnectionService.EndpointStartResult start = await _connection.NetTestStartAsync(
                 systemCsv, resolversCsv,
                 server != null ? server.Zone : null,
                 server != null ? server.Pubkey : null).ConfigureAwait(false);
@@ -312,7 +312,7 @@ namespace UnbarWindows.Pages
             }
 
             string verdict = summary.Verdict ?? string.Empty;
-            if (_endpointCanceled)
+            if (result.Canceled)
             {
                 StatusText.Text = Strings.Get("nt_canceled");
             }

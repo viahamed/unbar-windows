@@ -64,8 +64,8 @@ namespace UnbarWindows
             AppState.Current.LogLine += (s, line) => { /* pages show the log; the shell does not keep one */ };
             AppState.Current.Connection.CoreDied += (s, reason) => OnCoreDied(reason);
             AppState.Current.Connection.LogLine += (s, line) => { /* surfaced on the Logs page */ };
-            AppState.Current.SettingsChanged += (sender, args) => Dispatcher.Invoke(() => ApplyShellLanguage());
-            ThemeManager.ThemeChanged += (sender, args) => Dispatcher.Invoke(() => ApplyTrayTheme());
+            AppState.Current.SettingsChanged += (s, args) => Dispatcher.Invoke(() => ApplyShellLanguage());
+            ThemeManager.ThemeChanged += (s, args) => Dispatcher.Invoke(() => ApplyTrayTheme());
             ApplyShellLanguage();
             SidebarVersionText.Text = "Unbar " + UpdateChecker.CurrentVersion + " (test build — full UI)";
             if (!string.IsNullOrWhiteSpace(App.StartupProxyRestoreSummary))
@@ -142,8 +142,8 @@ namespace UnbarWindows
             {
                 bool selected = string.Equals(kv.Key, name, StringComparison.OrdinalIgnoreCase);
                 kv.Value.Background = selected
-                    ? (Brush)FindResource("SurfaceVariantBrush")
-                    : Brushes.Transparent;
+                    ? (System.Windows.Media.Brush)FindResource("SurfaceVariantBrush")
+                    : System.Windows.Media.Brushes.Transparent;
             }
             if (page is IPageRefreshable refreshable) refreshable.Refresh();
         }

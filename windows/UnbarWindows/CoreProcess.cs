@@ -114,6 +114,7 @@ namespace UnbarWindows
                 CreateNoWindow = true
             };
 
+            var ready = new TaskCompletionSource<int>();
             var process = new Process { StartInfo = startInfo, EnableRaisingEvents = true };
             process.Exited += (sender, e) =>
             {
@@ -122,7 +123,6 @@ namespace UnbarWindows
                 ready.TrySetException(new InvalidOperationException("unbar-core.exe exited before printing a READY line"));
                 if (Exited != null) Exited(this, EventArgs.Empty);
             };
-            var ready = new TaskCompletionSource<int>();
             var stderrLines = new StringBuilder();
             process.OutputDataReceived += (sender, e) =>
             {

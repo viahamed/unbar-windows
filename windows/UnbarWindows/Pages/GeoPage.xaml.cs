@@ -174,7 +174,7 @@ namespace UnbarWindows.Pages
             if (before == null) return NoEndpointMessage;
             string oldVersion = before.Version ?? string.Empty;
 
-            EndpointStartResult start = await connection.GeoRefreshAsync().ConfigureAwait(false);
+            ConnectionService.EndpointStartResult start = await connection.GeoRefreshAsync().ConfigureAwait(false);
             if (start.NoEndpoint) return NoEndpointMessage;
             if (!start.Started && !start.AlreadyRunning)
             {

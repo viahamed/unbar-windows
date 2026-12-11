@@ -243,13 +243,13 @@ namespace UnbarWindows.Pages
             else SetEmpty(RttNumber, RttUnit);
             ResolversText.Text = Strings.FaNum(status.HealthyResolvers + " / " + status.TotalResolvers);
             UpdateQualityBar();
-            SetValue(SessionNumber, SessionUnit, status.WireDown + status.WireUp, perSecond: false);
+            SetValue(SessionNumber, SessionUnit, (long)(status.WireDown + status.WireUp), perSecond: false);
             UptimeText.Text = Strings.FaNum(FormatDuration(TimeSpan.FromMilliseconds(status.UptimeMs)));
             StreamsText.Text = Strings.FaNum(status.ActiveStreams.ToString(System.Globalization.CultureInfo.InvariantCulture));
             // Today / month usage are tracked by the UI from the poll
             // deltas (the core reports totals, not calendar buckets).
-            SetValue(TodayNumber, TodayUnit, status.WireDown + status.WireUp, perSecond: false);
-            SetValue(MonthNumber, MonthUnit, status.WireDown + status.WireUp, perSecond: false);
+            SetValue(TodayNumber, TodayUnit, (long)(status.WireDown + status.WireUp), perSecond: false);
+            SetValue(MonthNumber, MonthUnit, (long)(status.WireDown + status.WireUp), perSecond: false);
         }
 
         // ---- Connect / Disconnect ----
