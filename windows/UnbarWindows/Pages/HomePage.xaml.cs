@@ -77,7 +77,10 @@ namespace UnbarWindows.Pages
             var server = _state.SelectedServer;
             bool hasServer = server != null;
             NoServerPrompt.Visibility = hasServer ? Visibility.Collapsed : Visibility.Visible;
-            ServerText.Text = hasServer ? server.Name + " · " + server.Zone : string.Empty;
+            // Like Android's connection card, never show the zone here:
+            // the selected server name only until the live server IP
+            // and country arrive in ApplyStatus.
+            ServerText.Text = hasServer ? server.Name : string.Empty;
             _syncingCredsSwitch = true;
             try { CredsSwitch.IsChecked = settings.CredsVisible; }
             finally { _syncingCredsSwitch = false; }
@@ -243,6 +246,13 @@ namespace UnbarWindows.Pages
                 ServerText.Text = (_state.SelectedServer != null ? _state.SelectedServer.Name + " · " : "") +
                     status.ServerIP +
                     (string.IsNullOrWhiteSpace(status.ServerCountry) ? string.Empty : " (" + status.ServerCountry + ")");
+            }
+            else
+            {
+                // Disconnected/connecting (or IP not known yet): name
+                // only, like Android — never the zone, and no stale
+                // IP/country left over from a previous connection.
+                ServerText.Text = _state.SelectedServer != null ? _state.SelectedServer.Name : string.Empty;
             }
             if (display.IsProblem())
             {
