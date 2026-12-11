@@ -1,8 +1,16 @@
 <Application x:Class="UnbarWindows.App"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:UnbarWindows"
              StartupUri="MainWindow.xaml">
     <Application.Resources>
+        <!-- Pill corner radius = half the button's actual height.
+             CSS border-radius:999px (preview .btn) clamps to half the
+             height, giving semicircular ends; WPF Border does NOT
+             clamp CornerRadius=999 and draws elliptical arcs instead,
+             so short buttons read as ovals. Binding the radius to
+             ActualHeight/2 reproduces the preview pill at any height. -->
+        <local:PillRadiusConverter x:Key="PillRadius" />
         <!-- Brand colours (preview Space tokens; same both themes):
              blue #1A5BAA, orange #F7853A. No red/green anywhere. -->
         <SolidColorBrush x:Key="BrandBlue" Color="#1A5BAA" />
@@ -353,7 +361,8 @@
         <!-- Small outlined action button (used on pages). Full pill
              (Android / preview .btn-outline): 1.5px outline, surface
              background, theme text. The template Border (CornerRadius
-             999) is what makes the pill — WPF Button has no
+             bound to half its height via PillRadius) makes the pill —
+             WPF Button has no
              CornerRadius of its own. Disabled swaps to the disabled
              colours AND fades to 0.5 (preview behaviour). -->
         <Style x:Key="OutlineButton" TargetType="Button">
@@ -370,7 +379,7 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Pill" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="999" Padding="{TemplateBinding Padding}">
+                        <Border x:Name="Pill" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{Binding ActualHeight, RelativeSource={RelativeSource Self}, Converter={StaticResource PillRadius}}" Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
                         </Border>
                         <ControlTemplate.Triggers>
@@ -411,7 +420,7 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Pill" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="999" Padding="{TemplateBinding Padding}">
+                        <Border x:Name="Pill" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{Binding ActualHeight, RelativeSource={RelativeSource Self}, Converter={StaticResource PillRadius}}" Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
                         </Border>
                         <ControlTemplate.Triggers>
@@ -451,7 +460,7 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Pill" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="999" Padding="{TemplateBinding Padding}">
+                        <Border x:Name="Pill" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{Binding ActualHeight, RelativeSource={RelativeSource Self}, Converter={StaticResource PillRadius}}" Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
                         </Border>
                         <ControlTemplate.Triggers>

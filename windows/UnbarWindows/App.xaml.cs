@@ -1,7 +1,9 @@
 using System;
+using System.Globalization;
 using System.Net;
 using System.Threading;
 using System.Windows;
+using System.Windows.Data;
 
 namespace UnbarWindows
 {
@@ -108,6 +110,26 @@ namespace UnbarWindows
                 _singleInstanceMutex = null;
             }
             base.OnExit(e);
+        }
+    }
+
+    // Converts a button Border's ActualHeight to a CornerRadius of
+    // half that height — a true pill with semicircular ends, matching
+    // the preview's CSS border-radius:999px (CSS clamps the radius to
+    // half the height; WPF Border does not, so CornerRadius=999 drew
+    // elliptical arcs and short buttons looked like ovals).
+    public sealed class PillRadiusConverter : IValueConverter
+    {
+        public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+        {
+            double height = value is double ? (double)value : 0;
+            if (double.IsNaN(height) || height <= 0) return new CornerRadius(0);
+            return new CornerRadius(height / 2);
+        }
+
+        public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
+        {
+            throw new NotSupportedException();
         }
     }
 }
