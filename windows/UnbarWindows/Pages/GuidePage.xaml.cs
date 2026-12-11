@@ -368,6 +368,14 @@ namespace UnbarWindows.Pages
             InitializeComponent();
             BuildTopics();
             SearchBox.Text = string.Empty;
+            // Topic widgets resolve theme brushes in code once, so a
+            // theme swap must rebuild them (open topic + search text
+            // survive, same as the language-change rebuild).
+            ThemeManager.ThemeChanged += (s, args) => Dispatcher.Invoke(() =>
+            {
+                BuildTopics();
+                SearchBox_TextChanged(this, null);
+            });
         }
 
         public void Refresh()

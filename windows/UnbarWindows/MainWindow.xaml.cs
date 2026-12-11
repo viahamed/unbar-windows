@@ -65,7 +65,13 @@ namespace UnbarWindows
             AppState.Current.Connection.CoreDied += (s, reason) => OnCoreDied(reason);
             AppState.Current.Connection.LogLine += (s, line) => { /* surfaced on the Logs page */ };
             AppState.Current.SettingsChanged += (s, args) => Dispatcher.Invoke(() => ApplyShellLanguage());
-            ThemeManager.ThemeChanged += (s, args) => Dispatcher.Invoke(() => ApplyTrayTheme());
+            ThemeManager.ThemeChanged += (s, args) => Dispatcher.Invoke(() =>
+            {
+                ApplyTrayTheme();
+                // The nav highlight brush is resolved in code, so it
+                // must be re-resolved when the theme instances swap.
+                PaintNavSelection();
+            });
             ApplyShellLanguage();
             SidebarVersionText.Text = "Unbar " + UpdateChecker.CurrentVersion + " (test build — full UI)";
             if (!string.IsNullOrWhiteSpace(App.StartupProxyRestoreSummary))
@@ -138,14 +144,19 @@ namespace UnbarWindows
                 _pageCache[name] = page;
             }
             PageHost.Content = page;
+            PaintNavSelection();
+            if (page is IPageRefreshable refreshable) refreshable.Refresh();
+        }
+
+        private void PaintNavSelection()
+        {
             foreach (var kv in _navButtons)
             {
-                bool selected = string.Equals(kv.Key, name, StringComparison.OrdinalIgnoreCase);
+                bool selected = string.Equals(kv.Key, _currentPage, StringComparison.OrdinalIgnoreCase);
                 kv.Value.Background = selected
                     ? (System.Windows.Media.Brush)FindResource("SurfaceVariantBrush")
                     : System.Windows.Media.Brushes.Transparent;
             }
-            if (page is IPageRefreshable refreshable) refreshable.Refresh();
         }
 
         // Sub-pages (Network test, Logs, History, Geo) are shown inside

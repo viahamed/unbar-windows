@@ -40,19 +40,19 @@
              it would override the white text of the orange/blue buttons
              (a style setter beats the inherited Button.Foreground). -->
         <Style TargetType="TextBox">
-            <Setter Property="Background" Value="{StaticResource SurfaceVariantBrush}" />
-            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
-            <Setter Property="BorderBrush" Value="{StaticResource OutlineBrush}" />
-            <Setter Property="CaretBrush" Value="{StaticResource TextBrush}" />
+            <Setter Property="Background" Value="{DynamicResource SurfaceVariantBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource OutlineBrush}" />
+            <Setter Property="CaretBrush" Value="{DynamicResource TextBrush}" />
         </Style>
         <Style TargetType="PasswordBox">
-            <Setter Property="Background" Value="{StaticResource SurfaceVariantBrush}" />
-            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
-            <Setter Property="BorderBrush" Value="{StaticResource OutlineBrush}" />
-            <Setter Property="CaretBrush" Value="{StaticResource TextBrush}" />
+            <Setter Property="Background" Value="{DynamicResource SurfaceVariantBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource OutlineBrush}" />
+            <Setter Property="CaretBrush" Value="{DynamicResource TextBrush}" />
         </Style>
         <Style TargetType="CheckBox">
-            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
         </Style>
 
         <!-- Full-width transparent row button (About link rows, donation
@@ -60,7 +60,7 @@
              is a row, and the pill styles are for actions. -->
         <Style x:Key="LinkRowButton" TargetType="Button">
             <Setter Property="Background" Value="Transparent" />
-            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="Padding" Value="0" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
@@ -73,7 +73,7 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Row" Property="Background" Value="{StaticResource SurfaceVariantBrush}" />
+                                <Setter TargetName="Row" Property="Background" Value="{DynamicResource SurfaceVariantBrush}" />
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
                                 <Setter TargetName="Row" Property="Opacity" Value="0.7" />
@@ -88,8 +88,8 @@
              44x44, surface-variant background, 8dp corners, theme text.
              Square on purpose (Android's copy tile) — not a pill. -->
         <Style x:Key="SquareIconButton" TargetType="Button">
-            <Setter Property="Background" Value="{StaticResource SurfaceVariantBrush}" />
-            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+            <Setter Property="Background" Value="{DynamicResource SurfaceVariantBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
             <Setter Property="FontSize" Value="16" />
             <Setter Property="Width" Value="44" />
             <Setter Property="Height" Value="44" />
@@ -121,7 +121,7 @@
              set from code-behind (background = SurfaceVariantBrush). -->
         <Style x:Key="NavButton" TargetType="Button">
             <Setter Property="Background" Value="Transparent" />
-            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
             <Setter Property="FontSize" Value="14" />
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="HorizontalContentAlignment" Value="Left" />
@@ -131,7 +131,7 @@
             <Setter Property="Cursor" Value="Hand" />
             <Style.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="{StaticResource SurfaceVariantBrush}" />
+                    <Setter Property="Background" Value="{DynamicResource SurfaceVariantBrush}" />
                 </Trigger>
             </Style.Triggers>
         </Style>
@@ -143,14 +143,14 @@
              CornerRadius of its own. Disabled swaps to the disabled
              colours AND fades to 0.5 (preview behaviour). -->
         <Style x:Key="OutlineButton" TargetType="Button">
-            <Setter Property="Background" Value="{StaticResource SurfaceBrush}" />
-            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+            <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
             <Setter Property="FontSize" Value="13" />
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Padding" Value="16,7" />
             <Setter Property="MinHeight" Value="32" />
             <Setter Property="Margin" Value="0,0,8,0" />
-            <Setter Property="BorderBrush" Value="{StaticResource OutlineBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource OutlineBrush}" />
             <Setter Property="BorderThickness" Value="1.5" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Template">
@@ -175,8 +175,8 @@
             </Setter>
             <Style.Triggers>
                 <Trigger Property="IsEnabled" Value="False">
-                    <Setter Property="Background" Value="{StaticResource DisabledBrush}" />
-                    <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+                    <Setter Property="Background" Value="{DynamicResource DisabledBrush}" />
+                    <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
                 </Trigger>
             </Style.Triggers>
         </Style>
@@ -216,8 +216,8 @@
             </Setter>
             <Style.Triggers>
                 <Trigger Property="IsEnabled" Value="False">
-                    <Setter Property="Background" Value="{StaticResource DisabledBrush}" />
-                    <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+                    <Setter Property="Background" Value="{DynamicResource DisabledBrush}" />
+                    <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
                 </Trigger>
             </Style.Triggers>
         </Style>
@@ -256,8 +256,8 @@
             </Setter>
             <Style.Triggers>
                 <Trigger Property="IsEnabled" Value="False">
-                    <Setter Property="Background" Value="{StaticResource DisabledBrush}" />
-                    <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+                    <Setter Property="Background" Value="{DynamicResource DisabledBrush}" />
+                    <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
                 </Trigger>
             </Style.Triggers>
         </Style>

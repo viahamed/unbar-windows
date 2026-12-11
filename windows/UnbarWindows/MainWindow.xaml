@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Unbar" Width="1000" Height="650"
         MinWidth="900" MinHeight="600"
-        Background="{StaticResource AppBackground}"
+        Background="{DynamicResource AppBackground}"
         WindowStartupLocation="CenterScreen">
     <Grid>
         <Grid.ColumnDefinitions>
@@ -12,7 +12,7 @@
         </Grid.ColumnDefinitions>
 
         <!-- Sidebar (preview Space: 208px). Wordmark, nav, version. -->
-        <Border Grid.Column="0" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource OutlineBrush}" BorderThickness="0,0,1,0">
+        <Border Grid.Column="0" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource OutlineBrush}" BorderThickness="0,0,1,0">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
@@ -31,7 +31,7 @@
                     <TextBlock FontSize="20" FontWeight="Bold">
                         <Run Foreground="{StaticResource BrandBlue}">Un</Run><Run Foreground="{StaticResource BrandOrange}">bar</Run>
                     </TextBlock>
-                    <TextBlock Text="Break The Barriers" FontSize="10" Foreground="{StaticResource MutedBrush}" Margin="0,1,0,0" />
+                    <TextBlock Text="Break The Barriers" FontSize="10" Foreground="{DynamicResource MutedBrush}" Margin="0,1,0,0" />
                 </StackPanel>
                 <StackPanel Grid.Row="1" Margin="8,12,8,0">
                     <Button x:Name="NavHome" Content="Home" Style="{StaticResource NavButton}" Click="NavButton_Click" Tag="home" />
@@ -41,8 +41,8 @@
                     <Button x:Name="NavAbout" Content="About" Style="{StaticResource NavButton}" Click="NavButton_Click" Tag="about" />
                 </StackPanel>
                 <StackPanel Grid.Row="2" Margin="16,0,16,14">
-                    <TextBlock x:Name="SidebarVersionText" Text="Unbar 1.0.5" FontSize="11" Foreground="{StaticResource MutedBrush}" />
-                    <TextBlock x:Name="SidebarCoreText" Text="core: not started" FontSize="11" Foreground="{StaticResource MutedBrush}" Margin="0,2,0,0" />
+                    <TextBlock x:Name="SidebarVersionText" Text="Unbar 1.0.5" FontSize="11" Foreground="{DynamicResource MutedBrush}" />
+                    <TextBlock x:Name="SidebarCoreText" Text="core: not started" FontSize="11" Foreground="{DynamicResource MutedBrush}" Margin="0,2,0,0" />
                 </StackPanel>
             </Grid>
         </Border>

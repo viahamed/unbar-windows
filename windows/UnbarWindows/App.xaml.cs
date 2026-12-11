@@ -65,7 +65,9 @@ namespace UnbarWindows
             }
             catch (Exception)
             {
-                ThemeManager.Apply("light");
+                // Keep the App.xaml default (light) palette. Never
+                // retry Apply here: the beta 1 crash was exactly a
+                // second Apply inside this catch re-throwing.
             }
 
             // Re-check when the Windows theme changes (only matters

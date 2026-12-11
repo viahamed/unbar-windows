@@ -1108,9 +1108,10 @@ namespace UnbarWindows.Pages
             _state.Settings.Theme = chip.Tag.ToString();
             _state.SaveSettings();
             PaintChipGroup(_state.Settings.Theme, ThemeSystemChip, ThemeLightChip, ThemeDarkChip);
-            // Apply at once: ThemeManager repaints the shared brushes,
-            // so every page (and the tray menu, via ThemeChanged)
-            // follows immediately — no restart.
+            // Apply at once: ThemeManager swaps the theme brush
+            // resources (XAML uses {DynamicResource}), so every page
+            // (and the tray menu, via ThemeChanged) follows
+            // immediately — no restart.
             ThemeManager.Apply(_state.Settings.Theme);
         }
 

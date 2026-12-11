@@ -10,11 +10,15 @@ namespace UnbarWindows
     // SurfaceVariantBrush, SurfaceLowBrush, TextBrush, MutedBrush,
     // OutlineBrush, GreyBrush, DisabledBrush); the XAML and the
     // code-behind reference those resources, never a literal colour.
-    // Applying a theme therefore only has to change the Colour of each
-    // shared brush: every element using it (even through
-    // {StaticResource}) repaints, because it is the same brush
-    // instance. Brand blue #1A5BAA / orange #F7853A are the same in
-    // both themes and are never touched here.
+    // Applying a theme REPLACES each brush resource with a new
+    // instance: brushes in the Application resource dictionary are
+    // frozen by WPF at load, so mutating the shared brush's Colour
+    // throws InvalidOperationException (that was the beta 1 startup
+    // crash). XAML therefore references the theme brushes with
+    // {DynamicResource} so existing elements repaint when the
+    // instance is swapped; code that resolves a brush once must
+    // re-resolve it on ThemeChanged. Brand blue #1A5BAA / orange
+    // #F7853A are the same in both themes and are never touched here.
     //
     // Palettes (preview Space tokens):
     //   Light: bg #F2F6FB, surface #FFFFFF, surface-var #E9F0F8,
@@ -141,18 +145,13 @@ namespace UnbarWindows
         private static void SetBrush(ResourceDictionary resources, string key, Color color)
         {
             if (resources == null) return;
-            if (resources[key] is SolidColorBrush brush)
-            {
-                // Mutating the shared brush repaints every element
-                // that references it (see the class comment). Do not
-                // replace the resource: code that already resolved the
-                // old instance would keep the old colour.
-                brush.Color = color;
-            }
-            else
-            {
-                resources[key] = new SolidColorBrush(color);
-            }
+            // Replace, never mutate: the App.xaml brushes are frozen
+            // (Application resources are sealed at load), so setting
+            // .Color on the existing instance throws. Elements using
+            // {DynamicResource} pick the new instance up at once.
+            var brush = new SolidColorBrush(color);
+            brush.Freeze();
+            resources[key] = brush;
         }
 
         private static Color ColorFrom(string hex)
