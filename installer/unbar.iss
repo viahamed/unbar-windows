@@ -1,0 +1,107 @@
+#define MyAppName "Unbar"
+#define MyAppVersion "1.0.5-beta1"
+#define MyAppPublisher "Break The Barriers"
+#define MyAppExeName "UnbarWindows.exe"
+
+[Setup]
+AppId={{0B420930-F8DE-4940-851A-A9E95B5B357A}
+AppName={#MyAppName}
+AppVersion={#MyAppVersion}
+AppVerName={#MyAppName} {#MyAppVersion}
+AppPublisher={#MyAppPublisher}
+DefaultDirName={localappdata}\Programs\Unbar
+DefaultGroupName={#MyAppName}
+DisableProgramGroupPage=yes
+PrivilegesRequired=lowest
+OutputDir=..\dist-installer
+OutputBaseFilename=Unbar-Setup-1.0.5-beta1
+Compression=lzma2/ultra64
+SolidCompression=yes
+WizardStyle=modern
+UninstallDisplayName={#MyAppName} {#MyAppVersion}
+UninstallDisplayIcon={app}\{#MyAppExeName}
+VersionInfoVersion=1.0.5.1
+VersionInfoProductVersion=1.0.5.1
+VersionInfoCompany={#MyAppPublisher}
+VersionInfoDescription=Unbar for Windows installer
+
+[Languages]
+Name: "english"; MessagesFile: "compiler:Default.isl"
+
+[Tasks]
+Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional shortcuts:"; Flags: checkedonce
+
+[Files]
+Source: "..\dist\UnbarWindows.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\dist\unbar-core.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\dist\unbar-core-386.exe"; DestDir: "{app}"; Flags: ignoreversion
+
+[Icons]
+Name: "{userprograms}\Unbar"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"
+Name: "{userdesktop}\Unbar"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; Tasks: desktopicon
+
+[Code]
+const
+  DotNet48MinimumRelease = 528040;
+  DotNet48DownloadUrl = 'https://dotnet.microsoft.com/en-us/download/dotnet-framework/net48';
+
+function IsDotNetFramework48Installed: Boolean;
+var
+  Release: Cardinal;
+begin
+  Result := False;
+
+  if IsWin64 then
+  begin
+    if RegQueryDWordValue(HKLM64,
+      'SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full',
+      'Release', Release) then
+      Result := Release >= DotNet48MinimumRelease;
+  end
+  else
+  begin
+    if RegQueryDWordValue(HKLM,
+      'SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full',
+      'Release', Release) then
+      Result := Release >= DotNet48MinimumRelease;
+  end;
+end;
+
+function InitializeSetup: Boolean;
+var
+  ErrorCode: Integer;
+begin
+  Result := True;
+
+  if not IsDotNetFramework48Installed then
+  begin
+    if not WizardSilent then
+    begin
+      if MsgBox(
+        'Unbar requires Microsoft .NET Framework 4.8, which is not installed on this computer.' +
+        #13#10 + #13#10 +
+        'Download .NET Framework 4.8 from Microsoft:' + #13#10 +
+        DotNet48DownloadUrl + #13#10 + #13#10 +
+        'Open the download page now?',
+        mbError, MB_YESNO) = IDYES then
+      begin
+        ShellExec('open', DotNet48DownloadUrl, '', '', SW_SHOWNORMAL,
+          ewNoWait, ErrorCode);
+      end;
+    end;
+
+    Result := False;
+  end;
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if CurUninstallStep = usPostUninstall then
+  begin
+    { The app owns this value through its Autostart setting. Remove it on
+      uninstall so Windows does not keep trying to start a deleted app.
+      User settings under %APPDATA%\Unbar are intentionally left in place. }
+    RegDeleteValue(HKCU,
+      'Software\Microsoft\Windows\CurrentVersion\Run', 'Unbar');
+  end;
+end;
