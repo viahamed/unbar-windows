@@ -9,8 +9,28 @@
                 <TextBlock x:Name="SettingsTitleText" Text="Settings" Style="{StaticResource PageTitleText}" />
                 <TextBlock x:Name="SettingsSubText" Text="Changes are saved automatically." FontSize="{StaticResource Type13}" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,12" />
 
+                <!-- Settings search (design proposal 10): filters the
+                     section cards below as you type, matching Persian
+                     and English terms either way. Hide/show only — the
+                     cards are never rebuilt, so unsaved credential
+                     edits and toggle states survive a search. Esc or
+                     the clear button restores the full list. -->
+                <TextBlock x:Name="SettingsSearchLabel" Text="Search settings…" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,4"
+                           Cursor="IBeam" MouseLeftButtonDown="SettingsSearchLabel_MouseLeftButtonDown" />
+                <Grid Margin="0,0,0,12">
+                    <TextBox x:Name="SettingsSearchBox" Style="{StaticResource SearchTextBox}" MinHeight="48" Padding="14,12,52,12"
+                             Focusable="True" IsReadOnly="False" VerticalContentAlignment="Center"
+                             TextChanged="SettingsSearchBox_TextChanged" PreviewKeyDown="SettingsSearchBox_PreviewKeyDown" />
+                    <Button x:Name="SettingsSearchClearButton" Content="✕" Style="{StaticResource CopyIconButton}"
+                            HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,7,0"
+                            Visibility="Collapsed" Click="SettingsSearchClearButton_Click" />
+                </Grid>
+                <Border x:Name="SettingsNoResults" Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource CardRadius}" Effect="{StaticResource CardShadow}" Padding="16" Margin="0,0,0,12" Visibility="Collapsed">
+                    <TextBlock x:Name="SettingsNoResultsText" Text="Nothing in Settings matches that search." FontSize="{StaticResource Type13}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+                </Border>
+
                 <!-- (1) Local proxy -->
-                <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource CardRadius}" Effect="{StaticResource CardShadow}" Padding="16" Margin="0,0,0,12">
+                <Border x:Name="ProxySection" Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource CardRadius}" Effect="{StaticResource CardShadow}" Padding="16" Margin="0,0,0,12">
                     <StackPanel>
                         <StackPanel Orientation="Horizontal">
                             <TextBlock x:Name="ProxySectionTitle" Text="Local proxy" FontSize="{StaticResource Type14}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" />
@@ -77,7 +97,7 @@
                 </Border>
 
                 <!-- (2) General -->
-                <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource CardRadius}" Effect="{StaticResource CardShadow}" Padding="16" Margin="0,0,0,12">
+                <Border x:Name="GeneralSection" Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource CardRadius}" Effect="{StaticResource CardShadow}" Padding="16" Margin="0,0,0,12">
                     <StackPanel>
                         <TextBlock x:Name="GeneralSectionTitle" Text="General" FontSize="{StaticResource Type14}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" />
                         <CheckBox x:Name="AutostartSwitch" Content="Run when I sign in to Windows" FontSize="{StaticResource Type13}" Foreground="{DynamicResource TextBrush}" Margin="0,12,0,0" Checked="AutostartSwitch_Changed" Unchecked="AutostartSwitch_Changed" />
@@ -86,7 +106,7 @@
                 </Border>
 
                 <!-- (3) Connection -->
-                <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource CardRadius}" Effect="{StaticResource CardShadow}" Padding="16" Margin="0,0,0,12">
+                <Border x:Name="ConnSection" Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource CardRadius}" Effect="{StaticResource CardShadow}" Padding="16" Margin="0,0,0,12">
                     <StackPanel>
                         <TextBlock x:Name="ConnSectionTitle" Text="Connection" FontSize="{StaticResource Type14}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" />
                         <CheckBox x:Name="TcpSwitch" Content="TCP mode on (otherwise Auto)" FontSize="{StaticResource Type13}" Foreground="{DynamicResource TextBrush}" Margin="0,12,0,0" Checked="TcpSwitch_Changed" Unchecked="TcpSwitch_Changed" />
@@ -128,7 +148,7 @@
                 </Border>
 
                 <!-- (4) Resolvers -->
-                <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource CardRadius}" Effect="{StaticResource CardShadow}" Padding="16" Margin="0,0,0,12">
+                <Border x:Name="ResSection" Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource CardRadius}" Effect="{StaticResource CardShadow}" Padding="16" Margin="0,0,0,12">
                     <StackPanel>
                         <TextBlock x:Name="ResSectionTitle" Text="Resolvers" FontSize="{StaticResource Type14}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" />
                         <TextBlock x:Name="ResListLabel" Text="Resolver list" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,12,0,4" />
@@ -209,7 +229,7 @@
                 </Border>
 
                 <!-- (5) Routing & bandwidth -->
-                <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource CardRadius}" Effect="{StaticResource CardShadow}" Padding="16" Margin="0,0,0,12">
+                <Border x:Name="RoutingSection" Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource CardRadius}" Effect="{StaticResource CardShadow}" Padding="16" Margin="0,0,0,12">
                     <StackPanel>
                         <TextBlock x:Name="RoutingSectionTitle" Text="Routing &amp; bandwidth" FontSize="{StaticResource Type14}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" />
                         <CheckBox x:Name="BypassSwitch" Content="Iran geo bypass (Iranian sites &amp; IPs)" FontSize="{StaticResource Type13}" Foreground="{DynamicResource TextBrush}" Margin="0,12,0,0" Checked="BypassSwitch_Changed" Unchecked="BypassSwitch_Changed" />
@@ -255,7 +275,7 @@
                 </Border>
 
                 <!-- (6) Appearance & system -->
-                <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource CardRadius}" Effect="{StaticResource CardShadow}" Padding="16" Margin="0,0,0,12">
+                <Border x:Name="AppearanceSection" Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource CardRadius}" Effect="{StaticResource CardShadow}" Padding="16" Margin="0,0,0,12">
                     <StackPanel>
                         <TextBlock x:Name="AppearanceTitle" Text="Appearance &amp; system" FontSize="{StaticResource Type14}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" />
                         <TextBlock x:Name="LangLabel" Text="Language" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,12,0,4" />
@@ -278,7 +298,7 @@
                 </Border>
 
                 <!-- (7) Logs & troubleshooting -->
-                <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource CardRadius}" Effect="{StaticResource CardShadow}" Padding="16" Margin="0,0,0,12">
+                <Border x:Name="LogsSection" Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource CardRadius}" Effect="{StaticResource CardShadow}" Padding="16" Margin="0,0,0,12">
                     <StackPanel>
                         <TextBlock x:Name="LogsSectionTitle" Text="Logs &amp; troubleshooting" FontSize="{StaticResource Type14}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" />
                         <Button x:Name="LogsRowButton" Style="{StaticResource ListRowButton}" Margin="0,8,0,0" Click="LogsRowButton_Click">

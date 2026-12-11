@@ -92,6 +92,8 @@ namespace UnbarWindows.Pages
             SubAutoCheck.Content = Strings.Get("sub_auto");
             EmptyTitleText.Text = Strings.Get("servers_empty_t");
             EmptyBodyText.Text = Strings.Get("servers_empty_b");
+            EmptyAddButton.Content = Strings.Get("add");
+            A11y.Label(EmptyAddButton, Strings.Get("servers_empty_add"));
 
             // Snapshot: background tests/subscription refresh can
             // change the live list while this page renders.

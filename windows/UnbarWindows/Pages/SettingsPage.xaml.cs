@@ -190,6 +190,11 @@ namespace UnbarWindows.Pages
             // Static labels (re-applied on every language change).
             SettingsTitleText.Text = Strings.Get("nav_settings");
             SettingsSubText.Text = Strings.Get("settings_saved");
+            SettingsSearchLabel.Text = Strings.Get("settings_search_ph");
+            SettingsNoResultsText.Text = Strings.Get("settings_no_results");
+            A11y.Label(SettingsSearchClearButton, Strings.Get("settings_search_clear"));
+            System.Windows.Automation.AutomationProperties.SetName(
+                SettingsSearchBox, Strings.Get("settings_search_ph"));
             ProxySectionTitle.Text = Strings.Get("set_proxy");
             SocksPortLabel.Text = Strings.Get("f_port");
             HttpPortLabel.Text = Strings.Get("f_hport");
@@ -376,6 +381,131 @@ namespace UnbarWindows.Pages
                 if (_subPages.TryGetValue(_currentSub, out page) && page is IPageRefreshable refreshable)
                     refreshable.Refresh();
             }
+
+            // Keep an active search applied across refreshes (a
+            // language switch re-labels the sections; the filter
+            // itself only hides/shows cards, so nothing the user
+            // typed or toggled is touched).
+            ApplySettingsSearch();
+        }
+
+        // ---- Settings search (design proposal 10) ----
+
+        // One searchable section card and its keywords. Both
+        // languages' terms are always in the list, so "port",
+        // "پورت", "theme" and "تم" all find their section in
+        // either UI language; the section titles are included in
+        // both languages too. Filtering is hide/show only: the
+        // cards and their controls are never rebuilt, so dirty
+        // credential edits, port/bandwidth text and every toggle
+        // state survive searching and clearing exactly as typed.
+        private sealed class SettingsSection
+        {
+            public Border Card;
+            public string Keywords;
+        }
+
+        private SettingsSection[] SettingsSections()
+        {
+            return new[]
+            {
+                new SettingsSection { Card = ProxySection, Keywords =
+                    "local proxy socks http port username password credentials authentication lan network " +
+                    "پراکسی پروکسی محلی پورت نام کاربری رمز عبور احراز هویت شبکه محلی" },
+                new SettingsSection { Card = GeneralSection, Keywords =
+                    "general autostart startup sign in windows run " +
+                    "عمومی اجرای خودکار ورود ویندوز شروع" },
+                new SettingsSection { Card = ConnSection, Keywords =
+                    "connection tcp dns answer size mtu network test packet " +
+                    "اتصال اندازه پاسخ تست شبکه" },
+                new SettingsSection { Card = ResSection, Keywords =
+                    "resolvers resolver scan custom import saved udp list " +
+                    "ریزالور اسکن دلخواه وارد کردن ذخیره شده فهرست" },
+                new SettingsSection { Card = RoutingSection, Keywords =
+                    "routing bandwidth geo bypass iran download upload cap custom list " +
+                    "مسیریابی پهنای باند جغرافیایی دور زدن ایران دانلود آپلود سقف فهرست دلخواه" },
+                new SettingsSection { Card = AppearanceSection, Keywords =
+                    "appearance system language english persian theme dark light tray speed logs diagnostic " +
+                    "ظاهر سیستم زبان فارسی انگلیسی تم تیره روشن سینی سرعت لاگ" },
+                new SettingsSection { Card = LogsSection, Keywords =
+                    "logs troubleshooting history connection paths saved update geo version " +
+                    "لاگ عیب یابی سابقه اتصال مسیر ذخیره شده به روزرسانی جغرافیایی نسخه" },
+            };
+        }
+
+        // Lowercase, Arabic-script variants folded to Persian,
+        // zero-width non-joiners dropped — so a query typed with
+        // ي/ك or without the ZWNJ still matches.
+        private static string NormalizeSettingsSearch(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text)) return string.Empty;
+            return text.Trim().ToLowerInvariant()
+                .Replace('\u064a', '\u06cc')
+                .Replace('\u0643', '\u06a9')
+                .Replace("\u200c", string.Empty);
+        }
+
+        private void ApplySettingsSearch()
+        {
+            if (SettingsSearchBox == null) return;
+            string query = NormalizeSettingsSearch(SettingsSearchBox.Text);
+            SettingsSearchClearButton.Visibility = query.Length == 0
+                ? Visibility.Collapsed : Visibility.Visible;
+            string[] tokens = query.Split(
+                new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            int matches = 0;
+            foreach (SettingsSection section in SettingsSections())
+            {
+                if (section.Card == null) continue;
+                bool show = tokens.Length == 0;
+                if (!show)
+                {
+                    string haystack = NormalizeSettingsSearch(section.Keywords);
+                    show = true;
+                    foreach (string token in tokens)
+                    {
+                        if (haystack.IndexOf(token, StringComparison.Ordinal) < 0)
+                        {
+                            show = false;
+                            break;
+                        }
+                    }
+                }
+                section.Card.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+                // Highlight a match with the soft focus shadow in
+                // place of the card shadow (no layout change);
+                // clearing the search restores every card.
+                section.Card.Effect = (System.Windows.Media.Effects.Effect)FindResource(
+                    tokens.Length > 0 && show ? "FocusShadow" : "CardShadow");
+                if (show) matches++;
+            }
+            SettingsNoResults.Visibility = tokens.Length > 0 && matches == 0
+                ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private void SettingsSearchBox_TextChanged(object sender, TextChangedEventArgs e)
+        {
+            ApplySettingsSearch();
+        }
+
+        private void SettingsSearchBox_PreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key == Key.Escape && !string.IsNullOrEmpty(SettingsSearchBox.Text))
+            {
+                SettingsSearchBox.Clear();
+                e.Handled = true;
+            }
+        }
+
+        private void SettingsSearchClearButton_Click(object sender, RoutedEventArgs e)
+        {
+            SettingsSearchBox.Clear();
+            SettingsSearchBox.Focus();
+        }
+
+        private void SettingsSearchLabel_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            SettingsSearchBox.Focus();
         }
 
         // ---- Sub-pages (called by the shell) ----
