@@ -3,7 +3,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Delete this server?" Width="460" SizeToContent="Height" ResizeMode="NoResize"
-        WindowStartupLocation="CenterOwner" Background="{DynamicResource AppBackground}">
+        WindowStartupLocation="CenterOwner" Background="{DynamicResource AppBackground}" FontFamily="{StaticResource AppFontFamily}" FontWeight="Medium" TextOptions.TextFormattingMode="Display" TextOptions.TextRenderingMode="ClearType" TextOptions.TextHintingMode="Fixed">
     <StackPanel Margin="16">
         <TextBlock x:Name="TitleText" Text="Delete this server?" Style="{StaticResource DialogTitleText}" />
         <TextBlock x:Name="ServerText" FontSize="{StaticResource Type13}" Foreground="{DynamicResource TextBrush}" FlowDirection="LeftToRight" TextWrapping="Wrap" Margin="0,8,0,0" />

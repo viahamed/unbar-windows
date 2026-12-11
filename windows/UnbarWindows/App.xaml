@@ -93,6 +93,15 @@
              light and the dark surface; the focus shadow is pure
              grey at zero depth so it softly elevates the focused
              element without any blue halo or outline. -->
+        <!-- App font (user request 2026-12-11: better perceived
+             contrast WITHOUT changing any colour). Segoe UI
+             Variable Text on Windows 11, Segoe UI on 7-10, Tahoma
+             as the Persian/Arabic fallback (crisper than the
+             default fallback at small sizes). Window roots set
+             FontWeight=Medium so body text renders one weight
+             stronger; headings/buttons/tags keep their explicit
+             SemiBold/Bold. Colours are untouched. -->
+        <FontFamily x:Key="AppFontFamily">Segoe UI Variable Text, Segoe UI, Tahoma</FontFamily>
         <!-- Type scale (design proposal 6): the ONLY font sizes in
              the app. Fixed steps 11-28, no fractional sizes
              anywhere; every FontSize in XAML references one of

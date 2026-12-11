@@ -5,7 +5,7 @@
         Title="Unbar" Width="1000" Height="650"
         MinWidth="900" MinHeight="600"
         Background="{DynamicResource AppBackground}"
-        WindowStartupLocation="CenterScreen">
+        WindowStartupLocation="CenterScreen" FontFamily="{StaticResource AppFontFamily}" FontWeight="Medium" TextOptions.TextFormattingMode="Display" TextOptions.TextRenderingMode="ClearType" TextOptions.TextHintingMode="Fixed">
     <Grid>
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="208" />

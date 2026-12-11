@@ -3,7 +3,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Export server" Width="520" SizeToContent="Height" ResizeMode="NoResize"
-        WindowStartupLocation="CenterOwner" Background="{DynamicResource AppBackground}">
+        WindowStartupLocation="CenterOwner" Background="{DynamicResource AppBackground}" FontFamily="{StaticResource AppFontFamily}" FontWeight="Medium" TextOptions.TextFormattingMode="Display" TextOptions.TextRenderingMode="ClearType" TextOptions.TextHintingMode="Fixed">
     <StackPanel Margin="16">
         <TextBlock x:Name="TitleText" Text="Export server" Style="{StaticResource DialogTitleText}" />
         <TextBlock x:Name="NoteText" Text="Share this link only with people you trust. It contains the server's public details only — no password is included." FontSize="{StaticResource Type13}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
