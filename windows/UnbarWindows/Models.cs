@@ -68,6 +68,12 @@ namespace UnbarWindows
                 Resolvers = ResolversCsv ?? string.Empty,
                 Country = Country ?? "IR",
                 TcpMode = settings == null ? "auto" : settings.TcpMode,
+                // "auto" (or anything unparsable) becomes 0; the
+                // core normalizes manual values again at connect.
+                // This also carries a Network test suggestion,
+                // which is stored in DnsSize as an exact size.
+                MaxAnswer = settings == null ? 0 : ParseAutoInt(settings.DnsSize),
+                Mtu = settings == null ? 0 : ParseAutoInt(settings.Mtu),
                 SocksPort = settings == null ? 1080 : settings.SocksPort,
                 HttpPort = settings == null ? 8080 : settings.HttpPort,
                 ProxyUser = proxyUser,
@@ -79,6 +85,14 @@ namespace UnbarWindows
                 // mode are refused.
                 Auth = settings == null ? true : settings.ProxyAuthEnabled
             };
+        }
+
+        // Chip settings are stored as "auto" or a decimal size;
+        // the control API takes 0 for Auto/default.
+        private static int ParseAutoInt(string value)
+        {
+            int parsed;
+            return int.TryParse(value, out parsed) ? parsed : 0;
         }
     }
 

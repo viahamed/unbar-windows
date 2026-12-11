@@ -106,6 +106,14 @@ namespace UnbarWindows
             [DataMember(Name = "resolvers")] public string Resolvers { get; set; }
             [DataMember(Name = "country")] public string Country { get; set; }
             [DataMember(Name = "tcpMode")] public string TcpMode { get; set; }
+            // MaxAnswer: DNS answer-size cap in bytes; 0 = Auto
+            // (the core probes up to 1232), otherwise the manual
+            // chip value (512 / 752 / 992). Applied at connect.
+            [DataMember(Name = "maxAnswer")] public int MaxAnswer { get; set; }
+            // Mtu: tunnel MTU; 0 = Auto/default, otherwise the
+            // manual chip value (1280 / 1400 / 1500). Applied at
+            // connect.
+            [DataMember(Name = "mtu")] public int Mtu { get; set; }
             [DataMember(Name = "socksPort")] public int SocksPort { get; set; }
             [DataMember(Name = "httpPort")] public int HttpPort { get; set; }
             [DataMember(Name = "proxyUser")] public string ProxyUser { get; set; }

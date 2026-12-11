@@ -522,10 +522,20 @@ type connectRequest struct {
 	Resolvers    string `json:"resolvers"`
 	Country      string `json:"country"`
 	TCPMode      string `json:"tcpMode"`
-	SocksPort    int    `json:"socksPort"`
-	HTTPPort     int    `json:"httpPort"`
-	ProxyUser    string `json:"proxyUser"`
-	ProxyPass    string `json:"proxyPass"`
+	// MaxAnswer is the optional DNS answer-size cap in bytes:
+	// 0/absent = Auto (paths probe up to 1232), otherwise a manual
+	// cap. It is normalized before the Tunnel starts (see
+	// normalizeConnectMaxAnswer), so legacy/invalid values cannot
+	// reach Soar.
+	MaxAnswer int `json:"maxAnswer"`
+	// MTU is the optional tunnel MTU: 0/absent = Auto/default
+	// (1400), otherwise one of the UI's manual values
+	// (1280/1400/1500). Invalid values fall back to the default.
+	MTU       int    `json:"mtu"`
+	SocksPort int    `json:"socksPort"`
+	HTTPPort  int    `json:"httpPort"`
+	ProxyUser string `json:"proxyUser"`
+	ProxyPass string `json:"proxyPass"`
 	// Lan, when true, binds the SOCKS + HTTP proxies to all
 	// interfaces (0.0.0.0) so other devices on the local network
 	// can use them; false (default) binds 127.0.0.1 only. The
@@ -598,6 +608,32 @@ func validateConnect(req *connectRequest) error {
 	return nil
 }
 
+// normalizeConnectMaxAnswer applies the connect-boundary rule on
+// top of the Tunnel's own normalization: 1232 and above mean Auto
+// (0), exactly as Android stores them, because Auto already probes
+// up to 1232. Below that, normalizeMaxAnswer keeps Soar class
+// boundaries (512+48k), snaps the legacy 768/1024 values to
+// 752/992, and coerces anything else to Auto.
+func normalizeConnectMaxAnswer(n int) int {
+	if n >= 1232 {
+		return 0
+	}
+	return normalizeMaxAnswer(n)
+}
+
+// normalizeConnectMTU accepts only the manual MTU values the UI
+// offers. Absent/0 (Auto) and anything invalid use the Tunnel
+// default, 1400, rather than clamping an arbitrary request value
+// into a setting the user never chose.
+func normalizeConnectMTU(n int) int {
+	switch n {
+	case 1280, 1400, 1500:
+		return n
+	default:
+		return 1400
+	}
+}
+
 func (s *ControlServer) handleConnect(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
@@ -667,6 +703,13 @@ func (s *ControlServer) handleConnect(w http.ResponseWriter, r *http.Request) {
 	if dir := s.getGeoDir(); dir != "" {
 		tun.SetGeoDir(dir)
 	}
+	// DNS answer size and MTU are connect-time settings: both
+	// setters must run before Start, which reads maxAnswer into
+	// the Soar client config and fixes the tunnel MTU for this
+	// connection. Changing either chip therefore applies on the
+	// next connect, as the UI note says.
+	tun.SetMaxAnswer(normalizeConnectMaxAnswer(req.MaxAnswer))
+	tun.SetMTU(normalizeConnectMTU(req.MTU))
 	if err := tun.Start(req.Zone, req.Pubkey, resolversCSV, discovery, req.Country, tcpMode); err != nil {
 		_ = tun.Stop()
 		writeError(w, http.StatusInternalServerError, s.sanitizeError(err, req.Zone, req.Pubkey, req.ProxyUser, req.ProxyPass))
