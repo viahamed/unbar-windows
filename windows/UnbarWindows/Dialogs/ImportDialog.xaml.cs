@@ -102,7 +102,7 @@ namespace UnbarWindows.Dialogs
                 ShowEditError("edit_pubkey_invalid");
                 return;
             }
-            foreach (StoredServer other in AppState.Current.Servers)
+            foreach (StoredServer other in AppState.Current.ServersSnapshot())
             {
                 if (other.Id != _editServer.Id
                     && string.Equals(other.Zone.Trim(), zone, StringComparison.Ordinal)

@@ -89,23 +89,26 @@ namespace UnbarWindows.Pages
             EmptyTitleText.Text = Strings.Get("servers_empty_t");
             EmptyBodyText.Text = Strings.Get("servers_empty_b");
 
+            // Snapshot: background tests/subscription refresh can
+            // change the live list while this page renders.
+            System.Collections.Generic.List<StoredServer> servers = _state.ServersSnapshot();
             int subCount = 0;
-            foreach (var s in _state.Servers) if (s.IsSubscription) subCount++;
+            foreach (var s in servers) if (s.IsSubscription) subCount++;
             string lastUpdated = _state.Settings.SubUpdatedTicks > 0
                 ? Strings.F("sub_updated_at", "d", Strings.FaNum(new DateTime(_state.Settings.SubUpdatedTicks, DateTimeKind.Utc).ToLocalTime().ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture)))
                 : Strings.Get("sub_never");
             SubInfoText.Text = lastUpdated + " · " + Strings.F(subCount == 1 ? "sub_count_1" : "sub_count_n", "n", Strings.FaNum(subCount.ToString(System.Globalization.CultureInfo.InvariantCulture)));
 
-            EmptyState.Visibility = _state.Servers.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-            RebuildServerList();
+            EmptyState.Visibility = servers.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            RebuildServerList(servers);
         }
 
         // ---- Server cards (built in code; one card per server) ----
 
-        private void RebuildServerList()
+        private void RebuildServerList(System.Collections.Generic.List<StoredServer> servers)
         {
             ServersList.Children.Clear();
-            foreach (var server in _state.Servers)
+            foreach (var server in servers)
             {
                 ServersList.Children.Add(BuildServerCard(server));
             }
@@ -276,7 +279,7 @@ namespace UnbarWindows.Pages
 
         private StoredServer FindServer(int id)
         {
-            foreach (var s in _state.Servers) if (s.Id == id) return s;
+            foreach (var s in _state.ServersSnapshot()) if (s.Id == id) return s;
             return null;
         }
 
@@ -312,18 +315,30 @@ namespace UnbarWindows.Pages
 
         private async void TestAllButton_Click(object sender, RoutedEventArgs e)
         {
-            if (_testing || _state.Servers.Count == 0) return;
+            if (_testing || _state.ServersSnapshot().Count == 0) return;
             _testing = true;
             TestAllButton.IsEnabled = false;
             StatusText.Text = Strings.Get("test_all_running");
-            await _state.TestAllLatenciesAsync().ConfigureAwait(false);
-            Dispatcher.Invoke(() =>
+            try
             {
-                _testing = false;
-                TestAllButton.IsEnabled = true;
-                StatusText.Text = Strings.Get("test_all_done");
-                Refresh();
-            });
+                await _state.TestAllLatenciesAsync().ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                // Observed here: a failed test run must never surface
+                // as a background-error dialog.
+                _state.OnLog("ERROR: test all failed: " + ex.Message);
+            }
+            finally
+            {
+                Dispatcher.Invoke(() =>
+                {
+                    _testing = false;
+                    TestAllButton.IsEnabled = true;
+                    StatusText.Text = Strings.Get("test_all_done");
+                    Refresh();
+                });
+            }
         }
 
         // ---- Fastest / Auto-switch ----
@@ -351,30 +366,44 @@ namespace UnbarWindows.Pages
         // made on stale or random values.
         private async Task RunFastestAsync()
         {
-            if (_testing || _state.Servers.Count == 0) return;
+            if (_testing || _state.ServersSnapshot().Count == 0) return;
             _testing = true;
-            Dispatcher.Invoke(() =>
+            StoredServer best = null;
+            try
             {
-                TestAllButton.IsEnabled = false;
-                StatusText.Text = Strings.Get("fastest_measuring");
-            });
-            await _state.TestAllLatenciesAsync().ConfigureAwait(false);
-            StoredServer best = _state.PickFastest();
-            Dispatcher.Invoke(() =>
+                Dispatcher.Invoke(() =>
+                {
+                    TestAllButton.IsEnabled = false;
+                    StatusText.Text = Strings.Get("fastest_measuring");
+                });
+                await _state.TestAllLatenciesAsync().ConfigureAwait(false);
+                best = _state.PickFastest();
+            }
+            catch (Exception ex)
             {
-                _testing = false;
-                TestAllButton.IsEnabled = true;
-                if (best != null)
+                // Fire-and-forget caller: observe everything here so
+                // a failed measurement keeps the current selection
+                // instead of becoming an unobserved task exception.
+                _state.OnLog("ERROR: fastest measurement failed: " + ex.Message);
+            }
+            finally
+            {
+                Dispatcher.Invoke(() =>
                 {
-                    _state.SelectServer(best.Id);
-                    StatusText.Text = Strings.F("fastest_picked", "name", best.Name, "ms", Strings.FaNum(best.LatencyMs.ToString(System.Globalization.CultureInfo.InvariantCulture)));
-                }
-                else
-                {
-                    StatusText.Text = Strings.Get("fastest_none");
-                }
-                Refresh();
-            });
+                    _testing = false;
+                    TestAllButton.IsEnabled = true;
+                    if (best != null)
+                    {
+                        _state.SelectServer(best.Id);
+                        StatusText.Text = Strings.F("fastest_picked", "name", best.Name, "ms", Strings.FaNum(best.LatencyMs.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+                    }
+                    else
+                    {
+                        StatusText.Text = Strings.Get("fastest_none");
+                    }
+                    Refresh();
+                });
+            }
         }
 
         // ---- Subscription ----
@@ -425,12 +454,12 @@ namespace UnbarWindows.Pages
             try
             {
                 SubscriptionClient.FetchResult result =
-                    await SubscriptionClient.FetchAsync(url, _state.Servers).ConfigureAwait(false);
+                    await SubscriptionClient.FetchAsync(url, _state.ServersSnapshot()).ConfigureAwait(false);
                 int added = 0, updated = 0;
                 foreach (var fetched in result.Servers)
                 {
                     StoredServer existing = null;
-                    foreach (var s in _state.Servers)
+                    foreach (var s in _state.ServersSnapshot())
                     {
                         if (string.Equals(s.Zone, fetched.Zone, StringComparison.OrdinalIgnoreCase)
                             && string.Equals(s.Pubkey, fetched.Pubkey, StringComparison.Ordinal))
@@ -501,15 +530,25 @@ namespace UnbarWindows.Pages
                 StoredServer server = FindServer(id);
                 if (server == null) return;
                 button.IsEnabled = false;
-                await _state.TestLatencyAsync(server).ConfigureAwait(false);
-                Dispatcher.Invoke(() =>
+                try
                 {
-                    button.IsEnabled = true;
-                    StatusText.Text = server.LatencyMs < 0
-                        ? Strings.F("test_unreachable", "name", server.Name)
-                        : Strings.F("test_result", "name", server.Name, "ms", Strings.FaNum(server.LatencyMs.ToString(System.Globalization.CultureInfo.InvariantCulture)));
-                    Refresh();
-                });
+                    await _state.TestLatencyAsync(server).ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    _state.OnLog("ERROR: server test failed: " + ex.Message);
+                }
+                finally
+                {
+                    Dispatcher.Invoke(() =>
+                    {
+                        button.IsEnabled = true;
+                        StatusText.Text = server.LatencyMs < 0
+                            ? Strings.F("test_unreachable", "name", server.Name)
+                            : Strings.F("test_result", "name", server.Name, "ms", Strings.FaNum(server.LatencyMs.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+                        Refresh();
+                    });
+                }
             }
         }
 
