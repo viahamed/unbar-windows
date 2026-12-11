@@ -717,7 +717,7 @@ namespace UnbarWindows
         // ---- System proxy (WinINet; honest label: only apps that use the
         // system proxy are covered — SOCKS is never set in WinINet). ----
 
-        public bool SetSystemProxy(bool enable)
+        public bool SetSystemProxy(bool enable, int httpPort = 8080)
         {
             if (enable == SystemProxyOn) return true;
             if (enable)
@@ -725,7 +725,7 @@ namespace UnbarWindows
                 var applied = new SystemProxy.ProxySetting
                 {
                     Enabled = true,
-                    ProxyServer = SystemProxy.ProxyServerForPort(8080),
+                    ProxyServer = SystemProxy.ProxyServerForPort(httpPort),
                     Bypass = SystemProxy.ProxyBypass
                 };
                 try
@@ -736,6 +736,17 @@ namespace UnbarWindows
                     var results = SystemProxy.SetForAllConnections(applied, out rasFailed);
                     int okCount = 0;
                     foreach (var r in results) if (r.Value) okCount++;
+                    // Read back the LAN entry and verify WinINet stored
+                    // exactly what was applied; a mismatch (the old
+                    // ANSI/Unicode bug stored address "h", port 80)
+                    // must surface as failure, not silent success.
+                    var readBack = SystemProxy.GetCurrent(null);
+                    if (!readBack.Enabled || !string.Equals(readBack.ProxyServer, applied.ProxyServer, StringComparison.Ordinal))
+                    {
+                        Log("ERROR: system proxy read-back mismatch (stored: " + readBack + ").");
+                        ProxyRestoreStore.RestoreIfNeeded();
+                        return false;
+                    }
                     SystemProxyOn = true;
                     Log("System proxy set on " + okCount + "/" + results.Count + " connection(s)" +
                         (rasFailed ? " (RAS enumeration failed; LAN only)" : "") + ".");

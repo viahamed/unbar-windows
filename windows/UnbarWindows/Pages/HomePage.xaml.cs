@@ -610,7 +610,7 @@ namespace UnbarWindows.Pages
         private void SystemProxyButton_Click(object sender, RoutedEventArgs e)
         {
             bool enable = !_connection.SystemProxyOn;
-            bool ok = _connection.SetSystemProxy(enable);
+            bool ok = _connection.SetSystemProxy(enable, _state.Settings.HttpPort);
             if (ok)
             {
                 SystemProxyButton.Content = _connection.SystemProxyOn ? Strings.Get("sysproxy_restore") : Strings.Get("sysproxy_set");

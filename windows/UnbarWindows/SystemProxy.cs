@@ -85,11 +85,16 @@ namespace UnbarWindows
             [FieldOffset(0)] public IntPtr pszValue;
         }
 
-        [DllImport("wininet.dll", SetLastError = true)]
+        // CharSet.Unicode is load-bearing: without it P/Invoke binds the
+        // ANSI entry points (InternetSetOptionA) while the strings below
+        // are marshalled as UTF-16 (StringToHGlobalAuto), so WinINet read
+        // only the first character — "http=127.0.0.1:8080" became the
+        // address "h" with default port 80 in LAN settings.
+        [DllImport("wininet.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         private static extern bool InternetSetOption(
             IntPtr hInternet, int dwOption, IntPtr lpBuffer, int dwBufferLength);
 
-        [DllImport("wininet.dll", SetLastError = true)]
+        [DllImport("wininet.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         private static extern bool InternetQueryOption(
             IntPtr hInternet, int dwOption, IntPtr lpBuffer, ref int lpdwBufferLength);
 
@@ -98,7 +103,7 @@ namespace UnbarWindows
         [DllImport("kernel32.dll", SetLastError = true)]
         private static extern IntPtr GlobalFree(IntPtr hMem);
 
-        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Auto)]
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
         private struct RasEntryName
         {
             public int dwSize;
@@ -106,7 +111,7 @@ namespace UnbarWindows
             public string szEntryName;
         }
 
-        [DllImport("rasapi32.dll", CharSet = CharSet.Auto, SetLastError = true)]
+        [DllImport("rasapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         private static extern uint RasEnumEntries(
             IntPtr reserved, string lpszPhonebook,
             [In, Out] RasEntryName[] lprasentryname,
