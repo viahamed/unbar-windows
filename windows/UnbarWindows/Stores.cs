@@ -31,6 +31,7 @@ namespace UnbarWindows
         }
 
         public static string ServersFile { get { return Path.Combine(Dir, "servers.json"); } }
+        public static string SubscriptionsFile { get { return Path.Combine(Dir, "subscriptions.json"); } }
         public static string SettingsFile { get { return Path.Combine(Dir, "settings.json"); } }
         public static string HistoryFile { get { return Path.Combine(Dir, "history.json"); } }
         public static string LogFile { get { return Path.Combine(Dir, "unbar.log"); } }
@@ -103,6 +104,40 @@ namespace UnbarWindows
             if (servers != null)
             {
                 foreach (var s in servers) if (s.Id > max) max = s.Id;
+            }
+            return max + 1;
+        }
+    }
+
+    // The subscription list. The file holds a JSON array of
+    // StoredSubscription (URLs included — local only, never logged).
+    public static class SubscriptionStore
+    {
+        [System.Runtime.Serialization.DataContract]
+        private sealed class SubscriptionList
+        {
+            [System.Runtime.Serialization.DataMember(Name = "subscriptions")]
+            public List<StoredSubscription> Subscriptions { get; set; }
+        }
+
+        public static List<StoredSubscription> Load()
+        {
+            SubscriptionList list = JsonStore.Load<SubscriptionList>(AppDataPaths.SubscriptionsFile);
+            return list.Subscriptions ?? new List<StoredSubscription>();
+        }
+
+        public static void Save(List<StoredSubscription> subscriptions)
+        {
+            JsonStore.Save(AppDataPaths.SubscriptionsFile,
+                new SubscriptionList { Subscriptions = subscriptions ?? new List<StoredSubscription>() });
+        }
+
+        public static int NextId(List<StoredSubscription> subscriptions)
+        {
+            int max = 0;
+            if (subscriptions != null)
+            {
+                foreach (var s in subscriptions) if (s.Id > max) max = s.Id;
             }
             return max + 1;
         }

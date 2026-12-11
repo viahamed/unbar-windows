@@ -67,8 +67,8 @@ namespace UnbarWindows.Pages
             new Topic { Id = "add", Title = "Adding a server", Body = new[]
             {
                 "Unbar ships with no pre-configured server; to connect you need your own — the one you installed with unbar-server on your VPS.",
-                "On the Servers page, the Add button gives you two ways in: Import config (paste an unbar:// link or JSON), and Add server to type the name, zone and Ed25519 public key by hand.",
-                "If you have a subscription link, paste it into the Subscription card at the top of the same page; subscription servers update automatically and only HTTPS links are accepted.",
+                "On the Servers page, the Add button gives you two ways in: Import config (paste an unbar:// link or JSON), and Subscription to add a subscription link.",
+                "You can add several subscriptions; each one is listed on the Servers page with its own Refresh, Edit and Delete, and only HTTPS links are accepted.",
                 "Before confirming any new server, check its details and key fingerprint. A new server is never activated automatically — choosing it is always up to you.",
                 "Adding by hand: enter the server name, zone, and the server's public key. Without a server, you cannot connect. Tip: keep the tunnel domain (zone) short — every DNS query carries the zone name, so a shorter name leaves more room for data in each query.",
                 "Importing: instead of typing the details, paste an unbar:// link or a JSON config; a confirmation shows the server name, zone and key fingerprint — check them, then confirm. The server is added but never activated: select it yourself. The Windows edition has no QR scanning; import and export work with links only."
@@ -79,7 +79,7 @@ namespace UnbarWindows.Pages
                 "The Test button on a card measures how fast that server responds, and Test all at the top of the page measures every server. The page also has the two new 1.0.5 switches: Fastest (off by default) tests your servers on every connect and uses the fastest one — turning it on also picks the fastest once, right away; Auto-switch (on by default) reconnects or moves to the fastest other healthy server when the connected server sends no signed answer for about 45 seconds, and a failed server rests for a while — it needs two or more servers.",
                 "The Edit button changes the name, zone and public key. The Delete button removes the server for good; it cannot be undone.",
                 "The Export button gives the server's config as an unbar:// link to copy and import elsewhere; the local proxy password never appears in it. The Windows edition has no QR export.",
-                "The Subscription card at the top of the page: enter a subscription link and the server list updates automatically from that link; only HTTPS links are accepted. Subscription servers are kept separate from your manual servers and are replaced on every update, while servers you added by hand are left untouched. The “Auto-update when the app opens” switch lives in the same card."
+                "Subscriptions are added from the Add button and listed above the server cards, each with Refresh, Edit and Delete; only HTTPS links are accepted. Refreshing a subscription replaces only its own servers, while servers you added by hand and other subscriptions are left untouched. The “Auto-update when the app opens” switch lives in the subscription card."
             } },
             new Topic { Id = "setup-server", Title = "Setting up your server & the Telegram bot", Body = new[]
             {
@@ -226,8 +226,8 @@ namespace UnbarWindows.Pages
                 Body = new[]
                 {
                     "آنبار هیچ سرور آماده‌ای ندارد؛ برای اتصال باید سرور خودتان را داشته باشید — همان سروری که با unbar-server روی سرور مجازی‌تان نصب کرده‌اید.",
-                    "از صفحهٔ «سرورها» و دکمهٔ «افزودن» دو راه دارید: «ورودی تنظیمات» برای چسباندن لینک unbar://‎ یا کانفیگ JSON، و «افزودن سرور» برای واردکردن دستی نام، zone و کلید عمومی Ed25519.",
-                    "اگر لینک اشتراک دارید، آن را در کارت «اشتراک» بالای همان صفحه بچسبانید؛ سرورهای اشتراک خودکار به‌روز می‌شوند و فقط لینک‌های HTTPS پذیرفته می‌شوند.",
+                    "از صفحهٔ «سرورها» و دکمهٔ «افزودن» دو راه دارید: «ورودی تنظیمات» برای چسباندن لینک unbar://‎ یا کانفیگ JSON، و «اشتراک» برای افزودن لینک اشتراک.",
+                    "می‌توانید چند اشتراک اضافه کنید؛ هر کدام در صفحهٔ سرورها با تازه‌سازی، ویرایش و حذف خودش فهرست می‌شود و فقط لینک‌های HTTPS پذیرفته می‌شوند.",
                     "قبل از تأیید هر سرور تازه، مشخصات و «اثر انگشت کلید» را بررسی کنید. سرور تازه هرگز خودکار فعال نمی‌شود؛ انتخابش همیشه با شماست.",
                     "افزودن دستی: نام سرور، zone و کلید عمومی سرور را وارد کنید. بدون سرور نمی‌توانید وصل شوید. نکته: دامنهٔ تونل (zone) را کوتاه بگیرید — هر کوئری DNS نام zone را با خودش می‌برد، پس نام کوتاه‌تر یعنی جای بیشتر برای داده در هر کوئری.",
                     "ایمپورت: به‌جای وارد کردن دستی، لینک unbar://‎ یا کانفیگ JSON را بچسبانید؛ پنجرهٔ تأیید نام سرور، zone و اثر انگشت کلید را نشان می‌دهد — آن‌ها را بررسی کنید و بعد تأیید کنید. سرور اضافه می‌شود ولی هرگز خودکار فعال نمی‌شود: خودتان انتخابش کنید. نسخهٔ ویندوز اسکن QR ندارد؛ ورودی و خروجی فقط با لینک است.",
@@ -239,7 +239,7 @@ namespace UnbarWindows.Pages
                     "دکمهٔ تست روی هر کارت سرعت پاسخ همان سرور را می‌سنجد و «تست همه» بالای صفحه همهٔ سرورها را می‌سنجد. بالای صفحه دو کلید تازهٔ ۱٫۰٫۵ هم هست: «سریع‌ترین» (پیش‌فرض خاموش) در هر اتصال سرورها را می‌سنجد و سریع‌ترین را به کار می‌برد و روشن‌کردنش همان لحظه هم یک بار سریع‌ترین را انتخاب می‌کند؛ «تعویض خودکار» (پیش‌فرض روشن) اگر سرور متصل حدود ۴۵ ثانیه هیچ جواب امضاشده‌ای نفرستد، دوباره وصل می‌شود یا به سریع‌ترین سرور سالم دیگر می‌رود و سرور ازکارافتاده مدتی کنار گذاشته می‌شود — به دو سرور یا بیشتر نیاز دارد.",
                     "دکمهٔ ویرایش نام، zone و کلید عمومی را تغییر می‌دهد. دکمهٔ حذف سرور را برای همیشه پاک می‌کند و قابل برگشت نیست.",
                     "دکمهٔ خروجی، کانفیگ سرور را به‌صورت یک لینک unbar://‎ می‌دهد تا کپی کنید و جای دیگری وارد کنید؛ رمز پروکسی محلی هرگز در خروجی نمی‌آید. در نسخهٔ ویندوز خروجی QR وجود ندارد.",
-                    "کارت «اشتراک» بالای صفحه: آدرس اشتراک را وارد کنید تا لیست سرورها خودکار از آن آدرس به‌روز شود؛ فقط لینک‌های HTTPS پذیرفته می‌شوند. سرورهای اشتراک جدا از سرورهای دستی نگه داشته می‌شوند و در هر به‌روزرسانی جایگزین می‌شوند، ولی سرورهایی که دستی اضافه کرده‌اید دست نمی‌خورند. گزینهٔ «به‌روزرسانی خودکار هنگام باز شدن برنامه» هم در همان کارت است.",
+                    "اشتراک‌ها از دکمهٔ «افزودن» اضافه و بالای کارت‌های سرور فهرست می‌شوند و هر کدام تازه‌سازی، ویرایش و حذف خودش را دارد؛ فقط لینک‌های HTTPS پذیرفته می‌شوند. تازه‌سازی هر اشتراک فقط سرورهای خودش را جایگزین می‌کند و سرورهای دستی و اشتراک‌های دیگر دست نمی‌خورند. گزینهٔ «به‌روزرسانی خودکار هنگام باز شدن برنامه» هم در کارت اشتراک است.",
                 } },
             new Topic { Id = "setup-server", Title = "راه‌اندازی سرور و بات تلگرام",
                 Body = new[]

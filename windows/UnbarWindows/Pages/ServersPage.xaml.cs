@@ -23,6 +23,9 @@ namespace UnbarWindows.Pages
         private bool _loaded;
         private bool _syncing;
         private bool _testing;
+        // Last subscription result line (shown in the section header
+        // until the next refresh); null = derive from state.
+        private string _subMessage;
 
         public ServersPage()
         {
@@ -37,6 +40,7 @@ namespace UnbarWindows.Pages
             _loaded = true;
             _state = AppState.Current;
             _state.ServersChanged += OnStateChanged;
+            _state.SubscriptionsChanged += OnStateChanged;
             _state.SelectedServerChanged += OnStateChanged;
             _state.SettingsChanged += OnStateChanged;
             Refresh();
@@ -47,6 +51,7 @@ namespace UnbarWindows.Pages
             if (_state != null)
             {
                 _state.ServersChanged -= OnStateChanged;
+                _state.SubscriptionsChanged -= OnStateChanged;
                 _state.SelectedServerChanged -= OnStateChanged;
                 _state.SettingsChanged -= OnStateChanged;
             }
@@ -67,7 +72,6 @@ namespace UnbarWindows.Pages
                 FastestCheck.IsChecked = _state.Settings.Fastest;
                 AutoSwitchCheck.IsChecked = _state.Settings.AutoSwitch;
                 SubAutoCheck.IsChecked = _state.Settings.SubAuto;
-                if (!SubUrlBox.IsKeyboardFocusWithin) SubUrlBox.Text = _state.Settings.SubUrl ?? string.Empty;
             }
             finally
             {
@@ -83,7 +87,6 @@ namespace UnbarWindows.Pages
             AutoSwitchCheck.Content = Strings.Get("autoswitch");
             AutoSwitchBody.Text = Strings.Get("autoswitch_sub");
             SubTitleText.Text = Strings.Get("sub_title");
-            SubUpdateButton.Content = Strings.Get("sub_update");
             SubNoteText.Text = Strings.Get("sub_https") + " " + Strings.Get("sub_fetch");
             SubAutoCheck.Content = Strings.Get("sub_auto");
             EmptyTitleText.Text = Strings.Get("servers_empty_t");
@@ -92,12 +95,7 @@ namespace UnbarWindows.Pages
             // Snapshot: background tests/subscription refresh can
             // change the live list while this page renders.
             System.Collections.Generic.List<StoredServer> servers = _state.ServersSnapshot();
-            int subCount = 0;
-            foreach (var s in servers) if (s.IsSubscription) subCount++;
-            string lastUpdated = _state.Settings.SubUpdatedTicks > 0
-                ? Strings.F("sub_updated_at", "d", Strings.FaNum(new DateTime(_state.Settings.SubUpdatedTicks, DateTimeKind.Utc).ToLocalTime().ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture)))
-                : Strings.Get("sub_never");
-            SubInfoText.Text = lastUpdated + " · " + Strings.F(subCount == 1 ? "sub_count_1" : "sub_count_n", "n", Strings.FaNum(subCount.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+            RefreshSubscriptionSection();
 
             EmptyState.Visibility = servers.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             RebuildServerList(servers);
@@ -306,15 +304,23 @@ namespace UnbarWindows.Pages
 
         // ---- Toolbar ----
 
+        // Add opens the two-mode dialog (Android Add sheet, no QR):
+        // Import config runs the existing import + fingerprint
+        // confirm; Subscription fetches and stores inside the dialog.
         private void AddButton_Click(object sender, RoutedEventArgs e)
         {
-            var dialog = new ImportDialog { Owner = Window.GetWindow(this) };
+            var dialog = new AddDialog { Owner = Window.GetWindow(this) };
             bool? result = dialog.ShowDialog();
-            if (result == true && dialog.ParsedConfig != null)
+            if (result == true && dialog.ResultChoice == AddDialog.Choice.Config)
             {
-                var confirm = new ImportConfirmDialog(dialog.ParsedConfig) { Owner = Window.GetWindow(this) };
-                confirm.ShowDialog();
+                var import = new ImportDialog { Owner = Window.GetWindow(this) };
+                if (import.ShowDialog() == true && import.ParsedConfig != null)
+                {
+                    var confirm = new ImportConfirmDialog(import.ParsedConfig) { Owner = Window.GetWindow(this) };
+                    confirm.ShowDialog();
+                }
             }
+            Refresh();
         }
 
         private async void TestAllButton_Click(object sender, RoutedEventArgs e)
@@ -410,29 +416,121 @@ namespace UnbarWindows.Pages
             }
         }
 
-        // ---- Subscription ----
+        // ---- Subscriptions ----
+        //
+        // Android parity: the section exists only with at least one
+        // subscription; the header shows the aggregate status and the
+        // auto-update switch, and each subscription gets its own row
+        // card (URL, last updated, server count, Refresh/Edit/Delete).
 
-        private void SubUrlBox_LostFocus(object sender, RoutedEventArgs e)
+        private void RefreshSubscriptionSection()
         {
-            if (_state == null) return;
-            string url = SubUrlBox.Text.Trim();
-            if (url.Length == 0)
+            System.Collections.Generic.List<StoredSubscription> subs = _state.SubscriptionsSnapshot();
+            SubSection.Visibility = subs.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            if (subs.Count == 0)
             {
-                // Never erase a stored subscription URL just because
-                // the box was clicked into and out of; restore it.
-                SubUrlBox.Text = _state.Settings.SubUrl ?? string.Empty;
+                SubscriptionsList.Children.Clear();
                 return;
             }
-            if (SubscriptionClient.IsValidSubscriptionUrl(url))
+
+            bool updating = _state.AnySubscriptionUpdating;
+            int totalServers = 0;
+            long latestTicks = 0;
+            foreach (var sub in subs)
             {
-                _state.Settings.SubUrl = url;
-                _state.SaveSettings();
+                totalServers += sub.ServerCount;
+                if (sub.LastUpdatedTicks > latestTicks) latestTicks = sub.LastUpdatedTicks;
+            }
+
+            if (updating)
+            {
+                SubStatusPill.Visibility = Visibility.Collapsed;
+                SubStatusText.Visibility = Visibility.Visible;
+                SubStatusText.Text = Strings.Get("sub_updating");
+            }
+            else if (_subMessage != null)
+            {
+                SubStatusPill.Visibility = Visibility.Collapsed;
+                SubStatusText.Visibility = Visibility.Visible;
+                SubStatusText.Text = _subMessage;
+            }
+            else if (latestTicks > 0)
+            {
+                SubStatusText.Visibility = Visibility.Collapsed;
+                SubStatusPill.Visibility = Visibility.Visible;
+                SubStatusPillText.Text = Strings.F(totalServers == 1 ? "sub_count_1" : "sub_count_n",
+                    "n", Strings.FaNum(totalServers.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+                SubStatusPillText.FlowDirection = Strings.Direction;
             }
             else
             {
-                SubUrlBox.Text = _state.Settings.SubUrl ?? string.Empty;
-                ShowSubStatus(Strings.Get("sub_err"));
+                SubStatusPill.Visibility = Visibility.Collapsed;
+                SubStatusText.Visibility = Visibility.Visible;
+                SubStatusText.Text = Strings.Get("sub_never");
             }
+
+            SubscriptionsList.Children.Clear();
+            foreach (var sub in subs)
+            {
+                SubscriptionsList.Children.Add(BuildSubscriptionCard(sub));
+            }
+        }
+
+        private Border BuildSubscriptionCard(StoredSubscription sub)
+        {
+            bool updating = _state.IsSubscriptionUpdating(sub.Id);
+            var card = new Border
+            {
+                Background = (Brush)FindResource("SurfaceBrush"),
+                CornerRadius = new CornerRadius(16),
+                Padding = new Thickness(14, 12, 14, 12),
+                Margin = new Thickness(0, 0, 0, 12)
+            };
+            var body = new StackPanel();
+
+            // URL (LTR, monospace, ellipsised — it can be long).
+            body.Children.Add(new TextBlock
+            {
+                Text = sub.Url,
+                FontSize = 12.5,
+                FontFamily = new FontFamily("Consolas, ui-monospace, monospace"),
+                Foreground = (Brush)FindResource("TextBrush"),
+                FlowDirection = FlowDirection.LeftToRight,
+                TextAlignment = Strings.IsPersian ? TextAlignment.Right : TextAlignment.Left,
+                TextTrimming = TextTrimming.CharacterEllipsis
+            });
+
+            string updated = sub.LastUpdatedTicks > 0
+                ? Strings.F("sub_updated_at", "d", Strings.FaNum(new DateTime(sub.LastUpdatedTicks, DateTimeKind.Utc).ToLocalTime().ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture)))
+                : Strings.Get("sub_never");
+            string count = Strings.F(sub.ServerCount == 1 ? "sub_count_1" : "sub_count_n",
+                "n", Strings.FaNum(sub.ServerCount.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+            body.Children.Add(new TextBlock
+            {
+                Text = updated + " · " + count,
+                FontSize = 12,
+                Foreground = (Brush)FindResource("MutedBrush"),
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 4, 0, 0)
+            });
+
+            var actions = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0) };
+            Button refresh = MakeActionButton(
+                updating ? Strings.Get("sub_updating") : Strings.Get("sub_refresh"), sub.Id, SubRefreshButton_Click);
+            refresh.IsEnabled = !updating;
+            actions.Children.Add(refresh);
+            actions.Children.Add(MakeActionButton(Strings.Get("edit"), sub.Id, SubEditButton_Click));
+            actions.Children.Add(MakeActionButton(Strings.Get("delete"), sub.Id, SubDeleteButton_Click));
+            body.Children.Add(actions);
+
+            card.Child = body;
+            return card;
+        }
+
+        private StoredSubscription FindSubscription(int id)
+        {
+            foreach (var s in _state.SubscriptionsSnapshot()) if (s.Id == id) return s;
+            return null;
         }
 
         private void SubAutoCheck_Changed(object sender, RoutedEventArgs e)
@@ -442,87 +540,63 @@ namespace UnbarWindows.Pages
             _state.SaveSettings();
         }
 
-        private async void SubUpdateButton_Click(object sender, RoutedEventArgs e)
+        private async void SubRefreshButton_Click(object sender, RoutedEventArgs e)
         {
-            if (_state == null) return;
-            string url = SubUrlBox.Text.Trim();
-            if (!SubscriptionClient.IsValidSubscriptionUrl(url))
-            {
-                ShowSubStatus(Strings.Get("sub_err"));
-                return;
-            }
-            _state.Settings.SubUrl = url;
-            _state.SaveSettings();
-            SubUpdateButton.IsEnabled = false;
-            ShowSubStatus(Strings.Get("sub_updating"));
+            if (!(sender is Button button) || !(button.Tag is int id)) return;
+            _subMessage = null;
             try
             {
-                SubscriptionClient.FetchResult result =
-                    await SubscriptionClient.FetchAsync(url, _state.ServersSnapshot()).ConfigureAwait(false);
-                int added = 0, updated = 0;
-                foreach (var fetched in result.Servers)
-                {
-                    StoredServer existing = null;
-                    foreach (var s in _state.ServersSnapshot())
-                    {
-                        if (string.Equals(s.Zone, fetched.Zone, StringComparison.OrdinalIgnoreCase)
-                            && string.Equals(s.Pubkey, fetched.Pubkey, StringComparison.Ordinal))
-                        {
-                            existing = s;
-                            break;
-                        }
-                    }
-                    if (existing != null)
-                    {
-                        // Keep the stored id and the measured latency/health.
-                        existing.Name = fetched.Name;
-                        existing.Zone = fetched.Zone;
-                        existing.Pubkey = fetched.Pubkey;
-                        existing.ResolverMode = fetched.ResolverMode;
-                        existing.ResolversCsv = fetched.ResolversCsv;
-                        existing.Country = fetched.Country;
-                        existing.IsSubscription = true;
-                        existing.SubscriptionUrl = url;
-                        _state.UpdateServer(existing);
-                        updated++;
-                    }
-                    else
-                    {
-                        _state.AddServer(fetched);
-                        added++;
-                    }
-                }
-                _state.Settings.SubUpdatedTicks = DateTime.UtcNow.Ticks;
-                _state.SaveSettings();
-                string message = Strings.F("sub_updated_msg", "a", Strings.FaNum(added.ToString(System.Globalization.CultureInfo.InvariantCulture)), "u", Strings.FaNum(updated.ToString(System.Globalization.CultureInfo.InvariantCulture)));
-                if (result.Errors.Count > 0)
-                {
-                    message += " " + Strings.F("sub_unparsed", "n", Strings.FaNum(result.Errors.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)));
-                }
-                string logged = message;
-                Dispatcher.Invoke(() =>
-                {
-                    SubUpdateButton.IsEnabled = true;
-                    ShowSubStatus(message);
-                    Refresh();
-                });
-                _state.OnLog(logged);
+                AppState.SubscriptionRefreshResult result =
+                    await _state.RefreshSubscriptionAsync(id).ConfigureAwait(true);
+                _subMessage = result.Success
+                    ? (result.Skipped > 0
+                        ? Strings.F("sub_refreshed_skipped_msg",
+                            "a", Strings.FaNum(result.ServerCount.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+                            "s", Strings.FaNum(result.Skipped.ToString(System.Globalization.CultureInfo.InvariantCulture)))
+                        : Strings.F("sub_refreshed_msg",
+                            "a", Strings.FaNum(result.ServerCount.ToString(System.Globalization.CultureInfo.InvariantCulture))))
+                    : Strings.F("sub_failed", "e", result.Error ?? string.Empty);
             }
             catch (Exception ex)
             {
-                Dispatcher.Invoke(() =>
-                {
-                    SubUpdateButton.IsEnabled = true;
-                    ShowSubStatus(Strings.F("sub_failed", "e", ex.Message));
-                });
-                _state.OnLog("ERROR: subscription update failed: " + ex.Message);
+                _subMessage = Strings.F("sub_failed", "e", ex.Message);
             }
+            Refresh();
         }
 
-        private void ShowSubStatus(string message)
+        private void SubEditButton_Click(object sender, RoutedEventArgs e)
         {
-            SubStatusText.Text = message;
-            SubStatusText.Visibility = Visibility.Visible;
+            if (!(sender is Button button) || !(button.Tag is int id)) return;
+            StoredSubscription sub = FindSubscription(id);
+            if (sub == null) return;
+            var dialog = new AddDialog(sub) { Owner = Window.GetWindow(this) };
+            dialog.ShowDialog();
+            Refresh();
+        }
+
+        private async void SubDeleteButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (!(sender is Button button) || !(button.Tag is int id)) return;
+            StoredSubscription sub = FindSubscription(id);
+            if (sub == null) return;
+            var confirm = MessageBox.Show(
+                Strings.F("sub_delete_b", "n",
+                    Strings.FaNum(sub.ServerCount.ToString(System.Globalization.CultureInfo.InvariantCulture))),
+                Strings.Get("sub_delete_t"),
+                MessageBoxButton.YesNo, MessageBoxImage.Question);
+            if (confirm != MessageBoxResult.Yes) return;
+
+            // Never remove the connected server under a live tunnel.
+            var connection = _state.Connection;
+            if (connection != null && connection.IsConnected
+                && connection.CurrentServer != null
+                && connection.CurrentServer.SubscriptionId == id)
+            {
+                await connection.DisconnectAsync().ConfigureAwait(true);
+            }
+            _subMessage = null;
+            _state.DeleteSubscription(id);
+            Refresh();
         }
 
         // ---- Per-server actions ----

@@ -17,6 +17,7 @@ namespace UnbarWindows
         private readonly object _lock = new object();
 
         public List<StoredServer> Servers { get; private set; }
+        public List<StoredSubscription> Subscriptions { get; private set; }
         public AppSettings Settings { get; private set; }
         public int SelectedServerId { get; private set; }
         public ConnectionService Connection { get; private set; }
@@ -26,6 +27,8 @@ namespace UnbarWindows
 
         // Raised on the UI thread whenever the server list changes.
         public event EventHandler ServersChanged;
+        // Raised whenever the subscription list changes.
+        public event EventHandler SubscriptionsChanged;
         // Raised on the UI thread whenever a setting changes.
         public event EventHandler SettingsChanged;
         // Raised on the UI thread whenever the selected server changes.
@@ -42,7 +45,9 @@ namespace UnbarWindows
         public void Initialize(System.Windows.Threading.Dispatcher dispatcher)
         {
             Servers = ServerStore.Load();
+            Subscriptions = SubscriptionStore.Load();
             Settings = SettingsStore.Load();
+            MigrateSubscriptions();
             EnsureProxyCredentials();
             // Settings files written before the auth toggle existed
             // load ProxyAuth as null; that means ON (the old
@@ -60,6 +65,99 @@ namespace UnbarWindows
             // History recording starts here, at app start — not when
             // the History page is first opened (see HistoryRecorder).
             History = new HistoryRecorder(Connection);
+            // Android parity: with auto-update on, every subscription
+            // refreshes when the app opens. Fire-and-forget but fully
+            // observed inside RefreshAllSubscriptionsAsync.
+            if (Settings.SubAuto && Subscriptions.Count > 0)
+            {
+                _ = RefreshAllSubscriptionsAsync();
+            }
+        }
+
+        // Pre-multi-subscription files kept ONE subscription URL in
+        // settings and tagged its servers with that URL. Move it into
+        // subscriptions.json as a normal entry and link its servers
+        // by id, so nothing is lost; then clear the legacy fields.
+        // Servers tagged with a URL that has no entry (e.g. the old
+        // URL was edited after fetching) get their own entry too.
+        private void MigrateSubscriptions()
+        {
+            bool subsChanged = false;
+            bool serversChanged = false;
+            bool settingsChanged = false;
+
+            Func<string, StoredSubscription> findOrCreate = url =>
+            {
+                foreach (var sub in Subscriptions)
+                {
+                    if (string.Equals(sub.Url, url, StringComparison.Ordinal))
+                        return sub;
+                }
+                var created = new StoredSubscription
+                {
+                    Id = SubscriptionStore.NextId(Subscriptions),
+                    Url = url,
+                    CreatedTicks = DateTime.UtcNow.Ticks
+                };
+                Subscriptions.Add(created);
+                subsChanged = true;
+                return created;
+            };
+
+            string legacyUrl = (Settings.SubUrl ?? string.Empty).Trim();
+            if (legacyUrl.Length > 0 && SubscriptionClient.IsValidSubscriptionUrl(legacyUrl))
+            {
+                StoredSubscription legacy = findOrCreate(legacyUrl);
+                if (legacy.LastUpdatedTicks == 0 && Settings.SubUpdatedTicks > 0)
+                {
+                    legacy.LastUpdatedTicks = Settings.SubUpdatedTicks;
+                    subsChanged = true;
+                }
+            }
+            if (!string.IsNullOrEmpty(Settings.SubUrl) || Settings.SubUpdatedTicks != 0)
+            {
+                Settings.SubUrl = string.Empty;
+                Settings.SubUpdatedTicks = 0;
+                settingsChanged = true;
+            }
+
+            foreach (var server in Servers)
+            {
+                if (server.SubscriptionId != 0)
+                {
+                    server.IsSubscription = true;
+                    continue;
+                }
+                if (!server.IsSubscription) continue;
+                string url = (server.SubscriptionUrl ?? string.Empty).Trim();
+                if (url.Length == 0 || !SubscriptionClient.IsValidSubscriptionUrl(url))
+                {
+                    // Orphan badge with no usable source: it becomes a
+                    // manual server rather than pointing nowhere.
+                    server.IsSubscription = false;
+                    server.SubscriptionUrl = string.Empty;
+                    serversChanged = true;
+                    continue;
+                }
+                server.SubscriptionId = findOrCreate(url).Id;
+                serversChanged = true;
+            }
+
+            foreach (var sub in Subscriptions)
+            {
+                int count = 0;
+                foreach (var server in Servers)
+                    if (server.SubscriptionId == sub.Id) count++;
+                if (sub.ServerCount != count)
+                {
+                    sub.ServerCount = count;
+                    subsChanged = true;
+                }
+            }
+
+            if (subsChanged) SaveSubscriptions();
+            if (serversChanged) SaveServers();
+            if (settingsChanged) SaveSettings();
         }
 
         private void EnsureProxyCredentials()
@@ -205,6 +303,303 @@ namespace UnbarWindows
                 {
                     // Logging must never break the app.
                 }
+            }
+        }
+
+        // ---- Subscriptions (Android parity) ----
+        //
+        // Several subscriptions can exist side by side. Each owns its
+        // servers by SubscriptionId: refreshing one replaces only its
+        // servers, deleting one removes only its servers, and manual
+        // servers are never touched. A fetched config whose zone+key
+        // already exists outside this subscription (manual or another
+        // subscription) is skipped, never converted — Android's
+        // ServerValidation rule. URLs are never logged.
+
+        public sealed class SubscriptionRefreshResult
+        {
+            public bool Success { get; set; }
+            public int ServerCount { get; set; }
+            public int Skipped { get; set; }
+            public string Error { get; set; }
+        }
+
+        private readonly HashSet<int> _updatingSubscriptions = new HashSet<int>();
+
+        public List<StoredSubscription> SubscriptionsSnapshot()
+        {
+            lock (_lock)
+            {
+                return Subscriptions == null
+                    ? new List<StoredSubscription>()
+                    : new List<StoredSubscription>(Subscriptions);
+            }
+        }
+
+        public bool IsSubscriptionUpdating(int id)
+        {
+            lock (_lock) { return _updatingSubscriptions.Contains(id); }
+        }
+
+        public bool AnySubscriptionUpdating
+        {
+            get { lock (_lock) { return _updatingSubscriptions.Count > 0; } }
+        }
+
+        public void SaveSubscriptions()
+        {
+            try { SubscriptionStore.Save(SubscriptionsSnapshot()); }
+            catch (Exception ex) { OnLog("ERROR: could not save subscriptions: " + ex.Message); }
+        }
+
+        private void RaiseSubscriptionsChanged()
+        {
+            if (SubscriptionsChanged != null) SubscriptionsChanged(this, EventArgs.Empty);
+        }
+
+        // Adds a subscription, or returns the existing one when the
+        // same URL is already there (Android addOrUpdateSubscription).
+        // Returns null for an invalid URL. Does not fetch; call
+        // RefreshSubscriptionAsync next.
+        public StoredSubscription AddOrGetSubscription(string rawUrl)
+        {
+            string url = (rawUrl ?? string.Empty).Trim();
+            if (!SubscriptionClient.IsValidSubscriptionUrl(url)) return null;
+            StoredSubscription result;
+            lock (_lock)
+            {
+                foreach (var sub in Subscriptions)
+                {
+                    if (string.Equals(sub.Url, url, StringComparison.Ordinal))
+                        return sub;
+                }
+                result = new StoredSubscription
+                {
+                    Id = SubscriptionStore.NextId(Subscriptions),
+                    Url = url,
+                    CreatedTicks = DateTime.UtcNow.Ticks
+                };
+                Subscriptions.Add(result);
+            }
+            SaveSubscriptions();
+            RaiseSubscriptionsChanged();
+            return result;
+        }
+
+        // Edits a subscription URL in place (same id, servers stay
+        // linked until the refresh replaces them). False when the URL
+        // is invalid or already owned by another subscription.
+        public bool UpdateSubscriptionUrl(int id, string rawUrl)
+        {
+            string url = (rawUrl ?? string.Empty).Trim();
+            if (!SubscriptionClient.IsValidSubscriptionUrl(url)) return false;
+            lock (_lock)
+            {
+                StoredSubscription target = null;
+                foreach (var sub in Subscriptions)
+                {
+                    if (sub.Id == id) target = sub;
+                    else if (string.Equals(sub.Url, url, StringComparison.Ordinal))
+                        return false;
+                }
+                if (target == null) return false;
+                target.Url = url;
+                foreach (var server in Servers)
+                {
+                    if (server.SubscriptionId == id)
+                        server.SubscriptionUrl = url;
+                }
+            }
+            SaveSubscriptions();
+            SaveServers();
+            RaiseSubscriptionsChanged();
+            if (ServersChanged != null) ServersChanged(this, EventArgs.Empty);
+            return true;
+        }
+
+        // Deletes the subscription and only its servers. The caller
+        // disconnects first when the connected server belongs to it.
+        public void DeleteSubscription(int id)
+        {
+            lock (_lock)
+            {
+                Subscriptions.RemoveAll(s => s.Id == id);
+                bool selectedRemoved = false;
+                foreach (var server in Servers)
+                {
+                    if (server.SubscriptionId == id && server.Id == SelectedServerId)
+                        selectedRemoved = true;
+                }
+                Servers.RemoveAll(s => s.SubscriptionId == id);
+                if (selectedRemoved)
+                    SelectedServerId = Servers.Count > 0 ? Servers[0].Id : 0;
+            }
+            SaveSubscriptions();
+            SaveServers();
+            RaiseSubscriptionsChanged();
+            if (ServersChanged != null) ServersChanged(this, EventArgs.Empty);
+            if (SelectedServerChanged != null) SelectedServerChanged(this, EventArgs.Empty);
+            OnLog("Subscription deleted.");
+        }
+
+        public async Task RefreshAllSubscriptionsAsync()
+        {
+            foreach (var sub in SubscriptionsSnapshot())
+            {
+                try { await RefreshSubscriptionAsync(sub.Id).ConfigureAwait(false); }
+                catch (Exception ex)
+                {
+                    OnLog("ERROR: subscription refresh failed: " + ex.Message);
+                }
+            }
+        }
+
+        // Fetches one subscription and replaces only its servers.
+        // Matching servers keep their id and measured latency/health;
+        // the selected server follows its zone+key match. When the
+        // connected server disappears from the subscription, the
+        // connection is dropped before the list changes.
+        public async Task<SubscriptionRefreshResult> RefreshSubscriptionAsync(int id)
+        {
+            StoredSubscription sub = null;
+            lock (_lock)
+            {
+                foreach (var s in Subscriptions) if (s.Id == id) sub = s;
+                if (sub == null)
+                    return new SubscriptionRefreshResult { Success = false, Error = "not found" };
+                if (_updatingSubscriptions.Contains(id))
+                    return new SubscriptionRefreshResult { Success = false, Error = "already updating" };
+                _updatingSubscriptions.Add(id);
+            }
+            RaiseSubscriptionsChanged();
+            try
+            {
+                SubscriptionClient.FetchResult fetched =
+                    await SubscriptionClient.FetchAsync(sub.Url).ConfigureAwait(false);
+
+                int skipped = fetched.Skipped;
+                List<StoredServer> accepted = new List<StoredServer>();
+                bool disconnectNeeded = false;
+                lock (_lock)
+                {
+                    // The subscription may have been deleted mid-fetch.
+                    bool stillExists = false;
+                    foreach (var s in Subscriptions) if (s.Id == id) stillExists = true;
+                    if (!stillExists)
+                        return new SubscriptionRefreshResult { Success = false, Error = "deleted" };
+
+                    var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    foreach (var server in Servers)
+                    {
+                        if (server.SubscriptionId != id)
+                            taken.Add(server.Zone + "|" + server.Pubkey);
+                    }
+                    var ownByKey = new Dictionary<string, StoredServer>(StringComparer.OrdinalIgnoreCase);
+                    foreach (var server in Servers)
+                    {
+                        if (server.SubscriptionId == id)
+                            ownByKey[server.Zone + "|" + server.Pubkey] = server;
+                    }
+
+                    foreach (var cfg in fetched.Configs)
+                    {
+                        string key = cfg.Zone + "|" + cfg.Pubkey;
+                        if (taken.Contains(key))
+                        {
+                            skipped++;
+                            continue;
+                        }
+                        taken.Add(key);
+                        StoredServer existing;
+                        if (ownByKey.TryGetValue(key, out existing))
+                        {
+                            existing.Name = cfg.Name;
+                            existing.Zone = cfg.Zone;
+                            existing.Pubkey = cfg.Pubkey;
+                            existing.ResolverMode = string.IsNullOrWhiteSpace(cfg.ResolverMode) ? "DISCOVERY" : cfg.ResolverMode;
+                            existing.ResolversCsv = cfg.ResolversCsv ?? string.Empty;
+                            existing.Country = string.IsNullOrWhiteSpace(cfg.Country) ? "IR" : cfg.Country;
+                            existing.IsSubscription = true;
+                            existing.SubscriptionUrl = sub.Url;
+                            accepted.Add(existing);
+                        }
+                        else
+                        {
+                            accepted.Add(StoredServer.FromConfig(cfg, 0, true, sub.Url, id));
+                        }
+                    }
+
+                    if (Connection != null && Connection.IsConnected
+                        && Connection.CurrentServer != null
+                        && Connection.CurrentServer.SubscriptionId == id)
+                    {
+                        bool survives = false;
+                        foreach (var server in accepted)
+                        {
+                            if (server.Id == Connection.CurrentServer.Id) survives = true;
+                        }
+                        disconnectNeeded = !survives;
+                    }
+                }
+
+                if (disconnectNeeded && Connection != null)
+                {
+                    await Connection.DisconnectAsync().ConfigureAwait(false);
+                }
+
+                int selectedBefore;
+                lock (_lock)
+                {
+                    selectedBefore = SelectedServerId;
+                    var kept = new List<StoredServer>();
+                    foreach (var server in Servers)
+                    {
+                        if (server.SubscriptionId != id) kept.Add(server);
+                    }
+                    // New ids must clear the kept servers AND the
+                    // surviving own servers (kept excludes the latter).
+                    int nextId = ServerStore.NextId(kept);
+                    foreach (var server in accepted)
+                    {
+                        if (server.Id >= nextId) nextId = server.Id + 1;
+                    }
+                    foreach (var server in accepted)
+                    {
+                        if (server.Id == 0) server.Id = nextId++;
+                        kept.Add(server);
+                    }
+                    Servers = kept;
+                    bool selectedAlive = false;
+                    foreach (var server in Servers)
+                    {
+                        if (server.Id == selectedBefore) selectedAlive = true;
+                    }
+                    if (!selectedAlive)
+                        SelectedServerId = Servers.Count > 0 ? Servers[0].Id : 0;
+                    sub.LastUpdatedTicks = DateTime.UtcNow.Ticks;
+                    sub.ServerCount = accepted.Count;
+                }
+                SaveServers();
+                SaveSubscriptions();
+                OnLog("Subscription updated: " + accepted.Count + " servers, " + skipped + " skipped.");
+                if (ServersChanged != null) ServersChanged(this, EventArgs.Empty);
+                if (SelectedServerChanged != null) SelectedServerChanged(this, EventArgs.Empty);
+                return new SubscriptionRefreshResult
+                {
+                    Success = true,
+                    ServerCount = accepted.Count,
+                    Skipped = skipped
+                };
+            }
+            catch (Exception ex)
+            {
+                OnLog("ERROR: subscription refresh failed: " + ex.Message);
+                return new SubscriptionRefreshResult { Success = false, Error = ex.Message };
+            }
+            finally
+            {
+                lock (_lock) { _updatingSubscriptions.Remove(id); }
+                RaiseSubscriptionsChanged();
             }
         }
 

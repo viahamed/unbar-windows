@@ -20,6 +20,12 @@ namespace UnbarWindows
         [DataMember(Name = "country")] public string Country { get; set; }
         [DataMember(Name = "isSubscription")] public bool IsSubscription { get; set; }
         [DataMember(Name = "subscriptionUrl")] public string SubscriptionUrl { get; set; }
+        // Owning subscription id (StoredSubscription.Id); 0 = manual
+        // server. Mirrors Android ServerEntity.subscriptionId: refresh
+        // and delete act on exactly the servers of one subscription.
+        // IsSubscription/SubscriptionUrl stay for the badge and for
+        // migrating pre-multi-subscription files.
+        [DataMember(Name = "subscriptionId")] public int SubscriptionId { get; set; }
         // Last measured latency in ms; -1 = never tested.
         [DataMember(Name = "latencyMs")] public long LatencyMs { get; set; }
         // "unknown" | "ok" | "bad".
@@ -36,7 +42,7 @@ namespace UnbarWindows
             Health = "unknown";
         }
 
-        public static StoredServer FromConfig(ServerConfig cfg, int id, bool isSubscription, string subscriptionUrl)
+        public static StoredServer FromConfig(ServerConfig cfg, int id, bool isSubscription, string subscriptionUrl, int subscriptionId = 0)
         {
             return new StoredServer
             {
@@ -49,6 +55,7 @@ namespace UnbarWindows
                 Country = string.IsNullOrWhiteSpace(cfg.Country) ? "IR" : cfg.Country,
                 IsSubscription = isSubscription,
                 SubscriptionUrl = subscriptionUrl ?? string.Empty,
+                SubscriptionId = subscriptionId,
                 LatencyMs = -1,
                 Health = "unknown",
                 LastTestedTicks = 0
@@ -132,6 +139,27 @@ namespace UnbarWindows
         }
     }
 
+    // One subscription (persisted to subscriptions.json), mirroring
+    // Android SubscriptionEntity: its own id and URL, last successful
+    // update, and how many servers it currently owns. Several can
+    // exist side by side; each refreshes and deletes independently.
+    // The URL is stored locally only and never logged.
+    [DataContract]
+    public sealed class StoredSubscription
+    {
+        [DataMember(Name = "id")] public int Id { get; set; }
+        [DataMember(Name = "url")] public string Url { get; set; }
+        // Ticks (DateTime.UtcNow) of the last successful fetch; 0 = never.
+        [DataMember(Name = "lastUpdatedTicks")] public long LastUpdatedTicks { get; set; }
+        [DataMember(Name = "serverCount")] public int ServerCount { get; set; }
+        [DataMember(Name = "createdTicks")] public long CreatedTicks { get; set; }
+
+        public StoredSubscription()
+        {
+            Url = string.Empty;
+        }
+    }
+
     // App settings, persisted to settings.json (see SettingsStore). The
     // proxy password is NOT stored here in clear text: it lives in
     // ProxyPassEncrypted (DPAPI, see DpapiStore) and is decrypted on load.
@@ -194,7 +222,10 @@ namespace UnbarWindows
         [DataMember(Name = "speedTray")] public bool SpeedTray { get; set; }
         [DataMember(Name = "logsEnabled")] public bool LogsEnabled { get; set; }
 
-        // Subscription.
+        // Subscription. SubAuto is the global auto-update switch.
+        // SubUrl/SubUpdatedTicks are the pre-multi-subscription single
+        // subscription: migrated into subscriptions.json on first load
+        // (AppState.MigrateSubscriptions) and then cleared.
         [DataMember(Name = "subUrl")] public string SubUrl { get; set; }
         [DataMember(Name = "subAuto")] public bool SubAuto { get; set; }
         [DataMember(Name = "subUpdatedTicks")] public long SubUpdatedTicks { get; set; }

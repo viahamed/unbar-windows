@@ -34,26 +34,33 @@
                 </Border>
             </Grid>
 
-            <!-- Subscription card (preview renderServers subscription card). -->
-            <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="16" Padding="16" Margin="0,12,0,0">
-                <StackPanel>
-                    <TextBlock x:Name="SubTitleText" Text="Subscription" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" />
-                    <Grid Margin="0,8,0,0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <TextBox x:Name="SubUrlBox" Grid.Column="0" MinHeight="40" Padding="12,10" FontSize="12.5" FlowDirection="LeftToRight" FontFamily="Consolas, ui-monospace, monospace"
-                                 VerticalContentAlignment="Center" VerticalAlignment="Center" LostFocus="SubUrlBox_LostFocus" />
-                        <Button x:Name="SubUpdateButton" Grid.Column="1" Content="Update" Style="{StaticResource BlueButton}" Padding="18,5" MinHeight="40" FontSize="12.5" Margin="8,0,0,0" VerticalAlignment="Center" Click="SubUpdateButton_Click" />
-                    </Grid>
-                    <TextBlock x:Name="SubNoteText" Text="Only https:// URLs. The list is fetched directly over HTTPS, never through the proxy or the tunnel." FontSize="12" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
-                    <CheckBox x:Name="SubAutoCheck" Content="Update automatically" FontSize="13" Foreground="{DynamicResource MutedBrush}" Margin="0,8,0,0"
-                              Checked="SubAutoCheck_Changed" Unchecked="SubAutoCheck_Changed" />
-                    <TextBlock x:Name="SubInfoText" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,8,0,0" TextWrapping="Wrap" />
-                    <TextBlock x:Name="SubStatusText" FontSize="12" Foreground="{DynamicResource TextBrush}" Margin="0,4,0,0" TextWrapping="Wrap" Visibility="Collapsed" />
-                </StackPanel>
-            </Border>
+            <!-- Subscriptions (Android parity): the section exists only
+                 once at least one subscription has been added. Header
+                 card with status + auto-update, then one row card per
+                 subscription (built in code-behind). Adding happens
+                 through the Add button's two-mode dialog. -->
+            <StackPanel x:Name="SubSection" Visibility="Collapsed">
+                <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="16" Padding="16" Margin="0,12,0,0"
+                        BorderBrush="{StaticResource BrandOrange}" BorderThickness="1.5">
+                    <StackPanel>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock x:Name="SubTitleText" Grid.Column="0" Text="Subscription" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
+                            <Border x:Name="SubStatusPill" Grid.Column="1" Background="{StaticResource BrandOrange}" CornerRadius="12" Padding="10,3,10,5" VerticalAlignment="Center" Visibility="Collapsed">
+                                <TextBlock x:Name="SubStatusPillText" FontSize="12" FontWeight="Bold" Foreground="White" FlowDirection="LeftToRight" />
+                            </Border>
+                            <TextBlock x:Name="SubStatusText" Grid.Column="1" FontSize="12" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+                        </Grid>
+                        <CheckBox x:Name="SubAutoCheck" Content="Update automatically" FontSize="13" Foreground="{DynamicResource MutedBrush}" Margin="0,10,0,0"
+                                  Checked="SubAutoCheck_Changed" Unchecked="SubAutoCheck_Changed" />
+                        <TextBlock x:Name="SubNoteText" Text="Only https:// URLs." FontSize="12" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
+                    </StackPanel>
+                </Border>
+                <StackPanel x:Name="SubscriptionsList" Margin="0,12,0,0" />
+            </StackPanel>
 
             <!-- Empty state. -->
             <Border x:Name="EmptyState" Background="{DynamicResource SurfaceBrush}" CornerRadius="16" Padding="16" Margin="0,12,0,0" Visibility="Collapsed">

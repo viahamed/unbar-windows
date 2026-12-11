@@ -1,0 +1,70 @@
+<Window x:Class="UnbarWindows.Dialogs.AddDialog"
+        Icon="pack://application:,,,/Assets/unbar.ico"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Add" Width="520" SizeToContent="Height" ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner" Background="{DynamicResource AppBackground}">
+    <StackPanel Margin="16">
+        <TextBlock x:Name="TitleText" Text="Add" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" />
+
+        <!-- Choice page: Add config / Subscription (Android Add sheet,
+             without QR — the Windows edition has no QR anywhere). -->
+        <StackPanel x:Name="ChoicePanel" Margin="0,12,0,0">
+            <Button x:Name="ConfigCardButton" Style="{StaticResource ListRowButton}" Click="ConfigCardButton_Click">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Border Grid.Column="0" Width="36" Height="36" CornerRadius="10" Background="{DynamicResource SurfaceVariantBrush}" VerticalAlignment="Center">
+                        <TextBlock Text="⧉" FontFamily="Segoe UI Symbol" FontSize="17" Foreground="{StaticResource BrandBlue}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
+                        <TextBlock x:Name="ConfigTitleText" Text="Import config" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" />
+                        <TextBlock x:Name="ConfigSubText" Text="Enter an unbar:// link, a pasted config, or JSON." FontSize="12" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                    </StackPanel>
+                    <TextBlock x:Name="ConfigChevron" Grid.Column="2" Text="›" FontSize="20" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="8,0,0,0" />
+                </Grid>
+            </Button>
+            <Button x:Name="SubCardButton" Style="{StaticResource ListRowButton}" Margin="0,4,0,0" Click="SubCardButton_Click">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Border Grid.Column="0" Width="36" Height="36" CornerRadius="10" Background="{DynamicResource SurfaceVariantBrush}" VerticalAlignment="Center">
+                        <TextBlock Text="≡" FontFamily="Segoe UI Symbol" FontSize="18" Foreground="{StaticResource BrandOrange}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
+                        <TextBlock x:Name="SubCardTitleText" Text="Subscription" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" />
+                        <TextBlock x:Name="SubCardSubText" Text="Add a subscription link to keep servers up to date." FontSize="12" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                    </StackPanel>
+                    <TextBlock x:Name="SubChevron" Grid.Column="2" Text="›" FontSize="20" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="8,0,0,0" />
+                </Grid>
+            </Button>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+                <Button x:Name="ChoiceCancelButton" Content="Cancel" Style="{StaticResource OutlineButton}" Click="CancelButton_Click" />
+            </StackPanel>
+        </StackPanel>
+
+        <!-- Subscription page: URL + Paste + Add/Save (Android
+             SubscriptionAddForm). Also used to edit an existing
+             subscription's URL. -->
+        <StackPanel x:Name="SubPanel" Margin="0,12,0,0" Visibility="Collapsed">
+            <Button x:Name="BackButton" Content="‹ Back" Style="{StaticResource OutlineButton}" HorizontalAlignment="Left" Click="BackButton_Click" />
+            <TextBlock x:Name="SubUrlLabel" Text="Subscription link" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,12,0,0" />
+            <TextBox x:Name="SubUrlBox" MinHeight="44" Margin="0,4,0,0" Padding="12,10" FontSize="12.5" FlowDirection="LeftToRight"
+                     VerticalContentAlignment="Center" FontFamily="Consolas, ui-monospace, monospace" />
+            <TextBlock x:Name="SubErrorText" FontSize="12" FontWeight="Bold" Foreground="{StaticResource BrandOrange}" Margin="0,8,0,0" TextWrapping="Wrap" Visibility="Collapsed" />
+            <TextBlock x:Name="SubStatusText" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,8,0,0" TextWrapping="Wrap" Visibility="Collapsed" />
+            <TextBlock x:Name="SubNoteText" Text="Only https:// URLs." FontSize="12" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+                <Button x:Name="PasteButton" Content="Paste" Style="{StaticResource OutlineButton}" Click="PasteButton_Click" />
+                <Button x:Name="SubCancelButton" Content="Cancel" Style="{StaticResource OutlineButton}" Click="CancelButton_Click" />
+                <Button x:Name="SubOkButton" Content="Add" Style="{StaticResource PrimaryButton}" Click="SubOkButton_Click" />
+            </StackPanel>
+        </StackPanel>
+    </StackPanel>
+</Window>

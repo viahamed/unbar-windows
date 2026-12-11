@@ -14,16 +14,16 @@ namespace UnbarWindows
     // The response is a JSON array of config objects (what the server
     // generates), a single config object, or a list of unbar:// links
     // (one per line); each entry is parsed with ServerLink.Parse and
-    // returned as a StoredServer. Nothing is applied automatically:
-    // the caller decides what to add/replace.
+    // returned as a ServerConfig. Nothing is applied automatically:
+    // the caller (AppState) decides what to accept, exactly like
+    // Android's SubscriptionFetcher + MainViewModel split.
     public static class SubscriptionClient
     {
         public sealed class FetchResult
         {
-            public List<StoredServer> Servers { get; set; }
-            public int Added { get; set; }
-            public int Updated { get; set; }
-            public List<string> Errors { get; set; }
+            public List<ServerConfig> Configs { get; set; }
+            // Entries that could not be parsed at all.
+            public int Skipped { get; set; }
         }
 
         private static HttpClient DirectClient()
@@ -49,9 +49,10 @@ namespace UnbarWindows
                 && !string.IsNullOrEmpty(uri.Host);
         }
 
-        // Fetch + parse. `existing` is used to classify each server as
-        // added vs updated (matched by zone + pubkey) and to assign ids.
-        public static async Task<FetchResult> FetchAsync(string url, List<StoredServer> existing)
+        // Fetch + parse. Duplicate handling against the stored
+        // servers is the caller's job (Android parity); unparsable
+        // entries are counted, never logged (they may hold a key).
+        public static async Task<FetchResult> FetchAsync(string url)
         {
             if (!IsValidSubscriptionUrl(url))
                 throw new ArgumentException("Subscription URL must be https:// with a host.", nameof(url));
@@ -64,34 +65,21 @@ namespace UnbarWindows
 
             var result = new FetchResult
             {
-                Servers = new List<StoredServer>(),
-                Errors = new List<string>()
+                Configs = new List<ServerConfig>(),
+                Skipped = 0
             };
-            int nextId = ServerStore.NextId(existing);
-            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            if (existing != null)
-            {
-                foreach (var s in existing) seen.Add(s.Zone + "|" + s.Pubkey);
-            }
-
             foreach (string entry in ExtractEntries(body))
             {
                 string trimmed = entry.Trim();
                 if (trimmed.Length == 0) continue;
                 try
                 {
-                    ServerConfig cfg = ServerLink.Parse(trimmed);
-                    var stored = StoredServer.FromConfig(cfg, nextId, true, url.Trim());
-                    bool isUpdate = seen.Contains(cfg.Zone + "|" + cfg.Pubkey);
-                    if (isUpdate) result.Updated++;
-                    else { result.Added++; nextId++; }
-                    result.Servers.Add(stored);
+                    result.Configs.Add(ServerLink.Parse(trimmed));
                 }
-                catch (Exception ex)
+                catch (Exception)
                 {
                     // One bad entry must not kill the whole subscription.
-                    // The entry itself is never logged (it may hold a key).
-                    result.Errors.Add("Could not parse one subscription entry: " + ex.Message);
+                    result.Skipped++;
                 }
             }
             return result;
