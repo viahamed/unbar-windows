@@ -74,6 +74,7 @@ namespace UnbarWindows.Pages
             _connection = _state != null ? _state.Connection : null;
             if (_state != null) _state.SettingsChanged += OnSettingsChanged;
             if (_connection != null) _connection.ConnectionChanged += OnConnectionChanged;
+            ThemeManager.ThemeChanged += (sender, args) => Dispatcher.Invoke(PaintAllChips);
             _scanTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
             _scanTimer.Tick += async (sender, e) => { await PollScanOnceAsync().ConfigureAwait(false); };
             Loaded += OnLoaded;
@@ -334,8 +335,34 @@ namespace UnbarWindows.Pages
             if (chip == null) return;
             chip.Background = selected
                 ? (Brush)chip.FindResource("BrandOrange")
-                : (Brush)chip.FindResource("SurfaceBrush");
+                : Brushes.Transparent;
+            chip.BorderBrush = selected
+                ? (Brush)chip.FindResource("BrandOrange")
+                : (Brush)chip.FindResource("OutlineBrush");
             chip.Foreground = selected ? Brushes.White : (Brush)chip.FindResource("TextBrush");
+            // Preview selected chip carries a white check before the
+            // label. Strip any previous check first so repainting
+            // (theme change, refresh) never stacks them.
+            string label = chip.Content as string ?? string.Empty;
+            if (label.StartsWith("✓ ", StringComparison.Ordinal)) label = label.Substring(2);
+            chip.Content = selected ? "✓ " + label : label;
+        }
+
+        // Repaint every chip group from the stored settings. Needed
+        // after a theme swap: chips hold brush instances resolved at
+        // paint time, so a palette change leaves them in the old
+        // theme's colours (dark ovals on the light theme) until
+        // repainted.
+        private void PaintAllChips()
+        {
+            if (_state == null || _state.Settings == null) return;
+            AppSettings s = _state.Settings;
+            PaintChipGroup(s.DnsSize, DnsAutoChip, Dns512Chip, Dns752Chip, Dns992Chip, Dns1232Chip);
+            PaintChipGroup(s.Mtu, MtuAutoChip, Mtu1280Chip, Mtu1400Chip, Mtu1500Chip);
+            PaintChipGroup(NormalizeResolverMode(s.ResolverMode), ResModeBuiltinChip, ResModeCustomChip, ResModeImportChip);
+            PaintChipGroup(s.ScanOver, ScanUdpChip, ScanUdpTcpChip);
+            PaintChipGroup(Strings.EffectiveLanguage, LangEnChip, LangFaChip);
+            PaintChipGroup(s.Theme, ThemeSystemChip, ThemeLightChip, ThemeDarkChip);
         }
 
         private void PaintChipGroup(string value, params Button[] chips)
@@ -1107,12 +1134,15 @@ namespace UnbarWindows.Pages
             if (chip == null || chip.Tag == null) return;
             _state.Settings.Theme = chip.Tag.ToString();
             _state.SaveSettings();
-            PaintChipGroup(_state.Settings.Theme, ThemeSystemChip, ThemeLightChip, ThemeDarkChip);
             // Apply at once: ThemeManager swaps the theme brush
             // resources (XAML uses {DynamicResource}), so every page
             // (and the tray menu, via ThemeChanged) follows
-            // immediately — no restart.
+            // immediately — no restart. Apply BEFORE painting the
+            // chips: PaintChip resolves brush instances, and painting
+            // first left the unselected chips in the old theme's
+            // colours (dark ovals on the light theme).
             ThemeManager.Apply(_state.Settings.Theme);
+            PaintAllChips();
         }
 
         private void SpeedTraySwitch_Changed(object sender, RoutedEventArgs e)

@@ -100,7 +100,7 @@
                                  IsReadOnly="True" FontSize="13" Foreground="{DynamicResource TextBrush}"
                                  Background="Transparent" BorderThickness="0" VerticalAlignment="Center" />
                         <Button Grid.Column="1" x:Name="CopySupportButton" Content="Copy" Style="{StaticResource OutlineButton}"
-                                Tag="https://unbar.cc/support.html" Click="CopyLinkButton_Click" />
+                                Tag="https://unbar.cc/support.html" Click="CopyLinkButton_Click" VerticalAlignment="Center" />
                     </Grid>
                     <Grid>
                         <Grid.ColumnDefinitions>
@@ -111,7 +111,7 @@
                                  IsReadOnly="True" FontSize="13" Foreground="{DynamicResource TextBrush}"
                                  Background="Transparent" BorderThickness="0" VerticalAlignment="Center" />
                         <Button Grid.Column="1" x:Name="CopyChannelButton" Content="Copy" Style="{StaticResource OutlineButton}"
-                                Tag="https://t.me/Unbarapp" Click="CopyLinkButton_Click" />
+                                Tag="https://t.me/Unbarapp" Click="CopyLinkButton_Click" VerticalAlignment="Center" />
                     </Grid>
                 </StackPanel>
             </Border>

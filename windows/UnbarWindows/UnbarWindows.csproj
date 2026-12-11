@@ -16,6 +16,9 @@
     <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
     <Deterministic>true</Deterministic>
     <ApplicationIcon>Assets\unbar.ico</ApplicationIcon>
+    <!-- DPI awareness (PerMonitorV2): without a manifest Windows
+         bitmap-stretches the window on scaled displays. -->
+    <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>
   <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' ">
     <PlatformTarget>AnyCPU</PlatformTarget>
@@ -205,6 +208,7 @@
          artwork; also the ApplicationIcon above, so the exe,
          shortcuts, taskbar and uninstall entry all show it. -->
     <Resource Include="Assets\unbar.ico" />
+    <None Include="app.manifest" />
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
 </Project>

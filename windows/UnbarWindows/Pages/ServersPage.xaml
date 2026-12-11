@@ -8,8 +8,8 @@
 
             <!-- Toolbar: Add + Test all (preview renderServers toolbar). -->
             <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
-                <Button x:Name="AddButton" Content="Add" Style="{StaticResource PrimaryButton}" Width="110" Height="36" Click="AddButton_Click" />
-                <Button x:Name="TestAllButton" Content="Test all" Style="{StaticResource OutlineButton}" Height="36" Click="TestAllButton_Click" />
+                <Button x:Name="AddButton" Content="Add" Style="{StaticResource PrimaryButton}" Click="AddButton_Click" />
+                <Button x:Name="TestAllButton" Content="Test all" Style="{StaticResource OutlineButton}" Margin="0" Click="TestAllButton_Click" />
             </StackPanel>
 
             <!-- 1.0.5: Fastest + Auto-switch side by side. -->
@@ -45,7 +45,7 @@
                         </Grid.ColumnDefinitions>
                         <TextBox x:Name="SubUrlBox" Grid.Column="0" Height="30" FontFamily="Consolas, ui-monospace, monospace"
                                  VerticalContentAlignment="Center" LostFocus="SubUrlBox_LostFocus" />
-                        <Button x:Name="SubUpdateButton" Grid.Column="1" Content="Update" Style="{StaticResource BlueButton}" Height="30" Margin="8,0,0,0" Click="SubUpdateButton_Click" />
+                        <Button x:Name="SubUpdateButton" Grid.Column="1" Content="Update" Style="{StaticResource BlueButton}" Padding="18,5" MinHeight="30" FontSize="12.5" Margin="8,0,0,0" VerticalAlignment="Center" Click="SubUpdateButton_Click" />
                     </Grid>
                     <TextBlock x:Name="SubNoteText" Text="Only https:// URLs. The list is fetched directly over HTTPS, never through the proxy or the tunnel." FontSize="12" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
                     <CheckBox x:Name="SubAutoCheck" Content="Update automatically" FontSize="13" Foreground="{DynamicResource MutedBrush}" Margin="0,8,0,0"

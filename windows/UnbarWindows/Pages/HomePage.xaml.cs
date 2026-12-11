@@ -25,6 +25,10 @@ namespace UnbarWindows.Pages
         public HomePage()
         {
             InitializeComponent();
+            ThemeManager.ThemeChanged += (sender, args) => Dispatcher.Invoke(() =>
+            {
+                if (_state != null) UpdateScanChips();
+            });
             Loaded += OnLoaded;
             Unloaded += OnUnloaded;
         }
@@ -387,18 +391,30 @@ namespace UnbarWindows.Pages
 
         // ---- Scan (compact Home card) ----
 
+        // Preview .chip states, same as Settings: selected is solid
+        // brand orange with a white check; unselected is transparent
+        // with an outline border and theme text. Brushes resolve at
+        // paint time, so ThemeChanged repaints (see constructor).
+        private void PaintScanChip(Button chip, bool selected)
+        {
+            chip.Background = selected
+                ? (Brush)FindResource("BrandOrange")
+                : Brushes.Transparent;
+            chip.BorderBrush = selected
+                ? (Brush)FindResource("BrandOrange")
+                : (Brush)FindResource("OutlineBrush");
+            chip.Foreground = selected ? Brushes.White : (Brush)FindResource("TextBrush");
+            string label = chip.Content as string ?? string.Empty;
+            if (label.StartsWith("✓ ", StringComparison.Ordinal)) label = label.Substring(2);
+            chip.Content = selected ? "✓ " + label : label;
+        }
+
         private void UpdateScanChips()
         {
             if (_state == null) return;
             bool udp = !string.Equals(_state.Settings.ScanOver, "udptcp", StringComparison.OrdinalIgnoreCase);
-            ScanUdpChip.Background = udp
-                ? (Brush)FindResource("BrandOrange")
-                : (Brush)FindResource("SurfaceVariantBrush");
-            ScanUdpChip.Foreground = udp ? Brushes.White : (Brush)FindResource("TextBrush");
-            ScanUdpTcpChip.Background = !udp
-                ? (Brush)FindResource("BrandOrange")
-                : (Brush)FindResource("SurfaceVariantBrush");
-            ScanUdpTcpChip.Foreground = !udp ? Brushes.White : (Brush)FindResource("TextBrush");
+            PaintScanChip(ScanUdpChip, udp);
+            PaintScanChip(ScanUdpTcpChip, !udp);
             ScanUdpChip.IsEnabled = !_scanRunning;
             ScanUdpTcpChip.IsEnabled = !_scanRunning;
         }

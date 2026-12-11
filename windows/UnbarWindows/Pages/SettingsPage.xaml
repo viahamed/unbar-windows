@@ -14,7 +14,7 @@
                     <StackPanel>
                         <StackPanel Orientation="Horizontal">
                             <TextBlock x:Name="ProxySectionTitle" Text="Local proxy" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" />
-                            <Border CornerRadius="8" Background="{DynamicResource SurfaceVariantBrush}" Padding="8,4" Margin="12,0,0,0">
+                            <Border CornerRadius="8" Background="{DynamicResource SurfaceVariantBrush}" Padding="8,4" Margin="12,0,0,0" VerticalAlignment="Center">
                                 <TextBlock Text="SOCKS" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource MutedBrush}" />
                             </Border>
                         </StackPanel>
@@ -51,10 +51,10 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <PasswordBox x:Name="ProxyPassBox" Grid.Column="0" Height="30" FontFamily="Consolas, ui-monospace, monospace" PasswordChanged="CredsBox_PasswordChanged" />
-                                    <Button x:Name="PassEyeButton" Grid.Column="1" Content="Show" Style="{StaticResource OutlineButton}" Margin="8,0,0,0" Click="PassEyeButton_Click" />
+                                    <Button x:Name="PassEyeButton" Grid.Column="1" Content="Show" Style="{StaticResource OutlineButton}" Padding="9,2" MinHeight="26" FontSize="11" Margin="8,0,0,0" VerticalAlignment="Center" Click="PassEyeButton_Click" />
                                 </Grid>
                             </StackPanel>
-                            <Button Grid.Column="2" x:Name="CredsSaveButton" Content="Save" Style="{StaticResource PrimaryButton}" VerticalAlignment="Bottom" IsEnabled="False" Click="CredsSaveButton_Click" />
+                            <Button Grid.Column="2" x:Name="CredsSaveButton" Content="Save" Style="{StaticResource PrimaryButton}" Padding="18,5" MinHeight="30" FontSize="12.5" Margin="0" VerticalAlignment="Bottom" IsEnabled="False" Click="CredsSaveButton_Click" />
                         </Grid>
                         <TextBlock x:Name="CredsNoteText" Text="The username and password protect both proxies. They are stored on this PC only (DPAPI) and are never empty. They apply on the next connect." FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,8,0,0" TextWrapping="Wrap" />
                         <CheckBox x:Name="LanSwitch" Content="Allow connections from the local network (LAN)" FontSize="13" Foreground="{DynamicResource TextBrush}" Margin="0,12,0,0" Checked="LanSwitch_Changed" Unchecked="LanSwitch_Changed" />
@@ -72,19 +72,19 @@
                         <TextBlock x:Name="TcpNoteText" Text="When on, DNS goes over TCP (port 53). When off, the app picks automatically." FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
                         <TextBlock x:Name="DnsSizeLabel" Text="DNS answer size" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,12,0,4" />
                         <StackPanel Orientation="Horizontal">
-                            <Button x:Name="DnsAutoChip" Content="Auto" Style="{StaticResource OutlineButton}" Tag="auto" Click="DnsChip_Click" />
-                            <Button x:Name="Dns512Chip" Content="512 B" Style="{StaticResource OutlineButton}" Tag="512" Click="DnsChip_Click" />
-                            <Button x:Name="Dns752Chip" Content="752 B" Style="{StaticResource OutlineButton}" Tag="752" Click="DnsChip_Click" />
-                            <Button x:Name="Dns992Chip" Content="992 B" Style="{StaticResource OutlineButton}" Tag="992" Click="DnsChip_Click" />
-                            <Button x:Name="Dns1232Chip" Content="1232 B" Style="{StaticResource OutlineButton}" Tag="1232" Click="DnsChip_Click" />
+                            <Button x:Name="DnsAutoChip" Content="Auto" Style="{StaticResource ChipButton}" Tag="auto" Click="DnsChip_Click" />
+                            <Button x:Name="Dns512Chip" Content="512 B" Style="{StaticResource ChipButton}" Tag="512" Click="DnsChip_Click" />
+                            <Button x:Name="Dns752Chip" Content="752 B" Style="{StaticResource ChipButton}" Tag="752" Click="DnsChip_Click" />
+                            <Button x:Name="Dns992Chip" Content="992 B" Style="{StaticResource ChipButton}" Tag="992" Click="DnsChip_Click" />
+                            <Button x:Name="Dns1232Chip" Content="1232 B" Style="{StaticResource ChipButton}" Tag="1232" Click="DnsChip_Click" />
                         </StackPanel>
                         <TextBlock x:Name="DnsAutoNoteText" Text="Auto lets the tunnel find the largest answer size that gets through." FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
                         <TextBlock x:Name="MtuLabel" Text="MTU" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,12,0,4" />
                         <StackPanel Orientation="Horizontal">
-                            <Button x:Name="MtuAutoChip" Content="Auto" Style="{StaticResource OutlineButton}" Tag="auto" Click="MtuChip_Click" />
-                            <Button x:Name="Mtu1280Chip" Content="1280" Style="{StaticResource OutlineButton}" Tag="1280" Click="MtuChip_Click" />
-                            <Button x:Name="Mtu1400Chip" Content="1400" Style="{StaticResource OutlineButton}" Tag="1400" Click="MtuChip_Click" />
-                            <Button x:Name="Mtu1500Chip" Content="1500" Style="{StaticResource OutlineButton}" Tag="1500" Click="MtuChip_Click" />
+                            <Button x:Name="MtuAutoChip" Content="Auto" Style="{StaticResource ChipButton}" Tag="auto" Click="MtuChip_Click" />
+                            <Button x:Name="Mtu1280Chip" Content="1280" Style="{StaticResource ChipButton}" Tag="1280" Click="MtuChip_Click" />
+                            <Button x:Name="Mtu1400Chip" Content="1400" Style="{StaticResource ChipButton}" Tag="1400" Click="MtuChip_Click" />
+                            <Button x:Name="Mtu1500Chip" Content="1500" Style="{StaticResource ChipButton}" Tag="1500" Click="MtuChip_Click" />
                         </StackPanel>
                         <TextBlock x:Name="MtuNoteText" Text="MTU is the largest packet the tunnel sends. Lower it if large answers keep failing." FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
                         <TextBlock x:Name="AppliesNoteText" Text="TCP, DNS size and MTU apply on the next connect." FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,8,0,0" TextWrapping="Wrap" />
@@ -111,9 +111,9 @@
                         <TextBlock x:Name="ResSectionTitle" Text="Resolvers" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" />
                         <TextBlock x:Name="ResListLabel" Text="Resolver list" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,12,0,4" />
                         <StackPanel Orientation="Horizontal">
-                            <Button x:Name="ResModeBuiltinChip" Content="Built-in" Style="{StaticResource OutlineButton}" Tag="builtin" Click="ResModeChip_Click" />
-                            <Button x:Name="ResModeCustomChip" Content="Custom" Style="{StaticResource OutlineButton}" Tag="custom" Click="ResModeChip_Click" />
-                            <Button x:Name="ResModeImportChip" Content="Import" Style="{StaticResource OutlineButton}" Tag="import" Click="ResModeChip_Click" />
+                            <Button x:Name="ResModeBuiltinChip" Content="Built-in" Style="{StaticResource ChipButton}" Tag="builtin" Click="ResModeChip_Click" />
+                            <Button x:Name="ResModeCustomChip" Content="Custom" Style="{StaticResource ChipButton}" Tag="custom" Click="ResModeChip_Click" />
+                            <Button x:Name="ResModeImportChip" Content="Import" Style="{StaticResource ChipButton}" Tag="import" Click="ResModeChip_Click" />
                         </StackPanel>
                         <TextBlock x:Name="ResModeNoteText" Text="Built-in: the resolvers bundled with the app." FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
                         <StackPanel x:Name="CustomListPanel" Visibility="Collapsed" Margin="0,12,0,0">
@@ -128,8 +128,8 @@
                         </StackPanel>
                         <TextBlock x:Name="ScanOverLabel" Text="Scan over" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,12,0,4" />
                         <StackPanel Orientation="Horizontal">
-                            <Button x:Name="ScanUdpChip" Content="UDP" Style="{StaticResource OutlineButton}" Tag="udp" Click="ScanOverChip_Click" />
-                            <Button x:Name="ScanUdpTcpChip" Content="UDP + TCP" Style="{StaticResource OutlineButton}" Tag="udptcp" Click="ScanOverChip_Click" />
+                            <Button x:Name="ScanUdpChip" Content="UDP" Style="{StaticResource ChipButton}" Tag="udp" Click="ScanOverChip_Click" />
+                            <Button x:Name="ScanUdpTcpChip" Content="UDP + TCP" Style="{StaticResource ChipButton}" Tag="udptcp" Click="ScanOverChip_Click" />
                         </StackPanel>
                         <TextBlock x:Name="ScanOverNoteText" Text="UDP + TCP also keeps resolvers that answer only over TCP; the scan takes longer." FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
                         <TextBlock x:Name="SavedTitleText" Text="Saved resolvers" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,12,0,4" />
@@ -237,15 +237,15 @@
                         <TextBlock x:Name="AppearanceTitle" Text="Appearance &amp; system" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" />
                         <TextBlock x:Name="LangLabel" Text="Language" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,12,0,4" />
                         <StackPanel Orientation="Horizontal">
-                            <Button x:Name="LangEnChip" Content="English" Style="{StaticResource OutlineButton}" Tag="en" Click="LangChip_Click" />
-                            <Button x:Name="LangFaChip" Content="فارسی" Style="{StaticResource OutlineButton}" Tag="fa" Click="LangChip_Click" />
+                            <Button x:Name="LangEnChip" Content="English" Style="{StaticResource ChipButton}" Tag="en" Click="LangChip_Click" />
+                            <Button x:Name="LangFaChip" Content="فارسی" Style="{StaticResource ChipButton}" Tag="fa" Click="LangChip_Click" />
                         </StackPanel>
                         <TextBlock x:Name="LangNoteText" Text="The default language is the system language — Persian if the system is Persian, otherwise English — and you can change it here any time." FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
                         <TextBlock x:Name="ThemeLabel" Text="Theme" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,12,0,4" />
                         <StackPanel Orientation="Horizontal">
-                            <Button x:Name="ThemeSystemChip" Content="System" Style="{StaticResource OutlineButton}" Tag="system" Click="ThemeChip_Click" />
-                            <Button x:Name="ThemeLightChip" Content="Light" Style="{StaticResource OutlineButton}" Tag="light" Click="ThemeChip_Click" />
-                            <Button x:Name="ThemeDarkChip" Content="Dark" Style="{StaticResource OutlineButton}" Tag="dark" Click="ThemeChip_Click" />
+                            <Button x:Name="ThemeSystemChip" Content="System" Style="{StaticResource ChipButton}" Tag="system" Click="ThemeChip_Click" />
+                            <Button x:Name="ThemeLightChip" Content="Light" Style="{StaticResource ChipButton}" Tag="light" Click="ThemeChip_Click" />
+                            <Button x:Name="ThemeDarkChip" Content="Dark" Style="{StaticResource ChipButton}" Tag="dark" Click="ThemeChip_Click" />
                         </StackPanel>
                         <TextBlock x:Name="ThemeNoteText" Text="The theme applies immediately. System follows the Windows theme." FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
                         <CheckBox x:Name="SpeedTraySwitch" Content="Show speed in the tray icon" FontSize="13" Foreground="{DynamicResource TextBrush}" Margin="0,12,0,0" Checked="SpeedTraySwitch_Changed" Unchecked="SpeedTraySwitch_Changed" />
@@ -334,7 +334,7 @@
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
             <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="16,16,16,0">
-                <Button x:Name="BackButton" Content="‹ Back" Style="{StaticResource OutlineButton}" Click="BackButton_Click" />
+                <Button x:Name="BackButton" Content="‹ Back" Style="{StaticResource OutlineButton}" Background="Transparent" BorderThickness="0" Foreground="{StaticResource BrandBlue}" Padding="12,8" MinHeight="38" FontSize="14" Margin="0" Click="BackButton_Click" />
                 <TextBlock x:Name="SubTitleText" Text="" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" Margin="12,0,0,0" />
             </StackPanel>
             <ContentControl x:Name="SubHost" Grid.Row="1" />
