@@ -8,7 +8,7 @@ Graphical Windows version of [Unbar](https://github.com/viahamed/unbar), the DNS
 - Same blue (`#1A5BAA`) and orange (`#F7853A`) scheme as the Android app, Help & Guide included.
 - Window 1000×650.
 
-**Status: work in progress, local only. Nothing here is pushed, released, or deployed yet.**
+**Status: work in progress. Beta 1 (1.0.5-beta1) is a draft release, not yet published.**
 
 ## Layout
 

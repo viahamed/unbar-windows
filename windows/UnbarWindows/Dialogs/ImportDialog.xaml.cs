@@ -32,6 +32,7 @@ namespace UnbarWindows.Dialogs
             PubkeyLabel.Text = Strings.Get("pubkey_lbl");
             CancelButton.Content = Strings.Get("cancel");
             OkButton.Content = Strings.Get("add");
+        }
 
         public ImportDialog(StoredServer server) : this()
         {
