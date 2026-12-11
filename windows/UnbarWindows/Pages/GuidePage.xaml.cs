@@ -800,6 +800,7 @@ namespace UnbarWindows.Pages
         {
             // Plain address only — no username or password in the copy.
             Clipboard.SetText("socks5://127.0.0.1:" + AppState.Current.Settings.SocksPort);
+            Toast.ShowKey("toast_copied");
         }
 
         // Topic-body link rows keep their Copy button (only the
@@ -809,6 +810,7 @@ namespace UnbarWindows.Pages
             if (sender is Button button && button.Tag is string url)
             {
                 Clipboard.SetText(url);
+                Toast.ShowKey("toast_copied");
             }
         }
 

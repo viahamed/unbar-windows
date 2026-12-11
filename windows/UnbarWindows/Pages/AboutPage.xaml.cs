@@ -135,6 +135,7 @@ namespace UnbarWindows.Pages
         {
             if (!(sender is Button button) || !(button.Tag is string text)) return;
             Clipboard.SetText(text);
+            Toast.ShowKey("toast_copied");
             RestoreCopyButton();
             _copyingButton = button;
             button.Content = "✓";

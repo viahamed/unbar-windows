@@ -40,6 +40,7 @@ namespace UnbarWindows.Dialogs
                 await connection.DisconnectAsync().ConfigureAwait(false);
             }
             AppState.Current.RemoveServer(_server.Id);
+            Toast.ShowKey("toast_server_deleted");
             DialogResult = true;
         }
 

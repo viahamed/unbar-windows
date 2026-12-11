@@ -99,7 +99,8 @@ namespace UnbarWindows.Pages
             try
             {
                 Clipboard.SetText(LogBox.Text);
-                StatusText.Text = Strings.Get("copied") + ".";
+                StatusText.Text = string.Empty;
+                Toast.ShowKey("toast_copied");
             }
             catch (Exception ex)
             {
@@ -134,7 +135,8 @@ namespace UnbarWindows.Pages
                         File.ReadAllText(path);
                 }
                 File.WriteAllText(dialog.FileName, text, System.Text.Encoding.UTF8);
-                StatusText.Text = Strings.Get("log_exported");
+                StatusText.Text = string.Empty;
+                Toast.Show(Strings.Get("log_exported"));
             }
             catch (Exception ex)
             {
@@ -166,7 +168,8 @@ namespace UnbarWindows.Pages
                 return;
             }
             if (_state != null) _state.ResetLogCounter();
-            StatusText.Text = Strings.Get("log_cleared");
+            StatusText.Text = string.Empty;
+            Toast.Show(Strings.Get("log_cleared"));
             Render();
         }
     }

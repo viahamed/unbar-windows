@@ -137,6 +137,7 @@
     <Compile Include="ControlApiClient.cs" />
     <Compile Include="CrashLog.cs" />
     <Compile Include="ThemeManager.cs" />
+    <Compile Include="Toast.cs" />
     <Compile Include="Strings.cs" />
     <Compile Include="HistoryRecorder.cs" />
     <Compile Include="CoreProcess.cs" />

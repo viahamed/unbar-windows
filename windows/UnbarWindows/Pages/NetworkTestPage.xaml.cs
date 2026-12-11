@@ -498,6 +498,7 @@ namespace UnbarWindows.Pages
             _state.Settings.NetProfiles = Math.Min(16, _state.Settings.NetProfiles + 1);
             _state.SaveSettings();
             _saved = true;
+            Toast.ShowKey("toast_saved");
             _state.OnLog("Network test settings applied: TCP " + _suggestedTcp + ", answer size " + _suggestedSize + ".");
             Refresh();
         }
@@ -521,7 +522,8 @@ namespace UnbarWindows.Pages
                 try
                 {
                     Clipboard.SetText(_coreReport);
-                    StatusText.Text = Strings.Get("copied") + ".";
+                    StatusText.Text = string.Empty;
+                    Toast.ShowKey("toast_copied");
                 }
                 catch (Exception ex)
                 {
@@ -550,7 +552,8 @@ namespace UnbarWindows.Pages
             try
             {
                 Clipboard.SetText(string.Join(Environment.NewLine, lines.ToArray()));
-                StatusText.Text = Strings.Get("copied") + ".";
+                StatusText.Text = string.Empty;
+                Toast.ShowKey("toast_copied");
             }
             catch (Exception ex)
             {

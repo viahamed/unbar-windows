@@ -217,6 +217,7 @@ namespace UnbarWindows.Dialogs
                     await state.RefreshSubscriptionAsync(target.Id).ConfigureAwait(true);
                 if (result.Success)
                 {
+                    Toast.ShowKey("toast_sub_updated");
                     ResultChoice = Choice.Subscription;
                     DialogResult = true;
                     return;

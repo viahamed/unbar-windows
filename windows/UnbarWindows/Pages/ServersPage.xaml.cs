@@ -358,6 +358,7 @@ namespace UnbarWindows.Pages
                     _testing = false;
                     TestAllButton.IsEnabled = true;
                     StatusText.Text = Strings.Get("test_all_done");
+                    Toast.ShowKey("test_all_done");
                     Refresh();
                 });
             }
@@ -564,14 +565,23 @@ namespace UnbarWindows.Pages
             {
                 AppState.SubscriptionRefreshResult result =
                     await _state.RefreshSubscriptionAsync(id).ConfigureAwait(true);
-                _subMessage = result.Success
-                    ? (result.Skipped > 0
+                if (result.Success)
+                {
+                    // Refresh success is a toast; the header pill
+                    // goes back to the server count. A failure
+                    // stays in the persistent header status below.
+                    _subMessage = null;
+                    Toast.Show(result.Skipped > 0
                         ? Strings.F("sub_refreshed_skipped_msg",
                             "a", Strings.FaNum(result.ServerCount.ToString(System.Globalization.CultureInfo.InvariantCulture)),
                             "s", Strings.FaNum(result.Skipped.ToString(System.Globalization.CultureInfo.InvariantCulture)))
                         : Strings.F("sub_refreshed_msg",
-                            "a", Strings.FaNum(result.ServerCount.ToString(System.Globalization.CultureInfo.InvariantCulture))))
-                    : Strings.F("sub_failed", "e", result.Error ?? string.Empty);
+                            "a", Strings.FaNum(result.ServerCount.ToString(System.Globalization.CultureInfo.InvariantCulture))));
+                }
+                else
+                {
+                    _subMessage = Strings.F("sub_failed", "e", result.Error ?? string.Empty);
+                }
             }
             catch (Exception ex)
             {

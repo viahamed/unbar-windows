@@ -83,6 +83,7 @@ namespace UnbarWindows.Dialogs
         private void CopyButton_Click(object sender, RoutedEventArgs e)
         {
             Clipboard.SetText(LinkBox.Text);
+            Toast.ShowKey("toast_copied");
         }
 
         private void CloseButton_Click(object sender, RoutedEventArgs e)

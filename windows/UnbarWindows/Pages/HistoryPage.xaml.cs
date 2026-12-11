@@ -98,6 +98,7 @@ namespace UnbarWindows.Pages
             if (confirm != MessageBoxResult.Yes) return;
             HistoryStore.Save(new List<HistoryEntry>());
             Render(new List<HistoryEntry>());
+            Toast.Show(Strings.Get("hist_cleared"));
         }
 
         private static string FormatDuration(TimeSpan span)

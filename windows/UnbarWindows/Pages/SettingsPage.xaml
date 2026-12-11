@@ -29,10 +29,14 @@
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <TextBlock x:Name="SocksPortLabel" Grid.Column="0" Text="SOCKS5 port" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,0,8,0" VerticalAlignment="Center" />
-                            <TextBox x:Name="SocksPortBox" Grid.Column="1" Width="76" MinHeight="36" Padding="8,4" FontSize="{StaticResource Type13}" FlowDirection="LeftToRight" HorizontalAlignment="Left" FontFamily="Consolas, ui-monospace, monospace" TextAlignment="Center" VerticalContentAlignment="Center" LostFocus="PortBox_LostFocus" />
+                            <TextBox x:Name="SocksPortBox" Grid.Column="1" Width="76" MinHeight="36" Padding="8,4" FontSize="{StaticResource Type13}" FlowDirection="LeftToRight" HorizontalAlignment="Left" FontFamily="Consolas, ui-monospace, monospace" TextAlignment="Center" VerticalContentAlignment="Center" TextChanged="PortBox_TextChanged" LostFocus="PortBox_LostFocus" />
                             <TextBlock x:Name="HttpPortLabel" Grid.Column="2" Text="HTTP port" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="24,0,8,0" VerticalAlignment="Center" />
-                            <TextBox x:Name="HttpPortBox" Grid.Column="3" Width="76" MinHeight="36" Padding="8,4" FontSize="{StaticResource Type13}" FlowDirection="LeftToRight" HorizontalAlignment="Left" FontFamily="Consolas, ui-monospace, monospace" TextAlignment="Center" VerticalContentAlignment="Center" LostFocus="PortBox_LostFocus" />
+                            <TextBox x:Name="HttpPortBox" Grid.Column="3" Width="76" MinHeight="36" Padding="8,4" FontSize="{StaticResource Type13}" FlowDirection="LeftToRight" HorizontalAlignment="Left" FontFamily="Consolas, ui-monospace, monospace" TextAlignment="Center" VerticalContentAlignment="Center" TextChanged="PortBox_TextChanged" LostFocus="PortBox_LostFocus" />
                         </Grid>
+                        <!-- Inline field error (design proposal 9): an invalid
+                             port is reported here, under the fields, not in a
+                             modal. The previous value is kept, as before. -->
+                        <TextBlock x:Name="PortErrorText" FontSize="{StaticResource Type12}" FontWeight="Bold" Foreground="{StaticResource BrandOrange}" Margin="0,8,0,0" TextWrapping="Wrap" Visibility="Collapsed" AutomationProperties.LiveSetting="Assertive" />
                         <CheckBox x:Name="AuthSwitch" Content="Require a username and password for the proxy" FontSize="{StaticResource Type13}" Foreground="{DynamicResource TextBrush}" Margin="0,12,0,0" Checked="AuthSwitch_Changed" Unchecked="AuthSwitch_Changed" />
                         <Grid Margin="0,12,0,0">
                             <Grid.ColumnDefinitions>
@@ -60,6 +64,7 @@
                             </StackPanel>
                             <Button Grid.Column="2" x:Name="CredsSaveButton" Content="Save" Style="{StaticResource PrimaryButton}" Padding="18,5" MinHeight="40" FontSize="{StaticResource Type13}" Margin="0" VerticalAlignment="Bottom" IsEnabled="False" Click="CredsSaveButton_Click" />
                         </Grid>
+                        <TextBlock x:Name="CredsErrorText" FontSize="{StaticResource Type12}" FontWeight="Bold" Foreground="{StaticResource BrandOrange}" Margin="0,8,0,0" TextWrapping="Wrap" Visibility="Collapsed" AutomationProperties.LiveSetting="Assertive" />
                         <TextBlock x:Name="CredsNoteText" Text="The username and password protect both proxies. They are stored on this PC only (DPAPI) and are never empty. They apply on the next connect." FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,8,0,0" TextWrapping="Wrap" />
                         <CheckBox x:Name="LanSwitch" Content="Allow connections from the local network (LAN)" FontSize="{StaticResource Type13}" Foreground="{DynamicResource TextBrush}" Margin="0,12,0,0" Checked="LanSwitch_Changed" Unchecked="LanSwitch_Changed" />
                         <TextBlock x:Name="LanNoteText" Text="Off: only this computer can use the proxy." FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
@@ -237,13 +242,14 @@
                             </Grid.ColumnDefinitions>
                             <StackPanel Grid.Column="0" Margin="0,0,8,0">
                                 <TextBlock x:Name="BwDownLabel" Text="Download cap" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,4" />
-                                <TextBox x:Name="BwDownBox" Width="112" MinHeight="40" Padding="12,10" FontSize="{StaticResource Type12}" FlowDirection="LeftToRight" HorizontalAlignment="Left" VerticalContentAlignment="Center" FontFamily="Consolas, ui-monospace, monospace" LostFocus="BandwidthBox_LostFocus" />
+                                <TextBox x:Name="BwDownBox" Width="112" MinHeight="40" Padding="12,10" FontSize="{StaticResource Type12}" FlowDirection="LeftToRight" HorizontalAlignment="Left" VerticalContentAlignment="Center" FontFamily="Consolas, ui-monospace, monospace" TextChanged="BandwidthBox_TextChanged" LostFocus="BandwidthBox_LostFocus" />
                             </StackPanel>
                             <StackPanel Grid.Column="1" Margin="8,0,0,0">
                                 <TextBlock x:Name="BwUpLabel" Text="Upload cap" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,4" />
-                                <TextBox x:Name="BwUpBox" Width="112" MinHeight="40" Padding="12,10" FontSize="{StaticResource Type12}" FlowDirection="LeftToRight" HorizontalAlignment="Left" VerticalContentAlignment="Center" FontFamily="Consolas, ui-monospace, monospace" LostFocus="BandwidthBox_LostFocus" />
+                                <TextBox x:Name="BwUpBox" Width="112" MinHeight="40" Padding="12,10" FontSize="{StaticResource Type12}" FlowDirection="LeftToRight" HorizontalAlignment="Left" VerticalContentAlignment="Center" FontFamily="Consolas, ui-monospace, monospace" TextChanged="BandwidthBox_TextChanged" LostFocus="BandwidthBox_LostFocus" />
                             </StackPanel>
                         </Grid>
+                        <TextBlock x:Name="BwErrorText" FontSize="{StaticResource Type12}" FontWeight="Bold" Foreground="{StaticResource BrandOrange}" Margin="0,8,0,0" TextWrapping="Wrap" Visibility="Collapsed" AutomationProperties.LiveSetting="Assertive" />
                         <TextBlock x:Name="BwNoteText" Text="Zero means unlimited." FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
                     </StackPanel>
                 </Border>

@@ -6,7 +6,9 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using Forms = System.Windows.Forms;
 using UnbarWindows.Pages;
 
@@ -51,6 +53,10 @@ namespace UnbarWindows
         private Forms.ToolStripMenuItem _trayExitItem;
         private bool _exiting;
         private string _currentPage = "home";
+        // Toast (design proposal 9): one timer, replace-on-show.
+        private readonly DispatcherTimer _toastTimer =
+            new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(2500) };
+        private int _toastGeneration;
 
         public MainWindow()
         {
@@ -67,6 +73,7 @@ namespace UnbarWindows
             _pages["help"] = () => new GuidePage();
             _pages["about"] = () => new AboutPage();
 
+            _toastTimer.Tick += OnToastTimerTick;
             Loaded += OnLoaded;
             Closing += OnClosing;
             IsVisibleChanged += OnVisibleChanged;
@@ -236,6 +243,51 @@ namespace UnbarWindows
             {
                 ShowPage(name);
             }
+        }
+
+        // ---- Toast (design proposal 9) ----
+
+        // Floating success/info pill at the bottom of the window:
+        // copy, save and refresh confirmations land here instead
+        // of a modal MessageBox. A new toast replaces the current
+        // one and restarts the ~2.5 s auto-dismiss, so rapid
+        // actions never queue stale messages; the host takes no
+        // clicks, so it never blocks the page under it. Audit of
+        // the old MessageBox uses: copy/save/refresh success and
+        // plain info (no server yet) became toasts; field errors
+        // (ports, credentials, bandwidth) became inline text
+        // under their field, as the Add/Import dialogs already
+        // had; destructive confirmations stay modal with the
+        // safe default (proposal 3), and serious errors (core
+        // died, Telegram would not open, crash, second instance)
+        // stay modal or in their persistent status line.
+        public void ShowToast(string message)
+        {
+            if (string.IsNullOrWhiteSpace(message)) return;
+            int generation = ++_toastGeneration;
+            ToastText.Text = message;
+            AutomationProperties.SetName(ToastHost, message);
+            ToastHost.Visibility = Visibility.Visible;
+            ToastHost.BeginAnimation(OpacityProperty,
+                new DoubleAnimation(1, TimeSpan.FromMilliseconds(150)));
+            _toastTimer.Stop();
+            _toastTimer.Tag = generation;
+            _toastTimer.Start();
+        }
+
+        private void OnToastTimerTick(object sender, EventArgs e)
+        {
+            _toastTimer.Stop();
+            int generation = _toastTimer.Tag is int value ? value : -1;
+            var fade = new DoubleAnimation(0, TimeSpan.FromMilliseconds(200));
+            fade.Completed += (s, args) =>
+            {
+                // A newer toast replaced this one while it faded:
+                // leave the new one alone.
+                if (generation == _toastGeneration)
+                    ToastHost.Visibility = Visibility.Collapsed;
+            };
+            ToastHost.BeginAnimation(OpacityProperty, fade);
         }
 
         // ---- Core death ----

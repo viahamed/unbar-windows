@@ -390,8 +390,7 @@ namespace UnbarWindows.Pages
             var server = _state.SelectedServer;
             if (server == null)
             {
-                MessageBox.Show(Strings.Get("no_server"), "Unbar",
-                    MessageBoxButton.OK, MessageBoxImage.Information);
+                Toast.Show(Strings.Get("no_server"));
                 return;
             }
             ConnectButton.IsEnabled = false;
@@ -423,6 +422,7 @@ namespace UnbarWindows.Pages
         {
             if (_syncingCreds) return;
             _credsDirty = true;
+            InlineError.Clear(CredsErrorText);
             CredsSaveButton.IsEnabled = _state != null && _state.Settings.ProxyAuthEnabled;
         }
 
@@ -430,6 +430,7 @@ namespace UnbarWindows.Pages
         {
             if (_syncingCreds || _syncingPasswordReveal) return;
             _credsDirty = true;
+            InlineError.Clear(CredsErrorText);
             CredsSaveButton.IsEnabled = _state != null && _state.Settings.ProxyAuthEnabled;
         }
 
@@ -527,6 +528,7 @@ namespace UnbarWindows.Pages
             try { ProxyPassBox.Password = ProxyPassTextBox.Text ?? string.Empty; }
             finally { _syncingPasswordReveal = false; }
             _credsDirty = true;
+            InlineError.Clear(CredsErrorText);
             CredsSaveButton.IsEnabled = _state != null && _state.Settings.ProxyAuthEnabled;
         }
 
@@ -536,8 +538,10 @@ namespace UnbarWindows.Pages
             string pass = _passwordRevealed ? ProxyPassTextBox.Text : ProxyPassBox.Password;
             if (string.IsNullOrWhiteSpace(user) || string.IsNullOrWhiteSpace(pass))
             {
-                MessageBox.Show(Strings.Get("cred_empty"),
-                    "Unbar", MessageBoxButton.OK, MessageBoxImage.Warning);
+                InlineError.Show(CredsErrorText, Strings.Get("cred_empty"));
+                if (string.IsNullOrWhiteSpace(user)) ProxyUserBox.Focus();
+                else if (_passwordRevealed) ProxyPassTextBox.Focus();
+                else ProxyPassBox.Focus();
                 return;
             }
             HidePasswordReveal();
@@ -546,17 +550,22 @@ namespace UnbarWindows.Pages
             _state.SaveSettings();
             _credsDirty = false;
             CredsSaveButton.IsEnabled = false;
+            InlineError.Clear(CredsErrorText);
+            InlineError.Clear(TgProxyErrorText);
+            Toast.ShowKey("toast_saved");
             _state.OnLog("Proxy credentials saved (DPAPI). They apply on the next connect.");
         }
 
         private void CopySocksButton_Click(object sender, RoutedEventArgs e)
         {
             Clipboard.SetText("socks5://127.0.0.1:" + _state.Settings.SocksPort);
+            Toast.ShowKey("toast_copied");
         }
 
         private void CopyHttpButton_Click(object sender, RoutedEventArgs e)
         {
             Clipboard.SetText("http://127.0.0.1:" + _state.Settings.HttpPort);
+            Toast.ShowKey("toast_copied");
         }
 
         // ---- System proxy + Telegram proxy ----
@@ -583,9 +592,7 @@ namespace UnbarWindows.Pages
             // stale saved values to Telegram.
             if (settings.ProxyAuthEnabled && _credsDirty)
             {
-                MessageBox.Show(Strings.Get("tgproxy_save_first"),
-                    "Unbar — " + Strings.Get("tgproxy_set"),
-                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                InlineError.Show(TgProxyErrorText, Strings.Get("tgproxy_save_first"));
                 return;
             }
             string port = settings.SocksPort.ToString(
@@ -678,8 +685,7 @@ namespace UnbarWindows.Pages
             StoredServer server = _state == null ? null : _state.SelectedServer;
             if (server == null)
             {
-                MessageBox.Show(Strings.Get("scan_no_server"),
-                    "Unbar", MessageBoxButton.OK, MessageBoxImage.Information);
+                Toast.Show(Strings.Get("scan_no_server"));
                 return;
             }
             bool ok = await _connection.ScanStartAsync(server, _state.Settings).ConfigureAwait(false);

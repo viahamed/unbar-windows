@@ -91,5 +91,32 @@
 
         <!-- Page host. Pages are UserControls; the shell swaps them here. -->
         <ContentControl Grid.Column="1" x:Name="PageHost" Margin="0" />
+
+        <!-- Toast host (design proposal 9): a floating pill at the
+             bottom centre of the window for copy/save/refresh
+             success. It spans both columns, never takes clicks,
+             and follows the theme through DynamicResource; the
+             check disc is brand blue in both themes. Shown and
+             auto-dismissed from code-behind (ShowToast). -->
+        <Border x:Name="ToastHost" Grid.Column="0" Grid.ColumnSpan="2"
+                HorizontalAlignment="Center" VerticalAlignment="Bottom"
+                Margin="16,0,16,24" MaxWidth="560" Padding="14,10"
+                CornerRadius="12" Visibility="Collapsed" Opacity="0"
+                IsHitTestVisible="False"
+                Background="{DynamicResource SurfaceBrush}"
+                BorderBrush="{DynamicResource OutlineBrush}" BorderThickness="1"
+                Effect="{StaticResource CardShadow}"
+                AutomationProperties.LiveSetting="Polite">
+            <StackPanel Orientation="Horizontal">
+                <Border Width="20" Height="20" CornerRadius="10" VerticalAlignment="Center"
+                        Background="{StaticResource BrandBlue}">
+                    <TextBlock Text="✓" FontSize="{StaticResource Type11}" FontWeight="Bold"
+                               Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+                <TextBlock x:Name="ToastText" Margin="10,0,0,0" VerticalAlignment="Center"
+                           FontSize="{StaticResource Type13}" FontWeight="SemiBold"
+                           Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" />
+            </StackPanel>
+        </Border>
     </Grid>
 </Window>

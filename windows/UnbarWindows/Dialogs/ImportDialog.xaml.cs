@@ -124,6 +124,7 @@ namespace UnbarWindows.Dialogs
             _editServer.Zone = zone;
             _editServer.Pubkey = pubkey;
             AppState.Current.UpdateServer(_editServer);
+            Toast.ShowKey("toast_saved");
             DialogResult = true;
         }
 

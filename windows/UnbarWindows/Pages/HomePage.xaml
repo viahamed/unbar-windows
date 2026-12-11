@@ -113,6 +113,11 @@
                         <Button Grid.Column="2" x:Name="PassEyeButton" Content="Show" Style="{StaticResource OutlineButton}" Padding="14,5" MinHeight="36" FontSize="{StaticResource Type13}" Margin="0,0,8,0" VerticalAlignment="Bottom" Click="PassEyeButton_Click" />
                         <Button Grid.Column="3" x:Name="CredsSaveButton" Content="Save" Style="{StaticResource PrimaryButton}" Padding="18,5" MinHeight="36" FontSize="{StaticResource Type13}" Margin="0" VerticalAlignment="Bottom" IsEnabled="False" Click="CredsSaveButton_Click" />
                     </Grid>
+                    <!-- Inline field errors (design proposal 9): empty
+                         credentials are reported under the fields, and an
+                         unsaved-credentials Telegram attempt under the
+                         action buttons — never in a modal. -->
+                    <TextBlock x:Name="CredsErrorText" FontSize="{StaticResource Type12}" FontWeight="Bold" Foreground="{StaticResource BrandOrange}" Margin="0,8,0,0" TextWrapping="Wrap" Visibility="Collapsed" AutomationProperties.LiveSetting="Assertive" />
                     <!-- Shown only when authentication is off (set in
                          Refresh); the long note no longer crowds the
                          card when authentication is on. -->
@@ -123,6 +128,7 @@
                         <Button x:Name="SystemProxyButton" Content="Set system proxy" Style="{StaticResource BlueButton}" Padding="16,6" MinHeight="36" FontSize="{StaticResource Type13}" Click="SystemProxyButton_Click" />
                         <Button x:Name="TelegramProxyButton" Content="Set Telegram proxy" Style="{StaticResource OutlineButton}" Padding="16,6" MinHeight="36" FontSize="{StaticResource Type13}" Margin="0" Click="TelegramProxyButton_Click" />
                     </StackPanel>
+                    <TextBlock x:Name="TgProxyErrorText" FontSize="{StaticResource Type12}" FontWeight="Bold" Foreground="{StaticResource BrandOrange}" Margin="0,8,0,0" TextWrapping="Wrap" Visibility="Collapsed" AutomationProperties.LiveSetting="Assertive" />
                 </StackPanel>
             </Border>
 

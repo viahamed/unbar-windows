@@ -513,6 +513,7 @@ namespace UnbarWindows.Pages
         {
             if (_syncingCreds) return;
             _credsDirty = true;
+            InlineError.Clear(CredsErrorText);
             CredsSaveButton.IsEnabled = _state != null && _state.Settings.ProxyAuthEnabled;
         }
 
@@ -520,6 +521,7 @@ namespace UnbarWindows.Pages
         {
             if (_syncingCreds || _syncingPasswordReveal) return;
             _credsDirty = true;
+            InlineError.Clear(CredsErrorText);
             CredsSaveButton.IsEnabled = _state != null && _state.Settings.ProxyAuthEnabled;
         }
 
@@ -617,6 +619,7 @@ namespace UnbarWindows.Pages
             try { ProxyPassBox.Password = ProxyPassTextBox.Text ?? string.Empty; }
             finally { _syncingPasswordReveal = false; }
             _credsDirty = true;
+            InlineError.Clear(CredsErrorText);
             CredsSaveButton.IsEnabled = _state != null && _state.Settings.ProxyAuthEnabled;
         }
 
@@ -626,8 +629,10 @@ namespace UnbarWindows.Pages
             string pass = _passwordRevealed ? ProxyPassTextBox.Text : ProxyPassBox.Password;
             if (string.IsNullOrWhiteSpace(user) || string.IsNullOrWhiteSpace(pass))
             {
-                MessageBox.Show(Strings.Get("cred_empty"),
-                    "Unbar", MessageBoxButton.OK, MessageBoxImage.Warning);
+                InlineError.Show(CredsErrorText, Strings.Get("cred_empty"));
+                if (string.IsNullOrWhiteSpace(user)) ProxyUserBox.Focus();
+                else if (_passwordRevealed) ProxyPassTextBox.Focus();
+                else ProxyPassBox.Focus();
                 return;
             }
             HidePasswordReveal();
@@ -636,7 +641,14 @@ namespace UnbarWindows.Pages
             _state.SaveSettings();
             _credsDirty = false;
             CredsSaveButton.IsEnabled = false;
+            InlineError.Clear(CredsErrorText);
+            Toast.ShowKey("toast_saved");
             _state.OnLog("Proxy credentials saved (DPAPI). They apply on the next connect.");
+        }
+
+        private void PortBox_TextChanged(object sender, TextChangedEventArgs e)
+        {
+            InlineError.Clear(PortErrorText);
         }
 
         private void PortBox_LostFocus(object sender, RoutedEventArgs e)
@@ -644,17 +656,19 @@ namespace UnbarWindows.Pages
             TextBox box = sender as TextBox;
             if (box == null) return;
             bool socks = box == SocksPortBox;
+            int previous = socks ? _state.Settings.SocksPort : _state.Settings.HttpPort;
             int v;
             if (!int.TryParse(box.Text, out v) || v < 1 || v > 65535)
             {
-                box.Text = (socks ? _state.Settings.SocksPort : _state.Settings.HttpPort)
+                box.Text = previous
                     .ToString(System.Globalization.CultureInfo.InvariantCulture);
-                MessageBox.Show(Strings.Get("port_invalid"),
-                    "Unbar", MessageBoxButton.OK, MessageBoxImage.Warning);
+                InlineError.Show(PortErrorText, Strings.Get("port_invalid"));
                 return;
             }
+            InlineError.Clear(PortErrorText);
             if (socks) _state.Settings.SocksPort = v; else _state.Settings.HttpPort = v;
             _state.SaveSettings();
+            if (v != previous) Toast.ShowKey("toast_saved");
             _state.OnLog((socks ? "SOCKS5" : "HTTP") + " proxy port changed to " + v + ". It applies on the next connect.");
         }
 
@@ -886,6 +900,7 @@ namespace UnbarWindows.Pages
             if (button == null || button.Tag == null) return;
             try { Clipboard.SetText(button.Tag.ToString()); }
             catch (Exception) { return; }
+            Toast.ShowKey("toast_copied");
             button.Content = Strings.Get("copied");
             A11y.Label(button, Strings.Get("copied"));
             DispatcherTimer revert = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1500) };
@@ -1148,6 +1163,7 @@ namespace UnbarWindows.Pages
                 if (_scanTotal > 0) SaveCurrentPool();
                 _state.OnLog("Resolver scan finished: " + _scanTested + " tested, " +
                     _scanResponding + " responding, " + _scanVerified + " verified.");
+                Toast.ShowKey("toast_scan_done");
                 ScanStatusText.Text = Strings.F("scan_finished",
                     "r", Strings.FaNum(_scanResponding.ToString(System.Globalization.CultureInfo.InvariantCulture)),
                     "v", Strings.FaNum(_scanVerified.ToString(System.Globalization.CultureInfo.InvariantCulture)));
@@ -1386,7 +1402,9 @@ namespace UnbarWindows.Pages
         {
             Button button = sender as Button;
             if (button == null || button.Tag == null) return;
-            try { Clipboard.SetText(button.Tag.ToString()); } catch (Exception) { }
+            try { Clipboard.SetText(button.Tag.ToString()); }
+            catch (Exception) { return; }
+            Toast.ShowKey("toast_copied");
         }
 
         private void ScanCopyAllButton_Click(object sender, RoutedEventArgs e)
@@ -1405,13 +1423,13 @@ namespace UnbarWindows.Pages
             foreach (ScanRow row in RowsForCurrentList()) lines.Add(row.Addr);
             if (lines.Count == 0)
             {
-                ScanStatusText.Text = Strings.Get("copy_nothing");
+                Toast.Show(Strings.Get("copy_nothing"));
                 return;
             }
             try
             {
                 Clipboard.SetText(string.Join(Environment.NewLine, lines.ToArray()));
-                ScanStatusText.Text = Strings.F(lines.Count == 1 ? "copied_1" : "copied_n", "n", Strings.FaNum(lines.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+                Toast.Show(Strings.F(lines.Count == 1 ? "copied_1" : "copied_n", "n", Strings.FaNum(lines.Count.ToString(System.Globalization.CultureInfo.InvariantCulture))));
             }
             catch (Exception ex)
             {
@@ -1456,22 +1474,29 @@ namespace UnbarWindows.Pages
             _state.SaveSettings();
         }
 
+        private void BandwidthBox_TextChanged(object sender, TextChangedEventArgs e)
+        {
+            InlineError.Clear(BwErrorText);
+        }
+
         private void BandwidthBox_LostFocus(object sender, RoutedEventArgs e)
         {
             TextBox box = sender as TextBox;
             if (box == null) return;
             bool down = box == BwDownBox;
+            int previous = down ? _state.Settings.BwDown : _state.Settings.BwUp;
             int v;
             if (!int.TryParse(box.Text, out v) || v < 0)
             {
-                box.Text = (down ? _state.Settings.BwDown : _state.Settings.BwUp)
+                box.Text = previous
                     .ToString(System.Globalization.CultureInfo.InvariantCulture);
-                MessageBox.Show(Strings.Get("bw_invalid"),
-                    "Unbar", MessageBoxButton.OK, MessageBoxImage.Warning);
+                InlineError.Show(BwErrorText, Strings.Get("bw_invalid"));
                 return;
             }
+            InlineError.Clear(BwErrorText);
             if (down) _state.Settings.BwDown = v; else _state.Settings.BwUp = v;
             _state.SaveSettings();
+            if (v != previous) Toast.ShowKey("toast_saved");
         }
 
         // ---- (6) Appearance & system ----

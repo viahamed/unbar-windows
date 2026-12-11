@@ -66,6 +66,7 @@ namespace UnbarWindows.Dialogs
         private void OkButton_Click(object sender, RoutedEventArgs e)
         {
             AppState.Current.AddServer(StoredServer.FromConfig(_config, 0, false, null));
+            Toast.ShowKey("toast_server_added");
             DialogResult = true;
         }
 
