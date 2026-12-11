@@ -11,9 +11,10 @@ namespace UnbarWindows
     // subscription URL itself over HTTPS, bypassing the system proxy
     // (the subscription host is reached directly, never through the
     // tunnel or the local proxy). Only https:// URLs are accepted.
-    // The response is a list of unbar:// links (one per line) or a JSON
-    // array of link strings; each link is parsed with ServerLink.Parse
-    // and returned as a StoredServer. Nothing is applied automatically:
+    // The response is a JSON array of config objects (what the server
+    // generates), a single config object, or a list of unbar:// links
+    // (one per line); each entry is parsed with ServerLink.Parse and
+    // returned as a StoredServer. Nothing is applied automatically:
     // the caller decides what to add/replace.
     public static class SubscriptionClient
     {
@@ -73,9 +74,9 @@ namespace UnbarWindows
                 foreach (var s in existing) seen.Add(s.Zone + "|" + s.Pubkey);
             }
 
-            foreach (string line in SplitLinks(body))
+            foreach (string entry in ExtractEntries(body))
             {
-                string trimmed = line.Trim();
+                string trimmed = entry.Trim();
                 if (trimmed.Length == 0) continue;
                 try
                 {
@@ -88,37 +89,164 @@ namespace UnbarWindows
                 }
                 catch (Exception ex)
                 {
-                    // One bad line must not kill the whole subscription.
-                    // The line itself is never logged (it may hold a key).
+                    // One bad entry must not kill the whole subscription.
+                    // The entry itself is never logged (it may hold a key).
                     result.Errors.Add("Could not parse one subscription entry: " + ex.Message);
                 }
             }
             return result;
         }
 
-        // The body is either one link per line, or a JSON array of links.
-        private static IEnumerable<string> SplitLinks(string body)
+        // Entry extraction mirrors Android SubscriptionFetcher.parseBody:
+        //   [ {...}, {...} ]  JSON array of config objects
+        //   { ... }           single config object
+        //   unbar://...       one link per line (# comments skipped)
+        // A JSON array may also hold link strings; those are unquoted
+        // and parsed as links. Anything else is handed to
+        // ServerLink.Parse, which rejects it and counts as an error.
+        private static IEnumerable<string> ExtractEntries(string body)
         {
             string trimmed = (body ?? string.Empty).Trim();
+            if (trimmed.StartsWith("\uFEFF", StringComparison.Ordinal))
+                trimmed = trimmed.Substring(1).TrimStart();
+
             if (trimmed.StartsWith("[", StringComparison.Ordinal))
             {
-                // JSON array of strings. Parsed leniently: split on quotes.
-                var links = new List<string>();
-                bool inString = false;
-                var cur = new StringBuilder();
-                for (int i = 0; i < trimmed.Length; i++)
+                var entries = new List<string>();
+                foreach (string element in SplitJsonArray(trimmed))
                 {
-                    char c = trimmed[i];
-                    if (c == '"' && (i == 0 || trimmed[i - 1] != '\\'))
-                    {
-                        if (inString) { links.Add(cur.ToString()); cur.Clear(); }
-                        inString = !inString;
-                    }
-                    else if (inString) cur.Append(c);
+                    string e = element.Trim();
+                    if (e.Length == 0) continue;
+                    if (e.StartsWith("\"", StringComparison.Ordinal))
+                        entries.Add(UnquoteJsonString(e));
+                    else
+                        entries.Add(e);
                 }
-                return links;
+                return entries;
             }
-            return trimmed.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+            if (trimmed.StartsWith("{", StringComparison.Ordinal))
+            {
+                return new List<string> { trimmed };
+            }
+            var lines = new List<string>();
+            foreach (string raw in trimmed.Split(new[] { '\r', '\n' },
+                         StringSplitOptions.RemoveEmptyEntries))
+            {
+                string line = raw.Trim();
+                if (line.Length == 0 ||
+                    line.StartsWith("#", StringComparison.Ordinal)) continue;
+                lines.Add(line);
+            }
+            return lines;
+        }
+
+        // Splits a JSON array's top-level elements, respecting nested
+        // braces/brackets, strings and backslash escapes. Malformed
+        // input yields whatever could be split; Parse rejects junk.
+        private static IEnumerable<string> SplitJsonArray(string json)
+        {
+            var elements = new List<string>();
+            int depth = 0;
+            bool inString = false;
+            bool escaped = false;
+            int start = -1;
+            for (int i = 0; i < json.Length; i++)
+            {
+                char c = json[i];
+                if (inString)
+                {
+                    if (escaped) escaped = false;
+                    else if (c == '\\') escaped = true;
+                    else if (c == '"') inString = false;
+                    continue;
+                }
+                if (c == '"')
+                {
+                    inString = true;
+                    if (depth == 1 && start < 0) start = i;
+                    continue;
+                }
+                if (c == '[' || c == '{')
+                {
+                    depth++;
+                    if (depth == 2 && start < 0) start = i;
+                    continue;
+                }
+                if (c == ']' || c == '}')
+                {
+                    depth--;
+                    if (depth == 1 && start >= 0)
+                    {
+                        elements.Add(json.Substring(start, i - start + 1));
+                        start = -1;
+                    }
+                    else if (depth == 0 && start >= 0)
+                    {
+                        // Scalar/string element before the closing bracket.
+                        elements.Add(json.Substring(start, i - start));
+                        start = -1;
+                    }
+                    continue;
+                }
+                if (c == ',' && depth == 1 && start >= 0)
+                {
+                    elements.Add(json.Substring(start, i - start));
+                    start = -1;
+                    continue;
+                }
+                if (depth == 1 && start < 0 && c != ',' &&
+                    !char.IsWhiteSpace(c))
+                    start = i;
+            }
+            return elements;
+        }
+
+        // Removes the surrounding quotes of a JSON string element and
+        // resolves its backslash escapes.
+        private static string UnquoteJsonString(string s)
+        {
+            if (s.Length < 2 || s[0] != '"' || s[s.Length - 1] != '"')
+                return s;
+            var sb = new StringBuilder(s.Length);
+            for (int i = 1; i < s.Length - 1; i++)
+            {
+                char c = s[i];
+                if (c != '\\' || i + 1 >= s.Length - 1)
+                {
+                    sb.Append(c);
+                    continue;
+                }
+                char e = s[++i];
+                switch (e)
+                {
+                    case '"': sb.Append('"'); break;
+                    case '\\': sb.Append('\\'); break;
+                    case '/': sb.Append('/'); break;
+                    case 'b': sb.Append('\b'); break;
+                    case 'f': sb.Append('\f'); break;
+                    case 'n': sb.Append('\n'); break;
+                    case 'r': sb.Append('\r'); break;
+                    case 't': sb.Append('\t'); break;
+                    case 'u':
+                        int code;
+                        if (i + 4 < s.Length - 1 &&
+                            int.TryParse(s.Substring(i + 1, 4),
+                                System.Globalization.NumberStyles.HexNumber,
+                                System.Globalization.CultureInfo.InvariantCulture,
+                                out code))
+                        {
+                            sb.Append((char)code);
+                            i += 4;
+                        }
+                        else
+                        {
+                            sb.Append('u');
+                        }
+                        break;
+                    default: sb.Append(e); break;
+                }
+            }
+            return sb.ToString();
         }
     }
 }
