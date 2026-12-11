@@ -204,6 +204,11 @@
          Break The Barriers channel logo used in the About hero tile
          (same artwork as Android's btb_logo vector). -->
     <Resource Include="Assets\btb.png" />
+    <!-- Final approved Unbar lockup (wordmark + "by Break The
+         Barriers", branding/svg/logo-tagline-*.svg rasterised at 4x)
+         for the About hero; light/dark swap with the theme. -->
+    <Resource Include="Assets\lockup-light.png" />
+    <Resource Include="Assets\lockup-dark.png" />
     <!-- Multi-size app icon (16-256) from the final square Unbar
          artwork; also the ApplicationIcon above, so the exe,
          shortcuts, taskbar and uninstall entry all show it. -->

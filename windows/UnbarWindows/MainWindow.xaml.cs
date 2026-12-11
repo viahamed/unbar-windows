@@ -74,7 +74,7 @@ namespace UnbarWindows
                 PaintNavSelection();
             });
             ApplyShellLanguage();
-            SidebarVersionText.Text = "Unbar " + UpdateChecker.CurrentVersion + " (test build — full UI)";
+            SidebarVersionText.Text = "Unbar " + UpdateChecker.CurrentVersion;
             if (!string.IsNullOrWhiteSpace(App.StartupProxyRestoreSummary))
                 AppState.Current.OnLog("Startup proxy restore: " + App.StartupProxyRestoreSummary);
             AppState.Current.OnLog("Unbar for Windows " + UpdateChecker.CurrentVersion + " — proxy-only (SOCKS + HTTP).");

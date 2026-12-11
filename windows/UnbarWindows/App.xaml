@@ -97,9 +97,10 @@
             <Setter Property="Margin" Value="0" />
         </Style>
 
-        <!-- Neutral square icon button (About donation copy buttons):
-             44x44, surface-variant background, 8dp corners, theme text.
-             Square on purpose (Android's copy tile) — not a pill. -->
+        <!-- Neutral round icon button (About donation copy buttons):
+             44x44 circle, surface-variant background, theme text —
+             the preview/Android filled-tonal copy button. The copied
+             state (solid brand blue, white check) is set in code. -->
         <Style x:Key="SquareIconButton" TargetType="Button">
             <Setter Property="Background" Value="{DynamicResource SurfaceVariantBrush}" />
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
@@ -111,7 +112,7 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Tile" Background="{TemplateBinding Background}" CornerRadius="8">
+                        <Border x:Name="Tile" Background="{TemplateBinding Background}" CornerRadius="22">
                             <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
                         </Border>
                         <ControlTemplate.Triggers>

@@ -2,24 +2,24 @@ using System;
 using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 
 namespace UnbarWindows.Pages
 {
-    // About page, redesigned to match Android's AboutScreen (1.0.3 "F"
-    // mockup): blue hero card (icon tiles, white/orange wordmark,
-    // "by Break The Barriers", tagline, App / Soar-core / GPL-3.0
-    // chips) → links card (Website / Telegram channel / Source code,
-    // rows open their URL) → donation card (collapsed by default,
-    // USDT · BEP20 + TON addresses with square copy buttons) → the
-    // honest proxy-only note → the check-only update check. There is
-    // NO "What's new" card on the WPF About page (removed at the
-    // parent's order; the preview Space keeps its own). No license
-    // line about Apache (the repo is GPL-3.0); no Soar link here.
-    // The App chip reads the live version; the core chip reads the
-    // live core version from AppState and falls back to "Soar core
-    // v0.2.6" when the core has not started. The addresses are
-    // verbatim from Android's AboutScreen (never invented).
+    // About page, aligned with the approved 1.0.5 preview / Android
+    // "C2" About: final Unbar lockup (wordmark + "by Break The
+    // Barriers") and the Break The Barriers mark on the card surface,
+    // the blue slogan band, and the three-column facts strip (live
+    // app version / live Soar core version / GPL-3.0) → links card
+    // (Website / Telegram channel / Source code list rows) →
+    // donation card (same list-row header, collapsed by default,
+    // USDT · BEP20 + TON addresses with round copy buttons) → the
+    // honest proxy-only note → the check-only update check. The
+    // lockup artwork and BTB tile follow the theme like the preview
+    // (dark lockup, BTB in a white tile, deeper hero blue). The
+    // addresses are verbatim from Android's AboutScreen.
     public partial class AboutPage : UserControl, IPageRefreshable
     {
         private DispatcherTimer _copyTimer;
@@ -28,15 +28,22 @@ namespace UnbarWindows.Pages
         public AboutPage()
         {
             InitializeComponent();
+            ThemeManager.ThemeChanged += (sender, args) =>
+                Dispatcher.Invoke(ApplyThemeAssets);
             Refresh();
         }
 
         public void Refresh()
         {
-            // Chips: live version + live core version (fallback static).
-            AppChipText.Text = "App v" + UpdateChecker.CurrentVersion;
-            CoreChipText.Text = CoreChipTextFromLive();
+            // Facts strip: live app version + live core version.
+            AppVersionText.Text = UpdateChecker.CurrentVersion;
+            CoreVersionText.Text = CoreVersionFromLive();
+            AppStatLabel.Text = Strings.Get("stat_app");
+            CoreStatLabel.Text = Strings.Get("stat_core");
+            LicenseStatLabel.Text = Strings.Get("stat_license");
             TaglineText.Text = Strings.Get("about_tagline");
+            Tagline2Text.Text = Strings.Get("about_tag2");
+            ApplyThemeAssets();
             WebsiteTitle.Text = Strings.Get("about_link_website");
             TelegramTitle.Text = Strings.Get("about_link_telegram");
             SourceTitle.Text = Strings.Get("about_link_source");
@@ -44,20 +51,43 @@ namespace UnbarWindows.Pages
             WebsiteChevron.Text = chevron;
             TelegramChevron.Text = chevron;
             SourceChevron.Text = chevron;
+            // LTR subtitles align to the start edge in both languages
+            // (preview .al-s): left in English, right in Persian.
+            TextAlignment subAlign = Strings.IsPersian ? TextAlignment.Right : TextAlignment.Left;
+            WebsiteSub.TextAlignment = subAlign;
+            TelegramSub.TextAlignment = subAlign;
+            SourceSub.TextAlignment = subAlign;
             DonateTitleText.Text = Strings.Get("donate");
             DonateNoteText.Text = Strings.Get("donate_text");
             ProxyNoteText.Text = Strings.Get("about_proxy_note");
             UpdatesTitleText.Text = Strings.Get("upd_title");
-            UpdatesSubText.Text = Strings.Get("f_update_sub");
+            UpdatesSubText.Text = Strings.F("f_update_sub", "v", UpdateChecker.CurrentVersion);
             CheckUpdatesButton.Content = Strings.Get("f_update");
             CopyUsdtButton.ToolTip = Strings.Get("copy");
             CopyTonButton.ToolTip = Strings.Get("copy");
         }
 
-        // "core: 1.0.5 (Soar v0.2.6, go-legacy-win7 ...)" → the chip
-        // "Soar core v0.2.6". Falls back to the static chip text when
-        // the core has not started or the format is unexpected.
-        private static string CoreChipTextFromLive()
+        // Hero artwork follows the theme like the preview: dark
+        // lockup + BTB in a white tile + deeper hero blue in dark
+        // mode; light lockup, bare BTB mark, brand blue otherwise.
+        private void ApplyThemeAssets()
+        {
+            bool dark = ThemeManager.IsDark;
+            LockupImage.Source = new BitmapImage(new Uri(
+                "pack://application:,,,/Assets/lockup-" + (dark ? "dark" : "light") + ".png"));
+            BtbWrap.Background = dark ? Brushes.White : Brushes.Transparent;
+            BtbWrap.Padding = dark ? new Thickness(7, 5, 7, 5) : new Thickness(0);
+            BtbImage.Height = dark ? 66 : 76;
+            var band = new SolidColorBrush(
+                (Color)ColorConverter.ConvertFromString(dark ? "#26548F" : "#1A5BAA"));
+            band.Freeze();
+            HeroBand.Background = band;
+        }
+
+        // "core: 1.0.5-beta1 (Soar v0.2.6, go-legacy-win7 ...)" → the
+        // facts-strip value "v0.2.6". Falls back to the static value
+        // when the core has not started or the format is unexpected.
+        private static string CoreVersionFromLive()
         {
             string live = AppState.Current != null && AppState.Current.Connection != null
                 ? AppState.Current.Connection.CoreVersion
@@ -70,10 +100,10 @@ namespace UnbarWindows.Pages
                     string rest = live.Substring(at + 5).Trim();
                     int end = rest.IndexOfAny(new[] { ',', ')' });
                     string version = (end >= 0 ? rest.Substring(0, end) : rest).Trim();
-                    if (!string.IsNullOrWhiteSpace(version)) return "Soar core " + version;
+                    if (!string.IsNullOrWhiteSpace(version)) return version;
                 }
             }
-            return "Soar core v0.2.6";
+            return "v0.2.6";
         }
 
         private void LinkRow_Click(object sender, RoutedEventArgs e)
@@ -92,8 +122,9 @@ namespace UnbarWindows.Pages
             }
         }
 
-        // Copies the address, shows a check for 1.5 s (Android's
-        // DonationAddress behaviour), then restores the copy glyph.
+        // Copies the address, shows a check on a solid brand-blue
+        // round button for 1.5 s (preview/Android copied state),
+        // then restores the copy glyph and the tonal style.
         private void CopyAddressButton_Click(object sender, RoutedEventArgs e)
         {
             if (!(sender is Button button) || !(button.Tag is string text)) return;
@@ -101,6 +132,8 @@ namespace UnbarWindows.Pages
             RestoreCopyButton();
             _copyingButton = button;
             button.Content = "✓";
+            button.Background = (Brush)FindResource("BrandBlue");
+            button.Foreground = Brushes.White;
             button.ToolTip = Strings.Get("copied");
             if (_copyTimer == null)
             {
@@ -117,6 +150,8 @@ namespace UnbarWindows.Pages
             if (_copyingButton != null)
             {
                 _copyingButton.Content = "⧉";
+                _copyingButton.ClearValue(Button.BackgroundProperty);
+                _copyingButton.ClearValue(Button.ForegroundProperty);
                 _copyingButton.ToolTip = Strings.Get("copy");
                 _copyingButton = null;
             }
