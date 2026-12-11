@@ -6,10 +6,14 @@
         <StackPanel Margin="16">
             <TextBlock x:Name="TitleText" Text="Servers" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" />
 
-            <!-- Toolbar: Add + Test all (preview renderServers toolbar). -->
+            <!-- Toolbar: Add + Test all (preview renderServers toolbar).
+                 Sized like the standard Home action pair (Set system /
+                 Telegram proxy: padding 16,6, min-height 36, font 13)
+                 instead of the larger Primary/Outline defaults, so the
+                 toolbar harmonises with the rest of the app. -->
             <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
-                <Button x:Name="AddButton" Content="Add" Style="{StaticResource PrimaryButton}" Click="AddButton_Click" />
-                <Button x:Name="TestAllButton" Content="Test all" Style="{StaticResource OutlineButton}" Margin="0" Click="TestAllButton_Click" />
+                <Button x:Name="AddButton" Content="Add" Style="{StaticResource PrimaryButton}" Padding="16,6" MinHeight="36" FontSize="13" Click="AddButton_Click" />
+                <Button x:Name="TestAllButton" Content="Test all" Style="{StaticResource OutlineButton}" Padding="16,6" MinHeight="36" FontSize="13" Margin="0" Click="TestAllButton_Click" />
             </StackPanel>
 
             <!-- 1.0.5: Fastest + Auto-switch side by side. -->
