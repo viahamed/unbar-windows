@@ -9,9 +9,9 @@ using System.Windows.Media;
 namespace UnbarWindows.Pages
 {
     // Full Guide / Help page (1.0.5): a search box that filters the topic
-    // list as you type, a three-step quick start, the topic list from the
-    // preview Space's HELP_TOPICS (same 18 topics, same order, same short
-    // bodies — English), each expanding/collapsing on click, and a support
+    // list as you type, a three-step quick start, the topic list (20 topics,
+    // same order in Persian and English), each expanding/collapsing
+    // on click, and a support
     // section with About-style link rows. The bodies are honest about Windows:
     // proxy-only, no VPN mode, no kill switch, no "Protected" claim, the
     // SOCKS proxy is not set by the system-proxy button for apps that
@@ -37,209 +37,250 @@ namespace UnbarWindows.Pages
             public TextBlock Chevron;
         }
 
-        // Same 18 topics, same order as HELP_TOPICS in the preview Space.
+        // 20 topics; TopicsFa below mirrors this order exactly.
         private static readonly Topic[] Topics = new[]
         {
-            new Topic { Id = "home", Title = "Home: the status bar & connecting", Body = new[]
-            {
-                "The status bar at the top of Home shows whether the tunnel is up and which server you are on; the Connect / Disconnect button in the same bar connects or disconnects. If no server is configured, add your own server first — the app ships with none.",
-                "While connected, the bar shows the server's name, its IP address, and its country code tag. The country is looked up from the server's IP, so it tells you where your traffic exits.",
-                "The “Proxy mode” badge next to the bar is a reminder that the Windows edition is proxy-only, with no VPN mode: only apps where you set the proxy send their traffic through the tunnel."
-            } },
-            new Topic { Id = "proxy", Title = "The local proxy card (SOCKS5 & HTTP)", Body = new[]
-            {
-                "The SOCKS5 row is the main proxy address: socks5://127.0.0.1:1080. The Copy button copies that plain address, with no username or password. The proxy listens only on this device (localhost). You can change the port in the box beside the row; the change applies from the next connection, and the copied address is always built from the currently saved port.",
-                "The HTTP row is the http://127.0.0.1:8080 proxy, for apps that take an HTTP proxy; its Copy button copies that plain address the same way. Its port can be changed too. The Windows system proxy uses this same HTTP address.",
-                "The “Set system proxy” button sits directly below this card, outside it: pressing it sets the Windows HTTP and HTTPS proxy to 127.0.0.1:8080, with local addresses excepted, so browsers and apps that follow the system settings go through the tunnel. While the system proxy is set, the same button becomes “Restore system proxy”, and pressing it brings back the previous Windows settings. Pressing Connect also sets the system proxy automatically, and Disconnect or exiting the app restores it automatically — the button always shows the current state. To its right sits the “Set Telegram proxy” button: pressing it asks for confirmation, then opens Telegram with the standard proxy link (127.0.0.1, the currently saved port, username and password) so Telegram can add and enable the proxy; the link goes only to the Telegram app on this device. The confirmation also shows a QR code of the same proxy with this computer's LAN address, so a phone on the same Wi-Fi can scan it and add the proxy there; the QR appears only while LAN is on in Settings.",
-                "The username and password at the top of the card are shared by both proxies, and since 1.0.5 they sit behind the “Show proxy username & password” switch: they are visible only while it is on and fold away when it is off. They were generated randomly at install time and are different on every machine. You can change both: the Save button turns blue while something has changed and goes gray and disabled after saving. Neither can be left empty, and they are kept only on this device with DPAPI."
-            } },
-            new Topic { Id = "stats", Title = "The connection stat cards", Body = new[]
-            {
-                "Download and upload — live speeds on the wire, as actually sent through the tunnel.",
-                "Latency — the round-trip time to your server, measured through the tunnel. Lower is better; under 200 ms feels fast.",
-                "Active resolvers — how many resolvers are currently carrying traffic. Dead ones are replaced automatically, so there is no need to scan again.",
-                "Connection quality — a score from 0 to 100 built from path health, latency and loss. The card shows the same score in five bars: more lit bars, a better connection.",
-                "Session total — how much data this session has carried, up and down combined. It keeps counting across reconnects.",
-                "Connection time — how long the current session has been up. It restarts on every reconnect.",
-                "Streams — how many streams the tunnel is currently carrying. More streams usually means more apps or downloads active.",
-                "Today and this month — how much data the tunnel has carried today; the today counter resets at midnight, and the total for this month is shown beside it."
-            } },
-            new Topic { Id = "add", Title = "Adding a server", Body = new[]
-            {
-                "Unbar ships with no pre-configured server; to connect you need your own — the one you installed with unbar-server on your VPS.",
-                "On the Servers page, the Add button gives you two ways in: Import config (paste an unbar:// link or JSON), and Subscription to add a subscription link.",
-                "You can add several subscriptions; each one is listed on the Servers page with its own Refresh, Edit and Delete, and only HTTPS links are accepted.",
-                "Before confirming any new server, check its details and key fingerprint. A new server is never activated automatically — choosing it is always up to you.",
-                "Adding by hand: enter the server name, zone, and the server's public key. Without a server, you cannot connect. Tip: keep the tunnel domain (zone) short — every DNS query carries the zone name, so a shorter name leaves more room for data in each query.",
-                "Importing: instead of typing the details, paste an unbar:// link or a JSON config; a confirmation shows the server name, zone and key fingerprint — check them, then confirm. The server is added but never activated: select it yourself. The Windows edition has no QR scanning; import and export work with links only."
-            } },
-            new Topic { Id = "servers", Title = "Server cards: selecting, testing & managing", Body = new[]
-            {
-                "Each server card shows the name, country code tag, zone, the latest latency test and a health state, plus a Subscription badge for servers that came from a subscription. Click the card body to select it; the connection uses that server.",
-                "The Test button on a card measures how fast that server responds, and Test all at the top of the page measures every server. The page also has the two new 1.0.5 switches: Fastest (off by default) tests your servers on every connect and uses the fastest one — turning it on also picks the fastest once, right away; Auto-switch (on by default) reconnects or moves to the fastest other healthy server when the connected server sends no signed answer for about 45 seconds, and a failed server rests for a while — it needs two or more servers.",
-                "The Edit button changes the name, zone and public key. The Delete button removes the server for good; it cannot be undone.",
-                "The Export button gives the server's config as an unbar:// link to copy and import elsewhere; the local proxy password never appears in it. The Windows edition has no QR export.",
-                "Subscriptions are added from the Add button and listed above the server cards, each with Refresh, Edit and Delete; only HTTPS links are accepted. Refreshing a subscription replaces only its own servers, while servers you added by hand and other subscriptions are left untouched. The “Auto-update when the app opens” switch lives in the subscription card."
-            } },
-            new Topic { Id = "setup-server", Title = "Setting up your server & the Telegram bot", Body = new[]
-            {
-                "Unbar ships with no ready-made server; before you can add a server in this app, you first set up your own. You need a Linux VPS with systemd and root access, plus a domain whose DNS you manage yourself. Setup is done with the open-source unbar-server script: it installs Soar on port 53, gets an HTTPS certificate for the subscription file, and at the end gives you a subscription link and an unbar:// link to enter on the Servers page.",
-                "Before installing, create these records in your domain's DNS panel (the zone r.example.com and the subdomain sub.example.com are only examples) and open ports 53/udp and 53/tcp — and in Caddy mode also 80/tcp and the HTTPS port (443 by default) — in your firewall and cloud Security Group. If your domain is on Cloudflare, the records must be DNS only (grey cloud), not Proxied:",
-                "code:NS r.example.com -> ns.example.com · A ns.example.com -> <SERVER_IP> · A sub.example.com -> <SERVER_IP>",
-                "Option 1 — install directly on the VPS: this one command fetches the script from the unbar-server repo and opens the interactive menu; the downloaded script is checked against its published SHA-256 before it runs, and if it doesn't match, the install stops and the previous version is left untouched. Then the setup wizard asks, in order, for the tunnel zone, the subscription-file subdomain and the server name, and from then on the server is managed with sudo unbar:",
-                "code:curl -fsSL https://raw.githubusercontent.com/viahamed/unbar-server/latest/install.sh | sudo bash",
-                "Option 2 — the Unbar-Server Telegram bot: if you'd rather not use SSH and a terminal, the @UnbarServerBot bot does the same install step by step inside Telegram; it asks for the server IP and password each time and wipes the password from memory right after the job. It can also create the Cloudflare DNS records itself: at the “DNS records” step choose “Automatic with Cloudflare” and give it an API Token with only Zone › DNS › Edit access on that same domain; the token is not stored, and you should revoke it after the install. After installing, the bot's “Server management” section is there for status, links and managing the server.",
-                "Both options end at exactly the same server with the same output; pick whichever is simpler for you. The full step-by-step guide is on the server page of the Unbar website (unbar.cc/server.html) and in the server script repo:",
-                "link:https://github.com/viahamed/unbar-server",
-                "link:https://t.me/UnbarServerBot"
-            } },
-            new Topic { Id = "connect", Title = "Connecting & setting the proxy in apps", Body = new[]
-            {
-                "On the Home page, pick a server and press Connect. When the status bar turns blue and the tag says “Proxy ready”, the tunnel is up and the server's exit IP is shown. The Windows edition never claims “Protected”, because it has no VPN mode: only apps where the proxy is set go through the tunnel. While connecting, no direct traffic slips out either.",
-                "The Windows edition has no VPN mode: it runs a local SOCKS5 proxy (127.0.0.1:1080 by default), and only apps where you set this proxy send their traffic through the tunnel. The Copy button next to the proxy address copies the full link for you, username and password included.",
-                "Alongside SOCKS there is an HTTP proxy on 127.0.0.1:8080 (both ports can be changed) that uses the same username and password as SOCKS; that username and password were generated randomly at install time and are different on every machine, but you can change and save them in the proxy card on the Home page or in Settings.",
-                "Pressing Connect sets the Windows HTTP and HTTPS proxy to 127.0.0.1:8080 automatically, with local-network exceptions, so browsers and most apps use the tunnel. The “Set system proxy” button below the local proxy card on the Home page does the same thing manually, and turns into “Restore system proxy” while the system proxy is set. On disconnect, exit, or a crash, the previous Windows proxy settings are restored automatically so your internet is not left broken.",
-                "Closing the window with the × button does not quit the app: the window goes to the system tray (next to the clock) and the proxy stays on. Full exit is only from the right-click menu of the Ub tray icon.",
-                "Firefox: open Settings → General → Network Settings → Settings, choose Manual proxy configuration, set SOCKS Host to 127.0.0.1 and port 1080, select SOCKS v5 and enable “Proxy DNS when using SOCKS v5” so DNS goes through the tunnel too.",
-                "Chrome and Edge have no built-in SOCKS setting; launch them with this flag, or use a proxy-manager extension:",
-                "code:--proxy-server=socks5://127.0.0.1:1080",
-                "Chrome and Edge ask for the proxy username and password on every launch; Firefox can save it.",
-                "Telegram Desktop and many other apps accept a SOCKS5 proxy in their connection settings; enter the same 127.0.0.1 address and port 1080."
-            } },
-            new Topic { Id = "scan", Title = "Resolver scan", Body = new[]
-            {
-                "The DNS tunnel passes through public resolvers on your network, and connection quality depends on them. The scan works in three stages — DNS & RTT screening, the Soar handshake, and saving verified paths — to find the healthiest resolvers for your current network.",
-                "Whenever your network changes (new Wi-Fi or ISP) or the connection feels slow, run a fresh scan from the Resolver scan card on the Home page. The app remembers healthy resolvers separately for each network.",
-                "The default mode is the built-in list of 2,462 resolvers. In Settings you can switch to a custom list or import an IP file, and choose whether scans run over UDP only or UDP+TCP.",
-                "“Scan over” in Settings picks the transport: UDP (default) or UDP + TCP, which also keeps resolvers that answer only over TCP/53 — the scan takes longer. Each saved resolver shows a tag for the transport that verified it: UDP, TCP or UDP·TCP; it is listed once even when it has both paths.",
-                "In Custom and Import modes the scan card shows how many resolvers your list gives. Active resolvers manage themselves, too: ones that die are replaced automatically, so there is no need to scan again.",
-                "Healthy resolvers can be copied, just like on Android: after a scan finishes, the list of healthy resolvers appears under the scan card — tap any resolver (or the copy button next to it) to copy it in full IP:53 form, or use “Copy all” to copy every healthy resolver at once, one per line. The same list is in Settings, under “Saved resolvers for this network”."
-            } },
-            new Topic { Id = "set-proxy", Title = "Settings: local proxy", Body = new[]
-            {
-                "The SOCKS port and HTTP port are the same ports as in the Home proxy card and can be changed in either place; a change applies from the next connection.",
-                "The proxy username and password can be edited here too: they were generated randomly at install time, are different on every machine, are stored with DPAPI, and never appear in config exports. They cannot be saved empty either.",
-                "“Allow connections from the local network (LAN)” is off by default; when on, other devices on your network can also use the proxy.",
-                "“Run when I sign in to Windows” opens Unbar when you sign in to Windows. The connection and proxy do not start automatically; you still connect yourself."
-            } },
-            new Topic { Id = "set-conn", Title = "Settings: connection", Body = new[]
-            {
-                "TCP mode — adds a TCP/53 path for every resolver next to UDP. It helps when UDP is blocked, but uses more resources. When off, TCP is used only where UDP fails. It applies on the next connect.",
-                "DNS answer size — the maximum size of each DNS answer (default Auto). Auto probes up to 1232 bytes and picks the best value; the manual choices 512, 752 and 992 cap it lower (the tunnel works in 48-byte steps). With Auto on and connected, a line under the chips shows how many bytes Auto is using right now. Change it only if you have a problem; a change applies on the next connect.",
-                "Tunnel MTU — the size of each tunnel packet; Auto measures your network interface and a line under the chips shows the value it set; it is best for most networks. The Network test lives in this section too, and suggests the best TCP mode and answer size for your current network.",
-                "Answers to DNS lookups are cached; if the tunnel drops for a moment, names resolved in the last day still answer so apps keep working."
-            } },
-            new Topic { Id = "set-res", Title = "Settings: resolvers", Body = new[]
-            {
-                "Resolvers are the DNS servers the tunnel uses. Built-in uses the built-in list of Iranian resolvers; in Custom mode only the resolvers you entered yourself are used; Import uses only the list loaded from a .txt file (single IPs and ranges, such as 0.0.0.0/24, cleaned and sorted automatically).",
-                "Built-in remembers the healthy resolvers separately for each network, so reconnecting on a known network starts from resolvers that worked there. In 1.0.5 each list — Built-in, Custom and Import — keeps its own verified pool, shown in the same Saved resolvers box; a UDP+TCP scan also verifies over TCP the resolvers that answered over both.",
-                "The “Saved resolvers for this network” list shows the verified resolvers for the current network with their transport tag (UDP, TCP or UDP·TCP) and response time. The Scan button in this section runs the same three-stage scan as the Home card, right here. Tap any resolver to copy it in full IP:53 form, or use the “Copy all” button to put the whole list on the clipboard — just like on Android."
-            } },
-            new Topic { Id = "set-routing", Title = "Settings: routing & bandwidth", Body = new[]
-            {
-                "Iran geo bypass (Iranian sites & IPs) — off by default. It connects Iranian domains and IPs, and Iranian sites outside .ir, directly without sending them through the tunnel, so domestic sites open faster. If the direct connection fails within 5 seconds, it falls back to the tunnel. Your real IP is visible to those sites. The lists are not bundled: they download through the tunnel after the first connect, and this section shows their version and last update.",
-                "Custom bypass list — write the domains or IPs you want to keep out of the tunnel here, one per line. These always go direct.",
-                "Bandwidth limit — limits the maximum upload and download speed of the tunnel, in KB/s. 0 means no limit."
-            } },
-            new Topic { Id = "set-system", Title = "Settings: appearance, system & diagnostics", Body = new[]
-            {
-                "Language — the default language is the system language: Persian if Windows is Persian, otherwise English, and you can change it here any time. The theme has three options: System, Light and Dark.",
-                "“Show speed in the taskbar” shows the live tunnel speed next to the Windows clock.",
-                "Diagnostic logs — on by default and size-bounded; they stay only on this device, are never uploaded, and passwords, subscription links, and traffic destinations are not recorded in them. The log page shows timestamped connection events, errors and warnings, with Copy, Export and Clear buttons.",
-                "Path troubleshooting — shows the resolver paths the tunnel uses, with their state, transport (UDP/TCP) and response time. The “Copy for support” button puts the whole report on the clipboard to send to support; tap any path to copy that resolver in full IP:53 form, or use “Copy all” for every resolver at once.",
-                "Connection history — previous sessions on this device, with the server name, time, duration and data used.",
-                "Check for a new version — it only checks and gives a download link; the app never updates itself automatically."
-            } },
-            new Topic { Id = "nettest", Title = "Network test", Body = new[]
-            {
-                "In Settings, under Connection, the Network test checks each resolver step by step to see what gets through on the current network: plain DNS, DNS reaching your server over UDP and TCP, and a real tunnel handshake. It works whether or not you are connected, and it changes nothing.",
-                "The test suggests a TCP mode and the exact answer size the tunnel reached (48-byte steps from 512 to 1232 — for example 1088, where 1232 means Auto), not rounded down to 512, 752 or 992. “Use for this network” saves those settings for that network only and applies them on every connect there (up to 16 networks); Forget removes them, and other networks keep your global settings.",
-                "The test report lists resolver addresses only, never your server's address or key, so you can copy it and send it to support.",
-                "Note: DNS-tunnel traffic can be recognised as a tunnel; Unbar does not hide that fact."
-            } },
-            new Topic { Id = "geo", Title = "Iran geo bypass & the geo files", Body = new[]
-            {
-                "In 1.0.5 the Iran geo bypass grew broader: new IP ranges and a large list of Iranian sites outside .ir connect directly too. The option is now labelled “Iran geo bypass (Iranian sites & IPs)” and is still off by default.",
-                "The lists are not bundled, so the app stays small: they download once through the tunnel after the first connect, and after that only when you press “Update geo files” in Settings → Routing. That section shows the lists' version and last update, and a download error is shown as a short, clear message.",
-                "While you are connected, the update check and the geo list downloads go through the tunnel, and are not retried outside it if they fail."
-            } },
-            new Topic { Id = "fix", Title = "Troubleshooting", Body = new[]
-            {
-                "Won't connect? First make sure a server is selected and its zone and public key are correct; the Test button on the server card checks whether it is reachable.",
-                "Slow or dropping? Run a fresh scan, turn on Fastest on the Servers page, run the Network test in Settings → Connection to see what gets through on this network, and if your network blocks UDP, turn on TCP mode in Settings — it helps, but uses more resources.",
-                "One site won't open while others work? Check that the app itself has the SOCKS5 proxy set and that DNS goes through the proxy; in Firefox, “Proxy DNS when using SOCKS v5” must be on.",
-                "Settings such as the port and DNS answer size apply from the next connection; disconnect and reconnect once after changing them.",
-                "Still stuck? Turn on Diagnostic logs in Settings, try again, and copy the report from Path troubleshooting to send to support."
-            } },
-            new Topic { Id = "privacy", Title = "Privacy & security", Body = new[]
-            {
-                "Unbar has no account and no tracking. Logs are on by default and size-bounded, stay only on this device, are never uploaded, and passwords, subscription links, and traffic destinations are not recorded in them.",
-                "The proxy username and password are generated randomly at install time and are different on every machine; they are kept on this device with DPAPI and never appear in config exports.",
-                "“Allow connections from the local network (LAN)” is off by default; turn it on only when you want other devices on your network to use your proxy too.",
-                "“Iran direct bypass” is off by default as well; when on, .ir domains and Iranian IP ranges connect directly and your real IP is visible to them."
-            } },
+            new Topic { Id = "home", Title = "Home: the status bar & connecting",
+                Body = new[]
+                {
+                    "The status bar at the top of Home shows the selected server and the connection state, and the Connect / Disconnect button sits in the same bar. If no server is configured yet, Home asks you to add one first — Unbar ships with no ready-made server.",
+                    "While connected, the bar shows the server name, its IP address and its country code tag, for example (DE). The country is looked up from the server IP, so it tells you where your traffic exits. The zone address is not shown here.",
+                    "The tag at the end of the bar is honest about Windows: it says “Proxy ready” only when the tunnel is up and the local proxy is answering. While connecting or authenticating it says so, and if the server stops answering it warns you instead of pretending everything is fine. It never says “Protected”, because the Windows edition is proxy-only and has no VPN mode or kill switch: only apps where the proxy is set send their traffic through the tunnel.",
+                } },
+            new Topic { Id = "proxy", Title = "The local proxy card (SOCKS5 & HTTP)",
+                Body = new[]
+                {
+                    "The Local proxy card on Home has two small cards side by side: SOCKS5 and HTTP. Each shows its full address, for example 127.0.0.1:1080 for SOCKS5 and 127.0.0.1:8080 for HTTP, with a copy icon at the right of the address. Copying gives the plain address only, with no username or password. The tag on the card shows whether the proxy is running or stopped.",
+                    "Ports are changed only in Settings, in the Local proxy section, where the SOCKS5 port and HTTP port sit on one line. Home always shows the current addresses with the saved ports, and a port change applies from the next connection.",
+                    "Below the two cards are the proxy username and password, behind the “Show username & password” switch. They are shared by both proxies, were generated randomly on this machine, and are stored only on this device with DPAPI. You can change them and press Save; the Show button reveals the password while you type. Neither field can be saved empty while authentication is on.",
+                    "Authentication can be turned off in Settings with “Require a username and password for the proxy”. When it is off, the credential fields grey out, the stored password is kept for later, and the proxy works without a username or password from the next connection. Keep authentication on unless you have a reason not to, especially with LAN on.",
+                    "Inside the same card are the “Set system proxy” and “Set Telegram proxy” buttons. Set system proxy points the Windows HTTP and HTTPS proxy at the local HTTP address, with local addresses excepted, so browsers and apps that follow the system settings use the tunnel; while it is set, the button becomes “Restore system proxy”. Connect sets it automatically, and Disconnect or exiting the app restores the previous Windows settings.",
+                    "Set Telegram proxy first asks for confirmation, then opens Telegram Desktop with the standard proxy link for 127.0.0.1, the saved SOCKS5 port and, while authentication is on, the username and password, so Telegram can add and enable the proxy. The password is not shown in the confirmation, and if you edited the credentials without saving, the app asks you to save first instead of using old values.",
+                    "The same confirmation can show a QR code for a phone: it carries this computer's LAN address and the SOCKS5 port, so a phone on the same Wi-Fi can scan it and add the proxy. The QR appears only while LAN is on in Settings; without LAN, the confirmation tells you to enable it first. The QR is shown only in that window and is never saved or logged.",
+                } },
+            new Topic { Id = "stats", Title = "The connection stat cards",
+                Body = new[]
+                {
+                    "Download and upload — the live speed through the tunnel right now.",
+                    "Latency — the round-trip time to your server through the tunnel. Lower is better; under 200 ms feels fast.",
+                    "Active resolvers — how many resolvers are currently carrying traffic. Ones that die are replaced automatically, so there is no need to scan again.",
+                    "Connection quality — five bars built from path health, latency and loss; more lit bars mean a better connection. While disconnected, connecting or authenticating, the card shows “—” like the other cards, and the bars appear only once the proxy is ready.",
+                    "Session total — how much data this session has carried, up and down together. It keeps counting across reconnects.",
+                    "Connection time — how long the current session has been up. It restarts on every reconnect.",
+                    "Streams — how many streams the tunnel is carrying now. More streams usually means more apps or downloads are active.",
+                    "Usage today and this month — how much data the tunnel has carried today and in this month. The today counter resets at midnight.",
+                } },
+            new Topic { Id = "add", Title = "Adding a server",
+                Body = new[]
+                {
+                    "Unbar ships with no pre-configured server. To connect, you need your own server — the one you installed with unbar-server on your VPS.",
+                    "On the Servers page, press Add. A window opens with two modes: Import config and Subscription, and each mode has its own field and Paste button. There is no QR scanning for adding servers in the Windows edition.",
+                    "Import config accepts an unbar:// link or a JSON config. Before anything is saved, a confirmation shows the server name, zone and the SHA-256 fingerprint of its key; check them, then confirm. The server is added but never activated automatically — selecting it is always up to you.",
+                    "Subscription takes an HTTPS subscription link. You can add several subscriptions, and each one keeps its own servers. Adding the same link again refreshes the existing subscription instead of creating a duplicate.",
+                    "Tip: keep the tunnel domain (zone) short — every DNS query carries the zone name, so a shorter name leaves more room for data in each query.",
+                    "A server whose zone and public key already exist in your list is rejected as a duplicate, so the same server never appears twice.",
+                } },
+            new Topic { Id = "servers", Title = "Servers: subscriptions, testing & managing",
+                Body = new[]
+                {
+                    "Each server card shows the name, country code tag, zone, the latest latency test and a health state, plus a Subscription badge for servers that came from a subscription. Click a card to select that server for the next connection.",
+                    "Test on a card measures that server through a trial tunnel, and Test all at the top measures every server. Fastest (off by default) tests your servers on every connect and uses the fastest one; turning it on also picks the fastest once, right away. Auto-switch (on by default) moves to the fastest other healthy server when the connected server sends no signed answer for about 45 seconds; it needs two or more servers, and a failed server rests for a while.",
+                    "Edit changes a server's name, zone and public key, with the same validation as adding. Export gives the config as an unbar:// link to copy and import elsewhere; the local proxy password never appears in it, and there is no QR export. Delete removes the server for good, after a confirmation, and cannot be undone.",
+                    "Subscriptions are listed above the server cards, each with its last update time, server count, Refresh, Edit and Delete. Refreshing replaces only that subscription's own servers; servers you added by hand and other subscriptions are untouched. Editing a subscription opens the Add window directly in Subscription mode, and changing it to another subscription's link is rejected.",
+                    "“Auto-update when the app opens” refreshes all subscriptions when Unbar starts. Refresh works while connected too: the list is fetched through the tunnel first and directly only if that fails; while disconnected it is fetched directly over HTTPS. Only HTTPS links are accepted.",
+                    "If the server you are connected to is still in the refreshed list, the connection is left alone. If it was removed from the subscription, Unbar disconnects first and then replaces the list, so the tunnel never breaks silently. Deleting the subscription of the connected server disconnects first as well.",
+                } },
+            new Topic { Id = "setup-server", Title = "Setting up your server & the Telegram bot",
+                Body = new[]
+                {
+                    "Unbar ships with no ready-made server; before you can add a server in this app, you first set up your own. You need a Linux VPS with systemd and root access, plus a domain whose DNS you manage yourself. Setup is done with the open-source unbar-server script: it installs Soar on port 53, gets an HTTPS certificate for the subscription file, and at the end gives you a subscription link and an unbar:// link to enter on the Servers page.",
+                    "Before installing, create these records in your domain's DNS panel (the zone r.example.com and the subdomain sub.example.com are only examples) and open ports 53/udp and 53/tcp — and in Caddy mode also 80/tcp and the HTTPS port (443 by default) — in your firewall and cloud Security Group. If your domain is on Cloudflare, the records must be DNS only (grey cloud), not Proxied:",
+                    "code:NS r.example.com -> ns.example.com · A ns.example.com -> <SERVER_IP> · A sub.example.com -> <SERVER_IP>",
+                    "Option 1 — install directly on the VPS: this one command fetches the script from the unbar-server repo and opens the interactive menu; the downloaded script is checked against its published SHA-256 before it runs, and if it doesn't match, the install stops and the previous version is left untouched. Then the setup wizard asks, in order, for the tunnel zone, the subscription-file subdomain and the server name, and from then on the server is managed with sudo unbar:",
+                    "code:curl -fsSL https://raw.githubusercontent.com/viahamed/unbar-server/latest/install.sh | sudo bash",
+                    "Option 2 — the Unbar-Server Telegram bot: if you'd rather not use SSH and a terminal, the @UnbarServerBot bot does the same install step by step inside Telegram; it asks for the server IP and password each time and wipes the password from memory right after the job. It can also create the Cloudflare DNS records itself: at the “DNS records” step choose “Automatic with Cloudflare” and give it an API Token with only Zone › DNS › Edit access on that same domain; the token is not stored, and you should revoke it after the install. After installing, the bot's “Server management” section is there for status, links and managing the server.",
+                    "Both options end at exactly the same server with the same output; pick whichever is simpler for you. The full step-by-step guide is on the server page of the Unbar website (unbar.cc/server.html) and in the server script repo:",
+                    "link:https://github.com/viahamed/unbar-server",
+                    "link:https://t.me/UnbarServerBot",
+                } },
+            new Topic { Id = "connect", Title = "Connecting & setting the proxy in apps",
+                Body = new[]
+                {
+                    "Pick a server, then press Connect on Home. When the tag says “Proxy ready”, the tunnel is up and the local SOCKS5 and HTTP proxies are answering. The Windows edition never claims “Protected”, because it has no VPN mode and no kill switch: only apps where the proxy is set go through the tunnel, and apps that ignore the proxy connect directly.",
+                    "The simplest way to cover most apps is the system proxy: Connect sets the Windows HTTP and HTTPS proxy automatically, with local-network exceptions, and Disconnect, exiting the app or a crash restores the previous Windows settings so your internet is not left broken. Some apps ignore the system proxy; for those, set the SOCKS5 address 127.0.0.1 and port 1080 (or your saved port) in the app itself, with the username and password while authentication is on.",
+                    "Firefox: open Settings → General → Network Settings → Settings, choose Manual proxy configuration, set SOCKS Host to 127.0.0.1 and port 1080, select SOCKS v5 and enable “Proxy DNS when using SOCKS v5” so DNS goes through the tunnel too.",
+                    "Chrome and Edge have no built-in SOCKS setting; they follow the system proxy, or you can launch them with this flag or use a proxy-manager extension:",
+                    "code:--proxy-server=socks5://127.0.0.1:1080",
+                    "Telegram Desktop: use the “Set Telegram proxy” button on Home, or enter the SOCKS5 address and port in Telegram's connection settings yourself.",
+                    "Closing the window with the × button does not quit the app: the window goes to the system tray next to the clock and the proxy stays on. Full exit is only from the right-click menu of the Ub tray icon.",
+                } },
+            new Topic { Id = "scan", Title = "Resolver scan",
+                Body = new[]
+                {
+                    "The DNS tunnel passes through public resolvers on your network, and connection quality depends on them. The scan works in three stages — DNS & RTT screening, the Soar handshake, and ranking and saving verified paths — to find the healthiest resolvers for your current network. You can pause, resume or stop it; results found so far are kept.",
+                    "Run a fresh scan from the Resolvers card on Home whenever your network changes (new Wi-Fi or ISP) or the connection feels slow. The scan works connected or disconnected, using the selected server's config to verify resolvers, so a server must be selected first.",
+                    "The chips on the scan card choose the transport: UDP, or UDP + TCP, which also keeps resolvers that answer only over TCP/53; that scan takes longer. The selected chip is shown by its colour. Each saved resolver shows a tag for the transport that verified it — UDP, TCP or UDP·TCP — and is listed once even when it has both paths.",
+                    "The app remembers healthy resolvers separately for each network and each list, so reconnecting on a known network starts from resolvers that worked there. Active resolvers manage themselves: ones that die are replaced automatically.",
+                    "After a scan, the healthy resolvers are listed under the card. Tap any resolver to copy it in full IP:53 form, or use “Copy all” to copy every healthy resolver at once, one per line. The same list is in Settings, under the saved resolvers for this network.",
+                } },
+            new Topic { Id = "set-proxy", Title = "Settings: local proxy, LAN & general",
+                Body = new[]
+                {
+                    "The Local proxy section is the only place to change ports: the SOCKS5 port and HTTP port sit on one line, each label at the left of its field. A change applies from the next connection, and Home shows the new addresses.",
+                    "The proxy username and password can be edited here too, with a Show button beside Save. They are stored with DPAPI, never appear in config exports, and cannot be saved empty while authentication is on.",
+                    "“Require a username and password for the proxy” turns authentication on or off. Off greys the credential fields and lets apps use the proxy without a password from the next connection; the stored password is kept, so turning it back on restores it.",
+                    "“Allow connections from the local network (LAN)” is off by default. When it is on, other devices on your network can use this computer's proxy: Settings shows the computer's LAN address, the adapter name and the full SOCKS5 and HTTP endpoints, with a Copy button for the address. If several adapters have addresses, they are all listed. Allow Unbar through the Windows firewall on private networks if the phone cannot connect.",
+                    "LAN with authentication off is allowed, but then anyone on your local network can use the proxy without a password; the app shows a clear warning in Settings and on Home in that state. Turn authentication on, or LAN off, when you do not need it.",
+                    "In the separate General section, “Run when I sign in to Windows” opens Unbar when you sign in to Windows. The connection and proxy do not start automatically; you still connect yourself. The switch always shows the real Windows setting, and uninstalling removes it.",
+                } },
+            new Topic { Id = "set-conn", Title = "Settings: connection",
+                Body = new[]
+                {
+                    "TCP mode adds a TCP/53 path for every resolver next to UDP. It helps when UDP is throttled or blocked, but uses more resources. When it is off, TCP is used only where UDP never answers. It applies on the next connect.",
+                    "DNS answer size is the maximum size of each DNS answer; Auto is the default and probes for the best value. While Auto is selected, a line under the chips shows the measured value in bytes — after connecting, or a note that it is measured after connecting. The manual choices 512, 752 and 992 cap it lower. Change it only if you have a problem; a change applies on the next connect.",
+                    "Tunnel MTU is the size of each tunnel packet. Auto measures your network interface and shows the value it set under the chips, even while disconnected; it is best for most networks. Manual choices are 1280, 1400 and 1500.",
+                    "The Network test lives in this section too; it suggests the best TCP mode and answer size for your current network. Answers to DNS lookups are cached, so if the tunnel drops for a moment, recently resolved names still answer and apps keep working.",
+                } },
+            new Topic { Id = "set-res", Title = "Settings: resolvers",
+                Body = new[]
+                {
+                    "Resolvers are the DNS servers the tunnel uses. Built-in uses the built-in list; Custom uses only the resolvers you entered yourself; Import uses only the list loaded from a .txt file of single IPs and ranges such as 0.0.0.0/24, cleaned and sorted automatically.",
+                    "Each list — Built-in, Custom and Import — keeps its own verified pool for each network, so switching lists never mixes their saved resolvers. The saved list shows each verified resolver with its transport tag (UDP, TCP or UDP·TCP) and response time.",
+                    "The Scan button in this section runs the same three-stage scan as the Home card, with the same UDP or UDP + TCP choice. Tap any saved resolver to copy it in full IP:53 form, or use “Copy all” for the whole list.",
+                } },
+            new Topic { Id = "set-routing", Title = "Settings: routing & bandwidth",
+                Body = new[]
+                {
+                    "Iran geo bypass (Iranian sites & IPs) is off by default. It connects Iranian domains and IPs, and Iranian sites outside .ir, directly without the tunnel, so domestic sites open faster. If a direct connection fails within 5 seconds, it falls back to the tunnel. Your real IP is visible to those sites, so leave it off if that matters to you.",
+                    "The geo lists are not bundled: they download through the tunnel after the first connect, and this section shows their version and last update, with a button to update them. The geo details page shows the list version, counts and update state.",
+                    "The custom bypass list holds domains or IPs you want to keep out of the tunnel, one per line. These always go direct, and your real IP is visible to them.",
+                    "The bandwidth limit caps the tunnel's upload and download speed in KB/s. Zero means no limit.",
+                } },
+            new Topic { Id = "set-system", Title = "Settings: appearance, logs & history",
+                Body = new[]
+                {
+                    "Language follows Windows by default — Persian if Windows is Persian, otherwise English — and can be changed here any time; the whole interface, including this guide, follows. The theme has three options: System, Light and Dark, and applies immediately.",
+                    "“Show speed in the taskbar” does not change the tray icon, which stays the same Ub. While it is on and you are connected, hovering the tray icon shows a tooltip with the state and the live download and upload speeds, updated every second.",
+                    "Diagnostic logs are on by default and size-bounded, so the log file never grows without limit. Every line has a time and a level — INFO, WARN or ERROR — and covers app and core start and stop, connection state changes, scans, subscription refreshes, server tests, system proxy changes and errors. Passwords, tokens, subscription links, server configs and traffic destinations are never recorded.",
+                    "The Logs page shows the live log and survives restarts. Copy puts it on the clipboard, Export saves it to a text file, and Clear asks for confirmation first, with No as the safe default. Send the exported file to support when asked; it contains no secrets.",
+                    "Path troubleshooting shows the resolver paths the tunnel uses, with their state, transport and response time, and “Copy for support” puts the whole report on the clipboard.",
+                    "Connection history lists previous sessions on this device with server name, time, duration and data used, keeping the latest sessions. Deleting the history asks for confirmation first, with No as the safe default.",
+                    "Check for a new version only checks and shows a download link when one exists; the app never updates itself automatically.",
+                } },
+            new Topic { Id = "nettest", Title = "Network test",
+                Body = new[]
+                {
+                    "In Settings, under Connection, the Network test checks step by step what gets through on the current network: plain DNS, DNS reaching your server over UDP and TCP, and a real tunnel handshake. It works whether or not you are connected, and it changes nothing by itself.",
+                    "The test suggests a TCP mode and the exact answer size the tunnel reached, in 48-byte steps from 512 to 1232, where 1232 means Auto. “Use for this network” saves those settings for that network only and applies them on every connect there; Forget removes them, and other networks keep your global settings.",
+                    "The test report lists resolver addresses only, never your server's address or key, so you can copy it and send it to support.",
+                    "Note: DNS-tunnel traffic can be recognised as a tunnel; Unbar does not hide that fact.",
+                } },
+            new Topic { Id = "geo", Title = "Iran geo bypass & the geo files",
+                Body = new[]
+                {
+                    "The Iran geo bypass connects Iranian sites and IPs directly, including a large list of Iranian sites outside .ir. It is off by default, and your real IP is visible to the sites that go direct.",
+                    "The lists are not bundled, so the app stays small: they download once through the tunnel after the first connect, and after that only when you press “Update geo files”. Settings → Routing and the geo details page show the lists' version, counts and last update, and a download error is shown as a short, clear message.",
+                    "While you are connected, the update check and the geo downloads go through the tunnel and are not retried outside it if they fail.",
+                } },
+            new Topic { Id = "tray", Title = "Tray icon, closing & exiting",
+                Body = new[]
+                {
+                    "Closing the window with the × button does not quit Unbar: the window hides to the system tray next to the clock and the proxy stays on. Click the Ub tray icon to bring the window back.",
+                    "The tray icon is grey while disconnected and coloured only while the proxy is ready, so its colour always tells the truth about the connection. Hovering it shows the state, and with “Show speed in the taskbar” on, the live download and upload speeds as well; the icon itself never changes.",
+                    "The tray right-click menu can show or hide the window, connect or disconnect, and exit. Exit is the only full quit: it stops the proxy and restores the previous Windows system proxy settings.",
+                    "Only one copy of Unbar runs at a time; opening it again brings the existing window forward. If you install a new version, exit Unbar from the tray first, because the installer asks the running app to close.",
+                } },
+            new Topic { Id = "about", Title = "About, updates & supporting Unbar",
+                Body = new[]
+                {
+                    "The About page shows the app version, the Soar core version, and links to the website, the Telegram channel and the source code. It also states plainly that the Windows edition is proxy-only, with no VPN mode and no kill switch.",
+                    "Check for a new version only checks: if a newer version exists, it shows the version and a download link to the release page. Nothing is downloaded or installed automatically.",
+                    "The support section holds the donation addresses with copy buttons, for anyone who wants to support development. Copying an address never sends anything by itself.",
+                    "The portable zip and the installer contain the same app; keep the core files next to the app file, because the interface starts the core beside it. The installer installs per user without administrator rights, and uninstalling keeps your settings and servers in your user folder while removing the autostart entry.",
+                } },
+            new Topic { Id = "fix", Title = "Troubleshooting",
+                Body = new[]
+                {
+                    "Won't connect? Make sure a server is selected and its zone and public key are correct; the Test button on the server card checks whether it answers through a trial tunnel.",
+                    "Slow or dropping? Run a fresh resolver scan, turn on Fastest on the Servers page, run the Network test in Settings → Connection, and if your network throttles UDP, turn on TCP mode — it helps, but uses more resources.",
+                    "One app or site won't open while others work? Check that the app itself uses the proxy, or follows the system proxy, and that DNS goes through the proxy; in Firefox, “Proxy DNS when using SOCKS v5” must be on. Remember there is no VPN mode: an app without the proxy set connects directly and may be blocked.",
+                    "A phone cannot use the LAN proxy? Check that LAN is on, the phone is on the same Wi-Fi, the address is the LAN address shown in Settings (not 127.0.0.1), and Unbar is allowed through the Windows firewall on private networks.",
+                    "Settings such as ports, authentication, LAN, TCP mode and DNS answer size apply from the next connection; disconnect and reconnect once after changing them. If you edited the username or password, press Save before using the Telegram proxy button.",
+                    "Still stuck? Open the Logs page, try again, and export the log or copy the path report to send to support. The log has times and error levels and contains no passwords or subscription links.",
+                } },
+            new Topic { Id = "privacy", Title = "Privacy & security",
+                Body = new[]
+                {
+                    "Unbar has no account and no tracking. You bring your own server, and the app ships with none, so nobody else runs your exit point.",
+                    "The Windows edition is proxy-only: there is no VPN mode and no kill switch. Only apps where the proxy is set, or that follow the system proxy, go through the tunnel; other traffic connects directly. The status tag says “Proxy ready” for exactly this reason and never claims you are protected.",
+                    "The proxy username and password are generated randomly on this machine, stored with DPAPI, and never appear in config exports or logs. They reach Telegram only through the local link after your confirmation, and the phone QR shows them only inside that confirmation window while LAN is on.",
+                    "LAN is off by default. With LAN on and authentication off, anyone on your local network can use the proxy without a password; the app warns about this state in Settings and on Home.",
+                    "Iran geo bypass and the custom bypass list send those sites direct, and your real IP is visible to them. Both are off or empty by default.",
+                    "Logs stay on this device, are size-bounded, and are never uploaded. Subscription links, server configs, passwords and traffic destinations are not recorded in them.",
+                } },
             new Topic { Id = "keys", Title = "Keyboard shortcuts", Body = null, Keys = new[]
             {
                 new[] { "F1", "Open this guide" },
                 new[] { "Esc", "Close open dialogs" },
                 new[] { "Tab · Shift + Tab", "Move between buttons and fields" },
-                new[] { "Enter · Space", "Activate the focused button" }
+                new[] { "Enter · Space", "Activate the focused button" },
             } }
         };
 
-        // The same 18 topics, same order, in Persian — copied
-        // verbatim from the preview Space's HELP_TOPICS (the fa
-        // titles / bodies). BuildTopics picks TopicsFa when the
-        // effective language is Persian, Topics otherwise. The
-        // bodies are the preview's own Persian text; the English
-        // array above stays the source for the English UI.
+        // The same topics, same order, in Persian. BuildTopics picks
+        // TopicsFa when the effective language is Persian, Topics
+        // otherwise. Keep both arrays in sync topic by topic.
         private static readonly Topic[] TopicsFa = new[]
         {
             new Topic { Id = "home", Title = "صفحهٔ خانه: نوار وضعیت و اتصال",
                 Body = new[]
                 {
-                    "نوار وضعیت بالای صفحهٔ خانه نشان می‌دهد تونل وصل است یا نه و روی کدام سرور هستید؛ با دکمهٔ «اتصال / قطع اتصال» در همان نوار وصل یا قطع می‌شوید. اگر سروری پیکربندی نشده باشد، اول سرور خودتان را اضافه کنید — برنامه بدون سرور آماده عرضه می‌شود.",
-                    "موقع وصل بودن، نوار نام سرور، IP سرور و برچسب کد کشورش را نشان می‌دهد. کشور از روی IP سرور پیدا می‌شود، پس می‌گوید ترافیک شما از کجا خارج می‌شود.",
-                    "برچسب «حالت پروکسی» کنار نوار یادآوری می‌کند که نسخهٔ ویندوز فقط پروکسی است و حالت VPN ندارد: فقط ترافیک برنامه‌هایی از تونل می‌گذرد که پروکسی در آن‌ها تنظیم شده باشد.",
+                    "نوار وضعیت بالای صفحهٔ خانه سرور انتخاب‌شده و وضعیت اتصال را نشان می‌دهد و دکمهٔ «اتصال / قطع اتصال» در همان نوار است. اگر هنوز سروری اضافه نکرده باشید، خانه اول از شما می‌خواهد سرور اضافه کنید؛ آنبار هیچ سرور آماده‌ای ندارد.",
+                    "موقع وصل بودن، نوار نام سرور، IP سرور و برچسب کد کشورش را نشان می‌دهد، مثلاً (DE). کشور از روی IP سرور پیدا می‌شود، پس می‌گوید ترافیک شما از کجا خارج می‌شود. نشانی زون در این نوار دیده نمی‌شود.",
+                    "برچسب انتهای نوار دربارهٔ ویندوز صادق است: فقط وقتی تونل برقرار است و پراکسی محلی جواب می‌دهد «پراکسی آماده» می‌گوید. هنگام اتصال یا احراز هویت همان را نشان می‌دهد و اگر سرور جواب ندهد هشدار می‌دهد، نه اینکه وانمود کند همه‌چیز خوب است. هیچ‌وقت «محافظت‌شده» نمی‌گوید، چون نسخهٔ ویندوز فقط پراکسی است و حالت VPN و kill switch ندارد: فقط ترافیک برنامه‌هایی از تونل می‌گذرد که پراکسی در آن‌ها تنظیم شده باشد.",
                 } },
-            new Topic { Id = "proxy", Title = "کارت پروکسی محلی (SOCKS5 و HTTP)",
+            new Topic { Id = "proxy", Title = "کارت پراکسی محلی (SOCKS5 و HTTP)",
                 Body = new[]
                 {
-                    "ردیف SOCKS5 نشانی پروکسی اصلی است: socks5://127.0.0.1:1080. دکمهٔ «کپی» همین نشانی ساده را کپی می‌کند، بدون نام کاربری و رمز. پروکسی فقط روی همین دستگاه (localhost) گوش می‌دهد. پورت را می‌توانید از کادر کنار ردیف عوض کنید؛ تغییر از اتصال بعدی اعمال می‌شود و نشانی کپی‌شده همیشه با پورت ذخیره‌شدهٔ فعلی ساخته می‌شود.",
-                    "ردیف HTTP پروکسی http://127.0.0.1:8080 است، برای برنامه‌هایی که پروکسی HTTP می‌گیرند؛ دکمهٔ «کپی» آن هم همین نشانی ساده را کپی می‌کند. پورت آن هم قابل تغییر است. پروکسی سیستمی ویندوز هم از همین نشانی HTTP استفاده می‌کند.",
-                    "دکمهٔ «تنظیم پروکسی سیستمی» درست زیر این کارت است، بیرون از کارت: با زدن آن، پروکسی HTTP و HTTPS ویندوز روی 127.0.0.1:8080 گذاشته می‌شود و نشانی‌های محلی استثنا می‌شوند تا مرورگرها و برنامه‌هایی که از تنظیمات سیستم استفاده می‌کنند از تونل بگذرند. وقتی پروکسی سیستمی تنظیم است، همین دکمه «بازگردانی پروکسی سیستمی» می‌شود و با زدن آن تنظیمات قبلی ویندوز برمی‌گردد. با زدن «اتصال» هم پروکسی سیستمی خودکار تنظیم می‌شود و با «قطع اتصال» یا خروج از برنامه خودکار برمی‌گردد؛ دکمه همیشه وضعیت فعلی را نشان می‌دهد. سمت راست آن دکمهٔ «تنظیم پروکسی تلگرام» است: با زدن آن، بعد از تأیید شما تلگرام با لینک استاندارد پراکسی (نشانی 127.0.0.1، پورت و نام کاربری و رمز ذخیره‌شدهٔ فعلی) باز می‌شود تا پراکسی را اضافه و فعال کنید؛ لینک فقط به برنامهٔ تلگرام روی همین دستگاه داده می‌شود. در همان پنجرهٔ تأیید، کد QR همین پراکسی با نشانی شبکهٔ محلی این رایانه هم هست تا گوشی روی همان وای‌فای آن را اسکن و پراکسی را اضافه کند؛ QR فقط وقتی LAN در تنظیمات روشن است دیده می‌شود.",
-                    "نام کاربری و رمز بالای کارت برای هر دو پروکسی یکی است و از ۱٫۰٫۵ پشت کلید «نمایش نام کاربری و رمز پروکسی» هستند: فقط وقتی کلید روشن است دیده می‌شوند و با خاموش‌کردنش جمع می‌شوند. هنگام نصب به‌صورت تصادفی ساخته شده‌اند و روی هر دستگاه متفاوت‌اند. هر دو را می‌توانید عوض کنید؛ دکمهٔ «ذخیره» وقتی چیزی تغییر کرده باشد آبی و فعال است و بعد از ذخیره خاکستری و غیرفعال می‌شود. هیچ‌کدام نمی‌توانند خالی بمانند و با DPAPI فقط روی همین دستگاه نگه داشته می‌شوند.",
+                    "کارت «پراکسی محلی» در خانه دو کارت کوچک کنار هم دارد: SOCKS5 و HTTP. هر کدام نشانی کاملش را نشان می‌دهد، مثلاً 127.0.0.1:1080 برای SOCKS5 و 127.0.0.1:8080 برای HTTP، و آیکن کپی سمت راست نشانی است. کپی فقط نشانی ساده را می‌دهد، بدون نام کاربری و رمز. برچسب روی کارت هم می‌گوید پراکسی در حال اجراست یا متوقف است.",
+                    "پورت‌ها فقط در تنظیمات عوض می‌شوند، در بخش «پراکسی محلی»، جایی که پورت SOCKS5 و پورت HTTP در یک خط کنار هم‌اند. خانه همیشه نشانی‌های فعلی را با پورت‌های ذخیره‌شده نشان می‌دهد و تغییر پورت از اتصال بعدی اعمال می‌شود.",
+                    "زیر دو کارت، نام کاربری و رمز پراکسی پشت کلید «نمایش نام کاربری و رمز» هستند. برای هر دو پراکسی یکی‌اند، روی همین دستگاه به‌صورت تصادفی ساخته شده‌اند و با DPAPI فقط روی همین دستگاه نگه داشته می‌شوند. می‌توانید عوضشان کنید و «ذخیره» را بزنید؛ دکمهٔ «نمایش» رمز را هنگام تایپ نشان می‌دهد. تا وقتی احراز هویت روشن است، هیچ‌کدام خالی ذخیره نمی‌شوند.",
+                    "احراز هویت را می‌شود در تنظیمات با گزینهٔ «برای پراکسی نام کاربری و رمز لازم باشد» خاموش کرد. وقتی خاموش است، فیلدهای نام کاربری و رمز خاکستری می‌شوند، رمز ذخیره‌شده برای بعد می‌ماند و پراکسی از اتصال بعدی بدون نام کاربری و رمز کار می‌کند. مگر دلیل خاصی داشته باشید، احراز هویت را روشن نگه دارید، مخصوصاً وقتی LAN روشن است.",
+                    "داخل همان کارت، دکمه‌های «تنظیم پراکسی سیستمی» و «تنظیم پراکسی تلگرام» هستند. «تنظیم پراکسی سیستمی» پراکسی HTTP و HTTPS ویندوز را روی نشانی HTTP محلی می‌گذارد و نشانی‌های محلی را استثنا می‌کند تا مرورگرها و برنامه‌هایی که از تنظیمات سیستم استفاده می‌کنند از تونل بگذرند؛ وقتی تنظیم است، دکمه «بازگردانی پراکسی سیستمی» می‌شود. با «اتصال» خودکار تنظیم می‌شود و با «قطع اتصال» یا خروج از برنامه، تنظیمات قبلی ویندوز برمی‌گردد.",
+                    "«تنظیم پراکسی تلگرام» اول تأیید می‌گیرد، بعد تلگرام دسکتاپ را با لینک استاندارد پراکسی برای 127.0.0.1 و پورت ذخیره‌شدهٔ SOCKS5 باز می‌کند و تا وقتی احراز هویت روشن است نام کاربری و رمز را هم می‌دهد تا تلگرام پراکسی را اضافه و فعال کند. رمز در پنجرهٔ تأیید دیده نمی‌شود و اگر نام کاربری یا رمز را ویرایش کرده باشید ولی ذخیره نکرده باشید، برنامه اول از شما می‌خواهد ذخیره کنید تا مقدار قدیمی استفاده نشود.",
+                    "در همان پنجرهٔ تأیید می‌تواند کد QR برای گوشی هم باشد: نشانی شبکهٔ محلی این رایانه و پورت SOCKS5 را دارد تا گوشی روی همان وای‌فای آن را اسکن و پراکسی را اضافه کند. QR فقط وقتی LAN در تنظیمات روشن است دیده می‌شود؛ بدون LAN، پنجره می‌گوید اول آن را روشن کنید. QR فقط در همان پنجره دیده می‌شود و هیچ‌وقت ذخیره یا لاگ نمی‌شود.",
                 } },
             new Topic { Id = "stats", Title = "کارت‌های آمار اتصال",
                 Body = new[]
                 {
-                    "دانلود و آپلود — سرعت زنده روی سیم، همان‌طور که واقعاً از تونل رد می‌شود.",
-                    "تأخیر — زمان رفت‌وبرگشت تا سرور است که از داخل تونل اندازه‌گیری می‌شود. کمتر بهتر است؛ زیر ۲۰۰ میلی‌ثانیه سریع حس می‌شود.",
+                    "دانلود و آپلود — سرعت زندهٔ تونل در همین لحظه است.",
+                    "تأخیر — زمان رفت‌وبرگشت تا سرور از داخل تونل است. کمتر بهتر است؛ زیر ۲۰۰ میلی‌ثانیه سریع حس می‌شود.",
                     "ریزالورهای فعال — چند ریزالور در حال حاضر ترافیک را حمل می‌کنند. خراب‌ها خودکار جایگزین می‌شوند و نیازی به اسکن دوباره نیست.",
-                    "کیفیت اتصال — امتیازی از ۰ تا ۱۰۰ بر اساس سلامت مسیرها، تأخیر و لاس. کارت همان امتیاز را با پنج نوار نشان می‌دهد: هرچه نوار روشن بیشتر، اتصال بهتر.",
+                    "کیفیت اتصال — پنج نوار بر اساس سلامت مسیرها، تأخیر و لاس است؛ نوار روشن بیشتر یعنی اتصال بهتر. وقتی قطع هستید یا در حال اتصال و احراز هویت، کارت مثل بقیهٔ کارت‌ها «—» نشان می‌دهد و نوارها فقط وقتی پراکسی آماده شد دیده می‌شوند.",
                     "مجموع نشست — این نشست چقدر داده جابه‌جا کرده است، ارسال و دریافت با هم. با قطع و وصل دوباره صفر نمی‌شود.",
                     "زمان اتصال — نشست فعلی چقدر وصل بوده است. با هر بار وصل شدن دوباره از اول شروع می‌شود.",
                     "استریم‌ها — تونل در حال حاضر چند استریم را حمل می‌کند. استریم بیشتر معمولاً یعنی برنامه یا دانلود فعال بیشتر.",
-                    "امروز و این ماه — تونل امروز چقدر داده جابه‌جا کرده است؛ شمارندهٔ امروز نیمه‌شب صفر می‌شود و مجموع همین ماه هم کنارش نشان داده می‌شود.",
+                    "مصرف امروز و این ماه — تونل امروز و در این ماه چقدر داده جابه‌جا کرده است. شمارندهٔ امروز نیمه‌شب صفر می‌شود.",
                 } },
             new Topic { Id = "add", Title = "افزودن سرور",
                 Body = new[]
                 {
-                    "آنبار هیچ سرور آماده‌ای ندارد؛ برای اتصال باید سرور خودتان را داشته باشید — همان سروری که با unbar-server روی سرور مجازی‌تان نصب کرده‌اید.",
-                    "از صفحهٔ «سرورها» و دکمهٔ «افزودن» دو راه دارید: «ورودی تنظیمات» برای چسباندن لینک unbar://‎ یا کانفیگ JSON، و «اشتراک» برای افزودن لینک اشتراک.",
-                    "می‌توانید چند اشتراک اضافه کنید؛ هر کدام در صفحهٔ سرورها با تازه‌سازی، ویرایش و حذف خودش فهرست می‌شود و فقط لینک‌های HTTPS پذیرفته می‌شوند.",
-                    "قبل از تأیید هر سرور تازه، مشخصات و «اثر انگشت کلید» را بررسی کنید. سرور تازه هرگز خودکار فعال نمی‌شود؛ انتخابش همیشه با شماست.",
-                    "افزودن دستی: نام سرور، zone و کلید عمومی سرور را وارد کنید. بدون سرور نمی‌توانید وصل شوید. نکته: دامنهٔ تونل (zone) را کوتاه بگیرید — هر کوئری DNS نام zone را با خودش می‌برد، پس نام کوتاه‌تر یعنی جای بیشتر برای داده در هر کوئری.",
-                    "ایمپورت: به‌جای وارد کردن دستی، لینک unbar://‎ یا کانفیگ JSON را بچسبانید؛ پنجرهٔ تأیید نام سرور، zone و اثر انگشت کلید را نشان می‌دهد — آن‌ها را بررسی کنید و بعد تأیید کنید. سرور اضافه می‌شود ولی هرگز خودکار فعال نمی‌شود: خودتان انتخابش کنید. نسخهٔ ویندوز اسکن QR ندارد؛ ورودی و خروجی فقط با لینک است.",
+                    "آنبار هیچ سرور آماده‌ای ندارد. برای اتصال باید سرور خودتان را داشته باشید؛ همان سروری که با unbar-server روی سرور مجازی‌تان نصب کرده‌اید.",
+                    "در صفحهٔ «سرورها» دکمهٔ «افزودن» را بزنید. پنجره‌ای با دو حالت باز می‌شود: «ورودی تنظیمات» و «اشتراک» و هر حالت فیلد و دکمهٔ «چسباندن» خودش را دارد. در نسخهٔ ویندوز برای افزودن سرور اسکن QR وجود ندارد.",
+                    "«ورودی تنظیمات» لینک unbar://‎ یا کانفیگ JSON می‌گیرد. پیش از ذخیرهٔ هر چیز، پنجرهٔ تأیید نام سرور، زون و اثر انگشت SHA-256 کلیدش را نشان می‌دهد؛ آن‌ها را بررسی کنید و بعد تأیید کنید. سرور اضافه می‌شود ولی هرگز خودکار فعال نمی‌شود؛ انتخابش همیشه با شماست.",
+                    "«اشتراک» لینک اشتراک HTTPS می‌گیرد. می‌توانید چند اشتراک اضافه کنید و هر کدام سرورهای خودش را نگه می‌دارد. افزودن دوبارهٔ همان لینک، اشتراک موجود را تازه می‌کند و نسخهٔ تکراری نمی‌سازد.",
+                    "نکته: دامنهٔ تونل (زون) را کوتاه بگیرید؛ هر کوئری DNS نام زون را با خودش می‌برد، پس نام کوتاه‌تر یعنی جای بیشتر برای داده در هر کوئری.",
+                    "سروری که زون و کلید عمومی‌اش از قبل در فهرست شما باشد به‌عنوان تکراری رد می‌شود تا یک سرور دوبار نیاید.",
                 } },
-            new Topic { Id = "servers", Title = "کارت‌های سرور: انتخاب، تست و مدیریت",
+            new Topic { Id = "servers", Title = "سرورها: اشتراک‌ها، تست و مدیریت",
                 Body = new[]
                 {
-                    "روی کارت هر سرور نام، برچسب کد کشور، zone، تأخیر آخرین تست و وضعیت سلامتش دیده می‌شود و اگر از اشتراک آمده باشد برچسب «اشتراک» دارد. روی بدنهٔ کارت بزنید تا انتخاب شود؛ اتصال روی همان سرور برقرار می‌شود.",
-                    "دکمهٔ تست روی هر کارت سرعت پاسخ همان سرور را می‌سنجد و «تست همه» بالای صفحه همهٔ سرورها را می‌سنجد. بالای صفحه دو کلید تازهٔ ۱٫۰٫۵ هم هست: «سریع‌ترین» (پیش‌فرض خاموش) در هر اتصال سرورها را می‌سنجد و سریع‌ترین را به کار می‌برد و روشن‌کردنش همان لحظه هم یک بار سریع‌ترین را انتخاب می‌کند؛ «تعویض خودکار» (پیش‌فرض روشن) اگر سرور متصل حدود ۴۵ ثانیه هیچ جواب امضاشده‌ای نفرستد، دوباره وصل می‌شود یا به سریع‌ترین سرور سالم دیگر می‌رود و سرور ازکارافتاده مدتی کنار گذاشته می‌شود — به دو سرور یا بیشتر نیاز دارد.",
-                    "دکمهٔ ویرایش نام، zone و کلید عمومی را تغییر می‌دهد. دکمهٔ حذف سرور را برای همیشه پاک می‌کند و قابل برگشت نیست.",
-                    "دکمهٔ خروجی، کانفیگ سرور را به‌صورت یک لینک unbar://‎ می‌دهد تا کپی کنید و جای دیگری وارد کنید؛ رمز پروکسی محلی هرگز در خروجی نمی‌آید. در نسخهٔ ویندوز خروجی QR وجود ندارد.",
-                    "اشتراک‌ها از دکمهٔ «افزودن» اضافه و بالای کارت‌های سرور فهرست می‌شوند و هر کدام تازه‌سازی، ویرایش و حذف خودش را دارد؛ فقط لینک‌های HTTPS پذیرفته می‌شوند. تازه‌سازی هر اشتراک فقط سرورهای خودش را جایگزین می‌کند و سرورهای دستی و اشتراک‌های دیگر دست نمی‌خورند. گزینهٔ «به‌روزرسانی خودکار هنگام باز شدن برنامه» هم در کارت اشتراک است.",
+                    "روی کارت هر سرور نام، برچسب کد کشور، زون، تأخیر آخرین تست و وضعیت سلامتش دیده می‌شود و اگر از اشتراک آمده باشد برچسب «اشتراک» دارد. روی کارت بزنید تا همان سرور برای اتصال بعدی انتخاب شود.",
+                    "«تست» روی هر کارت همان سرور را از راه یک تونل آزمایشی می‌سنجد و «تست همه» بالای صفحه همهٔ سرورها را می‌سنجد. «سریع‌ترین» (پیش‌فرض خاموش) در هر اتصال سرورها را می‌سنجد و سریع‌ترین را به کار می‌برد؛ روشن‌کردنش همان لحظه هم یک بار سریع‌ترین را انتخاب می‌کند. «تعویض خودکار» (پیش‌فرض روشن) اگر سرور متصل حدود ۴۵ ثانیه هیچ جواب امضاشده‌ای نفرستد، به سریع‌ترین سرور سالم دیگر می‌رود؛ به دو سرور یا بیشتر نیاز دارد و سرور ازکارافتاده مدتی کنار گذاشته می‌شود.",
+                    "«ویرایش» نام، زون و کلید عمومی سرور را با همان بررسی‌های افزودن تغییر می‌دهد. «خروجی» کانفیگ را به‌صورت لینک unbar://‎ می‌دهد تا کپی کنید و جای دیگری وارد کنید؛ رمز پراکسی محلی هرگز در خروجی نمی‌آید و خروجی QR هم وجود ندارد. «حذف» بعد از تأیید، سرور را برای همیشه پاک می‌کند و قابل برگشت نیست.",
+                    "اشتراک‌ها بالای کارت‌های سرور فهرست می‌شوند و هر کدام زمان آخرین به‌روزرسانی، تعداد سرورها، «تازه‌سازی»، «ویرایش» و «حذف» خودش را دارد. تازه‌سازی فقط سرورهای همان اشتراک را جایگزین می‌کند؛ سرورهای دستی و اشتراک‌های دیگر دست نمی‌خورند. ویرایش اشتراک، پنجرهٔ افزودن را مستقیم در حالت «اشتراک» باز می‌کند و تغییر لینک به لینک اشتراک دیگر رد می‌شود.",
+                    "«به‌روزرسانی خودکار هنگام باز شدن برنامه» هنگام شروع آنبار همهٔ اشتراک‌ها را تازه می‌کند. تازه‌سازی هنگام اتصال هم کار می‌کند: فهرست اول از راه تونل گرفته می‌شود و فقط اگر نشد مستقیم؛ وقتی قطع هستید، مستقیم از راه HTTPS گرفته می‌شود. فقط لینک‌های HTTPS پذیرفته می‌شوند.",
+                    "اگر سروری که به آن وصل هستید بعد از تازه‌سازی هنوز در فهرست باشد، اتصال دست نمی‌خورد. اگر از اشتراک حذف شده باشد، آنبار اول قطع می‌شود و بعد فهرست را جایگزین می‌کند تا تونل بی‌صدا نشکند. حذف اشتراک سرور متصل هم اول اتصال را قطع می‌کند.",
                 } },
             new Topic { Id = "setup-server", Title = "راه‌اندازی سرور و بات تلگرام",
                 Body = new[]
@@ -254,109 +295,128 @@ namespace UnbarWindows.Pages
                     "link:https://github.com/viahamed/unbar-server",
                     "link:https://t.me/UnbarServerBot",
                 } },
-            new Topic { Id = "connect", Title = "اتصال و تنظیم پروکسی در برنامه‌ها",
+            new Topic { Id = "connect", Title = "اتصال و تنظیم پراکسی در برنامه‌ها",
                 Body = new[]
                 {
-                    "در صفحهٔ «خانه» سرور را انتخاب کنید و «اتصال» را بزنید. وقتی نوار وضعیت آبی شد و برچسب «پروکسی آماده» آمد، تونل برقرار است و IP خروجی سرور نمایش داده می‌شود. نسخهٔ ویندوز «محافظت‌شده» نشان نمی‌دهد، چون حالت VPN ندارد: فقط برنامه‌هایی که پروکسی در آن‌ها تنظیم شده از تونل می‌گذرند. هنگام اتصال هم هیچ ترافیک مستقیمی بیرون نمی‌رود.",
-                    "نسخهٔ ویندوز حالت VPN ندارد: یک پروکسی SOCKS5 محلی می‌سازد (پیش‌فرض 127.0.0.1:1080) و فقط ترافیک برنامه‌هایی از تونل می‌گذرد که این پروکسی در آن‌ها تنظیم شده باشد. دکمهٔ «کپی» کنار نشانی پروکسی، لینک کامل را با نام کاربری و رمز داخل خودش برایتان کپی می‌کند.",
-                    "کنار SOCKS، یک پروکسی HTTP هم روی 127.0.0.1:8080 هست (هر دو پورت قابل تغییرند) که با همان نام کاربری و رمز SOCKS کار می‌کند؛ این نام کاربری و رمز هنگام نصب به‌صورت تصادفی ساخته شده‌اند و روی هر دستگاه متفاوت‌اند، ولی می‌توانید در کارت پروکسی صفحهٔ خانه یا در تنظیمات عوضشان کنید و ذخیره کنید.",
-                    "با زدن «اتصال»، پروکسی HTTP و HTTPS ویندوز خودکار روی 127.0.0.1:8080 گذاشته می‌شود و شبکهٔ محلی استثنا می‌شود تا مرورگرها و بیشتر برنامه‌ها از تونل استفاده کنند. دکمهٔ «تنظیم پروکسی سیستمی» زیر کارت پروکسی محلی در صفحهٔ خانه هم همین کار را دستی انجام می‌دهد و وقتی پروکسی سیستمی تنظیم است، به «بازگردانی پروکسی سیستمی» تبدیل می‌شود. با «قطع اتصال»، خروج از برنامه یا کرش، تنظیمات قبلی پروکسی ویندوز خودکار برمی‌گردد تا اینترنت‌تان قطع نماند.",
-                    "بستن پنجره با دکمهٔ × برنامه را نمی‌بندد: پنجره به سینی سیستم (کنار ساعت) می‌رود و پروکسی روشن می‌ماند. خروج کامل فقط از منوی راست‌کلیک آیکون Ub در سینی سیستم است.",
+                    "سرور را انتخاب کنید و در خانه «اتصال» را بزنید. وقتی برچسب «پراکسی آماده» آمد، تونل برقرار است و پراکسی‌های محلی SOCKS5 و HTTP جواب می‌دهند. نسخهٔ ویندوز هیچ‌وقت «محافظت‌شده» نمی‌گوید، چون حالت VPN و kill switch ندارد: فقط برنامه‌هایی که پراکسی در آن‌ها تنظیم شده از تونل می‌گذرند و برنامه‌هایی که پراکسی را نادیده می‌گیرند مستقیم وصل می‌شوند.",
+                    "ساده‌ترین راه برای بیشتر برنامه‌ها پراکسی سیستمی است: با «اتصال» پراکسی HTTP و HTTPS ویندوز خودکار تنظیم می‌شود و شبکهٔ محلی استثنا می‌شود؛ با «قطع اتصال»، خروج از برنامه یا کرش، تنظیمات قبلی ویندوز برمی‌گردد تا اینترنت‌تان قطع نماند. بعضی برنامه‌ها پراکسی سیستمی را نادیده می‌گیرند؛ برای آن‌ها نشانی SOCKS5 یعنی 127.0.0.1 و پورت 1080 (یا پورت ذخیره‌شدهٔ خودتان) را در خود برنامه وارد کنید و تا وقتی احراز هویت روشن است نام کاربری و رمز را هم بدهید.",
                     "فایرفاکس: از Settings به General و بخش Network Settings بروید، Settings را بزنید و Manual proxy configuration را انتخاب کنید؛ در SOCKS Host بنویسید 127.0.0.1 و پورت 1080، گزینهٔ SOCKS v5 و «Proxy DNS when using SOCKS v5» را فعال کنید تا DNS هم از تونل بگذرد.",
-                    "کروم و اج تنظیم SOCKS جداگانه ندارند؛ آن‌ها را با این پرچم اجرا کنید یا از یک افزونهٔ مدیریت پروکسی استفاده کنید:",
+                    "کروم و اج تنظیم SOCKS جداگانه ندارند؛ از پراکسی سیستمی استفاده می‌کنند، یا می‌توانید آن‌ها را با این پرچم اجرا کنید یا از یک افزونهٔ مدیریت پراکسی استفاده کنید:",
                     "code:--proxy-server=socks5://127.0.0.1:1080",
-                    "تلگرام دسکتاپ و خیلی از برنامه‌ها در تنظیمات اتصالشان SOCKS5 می‌گیرند؛ همان نشانی 127.0.0.1 و پورت 1080 را وارد کنید.",
+                    "تلگرام دسکتاپ: از دکمهٔ «تنظیم پراکسی تلگرام» در خانه استفاده کنید، یا نشانی و پورت SOCKS5 را خودتان در تنظیمات اتصال تلگرام وارد کنید.",
+                    "بستن پنجره با دکمهٔ × برنامه را نمی‌بندد: پنجره به سینی سیستم کنار ساعت می‌رود و پراکسی روشن می‌ماند. خروج کامل فقط از منوی راست‌کلیک آیکن Ub در سینی سیستم است.",
                 } },
             new Topic { Id = "scan", Title = "اسکن ریزالورها",
                 Body = new[]
                 {
-                    "تونل DNS از ریزالورهای عمومی شبکه می‌گذرد و کیفیت اتصال به آن‌ها بستگی دارد. اسکن در سه مرحله — غربال DNS و RTT، هندشیک Soar و ذخیرهٔ مسیرهای تأییدشده — سالم‌ترین ریزالورها را برای شبکهٔ فعلی‌تان پیدا می‌کند.",
-                    "هر وقت شبکه عوض شد (وای‌فای یا اینترنت تازه) یا اتصال کند شد، از کارت «اسکن ریزالورها» در صفحهٔ خانه یک اسکن تازه بگیرید. برنامه ریزالورهای سالم هر شبکه را جدا به خاطر می‌سپارد.",
-                    "حالت پیش‌فرض، فهرست داخلی ۲٬۴۶۲ ریزالور است. در تنظیمات می‌توانید فهرست دلخواه بدهید یا فایل IP وارد کنید و انتخاب کنید اسکن فقط روی UDP باشد یا UDP+TCP.",
-                    "«اسکن روی» در تنظیمات نوع انتقال را تعیین می‌کند: UDP (پیش‌فرض) یا UDP + TCP که ریزالورهایی را هم نگه می‌دارد که فقط از راه TCP/53 جواب می‌دهند — اسکن طولانی‌تر می‌شود. کنار هر ریزالور ذخیره‌شده برچسب انتقالی که با آن تأیید شده دیده می‌شود: UDP، TCP یا UDP·TCP؛ هر ریزالور فقط یک بار فهرست می‌شود، حتی اگر هر دو مسیر را داشته باشد.",
-                    "در حالت سفارشی و «وارد کردن»، کارت اسکن نشان می‌دهد لیست شما چند ریزالور می‌دهد. ریزالورهای فعال هم خودکار مدیریت می‌شوند: آن‌هایی که از کار بیفتند جایگزین می‌شوند و نیازی به اسکن دوباره نیست.",
-                    "ریزالورهای سالم قابل کپی‌اند، مثل اندروید: بعد از کامل‌شدن اسکن، فهرست ریزالورهای سالم زیر کارت اسکن می‌آید؛ روی هر ریزالور یا دکمهٔ کپی کنارش بزنید تا همان یکی به‌صورت کامل (IP:53) کپی شود و دکمهٔ «کپی همه» همهٔ ریزالورهای سالم را یکجا (هر کدام در یک خط) کپی می‌کند. همین فهرست در تنظیمات، در «ریزالورهای ذخیره‌شدهٔ این شبکه» هم هست.",
+                    "تونل DNS از ریزالورهای عمومی شبکه می‌گذرد و کیفیت اتصال به آن‌ها بستگی دارد. اسکن در سه مرحله — غربال DNS و RTT، هندشیک Soar و رتبه‌بندی و ذخیرهٔ مسیرهای تأییدشده — سالم‌ترین ریزالورها را برای شبکهٔ فعلی‌تان پیدا می‌کند. می‌توانید مکث، ادامه یا توقفش کنید؛ نتایج پیداشده تا آن لحظه نگه داشته می‌شوند.",
+                    "هر وقت شبکه عوض شد (وای‌فای یا اینترنت تازه) یا اتصال کند شد، از کارت «ریزالورها» در خانه اسکن تازه بگیرید. اسکن چه وصل باشید چه قطع کار می‌کند و برای تأیید ریزالورها از کانفیگ سرور انتخاب‌شده استفاده می‌کند، پس اول باید یک سرور انتخاب شده باشد.",
+                    "چیپ‌های روی کارت اسکن نوع انتقال را تعیین می‌کنند: UDP، یا UDP + TCP که ریزالورهایی را هم نگه می‌دارد که فقط از راه TCP/53 جواب می‌دهند؛ آن اسکن طولانی‌تر می‌شود. چیپ انتخاب‌شده با رنگش مشخص است. کنار هر ریزالور ذخیره‌شده برچسب انتقالی که با آن تأیید شده دیده می‌شود — UDP، TCP یا UDP·TCP — و هر ریزالور فقط یک بار فهرست می‌شود، حتی اگر هر دو مسیر را داشته باشد.",
+                    "برنامه ریزالورهای سالم را برای هر شبکه و هر فهرست جدا به خاطر می‌سپارد، پس اتصال دوباره روی شبکهٔ آشنا از ریزالورهایی شروع می‌شود که همان‌جا کار کرده‌اند. ریزالورهای فعال خودکار مدیریت می‌شوند: آن‌هایی که از کار بیفتند جایگزین می‌شوند.",
+                    "بعد از اسکن، ریزالورهای سالم زیر کارت فهرست می‌شوند. روی هر ریزالور بزنید تا به‌صورت کامل (IP:53) کپی شود و «کپی همه» همهٔ ریزالورهای سالم را یکجا، هر کدام در یک خط، کپی می‌کند. همین فهرست در تنظیمات، در ریزالورهای ذخیره‌شدهٔ این شبکه هم هست.",
                 } },
-            new Topic { Id = "set-proxy", Title = "تنظیمات: پروکسی محلی",
+            new Topic { Id = "set-proxy", Title = "تنظیمات: پراکسی محلی، LAN و عمومی",
                 Body = new[]
                 {
-                    "پورت SOCKS و پورت HTTP همان پورت‌های کارت پروکسی صفحهٔ خانه‌اند و از هر دو جا قابل تغییرند؛ تغییر از اتصال بعدی اعمال می‌شود.",
-                    "نام کاربری و رمز پروکسی اینجا هم قابل ویرایش است: هنگام نصب به‌صورت تصادفی ساخته شده‌اند، روی هر دستگاه متفاوت‌اند، با DPAPI نگه داشته می‌شوند و هرگز در خروجی تنظیمات نمی‌آیند. خالی هم ذخیره نمی‌شوند.",
-                    "«اجازهٔ اتصال از شبکهٔ محلی (LAN)» پیش‌فرض خاموش است؛ روشن باشد، دستگاه‌های دیگر شبکهٔ شما هم می‌توانند از پروکسی استفاده کنند.",
-                    "«اجرا هنگام ورود به ویندوز» هنگام ورود شما به ویندوز آنبار را باز می‌کند. اتصال و پراکسی خودکار شروع نمی‌شوند و وصل‌شدن همچنان با خودتان است.",
+                    "بخش «پراکسی محلی» تنها جای تغییر پورت‌هاست: پورت SOCKS5 و پورت HTTP در یک خط کنار هم‌اند و برچسب هر کدام سمت چپ فیلدش است. تغییر از اتصال بعدی اعمال می‌شود و خانه نشانی‌های تازه را نشان می‌دهد.",
+                    "نام کاربری و رمز پراکسی اینجا هم قابل ویرایش است و دکمهٔ «نمایش» کنار «ذخیره» هست. با DPAPI نگه داشته می‌شوند، هرگز در خروجی تنظیمات نمی‌آیند و تا وقتی احراز هویت روشن است خالی ذخیره نمی‌شوند.",
+                    "«برای پراکسی نام کاربری و رمز لازم باشد» احراز هویت را روشن و خاموش می‌کند. خاموش‌کردنش فیلدهای نام کاربری و رمز را خاکستری می‌کند و برنامه‌ها از اتصال بعدی بدون رمز از پراکسی استفاده می‌کنند؛ رمز ذخیره‌شده می‌ماند تا با روشن‌کردن دوباره برگردد.",
+                    "«اجازهٔ اتصال از شبکهٔ محلی (LAN)» پیش‌فرض خاموش است. وقتی روشن باشد، دستگاه‌های دیگر شبکه‌تان هم می‌توانند از پراکسی این رایانه استفاده کنند: تنظیمات نشانی شبکهٔ محلی رایانه، نام کارت شبکه و نشانی کامل SOCKS5 و HTTP را نشان می‌دهد و دکمهٔ کپی برای نشانی دارد. اگر چند کارت شبکه نشانی داشته باشند، همه فهرست می‌شوند. اگر گوشی وصل نشد، آنبار را در فایروال ویندوز برای شبکه‌های خصوصی مجاز کنید.",
+                    "LAN با احراز هویت خاموش مجاز است، ولی آن‌وقت هر کسی در شبکهٔ محلی شما بدون رمز می‌تواند از پراکسی استفاده کند؛ برنامه در این حالت در تنظیمات و خانه هشدار روشنی نشان می‌دهد. وقتی لازمش ندارید، احراز هویت را روشن یا LAN را خاموش کنید.",
+                    "در بخش جداگانهٔ «عمومی»، «اجرا هنگام ورود به ویندوز» هنگام ورود شما به ویندوز آنبار را باز می‌کند. اتصال و پراکسی خودکار شروع نمی‌شوند و وصل‌شدن همچنان با خودتان است. کلید همیشه وضعیت واقعی ویندوز را نشان می‌دهد و حذف نصب آن را پاک می‌کند.",
                 } },
             new Topic { Id = "set-conn", Title = "تنظیمات: اتصال",
                 Body = new[]
                 {
-                    "حالت TCP — برای هر ریزالور، کنار UDP یک مسیر TCP/53 هم اضافه می‌کند. وقتی UDP مسدود است کمک می‌کند، ولی منابع بیشتری مصرف می‌کند. در حالت خاموش، TCP فقط جایی به کار می‌رود که UDP جواب ندهد. از اتصال بعدی اعمال می‌شود.",
-                    "اندازهٔ پاسخ DNS — حداکثر حجم هر پاسخ DNS است (پیش‌فرض خودکار). خودکار تا ۱۲۳۲ بایت را امتحان می‌کند و بهترین مقدار را انتخاب می‌کند؛ گزینه‌های دستی ۵۱۲، ۷۵۲ و ۹۹۲ سقف را پایین‌تر می‌گذارند (تونل با پله‌های ۴۸ بایتی کار می‌کند). وقتی روی «خودکار» است و وصل هستید، زیر گزینه‌ها نوشته می‌شود خودکار همین الآن چند بایت استفاده می‌کند. فقط در صورت مشکل آن را تغییر دهید؛ تغییر با اتصال بعدی اعمال می‌شود.",
-                    "MTU تونل — اندازهٔ هر بستهٔ تونل است؛ «خودکار» کارت شبکه را اندازه می‌گیرد و مقداری را که تنظیم کرده زیر گزینه‌ها نشان می‌دهد؛ برای بیشتر شبکه‌ها بهترین است. «تست شبکه» هم در همین بخش است و برای شبکهٔ فعلی‌تان بهترین حالت TCP و اندازهٔ جواب را پیشنهاد می‌دهد.",
-                    "پاسخ‌های جستجوی DNS در حافظه نگه داشته می‌شوند؛ اگر تونل لحظه‌ای قطع شود، نام‌هایی که در یک روز گذشته پیدا شده‌اند همچنان جواب می‌گیرند تا برنامه‌ها از کار نیفتند.",
+                    "«حالت TCP» برای هر ریزالور، کنار UDP یک مسیر TCP/53 هم اضافه می‌کند. وقتی UDP محدود یا مسدود است کمک می‌کند، ولی منابع بیشتری مصرف می‌کند. در حالت خاموش، TCP فقط جایی به کار می‌رود که UDP هیچ‌وقت جواب ندهد. از اتصال بعدی اعمال می‌شود.",
+                    "«اندازهٔ پاسخ DNS» حداکثر حجم هر پاسخ DNS است؛ پیش‌فرض «خودکار» است و بهترین مقدار را امتحان می‌کند. وقتی «خودکار» انتخاب شده، زیر چیپ‌ها مقدار اندازه‌گیری‌شده به بایت نوشته می‌شود — بعد از اتصال، یا یادداشتی که می‌گوید بعد از اتصال اندازه‌گیری می‌شود. گزینه‌های دستی ۵۱۲، ۷۵۲ و ۹۹۲ سقف را پایین‌تر می‌گذارند. فقط در صورت مشکل آن را تغییر دهید؛ تغییر از اتصال بعدی اعمال می‌شود.",
+                    "«MTU تونل» اندازهٔ هر بستهٔ تونل است. «خودکار» کارت شبکه را اندازه می‌گیرد و مقداری را که تنظیم کرده زیر چیپ‌ها نشان می‌دهد، حتی وقتی قطع هستید؛ برای بیشتر شبکه‌ها بهترین است. گزینه‌های دستی ۱۲۸۰، ۱۴۰۰ و ۱۵۰۰ هستند.",
+                    "«تست شبکه» هم در همین بخش است و برای شبکهٔ فعلی‌تان بهترین حالت TCP و اندازهٔ جواب را پیشنهاد می‌دهد. پاسخ‌های جستجوی DNS در حافظه نگه داشته می‌شوند؛ اگر تونل لحظه‌ای قطع شود، نام‌هایی که تازه پیدا شده‌اند همچنان جواب می‌گیرند تا برنامه‌ها از کار نیفتند.",
                 } },
             new Topic { Id = "set-res", Title = "تنظیمات: ریزالورها",
                 Body = new[]
                 {
-                    "ریزالورها سرورهای DNS هستند که تونل از آن‌ها استفاده می‌کند. حالت «داخلی» از لیست داخلی ریزالورهای ایرانی استفاده می‌کند؛ در حالت «سفارشی» فقط ریزالورهایی که خودتان وارد کرده‌اید به کار می‌روند؛ حالت «وارد کردن» فقط از لیستی استفاده می‌کند که از یک فایل ‎.txt‎ بارگذاری شده است (آی‌پی تکی و رنج، مثل ‎0.0.0.0/24‎؛ خودکار تمیز و مرتب می‌شود).",
-                    "حالت داخلی ریزالورهای سالم را برای هر شبکه جداگانه به خاطر می‌سپارد، پس اتصال دوباره روی شبکهٔ آشنا از ریزالورهایی شروع می‌شود که همان‌جا کار کرده‌اند. در ۱٫۰٫۵ هر فهرست — داخلی، سفارشی و واردشده — مجموعهٔ تأییدشدهٔ خودش را نگه می‌دارد و در همان جعبهٔ «ریزالورهای ذخیره‌شده» نشان داده می‌شود؛ اسکن UDP+TCP ریزالورهایی را که روی هر دو جواب دادند روی TCP هم بررسی می‌کند.",
-                    "فهرست «ریزالورهای ذخیره‌شده برای این شبکه» ریزالورهای تأییدشدهٔ شبکهٔ فعلی را با برچسب انتقالشان (UDP، TCP یا UDP·TCP) و زمان پاسخ نشان می‌دهد. دکمهٔ اسکن این بخش هم همان اسکن سه‌مرحله‌ای کارت صفحهٔ خانه را همان‌جا اجرا می‌کند. روی هر ریزالور بزنید تا به‌صورت کامل (IP:53) کپی شود و با دکمهٔ «کپی همه» کل فهرست یکجا در کلیپ‌بورد می‌رود — همان‌طور که در اندروید است.",
+                    "ریزالورها سرورهای DNS هستند که تونل از آن‌ها استفاده می‌کند. حالت «داخلی» از فهرست داخلی استفاده می‌کند؛ در حالت «سفارشی» فقط ریزالورهایی که خودتان وارد کرده‌اید به کار می‌روند؛ حالت «وارد کردن» فقط از فهرستی استفاده می‌کند که از یک فایل ‎.txt‎ بارگذاری شده است، با آی‌پی تکی و رنج‌هایی مثل ‎0.0.0.0/24‎ که خودکار تمیز و مرتب می‌شوند.",
+                    "هر فهرست — داخلی، سفارشی و واردشده — مجموعهٔ تأییدشدهٔ خودش را برای هر شبکه نگه می‌دارد، پس عوض‌کردن فهرست، ریزالورهای ذخیره‌شدهٔ آن‌ها را با هم قاطی نمی‌کند. فهرست ذخیره‌شده هر ریزالور تأییدشده را با برچسب انتقالش (UDP، TCP یا UDP·TCP) و زمان پاسخ نشان می‌دهد.",
+                    "دکمهٔ اسکن این بخش همان اسکن سه‌مرحله‌ای کارت خانه را با همان انتخاب UDP یا UDP + TCP اجرا می‌کند. روی هر ریزالور ذخیره‌شده بزنید تا به‌صورت کامل (IP:53) کپی شود و «کپی همه» کل فهرست را کپی می‌کند.",
                 } },
             new Topic { Id = "set-routing", Title = "تنظیمات: مسیریابی و پهنای باند",
                 Body = new[]
                 {
-                    "عبور مستقیم ایران (سایت‌ها و IPهای ایران) — به‌طور پیش‌فرض خاموش است. دامنه‌ها و IPهای ایرانی و سایت‌های ایرانی بیرون از ‎.ir‎ را مستقیم وصل می‌کند و از تونل رد نمی‌کند تا سایت‌های داخلی سریع‌تر باز شوند. اگر اتصال مستقیم در ۵ ثانیه جواب ندهد، به تونل برمی‌گردد. IP واقعی شما برای آن سایت‌ها دیده می‌شود. فهرست‌ها همراه برنامه نیستند: بعد از اولین اتصال از راه تونل دانلود می‌شوند و نسخه و آخرین به‌روزرسانی‌شان در همین بخش دیده می‌شود.",
-                    "لیست عبور سفارشی — دامنه یا IPهایی که می‌خواهید از تونل رد نشوند را اینجا بنویسید؛ هر کدام در یک خط. این‌ها همیشه مستقیم وصل می‌شوند.",
-                    "محدودیت پهنای باند — حداکثر سرعت آپلود و دانلود تونل را بر حسب KB/s محدود می‌کند. صفر یعنی بدون محدودیت.",
+                    "«عبور مستقیم ایران (سایت‌ها و IPهای ایران)» پیش‌فرض خاموش است. دامنه‌ها و IPهای ایرانی و سایت‌های ایرانی بیرون از ‎.ir‎ را مستقیم وصل می‌کند و از تونل رد نمی‌کند تا سایت‌های داخلی سریع‌تر باز شوند. اگر اتصال مستقیم در ۵ ثانیه جواب ندهد، به تونل برمی‌گردد. IP واقعی شما برای آن سایت‌ها دیده می‌شود، پس اگر این برایتان مهم است خاموش نگهش دارید.",
+                    "فهرست‌های جغرافیایی همراه برنامه نیستند: بعد از اولین اتصال از راه تونل دانلود می‌شوند و این بخش نسخه و آخرین به‌روزرسانی‌شان را با دکمهٔ به‌روزرسانی نشان می‌دهد. صفحهٔ جزئیات عبور جغرافیایی نسخهٔ فهرست‌ها، شمارش‌ها و وضعیت به‌روزرسانی را نشان می‌دهد.",
+                    "«فهرست عبور سفارشی» دامنه‌ها یا IPهایی را نگه می‌دارد که می‌خواهید از تونل رد نشوند؛ هر کدام در یک خط. این‌ها همیشه مستقیم وصل می‌شوند و IP واقعی شما برایشان دیده می‌شود.",
+                    "«محدودیت پهنای باند» حداکثر سرعت آپلود و دانلود تونل را بر حسب KB/s محدود می‌کند. صفر یعنی بدون محدودیت.",
                 } },
-            new Topic { Id = "set-system", Title = "تنظیمات: ظاهر، سیستم و عیب‌یابی",
+            new Topic { Id = "set-system", Title = "تنظیمات: ظاهر، لاگ‌ها و سابقه",
                 Body = new[]
                 {
-                    "زبان — زبان پیش‌فرض، زبان سیستم است: اگر ویندوز فارسی باشد فارسی، وگرنه انگلیسی؛ هر وقت خواستید از همین‌جا عوضش کنید. پوسته هم سه حالت دارد: سیستم، روشن و تیره.",
-                    "«نمایش سرعت در نوار وظیفه» سرعت زندهٔ تونل را کنار ساعت ویندوز نشان می‌دهد.",
-                    "لاگ‌های عیب‌یابی — پیش‌فرض روشن‌اند و اندازه‌شان محدود می‌ماند؛ فقط روی همین دستگاه می‌مانند و هیچ‌وقت آپلود نمی‌شوند؛ رمز، لینک اشتراک و مقصدهای ترافیک هم در آن‌ها ثبت نمی‌شود. صفحهٔ لاگ رویدادهای اتصال، خطاها و هشدارها را با زمان نشان می‌دهد و دکمه‌های کپی، خروجی و پاک‌کردن دارد.",
-                    "عیب‌یابی مسیرها — مسیرهای ریزالوری را که تونل استفاده می‌کند با وضعیت، نوع انتقال (UDP/TCP) و زمان پاسخ نشان می‌دهد. دکمهٔ «کپی برای پشتیبانی» کل گزارش را در کلیپ‌بورد می‌گذارد تا برای پشتیبانی بفرستید؛ روی هر مسیر بزنید تا همان ریزالور به‌صورت کامل (IP:53) کپی شود و «کپی همه» همهٔ ریزالورها را یکجا کپی می‌کند.",
-                    "سابقهٔ اتصال — نشست‌های قبلی روی همین دستگاه، با نام سرور، زمان، مدت و حجم مصرفی.",
-                    "بررسی نسخهٔ جدید — فقط بررسی می‌کند و لینک دانلود می‌دهد؛ برنامه خودش را خودکار به‌روز نمی‌کند.",
+                    "زبان پیش‌فرض از ویندوز پیروی می‌کند — اگر ویندوز فارسی باشد فارسی، وگرنه انگلیسی — و هر وقت خواستید از همین‌جا عوض می‌شود؛ کل رابط، از جمله همین راهنما، با آن عوض می‌شود. پوسته سه حالت دارد: سیستم، روشن و تیره و بلافاصله اعمال می‌شود.",
+                    "«نمایش سرعت در نوار وظیفه» آیکن سینی را عوض نمی‌کند و همان Ub می‌ماند. وقتی روشن است و وصل هستید، با نگه‌داشتن نشانگر روی آیکن سینی، تول‌تیپ وضعیت و سرعت زندهٔ دانلود و آپلود را نشان می‌دهد و هر ثانیه به‌روز می‌شود.",
+                    "لاگ‌های عیب‌یابی پیش‌فرض روشن‌اند و اندازه‌شان محدود می‌ماند تا فایل لاگ بی‌نهایت بزرگ نشود. هر خط زمان و سطح دارد — INFO و WARN و ERROR — و شروع و توقف برنامه و هسته، تغییر وضعیت‌های اتصال، اسکن‌ها، تازه‌سازی اشتراک، تست سرورها، تغییر پراکسی سیستمی و خطاها را پوشش می‌دهد. رمز، توکن، لینک اشتراک، کانفیگ سرور و مقصدهای ترافیک هرگز ثبت نمی‌شوند.",
+                    "صفحهٔ لاگ، لاگ زنده را نشان می‌دهد و بعد از راه‌اندازی دوباره هم می‌ماند. «کپی» آن را در کلیپ‌بورد می‌گذارد، «خروجی گرفتن» در فایل متنی ذخیره‌اش می‌کند و «پاک کردن» اول تأیید می‌گیرد و پیش‌فرض امن «خیر» است. وقتی پشتیبانی خواست، فایل خروجی را بفرستید؛ هیچ رازی در آن نیست.",
+                    "«عیب‌یابی مسیرها» مسیرهای ریزالوری را که تونل استفاده می‌کند با وضعیت، نوع انتقال و زمان پاسخ نشان می‌دهد و «کپی برای پشتیبانی» کل گزارش را در کلیپ‌بورد می‌گذارد.",
+                    "«سابقهٔ اتصال» نشست‌های قبلی روی همین دستگاه را با نام سرور، زمان، مدت و حجم مصرفی فهرست می‌کند و تازه‌ترین نشست‌ها را نگه می‌دارد. حذف سابقه اول تأیید می‌گیرد و پیش‌فرض امن «خیر» است.",
+                    "«بررسی نسخهٔ جدید» فقط بررسی می‌کند و اگر نسخه‌ای باشد لینک دانلود می‌دهد؛ برنامه خودش را خودکار به‌روز نمی‌کند.",
                 } },
             new Topic { Id = "nettest", Title = "تست شبکه",
                 Body = new[]
                 {
-                    "در تنظیمات، زیر بخش «اتصال»، «تست شبکه» قدم‌به‌قدم برای هر ریزالور بررسی می‌کند که روی شبکهٔ فعلی چه چیزی عبور می‌کند: DNS ساده، رسیدن DNS به سرور شما روی UDP و TCP، و یک دست‌دادن واقعی تونل. چه وصل باشید چه نه کار می‌کند و چیزی را تغییر نمی‌دهد.",
-                    "تست، حالت TCP و دقیقاً همان اندازهٔ جوابی را پیشنهاد می‌دهد که تونل به آن رسید (پله‌های ۴۸ بایتی از ۵۱۲ تا ۱۲۳۲؛ مثلاً ۱۰۸۸، و ۱۲۳۲ یعنی «خودکار»)، نه گرد‌شده به ۵۱۲، ۷۵۲ یا ۹۹۲. دکمهٔ «برای این شبکه استفاده کن» آن تنظیمات را فقط برای همان شبکه ذخیره می‌کند و در هر اتصال روی آن شبکه به کار می‌برد (حداکثر ۱۶ شبکه)؛ با «فراموش کن» حذف می‌شود و شبکه‌های دیگر تنظیمات عمومی خودشان را نگه می‌دارند.",
+                    "در تنظیمات، زیر بخش «اتصال»، «تست شبکه» قدم‌به‌قدم بررسی می‌کند روی شبکهٔ فعلی چه چیزی عبور می‌کند: DNS ساده، رسیدن DNS به سرور شما روی UDP و TCP، و یک دست‌دادن واقعی تونل. چه وصل باشید چه نه کار می‌کند و خودش چیزی را تغییر نمی‌دهد.",
+                    "تست، حالت TCP و دقیقاً همان اندازهٔ جوابی را پیشنهاد می‌دهد که تونل به آن رسید، با پله‌های ۴۸ بایتی از ۵۱۲ تا ۱۲۳۲ که ۱۲۳۲ یعنی «خودکار». دکمهٔ «برای این شبکه استفاده کن» آن تنظیمات را فقط برای همان شبکه ذخیره می‌کند و در هر اتصال روی آن شبکه به کار می‌برد؛ با «فراموش کن» حذف می‌شود و شبکه‌های دیگر تنظیمات عمومی خودشان را نگه می‌دارند.",
                     "گزارش تست فقط نشانی ریزالورها را دارد، نه نشانی یا کلید سرور شما؛ می‌توانید آن را کپی کنید و برای پشتیبانی بفرستید.",
                     "توجه: ترافیک تونل DNS را می‌توان به‌عنوان تونل شناخت؛ آنبار این واقعیت را پنهان نمی‌کند.",
                 } },
             new Topic { Id = "geo", Title = "عبور مستقیم ایران و فایل‌های جغرافیایی",
                 Body = new[]
                 {
-                    "در ۱٫۰٫۵ عبور مستقیم ایران گسترده‌تر شد: رنج‌های IP تازه و فهرست بزرگی از سایت‌های ایرانی بیرون از ‎.ir‎ هم مستقیم وصل می‌شوند. عنوان گزینه حالا «عبور مستقیم ایران (سایت‌ها و IPهای ایران)» است و همچنان به‌صورت پیش‌فرض خاموش است.",
-                    "این فهرست‌ها داخل برنامه نیستند تا برنامه کوچک بماند: پس از اولین اتصال، یک بار از داخل تونل دانلود می‌شوند و بعد فقط وقتی دکمهٔ «به‌روزرسانی فایل‌های جغرافیایی» را در تنظیمات ← مسیریابی بزنید. همان بخش نسخهٔ فهرست‌ها و تاریخ آخرین به‌روزرسانی را نشان می‌دهد و خطای دانلود با پیامی کوتاه و روشن نمایش داده می‌شود.",
+                    "عبور مستقیم ایران سایت‌ها و IPهای ایرانی را مستقیم وصل می‌کند، از جمله فهرست بزرگی از سایت‌های ایرانی بیرون از ‎.ir‎. پیش‌فرض خاموش است و IP واقعی شما برای سایت‌هایی که مستقیم می‌روند دیده می‌شود.",
+                    "این فهرست‌ها داخل برنامه نیستند تا برنامه کوچک بماند: پس از اولین اتصال، یک بار از داخل تونل دانلود می‌شوند و بعد فقط وقتی دکمهٔ «به‌روزرسانی فایل‌های جغرافیایی» را بزنید. تنظیمات ← مسیریابی و صفحهٔ جزئیات عبور جغرافیایی نسخهٔ فهرست‌ها، شمارش‌ها و تاریخ آخرین به‌روزرسانی را نشان می‌دهند و خطای دانلود با پیامی کوتاه و روشن نمایش داده می‌شود.",
                     "وقتی وصل هستید، بررسی به‌روزرسانی و دانلود فهرست‌ها از داخل تونل انجام می‌شوند و اگر ناموفق شوند، بیرون از تونل دوباره امتحان نمی‌شوند.",
+                } },
+            new Topic { Id = "tray", Title = "آیکن سینی، بستن و خروج",
+                Body = new[]
+                {
+                    "بستن پنجره با دکمهٔ × آنبار را نمی‌بندد: پنجره به سینی سیستم کنار ساعت می‌رود و پراکسی روشن می‌ماند. روی آیکن Ub در سینی بزنید تا پنجره برگردد.",
+                    "آیکن سینی وقتی قطع هستید خاکستری است و فقط وقتی پراکسی آماده است رنگی می‌شود، پس رنگش همیشه حقیقت اتصال را می‌گوید. با نگه‌داشتن نشانگر روی آن وضعیت دیده می‌شود و اگر «نمایش سرعت در نوار وظیفه» روشن باشد سرعت زندهٔ دانلود و آپلود هم هست؛ خود آیکن هیچ‌وقت عوض نمی‌شود.",
+                    "منوی راست‌کلیک سینی می‌تواند پنجره را نشان دهد یا پنهان کند، وصل یا قطع کند و خارج شود. «خروج» تنها بستن کامل است: پراکسی را متوقف می‌کند و تنظیمات قبلی پراکسی سیستمی ویندوز را برمی‌گرداند.",
+                    "فقط یک نسخه از آنبار هم‌زمان اجرا می‌شود؛ بازکردن دوباره‌اش همان پنجرهٔ موجود را جلو می‌آورد. اگر نسخهٔ تازه نصب می‌کنید، اول از سینی از آنبار خارج شوید، چون نصب‌کننده از برنامهٔ در حال اجرا می‌خواهد بسته شود.",
+                } },
+            new Topic { Id = "about", Title = "درباره، به‌روزرسانی و حمایت از آنبار",
+                Body = new[]
+                {
+                    "صفحهٔ «درباره» نسخهٔ برنامه، نسخهٔ هستهٔ Soar و لینک‌های وب‌سایت، کانال تلگرام و کد منبع را نشان می‌دهد. همان‌جا روشن نوشته شده که نسخهٔ ویندوز فقط پراکسی است و حالت VPN و kill switch ندارد.",
+                    "«بررسی نسخهٔ جدید» فقط بررسی می‌کند: اگر نسخهٔ تازه‌تری باشد، نسخه و لینک دانلود صفحهٔ انتشار را نشان می‌دهد. هیچ چیزی خودکار دانلود یا نصب نمی‌شود.",
+                    "بخش حمایت، نشانی‌های کمک مالی را با دکمهٔ کپی دارد، برای هر کسی که بخواهد از توسعه حمایت کند. کپی‌کردن نشانی به‌خودی‌خود چیزی نمی‌فرستد.",
+                    "فایل قابل‌حمل و نصب‌کننده همان یک برنامه‌اند؛ فایل‌های هسته را کنار فایل برنامه نگه دارید، چون رابط کاربری هسته را کنار خودش اجرا می‌کند. نصب‌کننده بدون دسترسی مدیر و فقط برای کاربر فعلی نصب می‌کند و حذف نصب، تنظیمات و سرورهایتان را در پوشهٔ کاربری نگه می‌دارد و ورودی اجرای خودکار را پاک می‌کند.",
                 } },
             new Topic { Id = "fix", Title = "عیب‌یابی اتصال",
                 Body = new[]
                 {
-                    "وصل نمی‌شود؟ اول مطمئن شوید یک سرور انتخاب شده و zone و کلید عمومی‌اش درست است؛ دکمهٔ «تست» روی کارت سرور، در دسترس بودنش را بررسی می‌کند.",
-                    "کند است یا قطع‌ووصل می‌شود؟ اسکن تازه بگیرید، کلید «سریع‌ترین» را در صفحهٔ سرورها روشن کنید، از «تست شبکه» در تنظیمات ← اتصال ببینید روی این شبکه چه چیزی عبور می‌کند و اگر شبکه‌تان UDP را می‌بندد، «حالت TCP» را در تنظیمات روشن کنید؛ کمک می‌کند، ولی منابع بیشتری مصرف می‌کند.",
-                    "سایتی باز نمی‌شود ولی بقیه کار می‌کنند؟ در برنامهٔ مقصد مطمئن شوید پروکسی SOCKS5 تنظیم است و DNS از روی پروکسی رد می‌شود؛ در فایرفاکس گزینهٔ «Proxy DNS when using SOCKS v5» باید روشن باشد.",
-                    "تنظیماتی مثل پورت و اندازهٔ جواب DNS از اتصال بعدی اعمال می‌شوند؛ بعد از تغییرشان یک بار قطع و وصل کنید.",
-                    "مشکل ماند؟ در تنظیمات «لاگ‌های عیب‌یابی» را روشن کنید، دوباره امتحان کنید و از بخش «عیب‌یابی مسیرها» گزارش را برای پشتیبانی کپی کنید.",
+                    "وصل نمی‌شود؟ مطمئن شوید یک سرور انتخاب شده و زون و کلید عمومی‌اش درست است؛ دکمهٔ «تست» روی کارت سرور بررسی می‌کند از راه تونل آزمایشی جواب می‌دهد یا نه.",
+                    "کند است یا قطع‌ووصل می‌شود؟ اسکن ریزالور تازه بگیرید، «سریع‌ترین» را در صفحهٔ سرورها روشن کنید، «تست شبکه» را در تنظیمات ← اتصال اجرا کنید و اگر شبکه‌تان UDP را محدود می‌کند «حالت TCP» را روشن کنید؛ کمک می‌کند، ولی منابع بیشتری مصرف می‌کند.",
+                    "یک برنامه یا سایت باز نمی‌شود ولی بقیه کار می‌کنند؟ بررسی کنید خود برنامه از پراکسی استفاده می‌کند یا از پراکسی سیستمی پیروی می‌کند و DNS از روی پراکسی رد می‌شود؛ در فایرفاکس گزینهٔ «Proxy DNS when using SOCKS v5» باید روشن باشد. یادتان باشد حالت VPN نیست: برنامه‌ای که پراکسی در آن تنظیم نشده مستقیم وصل می‌شود و ممکن است مسدود باشد.",
+                    "گوشی نمی‌تواند از پراکسی شبکهٔ محلی استفاده کند؟ بررسی کنید LAN روشن است، گوشی روی همان وای‌فای است، نشانی همان نشانی شبکهٔ محلی در تنظیمات است نه 127.0.0.1، و آنبار در فایروال ویندوز برای شبکه‌های خصوصی مجاز است.",
+                    "تنظیماتی مثل پورت، احراز هویت، LAN، حالت TCP و اندازهٔ جواب DNS از اتصال بعدی اعمال می‌شوند؛ بعد از تغییرشان یک بار قطع و وصل کنید. اگر نام کاربری یا رمز را ویرایش کرده‌اید، پیش از دکمهٔ پراکسی تلگرام «ذخیره» را بزنید.",
+                    "مشکل ماند؟ صفحهٔ لاگ را باز کنید، دوباره امتحان کنید و لاگ را خروجی بگیرید یا گزارش مسیرها را برای پشتیبانی کپی کنید. لاگ زمان و سطح خطا دارد و رمز یا لینک اشتراک در آن نیست.",
                 } },
             new Topic { Id = "privacy", Title = "حریم خصوصی و امنیت",
                 Body = new[]
                 {
-                    "آنبار حساب کاربری ندارد و ردیابی نمی‌کند. لاگ‌ها به‌طور پیش‌فرض روشن‌اند و اندازه‌شان محدود می‌ماند، فقط روی همین دستگاه می‌مانند، هیچ‌وقت آپلود نمی‌شوند و رمز، لینک اشتراک و مقصدهای ترافیک در آن‌ها ثبت نمی‌شود.",
-                    "نام کاربری و رمز پروکسی هنگام نصب به‌صورت تصادفی ساخته می‌شوند و روی هر دستگاه متفاوت‌اند؛ با DPAPI روی همین دستگاه نگه داشته می‌شوند و هرگز در خروجی تنظیمات نمی‌آیند.",
-                    "«اجازهٔ اتصال از شبکهٔ محلی (LAN)» پیش‌فرض خاموش است؛ فقط وقتی روشنش کنید که می‌خواهید دستگاه‌های دیگر شبکه‌تان هم از پروکسی شما استفاده کنند.",
-                    "«عبور مستقیم ایران» هم پیش‌فرض خاموش است؛ روشن باشد، دامنه‌های ‎.ir‎ و بازه‌های IP ایران مستقیم وصل می‌شوند و IP واقعی شما برای آن‌ها دیده می‌شود.",
+                    "آنبار حساب کاربری ندارد و ردیابی نمی‌کند. سرور را خودتان می‌آورید و برنامه هیچ سرور آماده‌ای ندارد، پس نقطهٔ خروجتان دست کس دیگری نیست.",
+                    "نسخهٔ ویندوز فقط پراکسی است: حالت VPN و kill switch ندارد. فقط برنامه‌هایی که پراکسی در آن‌ها تنظیم شده یا از پراکسی سیستمی پیروی می‌کنند از تونل می‌گذرند؛ بقیهٔ ترافیک مستقیم وصل می‌شود. برچسب وضعیت دقیقاً به همین دلیل «پراکسی آماده» می‌گوید و هیچ‌وقت ادعا نمی‌کند محافظت شده‌اید.",
+                    "نام کاربری و رمز پراکسی روی همین دستگاه به‌صورت تصادفی ساخته می‌شوند، با DPAPI نگه داشته می‌شوند و هرگز در خروجی تنظیمات یا لاگ نمی‌آیند. فقط از راه لینک محلی و بعد از تأیید شما به تلگرام می‌رسند و QR گوشی هم آن‌ها را فقط داخل همان پنجرهٔ تأیید و وقتی LAN روشن است نشان می‌دهد.",
+                    "LAN پیش‌فرض خاموش است. با LAN روشن و احراز هویت خاموش، هر کسی در شبکهٔ محلی شما بدون رمز می‌تواند از پراکسی استفاده کند؛ برنامه در تنظیمات و خانه دربارهٔ این حالت هشدار می‌دهد.",
+                    "عبور مستقیم ایران و فهرست عبور سفارشی آن سایت‌ها را مستقیم می‌فرستند و IP واقعی شما برایشان دیده می‌شود. هر دو پیش‌فرض خاموش یا خالی‌اند.",
+                    "لاگ‌ها روی همین دستگاه می‌مانند، اندازه‌شان محدود است و هیچ‌وقت آپلود نمی‌شوند. لینک اشتراک، کانفیگ سرور، رمز و مقصدهای ترافیک در آن‌ها ثبت نمی‌شود.",
                 } },
-            new Topic { Id = "keys", Title = "میانبرهای صفحه‌کلید",
-                Keys = new[]
-                {
-                    new[] { "F1", "باز کردن همین راهنما" },
-                    new[] { "Esc", "بستن پنجره‌های بازشونده" },
-                    new[] { "Tab · Shift + Tab", "حرکت بین دکمه‌ها و فیلدها" },
-                    new[] { "Enter · Space", "فعال‌کردن دکمهٔ انتخاب‌شده" },
-                } },
+            new Topic { Id = "keys", Title = "میانبرهای صفحه‌کلید", Body = null, Keys = new[]
+            {
+                new[] { "F1", "باز کردن همین راهنما" },
+                new[] { "Esc", "بستن پنجره‌های بازشونده" },
+                new[] { "Tab · Shift + Tab", "حرکت بین دکمه‌ها و فیلدها" },
+                new[] { "Enter · Space", "فعال‌کردن دکمهٔ انتخاب‌شده" },
+            } }
         };
 
         private readonly Dictionary<string, TopicWidgets> _widgets =
