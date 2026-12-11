@@ -70,6 +70,15 @@ namespace UnbarWindows.Pages
         private bool _updatingAutostart;
         private bool _autostartFailed;
 
+        // Credential edit state. Refresh() runs on every
+        // SettingsChanged (including saves triggered by other
+        // toggles on this page); without a dirty flag it rewrote
+        // the fields and force-disabled Save, so an in-progress
+        // username/password edit could neither stick nor be saved.
+        private bool _credsDirty;
+        private bool _syncingCreds;
+        private bool _syncingAuth;
+
         public SettingsPage()
         {
             InitializeComponent();
@@ -208,14 +217,26 @@ namespace UnbarWindows.Pages
             UpdateChevron.Text = chevron;
             GeoChevron.Text = chevron;
 
-            // Do not overwrite a field the user is typing in.
+            // Do not overwrite a field the user is typing in, and
+            // never overwrite unsaved credential edits just because
+            // an unrelated setting saved and refreshed the page.
             if (!SocksPortBox.IsKeyboardFocusWithin) SocksPortBox.Text = s.SocksPort.ToString(System.Globalization.CultureInfo.InvariantCulture);
             if (!HttpPortBox.IsKeyboardFocusWithin) HttpPortBox.Text = s.HttpPort.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            if (!ProxyUserBox.IsKeyboardFocusWithin) ProxyUserBox.Text = s.ProxyUser ?? string.Empty;
-            if (!ProxyPassBox.IsKeyboardFocusWithin) ProxyPassBox.Password = s.ProxyPassword ?? string.Empty;
-            CredsSaveButton.IsEnabled = false;
-            PassEyeButton.Content = "Show";
-            AuthSwitch.IsChecked = s.ProxyAuthEnabled;
+            bool credsFocused = ProxyUserBox.IsKeyboardFocusWithin || ProxyPassBox.IsKeyboardFocusWithin;
+            if (!_credsDirty && !credsFocused)
+            {
+                _syncingCreds = true;
+                try
+                {
+                    ProxyUserBox.Text = s.ProxyUser ?? string.Empty;
+                    ProxyPassBox.Password = s.ProxyPassword ?? string.Empty;
+                }
+                finally { _syncingCreds = false; }
+            }
+            PassEyeButton.Content = Strings.Get("show");
+            _syncingAuth = true;
+            try { AuthSwitch.IsChecked = s.ProxyAuthEnabled; }
+            finally { _syncingAuth = false; }
             UpdateAuthFields();
             LanSwitch.IsChecked = s.Lan;
             // Autostart shows the REAL state: whether the Windows
@@ -405,12 +426,16 @@ namespace UnbarWindows.Pages
 
         private void CredsBox_TextChanged(object sender, TextChangedEventArgs e)
         {
-            CredsSaveButton.IsEnabled = true;
+            if (_syncingCreds) return;
+            _credsDirty = true;
+            CredsSaveButton.IsEnabled = _state != null && _state.Settings.ProxyAuthEnabled;
         }
 
         private void CredsBox_PasswordChanged(object sender, RoutedEventArgs e)
         {
-            CredsSaveButton.IsEnabled = true;
+            if (_syncingCreds) return;
+            _credsDirty = true;
+            CredsSaveButton.IsEnabled = _state != null && _state.Settings.ProxyAuthEnabled;
         }
 
         private void PassEyeButton_Click(object sender, RoutedEventArgs e)
@@ -441,6 +466,7 @@ namespace UnbarWindows.Pages
             _state.Settings.ProxyUser = user;
             _state.Settings.ProxyPassword = pass; // DPAPI-encrypted on save.
             _state.SaveSettings();
+            _credsDirty = false;
             CredsSaveButton.IsEnabled = false;
             _state.OnLog("Proxy credentials saved (DPAPI). They apply on the next connect.");
         }
@@ -466,7 +492,7 @@ namespace UnbarWindows.Pages
 
         private void AuthSwitch_Changed(object sender, RoutedEventArgs e)
         {
-            if (_state == null) return;
+            if (_state == null || _syncingAuth) return;
             _state.Settings.ProxyAuth = AuthSwitch.IsChecked == true;
             _state.SaveSettings();
             UpdateAuthFields();
@@ -483,7 +509,7 @@ namespace UnbarWindows.Pages
             if (ProxyUserBox != null) ProxyUserBox.IsEnabled = on;
             if (ProxyPassBox != null) ProxyPassBox.IsEnabled = on;
             if (PassEyeButton != null) PassEyeButton.IsEnabled = on;
-            if (!on && CredsSaveButton != null) CredsSaveButton.IsEnabled = false;
+            if (CredsSaveButton != null) CredsSaveButton.IsEnabled = on && _credsDirty;
             UpdateAuthNote();
             UpdateLanNote();
         }

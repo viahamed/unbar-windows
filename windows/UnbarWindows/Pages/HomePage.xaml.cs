@@ -21,6 +21,11 @@ namespace UnbarWindows.Pages
         private bool _scanRunning;
         private bool _scanPaused;
         private bool _loaded;
+        // Same credential-edit guard as Settings: Refresh() must
+        // not rewrite unsaved edits or force-disable Save.
+        private bool _credsDirty;
+        private bool _syncingCreds;
+        private bool _syncingCredsSwitch;
 
         public HomePage()
         {
@@ -73,13 +78,20 @@ namespace UnbarWindows.Pages
             bool hasServer = server != null;
             NoServerPrompt.Visibility = hasServer ? Visibility.Collapsed : Visibility.Visible;
             ServerText.Text = hasServer ? server.Name + " · " + server.Zone : string.Empty;
-            CredsSwitch.IsChecked = settings.CredsVisible;
+            _syncingCredsSwitch = true;
+            try { CredsSwitch.IsChecked = settings.CredsVisible; }
+            finally { _syncingCredsSwitch = false; }
             CredsGrid.Visibility = settings.CredsVisible ? Visibility.Visible : Visibility.Collapsed;
-            if (settings.CredsVisible)
+            bool credsFocused = ProxyUserBox.IsKeyboardFocusWithin || ProxyPassBox.IsKeyboardFocusWithin;
+            if (!_credsDirty && !credsFocused)
             {
-                ProxyUserBox.Text = settings.ProxyUser;
-                ProxyPassBox.Password = settings.ProxyPassword;
-                CredsSaveButton.IsEnabled = false;
+                _syncingCreds = true;
+                try
+                {
+                    ProxyUserBox.Text = settings.ProxyUser ?? string.Empty;
+                    ProxyPassBox.Password = settings.ProxyPassword ?? string.Empty;
+                }
+                finally { _syncingCreds = false; }
             }
             // Auth off greys out the credential fields here too
             // (the toggle itself lives in Settings): the stored
@@ -87,11 +99,13 @@ namespace UnbarWindows.Pages
             bool authOn = settings.ProxyAuthEnabled;
             ProxyUserBox.IsEnabled = authOn;
             ProxyPassBox.IsEnabled = authOn;
-            if (!authOn) CredsSaveButton.IsEnabled = false;
+            CredsSaveButton.IsEnabled = authOn && _credsDirty;
             SocksAddrBox.Text = "socks5://127.0.0.1:" + settings.SocksPort;
             HttpAddrBox.Text = "http://127.0.0.1:" + settings.HttpPort;
-            SocksPortBox.Text = settings.SocksPort.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            HttpPortBox.Text = settings.HttpPort.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            if (!SocksPortBox.IsKeyboardFocusWithin)
+                SocksPortBox.Text = settings.SocksPort.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            if (!HttpPortBox.IsKeyboardFocusWithin)
+                HttpPortBox.Text = settings.HttpPort.ToString(System.Globalization.CultureInfo.InvariantCulture);
             ProxyStateText.Text = _connection != null && _connection.IsConnected ? Strings.Get("proxy_running") : Strings.Get("proxy_stopped");
             // Static labels (re-applied on every language change).
             NoServerText.Text = Strings.Get("no_server");
@@ -293,7 +307,7 @@ namespace UnbarWindows.Pages
 
         private void CredsSwitch_Changed(object sender, RoutedEventArgs e)
         {
-            if (_state == null) return;
+            if (_state == null || _syncingCredsSwitch) return;
             _state.Settings.CredsVisible = CredsSwitch.IsChecked == true;
             _state.SaveSettings();
             Refresh();
@@ -301,12 +315,16 @@ namespace UnbarWindows.Pages
 
         private void CredsBox_TextChanged(object sender, TextChangedEventArgs e)
         {
-            CredsSaveButton.IsEnabled = true;
+            if (_syncingCreds) return;
+            _credsDirty = true;
+            CredsSaveButton.IsEnabled = _state != null && _state.Settings.ProxyAuthEnabled;
         }
 
         private void CredsBox_PasswordChanged(object sender, RoutedEventArgs e)
         {
-            CredsSaveButton.IsEnabled = true;
+            if (_syncingCreds) return;
+            _credsDirty = true;
+            CredsSaveButton.IsEnabled = _state != null && _state.Settings.ProxyAuthEnabled;
         }
 
         private void CredsSaveButton_Click(object sender, RoutedEventArgs e)
@@ -322,6 +340,7 @@ namespace UnbarWindows.Pages
             _state.Settings.ProxyUser = user;
             _state.Settings.ProxyPassword = pass; // DPAPI-encrypted on save.
             _state.SaveSettings();
+            _credsDirty = false;
             CredsSaveButton.IsEnabled = false;
             _state.OnLog("Proxy credentials saved (DPAPI). They apply on the next connect.");
         }
