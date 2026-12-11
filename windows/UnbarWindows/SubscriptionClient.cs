@@ -7,10 +7,15 @@ using System.Threading.Tasks;
 
 namespace UnbarWindows
 {
-    // Subscription fetch (review doc decision 14): the UI fetches the
-    // subscription URL itself over HTTPS, bypassing the system proxy
-    // (the subscription host is reached directly, never through the
-    // tunnel or the local proxy). Only https:// URLs are accepted.
+    // Subscription fetch: the UI fetches the subscription URL itself
+    // over HTTPS, bypassing the system proxy settings. When the
+    // tunnel is connected the fetch goes through the local HTTP
+    // proxy (the tunnel) first — the subscription host may be
+    // unreachable directly, which is exactly when the user is
+    // connected and needs the refresh — with a direct fallback.
+    // Disconnected, it fetches directly. Only https:// URLs are
+    // accepted. Proxy credentials are used internally only and
+    // never logged.
     // The response is a JSON array of config objects (what the server
     // generates), a single config object, or a list of unbar:// links
     // (one per line); each entry is parsed with ServerLink.Parse and
@@ -26,16 +31,28 @@ namespace UnbarWindows
             public int Skipped { get; set; }
         }
 
-        private static HttpClient DirectClient()
+        private static HttpClient MakeClient(string proxyUser, string proxyPass, int proxyPort)
         {
-            // NoProxy: bypass the system proxy entirely (decision 14).
             // TLS 1.2 is enabled in App.xaml.cs (AppContext switches).
             var handler = new HttpClientHandler
             {
-                UseProxy = false,
                 AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate
             };
-            var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(30) };
+            if (proxyPort > 0)
+            {
+                // Through the tunnel via the local HTTP proxy. The
+                // system proxy settings are never consulted.
+                var proxy = new WebProxy("http://127.0.0.1:" + proxyPort);
+                if (!string.IsNullOrEmpty(proxyUser))
+                    proxy.Credentials = new NetworkCredential(proxyUser, proxyPass ?? string.Empty);
+                handler.UseProxy = true;
+                handler.Proxy = proxy;
+            }
+            else
+            {
+                handler.UseProxy = false;
+            }
+            var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(20) };
             client.DefaultRequestHeaders.UserAgent.ParseAdd("UnbarWindows/1.0.5");
             return client;
         }
@@ -52,15 +69,52 @@ namespace UnbarWindows
         // Fetch + parse. Duplicate handling against the stored
         // servers is the caller's job (Android parity); unparsable
         // entries are counted, never logged (they may hold a key).
-        public static async Task<FetchResult> FetchAsync(string url)
+        // proxyPort > 0 (tunnel connected): try the tunnel first,
+        // then direct. proxyPort == 0: direct only. The route that
+        // succeeded is reported via the optional callback (host-only
+        // logging stays with the caller).
+        public static async Task<FetchResult> FetchAsync(string url,
+            int proxyPort = 0, string proxyUser = null, string proxyPass = null,
+            Action<string> routeLog = null)
         {
             if (!IsValidSubscriptionUrl(url))
                 throw new ArgumentException("Subscription URL must be https:// with a host.", nameof(url));
 
-            string body;
-            using (HttpClient client = DirectClient())
+            string body = null;
+            Exception lastError = null;
+            if (proxyPort > 0)
             {
-                body = await client.GetStringAsync(url.Trim()).ConfigureAwait(false);
+                try
+                {
+                    using (HttpClient client = MakeClient(proxyUser, proxyPass, proxyPort))
+                    {
+                        body = await client.GetStringAsync(url.Trim()).ConfigureAwait(false);
+                    }
+                    if (routeLog != null) routeLog("tunnel");
+                }
+                catch (Exception ex)
+                {
+                    lastError = ex;
+                    body = null;
+                }
+            }
+            if (body == null)
+            {
+                try
+                {
+                    using (HttpClient client = MakeClient(null, null, 0))
+                    {
+                        body = await client.GetStringAsync(url.Trim()).ConfigureAwait(false);
+                    }
+                    if (routeLog != null) routeLog(proxyPort > 0 ? "direct (tunnel failed)" : "direct");
+                }
+                catch (Exception)
+                {
+                    // Prefer the tunnel error when connected: it is
+                    // the route the user expected to work.
+                    if (lastError != null) throw lastError;
+                    throw;
+                }
             }
 
             var result = new FetchResult

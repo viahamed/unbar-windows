@@ -527,8 +527,19 @@ namespace UnbarWindows
             OnLog("Subscription refresh started (host: " + SafeHost(sub.Url) + ").");
             try
             {
+                // Connected: fetch through the tunnel first (the
+                // subscription host may be unreachable directly —
+                // refresh used to fail exactly while connected),
+                // with direct fallback inside FetchAsync.
+                bool connected = Connection != null && Connection.IsConnected;
+                int proxyPort = connected ? Settings.HttpPort : 0;
+                string proxyUser = connected && Settings.ProxyAuthEnabled ? Settings.ProxyUser : null;
+                string proxyPass = connected && Settings.ProxyAuthEnabled ? Settings.ProxyPassword : null;
                 SubscriptionClient.FetchResult fetched =
-                    await SubscriptionClient.FetchAsync(sub.Url).ConfigureAwait(false);
+                    await SubscriptionClient.FetchAsync(sub.Url, proxyPort, proxyUser, proxyPass,
+                        route => OnLog("Subscription fetch route: " + route +
+                                       " (host: " + SafeHost(sub.Url) + ")."))
+                        .ConfigureAwait(false);
 
                 int skipped = fetched.Skipped;
                 List<StoredServer> accepted = new List<StoredServer>();
