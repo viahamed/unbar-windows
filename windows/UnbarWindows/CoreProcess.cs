@@ -79,16 +79,25 @@ namespace UnbarWindows
                 .TrimEnd('=').Replace('+', '-').Replace('/', '_');
         }
 
-        // Find unbar-core.exe: next to the UI exe first, then a "core"
-        // subfolder. The test build is shipped by copying unbar-core.exe
-        // next to UnbarWindows.exe.
+        // Find the core exe for this Windows: unbar-core.exe is amd64,
+        // unbar-core-386.exe is x86. A 32-bit Windows cannot run the amd64
+        // core at all, so it must get the 386 one; 64-bit Windows (incl.
+        // ARM64, where the amd64 core runs under emulation) prefers amd64
+        // and falls back to 386. Look next to the UI exe first, then a
+        // "core" subfolder.
         public static string FindCoreExe()
         {
             string dir = AppDomain.CurrentDomain.BaseDirectory;
-            string nextToUi = Path.Combine(dir, "unbar-core.exe");
-            if (File.Exists(nextToUi)) return nextToUi;
-            string subfolder = Path.Combine(dir, "core", "unbar-core.exe");
-            if (File.Exists(subfolder)) return subfolder;
+            string[] names = Environment.Is64BitOperatingSystem
+                ? new[] { "unbar-core.exe", "unbar-core-386.exe" }
+                : new[] { "unbar-core-386.exe" };
+            foreach (string name in names)
+            {
+                string nextToUi = Path.Combine(dir, name);
+                if (File.Exists(nextToUi)) return nextToUi;
+                string subfolder = Path.Combine(dir, "core", name);
+                if (File.Exists(subfolder)) return subfolder;
+            }
             return null;
         }
 
