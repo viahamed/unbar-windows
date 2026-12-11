@@ -172,6 +172,8 @@ namespace UnbarWindows.Pages
                 Text = server.Name,
                 FontSize = 14, FontWeight = FontWeights.Bold,
                 Foreground = (Brush)FindResource("TextBrush"),
+                FlowDirection = FlowDirection.LeftToRight,
+                TextAlignment = Strings.IsPersian ? TextAlignment.Right : TextAlignment.Left,
                 VerticalAlignment = VerticalAlignment.Center,
                 Margin = new Thickness(8, 0, 0, 0),
                 TextTrimming = TextTrimming.CharacterEllipsis
@@ -230,6 +232,8 @@ namespace UnbarWindows.Pages
                 FontSize = 12,
                 FontFamily = new FontFamily("Consolas, ui-monospace, monospace"),
                 Foreground = (Brush)FindResource("MutedBrush"),
+                FlowDirection = FlowDirection.LeftToRight,
+                TextAlignment = Strings.IsPersian ? TextAlignment.Right : TextAlignment.Left,
                 Margin = new Thickness(22, 6, 0, 0)
             });
 

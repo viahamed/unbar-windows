@@ -39,8 +39,8 @@
                     <Button x:Name="NavAbout" Content="About" Style="{StaticResource NavButton}" Click="NavButton_Click" Tag="about" />
                 </StackPanel>
                 <StackPanel Grid.Row="2" Margin="16,0,16,14">
-                    <TextBlock x:Name="SidebarVersionText" Text="Unbar 1.0.5" FontSize="11" Foreground="{DynamicResource MutedBrush}" />
-                    <TextBlock x:Name="SidebarCoreText" Text="core: not started" FontSize="11" Foreground="{DynamicResource MutedBrush}" Margin="0,2,0,0" />
+                    <TextBlock x:Name="SidebarVersionText" Text="Unbar 1.0.5" FontSize="11" Foreground="{DynamicResource MutedBrush}" FlowDirection="LeftToRight" />
+                    <TextBlock x:Name="SidebarCoreText" Text="core: not started" FontSize="11" Foreground="{DynamicResource MutedBrush}" FlowDirection="LeftToRight" Margin="0,2,0,0" />
                 </StackPanel>
             </Grid>
         </Border>

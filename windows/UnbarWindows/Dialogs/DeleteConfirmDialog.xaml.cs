@@ -21,6 +21,7 @@ namespace UnbarWindows.Dialogs
             BodyText.Text = Strings.Get("delete_b_full");
             CancelButton.Content = Strings.Get("cancel");
             OkButton.Content = Strings.Get("delete");
+            ServerText.TextAlignment = Strings.IsPersian ? TextAlignment.Right : TextAlignment.Left;
             ServerText.Text = server.Name + " · " + server.Zone;
         }
 

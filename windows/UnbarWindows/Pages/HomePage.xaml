@@ -13,7 +13,8 @@
                     </Grid.ColumnDefinitions>
                     <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
                         <TextBlock x:Name="StatusText" Text="Disconnected" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
-                        <TextBlock x:Name="ServerText" Text="" FontSize="13" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="12,0,0,0" />
+                        <!-- Server name/IP/(country) is one LTR run: in an RTL paragraph the trailing ")" is neutral and would jump to the far end. -->
+                        <TextBlock x:Name="ServerText" Text="" FontSize="13" Foreground="{DynamicResource MutedBrush}" FlowDirection="LeftToRight" VerticalAlignment="Center" Margin="12,0,0,0" />
                         <Border x:Name="StatusPill" CornerRadius="8" Background="{StaticResource GreyBrush}" Padding="10,4" Margin="12,0,0,0" VerticalAlignment="Center">
                             <TextBlock x:Name="StatusPillText" Text="Disconnected" Foreground="White" FontSize="11.5" FontWeight="ExtraBold" VerticalAlignment="Center" />
                         </Border>

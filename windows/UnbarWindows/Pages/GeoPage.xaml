@@ -10,11 +10,11 @@
                     <TextBlock x:Name="GeoListsTitle" Text="Geo lists" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" />
                     <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
                         <TextBlock x:Name="VersionLabel" Text="Version:" FontSize="13" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
-                        <TextBlock x:Name="GeoVersionText" Text="—" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" Margin="6,0,0,0" />
+                        <TextBlock x:Name="GeoVersionText" FlowDirection="LeftToRight" Text="—" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" Margin="6,0,0,0" />
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
                         <TextBlock x:Name="UpdatedLabel" Text="Last updated:" FontSize="13" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
-                        <TextBlock x:Name="GeoUpdatedText" Text="—" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" Margin="6,0,0,0" />
+                        <TextBlock x:Name="GeoUpdatedText" FlowDirection="LeftToRight" Text="—" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" Margin="6,0,0,0" />
                     </StackPanel>
                     <TextBlock x:Name="GeoCountsText" Text="" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
                     <Button x:Name="GeoUpdateButton" Content="Update geo files" Style="{StaticResource OutlineButton}" HorizontalAlignment="Left" Margin="0,12,0,0" Click="GeoUpdateButton_Click" />

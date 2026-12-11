@@ -976,6 +976,8 @@ namespace UnbarWindows.Pages
                 FontFamily = new FontFamily("Consolas, ui-monospace, monospace"),
                 FontSize = 13,
                 Foreground = (Brush)FindResource("TextBrush"),
+                FlowDirection = FlowDirection.LeftToRight,
+                TextAlignment = Strings.IsPersian ? TextAlignment.Right : TextAlignment.Left,
                 VerticalAlignment = VerticalAlignment.Center
             };
             Grid.SetColumn(ip, 0);
@@ -1013,6 +1015,7 @@ namespace UnbarWindows.Pages
                 Text = row.RttMs >= 0 ? Strings.FaNum(row.RttMs.ToString(System.Globalization.CultureInfo.InvariantCulture)) + " ms" : "—",
                 FontSize = 12,
                 Foreground = (Brush)FindResource("MutedBrush"),
+                FlowDirection = FlowDirection.LeftToRight,
                 VerticalAlignment = VerticalAlignment.Center,
                 Margin = new Thickness(0, 0, 8, 0)
             };

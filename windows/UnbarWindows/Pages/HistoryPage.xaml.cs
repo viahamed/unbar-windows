@@ -55,14 +55,18 @@ namespace UnbarWindows.Pages
                     Text = entry.ServerName,
                     FontSize = 14,
                     FontWeight = FontWeights.Bold,
-                    Foreground = (Brush)FindResource("TextBrush")
+                    Foreground = (Brush)FindResource("TextBrush"),
+                    FlowDirection = FlowDirection.LeftToRight,
+                    TextAlignment = Strings.IsPersian ? TextAlignment.Right : TextAlignment.Left
                 });
                 DateTime when = new DateTime(entry.Ticks, DateTimeKind.Utc).ToLocalTime();
                 left.Children.Add(new TextBlock
                 {
                     Text = when.ToString("yyyy-MM-dd HH:mm", CultureInfo.CurrentCulture) + " · " + FormatDuration(TimeSpan.FromSeconds(entry.DurationSeconds)),
                     FontSize = 12,
-                    Foreground = (Brush)FindResource("MutedBrush")
+                    Foreground = (Brush)FindResource("MutedBrush"),
+                    FlowDirection = FlowDirection.LeftToRight,
+                    TextAlignment = Strings.IsPersian ? TextAlignment.Right : TextAlignment.Left
                 });
                 Grid.SetColumn(left, 0);
                 row.Children.Add(left);
@@ -72,6 +76,7 @@ namespace UnbarWindows.Pages
                     FontSize = 13,
                     FontWeight = FontWeights.Bold,
                     Foreground = (Brush)FindResource("TextBrush"),
+                    FlowDirection = FlowDirection.LeftToRight,
                     VerticalAlignment = VerticalAlignment.Center
                 };
                 Grid.SetColumn(volume, 1);

@@ -29,6 +29,10 @@ namespace UnbarWindows.Dialogs
             FpLabel.Text = Strings.Get("fp_fp");
             CancelButton.Content = Strings.Get("cancel");
             OkButton.Content = Strings.Get("add");
+            TextAlignment valueAlign = Strings.IsPersian ? TextAlignment.Right : TextAlignment.Left;
+            NameText.TextAlignment = valueAlign;
+            ZoneText.TextAlignment = valueAlign;
+            CountryText.TextAlignment = valueAlign;
             NameText.Text = config.Name;
             ZoneText.Text = config.Zone;
             CountryText.Text = string.IsNullOrWhiteSpace(config.Country) ? "IR" : config.Country;

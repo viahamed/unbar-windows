@@ -16,7 +16,7 @@
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
                     <TextBlock x:Name="NameLabel" Grid.Column="0" Text="Name" FontSize="13" Foreground="{DynamicResource MutedBrush}" />
-                    <TextBlock Grid.Column="1" x:Name="NameText" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" />
+                    <TextBlock Grid.Column="1" x:Name="NameText" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" FlowDirection="LeftToRight" TextWrapping="Wrap" />
                 </Grid>
                 <Grid Margin="0,0,0,8">
                     <Grid.ColumnDefinitions>
@@ -24,7 +24,7 @@
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
                     <TextBlock x:Name="ZoneLabel" Grid.Column="0" Text="Zone" FontSize="13" Foreground="{DynamicResource MutedBrush}" />
-                    <TextBlock Grid.Column="1" x:Name="ZoneText" FontSize="13" Foreground="{DynamicResource TextBrush}" FontFamily="Consolas, ui-monospace, monospace" TextWrapping="Wrap" />
+                    <TextBlock Grid.Column="1" x:Name="ZoneText" FontSize="13" Foreground="{DynamicResource TextBrush}" FontFamily="Consolas, ui-monospace, monospace" FlowDirection="LeftToRight" TextWrapping="Wrap" />
                 </Grid>
                 <Grid Margin="0,0,0,8">
                     <Grid.ColumnDefinitions>
@@ -32,7 +32,7 @@
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
                     <TextBlock x:Name="CountryLabel" Grid.Column="0" Text="Country" FontSize="13" Foreground="{DynamicResource MutedBrush}" />
-                    <TextBlock Grid.Column="1" x:Name="CountryText" FontSize="13" Foreground="{DynamicResource TextBrush}" />
+                    <TextBlock Grid.Column="1" x:Name="CountryText" FontSize="13" Foreground="{DynamicResource TextBrush}" FlowDirection="LeftToRight" />
                 </Grid>
                 <Grid>
                     <Grid.ColumnDefinitions>

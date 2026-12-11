@@ -113,6 +113,11 @@ namespace UnbarWindows
         private void ApplyShellLanguage()
         {
             FlowDirection = Strings.Direction;
+            // Version/core lines are LTR text (the core line ends in a
+            // parenthesis); keep them on the start edge in both languages.
+            TextAlignment sidebarAlign = Strings.IsPersian ? TextAlignment.Right : TextAlignment.Left;
+            SidebarVersionText.TextAlignment = sidebarAlign;
+            SidebarCoreText.TextAlignment = sidebarAlign;
             NavHome.Content = Strings.Get("nav_home");
             NavServers.Content = Strings.Get("nav_servers");
             NavSettings.Content = Strings.Get("nav_settings");
