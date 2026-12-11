@@ -161,7 +161,10 @@ namespace UnbarWindows.Pages
         {
             bool show = DonatePanel.Visibility != Visibility.Visible;
             DonatePanel.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
-            DonateChevron.Text = show ? "⌃" : "⌄";
+            // Rotate the same chevron glyph used by the link rows:
+            // 90 degrees points down (collapsed), -90 points up
+            // (expanded), with no change in size or weight.
+            DonateChevronRotate.Angle = show ? -90 : 90;
         }
 
         private async void CheckUpdatesButton_Click(object sender, RoutedEventArgs e)
