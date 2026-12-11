@@ -180,6 +180,8 @@
              box drops the field padding via the trigger below. -->
         <Style TargetType="TextBox">
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
+            <Setter Property="FontWeight" Value="Medium" />
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource OutlineBrush}" />
@@ -223,6 +225,8 @@
         </Style>
         <Style TargetType="PasswordBox">
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
+            <Setter Property="FontWeight" Value="Medium" />
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource OutlineBrush}" />
@@ -295,6 +299,8 @@
              keep a future one on-palette instead of stock grey. -->
         <Style TargetType="ComboBox">
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
+            <Setter Property="FontWeight" Value="Medium" />
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource OutlineBrush}" />
@@ -311,6 +317,8 @@
         </Style>
         <Style TargetType="CheckBox">
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
+            <Setter Property="FontWeight" Value="Medium" />
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
             <Style.Triggers>
@@ -318,6 +326,38 @@
                     <Setter Property="Effect" Value="{StaticResource FocusShadow}" />
                 </Trigger>
             </Style.Triggers>
+        </Style>
+
+        <!-- App font everywhere (user request 2026-12-11, whole-app
+             pass): window roots already set FontFamily/FontWeight/
+             TextOptions, which every page, dialog and code-built
+             element in the tree inherits. The implicit styles here
+             and on TextBox/PasswordBox/ComboBox/CheckBox above pin
+             the same family/weight on the stock controls themselves,
+             and ToolTip/ContextMenu/MenuItem get it explicitly
+             because popups live outside the window tree and would
+             otherwise fall back to the thin default font. Local
+             values still win (Consolas address/log fields, Segoe UI
+             Symbol copy icons, explicit SemiBold/Bold headings,
+             buttons and tags). No colour or size changes. -->
+        <Style TargetType="Button">
+            <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
+            <Setter Property="FontWeight" Value="Medium" />
+        </Style>
+        <Style TargetType="ToolTip">
+            <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
+            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="FontSize" Value="{StaticResource Type13}" />
+        </Style>
+        <Style TargetType="ContextMenu">
+            <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
+            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="FontSize" Value="{StaticResource Type13}" />
+        </Style>
+        <Style TargetType="MenuItem">
+            <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
+            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="FontSize" Value="{StaticResource Type13}" />
         </Style>
 
         <!-- Cards carry the soft CardShadow above (option 7);

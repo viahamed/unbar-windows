@@ -1379,7 +1379,7 @@ namespace UnbarWindows.Pages
                 mark.Text = "○";
                 mark.Foreground = (Brush)mark.FindResource("GreyBrush");
                 name.Foreground = (Brush)name.FindResource("MutedBrush");
-                name.FontWeight = FontWeights.Normal;
+                name.FontWeight = FontWeights.Medium;
             }
             if (stat != null) stat.Text = statText ?? string.Empty;
         }

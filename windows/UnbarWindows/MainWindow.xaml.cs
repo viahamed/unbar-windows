@@ -348,6 +348,13 @@ namespace UnbarWindows
                 Visible = true
             };
             var menu = new Forms.ContextMenuStrip();
+            // Tray menu font matches the app font pass (whole-app
+            // check 2026-12-11): the WinForms menu does not inherit
+            // the WPF window font, so pin Segoe UI Semibold (the
+            // Medium-equivalent family present since Windows 7;
+            // Persian falls back through GDI as before). Colours
+            // and renderer are untouched.
+            menu.Font = new System.Drawing.Font("Segoe UI Semibold", 9.5f);
             _trayMenu = menu;
             _trayShowItem = (Forms.ToolStripMenuItem)menu.Items.Add(Strings.Get("tray_show"), null, (sender, e) => { Show(); Activate(); });
             _trayConnectItem = (Forms.ToolStripMenuItem)menu.Items.Add(Strings.Get("tray_connect"), null, async (sender, e) => { await TrayConnectAsync().ConfigureAwait(false); });
