@@ -191,18 +191,38 @@ namespace UnbarWindows
 
         // The decrypted proxy password (empty when none is stored).
         // Kept in memory only; never written to a file or a log.
+        // If DPAPI Protect fails (broken/locked-down profile), the
+        // password is kept in memory for this session only — never
+        // persisted in clear text — instead of crashing startup.
+        private string _proxyPasswordMemory;
+
         public string ProxyPassword
         {
             get
             {
-                if (string.IsNullOrEmpty(ProxyPassEncrypted)) return string.Empty;
+                if (string.IsNullOrEmpty(ProxyPassEncrypted))
+                    return _proxyPasswordMemory ?? string.Empty;
                 try { return DpapiStore.Unprotect(ProxyPassEncrypted); }
-                catch (Exception) { return string.Empty; }
+                catch (Exception) { return _proxyPasswordMemory ?? string.Empty; }
             }
             set
             {
-                if (string.IsNullOrEmpty(value)) { ProxyPassEncrypted = string.Empty; return; }
-                ProxyPassEncrypted = DpapiStore.Protect(value);
+                if (string.IsNullOrEmpty(value))
+                {
+                    ProxyPassEncrypted = string.Empty;
+                    _proxyPasswordMemory = null;
+                    return;
+                }
+                try
+                {
+                    ProxyPassEncrypted = DpapiStore.Protect(value);
+                    _proxyPasswordMemory = null;
+                }
+                catch (Exception)
+                {
+                    ProxyPassEncrypted = string.Empty;
+                    _proxyPasswordMemory = value;
+                }
             }
         }
     }

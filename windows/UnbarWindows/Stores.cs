@@ -19,7 +19,13 @@ namespace UnbarWindows
             {
                 string dir = Path.Combine(
                     Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Unbar");
-                Directory.CreateDirectory(dir);
+                try { Directory.CreateDirectory(dir); }
+                catch (Exception)
+                {
+                    // Broken/locked-down profile: return the path anyway.
+                    // Loads fall back to defaults and saves report their
+                    // own failure; startup must not die here.
+                }
                 return dir;
             }
         }

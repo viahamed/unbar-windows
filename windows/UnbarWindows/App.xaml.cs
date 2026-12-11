@@ -17,15 +17,21 @@ namespace UnbarWindows
     public partial class App : Application
     {
         private static Mutex _singleInstanceMutex;
+        private static bool _ownsSingleInstanceMutex;
 
         // Set in OnStartup; the main window shows it in the log.
         public static string StartupProxyRestoreSummary { get; private set; }
 
         protected override void OnStartup(StartupEventArgs e)
         {
+            // Crash handler + log before anything else, so a startup
+            // failure is recorded and shown instead of dying silently.
+            CrashLog.Install();
+
             // Single instance: only one UI (and therefore one core) runs.
             bool createdNew;
             _singleInstanceMutex = new Mutex(true, @"Local\UnbarWindows", out createdNew);
+            _ownsSingleInstanceMutex = createdNew;
             if (!createdNew)
             {
                 MessageBox.Show(
@@ -89,7 +95,15 @@ namespace UnbarWindows
             Microsoft.Win32.SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
             if (_singleInstanceMutex != null)
             {
-                _singleInstanceMutex.ReleaseMutex();
+                // Only the owning instance may release; the second
+                // instance (which showed "already running") never
+                // owned it and ReleaseMutex would throw.
+                if (_ownsSingleInstanceMutex)
+                {
+                    try { _singleInstanceMutex.ReleaseMutex(); }
+                    catch (Exception) { /* exiting anyway */ }
+                    _ownsSingleInstanceMutex = false;
+                }
                 _singleInstanceMutex.Dispose();
                 _singleInstanceMutex = null;
             }
