@@ -223,6 +223,16 @@ namespace UnbarWindows
             _pollTimer.Stop();
         }
 
+        // Visible: 1 s cadence. Hidden in the tray: keep polling at
+        // 5 s while connected (instead of stopping entirely) so the
+        // tray icon and display status still follow state changes;
+        // disconnected there is nothing to poll.
+        public void SetPollingCadence(bool visible)
+        {
+            _pollTimer.Interval = TimeSpan.FromMilliseconds(visible ? PollIntervalMs : 5000);
+            if (_connected && !_pollTimer.IsEnabled) _pollTimer.Start();
+        }
+
         private async Task PollOnceAsync()
         {
             if (_api == null) return;

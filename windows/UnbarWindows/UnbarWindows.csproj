@@ -213,6 +213,9 @@
          artwork; also the ApplicationIcon above, so the exe,
          shortcuts, taskbar and uninstall entry all show it. -->
     <Resource Include="Assets\unbar.ico" />
+    <!-- Greyscale twin of the app icon, tray only: shown while
+         disconnected; the coloured icon means Proxy ready. -->
+    <Resource Include="Assets\unbar-grey.ico" />
     <None Include="app.manifest" />
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />

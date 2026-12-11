@@ -28,7 +28,9 @@ namespace UnbarWindows
             new Dictionary<string, Button>(StringComparer.OrdinalIgnoreCase);
 
         private Forms.NotifyIcon _trayIcon;
-        private System.Drawing.Icon _trayIconImage;
+        private System.Drawing.Icon _trayIconColour;
+        private System.Drawing.Icon _trayIconGrey;
+        private bool _trayIconIsColour;
         private Forms.ContextMenuStrip _trayMenu;
         private Forms.ToolStripMenuItem _trayShowItem;
         private Forms.ToolStripMenuItem _trayConnectItem;
@@ -67,6 +69,9 @@ namespace UnbarWindows
             AppState.Current.Connection.CoreDied += (s, reason) => OnCoreDied(reason);
             AppState.Current.Connection.LogLine += (s, line) => { /* surfaced on the Logs page */ };
             AppState.Current.SettingsChanged += (s, args) => Dispatcher.Invoke(() => ApplyShellLanguage());
+            AppState.Current.Connection.StatusUpdated += (s, args) => UpdateTrayIcon();
+            AppState.Current.Connection.ConnectionChanged += (s, args) => UpdateTrayIcon();
+            UpdateTrayIcon();
             ThemeManager.ThemeChanged += (s, args) => Dispatcher.Invoke(() =>
             {
                 ApplyTrayTheme();
@@ -119,6 +124,7 @@ namespace UnbarWindows
             if (_traySettingsItem != null) _traySettingsItem.Text = Strings.Get("nav_settings");
             if (_trayGuideItem != null) _trayGuideItem.Text = Strings.Get("nav_help");
             if (_trayExitItem != null) _trayExitItem.Text = Strings.Get("tray_exit");
+            UpdateTrayIcon();
         }
 
         // Sidebar brand: the final approved lockup artwork, light on
@@ -214,19 +220,26 @@ namespace UnbarWindows
         {
             var connection = AppState.Current != null ? AppState.Current.Connection : null;
             if (connection == null) return;
-            if (IsVisible) connection.StartPolling();
-            else connection.StopPolling();
+            // Polling continues (slower) while hidden so the tray
+            // icon still turns grey/coloured on state changes made
+            // from the tray or by the server going silent.
+            connection.SetPollingCadence(IsVisible);
         }
 
         // ---- Tray + close behaviour (decision 18) ----
 
         private void SetupTrayIcon()
         {
-            _trayIconImage = LoadAppIcon();
+            _trayIconColour = LoadAppIcon("unbar.ico");
+            _trayIconGrey = LoadAppIcon("unbar-grey.ico");
+            _trayIconIsColour = false;
             _trayIcon = new Forms.NotifyIcon
             {
-                Icon = _trayIconImage,
-                Text = "Unbar — SOCKS",
+                // Grey until the tunnel is established (Proxy ready);
+                // coloured only while connected. Startup is always
+                // disconnected, so the first icon shown is grey.
+                Icon = _trayIconGrey,
+                Text = "Unbar",
                 Visible = true
             };
             var menu = new Forms.ContextMenuStrip();
@@ -244,15 +257,37 @@ namespace UnbarWindows
             _trayIcon.DoubleClick += (sender, e) => { Show(); Activate(); };
         }
 
+        // Tray state: coloured only while connected and established
+        // (Proxy ready); grey in every other state (disconnected,
+        // connecting, authenticating, not answering, blocked,
+        // reconnecting, core dead). The window/taskbar icon and the
+        // installer icon stay coloured; only the tray icon changes.
+        private void UpdateTrayIcon()
+        {
+            if (_trayIcon == null) return;
+            var connection = AppState.Current != null ? AppState.Current.Connection : null;
+            bool connected = connection != null && connection.IsConnected;
+            DisplayStatus display = connected ? connection.CurrentDisplay : DisplayStatus.Disconnected;
+            bool colour = connected &&
+                (display == DisplayStatus.ProxyReady || display == DisplayStatus.Protected);
+            if (colour != _trayIconIsColour)
+            {
+                _trayIconIsColour = colour;
+                _trayIcon.Icon = colour ? _trayIconColour : _trayIconGrey;
+            }
+            _trayIcon.Text = "Unbar — " + DisplayStatusLabels.Label(display, Strings.IsPersian);
+        }
+
         // The real Unbar icon from the embedded resource (same
-        // Assets/unbar.ico as the exe ApplicationIcon). Falls back to
-        // the stock icon only if the resource cannot be read.
-        private static System.Drawing.Icon LoadAppIcon()
+        // Assets/unbar.ico as the exe ApplicationIcon, plus its
+        // greyscale twin for the disconnected tray state). Falls back
+        // to the stock icon only if the resource cannot be read.
+        private static System.Drawing.Icon LoadAppIcon(string assetFileName)
         {
             try
             {
                 var info = Application.GetResourceStream(
-                    new Uri("pack://application:,,,/Assets/unbar.ico"));
+                    new Uri("pack://application:,,,/Assets/" + assetFileName));
                 if (info != null && info.Stream != null)
                 {
                     using (info.Stream)
@@ -304,6 +339,11 @@ namespace UnbarWindows
             Dispatcher.Invoke(() =>
             {
                 if (_trayIcon != null) { _trayIcon.Visible = false; _trayIcon.Dispose(); }
+                if (_trayIconColour != null && !object.ReferenceEquals(_trayIconColour, SystemIcons.Application))
+                    _trayIconColour.Dispose();
+                if (_trayIconGrey != null && !object.ReferenceEquals(_trayIconGrey, SystemIcons.Application) &&
+                    !object.ReferenceEquals(_trayIconGrey, _trayIconColour))
+                    _trayIconGrey.Dispose();
                 Application.Current.Shutdown();
             });
         }
