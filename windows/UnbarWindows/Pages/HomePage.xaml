@@ -152,11 +152,11 @@
             <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="16" Padding="16" Margin="0,0,0,12">
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock x:Name="ScanCardTitle" Text="Resolvers" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
-                    <Button x:Name="ScanUdpChip" Content="UDP" Style="{StaticResource ChipButton}" Padding="13,4" MinHeight="32" FontSize="12.5" Margin="16,0,8,0" Click="ScanChip_Click" Tag="udp" />
-                    <Button x:Name="ScanUdpTcpChip" Content="UDP + TCP" Style="{StaticResource ChipButton}" Padding="13,4" MinHeight="32" FontSize="12.5" Click="ScanChip_Click" Tag="udptcp" />
-                    <Button x:Name="ScanButton" Content="Scan" Style="{StaticResource PrimaryButton}" Margin="8,0,0,0" Click="ScanButton_Click" />
-                    <Button x:Name="ScanStopButton" Content="Stop" Style="{StaticResource OutlineButton}" Visibility="Collapsed" Click="ScanStopButton_Click" />
-                    <Button x:Name="ScanPauseButton" Content="Pause" Style="{StaticResource OutlineButton}" Visibility="Collapsed" Click="ScanPauseButton_Click" />
+                    <Button x:Name="ScanUdpChip" Content="UDP" Style="{StaticResource ChipButton}" Padding="14,7" MinHeight="34" FontSize="13.5" Margin="16,0,8,0" VerticalAlignment="Center" Click="ScanChip_Click" Tag="udp" />
+                    <Button x:Name="ScanUdpTcpChip" Content="UDP + TCP" Style="{StaticResource ChipButton}" Padding="14,7" MinHeight="34" FontSize="13.5" Margin="0" VerticalAlignment="Center" Click="ScanChip_Click" Tag="udptcp" />
+                    <Button x:Name="ScanButton" Content="Scan" Style="{StaticResource PrimaryButton}" Padding="14,4" MinHeight="32" FontSize="13" Margin="8,0,0,0" VerticalAlignment="Center" Click="ScanButton_Click" />
+                    <Button x:Name="ScanStopButton" Content="Stop" Style="{StaticResource OutlineButton}" Padding="14,4" MinHeight="32" FontSize="13" Margin="8,0,0,0" VerticalAlignment="Center" Visibility="Collapsed" Click="ScanStopButton_Click" />
+                    <Button x:Name="ScanPauseButton" Content="Pause" Style="{StaticResource OutlineButton}" Padding="14,4" MinHeight="32" FontSize="13" Margin="6,0,0,0" VerticalAlignment="Center" Visibility="Collapsed" Click="ScanPauseButton_Click" />
                     <TextBlock x:Name="ScanStatusText" Text="" FontSize="12" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="12,0,0,0" />
                 </StackPanel>
             </Border>

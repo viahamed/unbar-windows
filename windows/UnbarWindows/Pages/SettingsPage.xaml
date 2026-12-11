@@ -137,9 +137,9 @@
                         <TextBlock x:Name="SavedEmptyText" Text="No saved resolvers for this list yet — run a scan while connected." FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
                         <TextBlock x:Name="ResRememberText" Text="The app remembers healthy resolvers separately for each list. Tap a row's Copy to copy one address." FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
                         <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
-                            <Button x:Name="ScanButton" Content="Scan resolvers" Style="{StaticResource PrimaryButton}" Click="ScanButton_Click" />
-                            <Button x:Name="ScanStopButton" Content="Stop" Style="{StaticResource OutlineButton}" Visibility="Collapsed" Click="ScanStopButton_Click" />
-                            <Button x:Name="ScanPauseButton" Content="Pause" Style="{StaticResource OutlineButton}" Visibility="Collapsed" Click="ScanPauseButton_Click" />
+                            <Button x:Name="ScanButton" Content="Scan resolvers" Style="{StaticResource PrimaryButton}" Padding="18,8" MinHeight="40" FontSize="13.5" VerticalAlignment="Center" Click="ScanButton_Click" />
+                            <Button x:Name="ScanStopButton" Content="Stop" Style="{StaticResource OutlineButton}" VerticalAlignment="Center" Visibility="Collapsed" Click="ScanStopButton_Click" />
+                            <Button x:Name="ScanPauseButton" Content="Pause" Style="{StaticResource OutlineButton}" VerticalAlignment="Center" Visibility="Collapsed" Click="ScanPauseButton_Click" />
                             <Button x:Name="ScanCopyAllButton" Content="Copy all" Style="{StaticResource OutlineButton}" Click="ScanCopyAllButton_Click" />
                         </StackPanel>
                         <TextBlock x:Name="ScanStatusText" Text="" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,8,0,0" TextWrapping="Wrap" />
