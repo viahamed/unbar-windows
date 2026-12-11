@@ -18,19 +18,22 @@
                                 <TextBlock Text="SOCKS" FontSize="11.5" FontWeight="Bold" Foreground="White" FlowDirection="LeftToRight" VerticalAlignment="Center" />
                             </Border>
                         </StackPanel>
-                        <Grid Margin="0,12,0,0">
+                        <!-- Port labels sit on the same line, physically left of their
+                             editable fields in both languages (hence the LTR grid);
+                             the group itself stays at the card's start side. -->
+                        <Grid Margin="0,12,0,0" FlowDirection="LeftToRight" HorizontalAlignment="Left">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="96" />
+                                <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <StackPanel Grid.Column="0" Margin="0,0,8,0">
-                                <TextBlock x:Name="SocksPortLabel" Text="SOCKS port" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,4" />
-                                <TextBox x:Name="SocksPortBox" Width="76" MinHeight="36" Padding="8,4" FontSize="13" FlowDirection="LeftToRight" HorizontalAlignment="Left" FontFamily="Consolas, ui-monospace, monospace" TextAlignment="Center" VerticalContentAlignment="Center" LostFocus="PortBox_LostFocus" />
-                            </StackPanel>
-                            <StackPanel Grid.Column="1" Margin="8,0,0,0">
-                                <TextBlock x:Name="HttpPortLabel" Text="HTTP port" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,4" />
-                                <TextBox x:Name="HttpPortBox" Width="76" MinHeight="36" Padding="8,4" FontSize="13" FlowDirection="LeftToRight" HorizontalAlignment="Left" FontFamily="Consolas, ui-monospace, monospace" TextAlignment="Center" VerticalContentAlignment="Center" LostFocus="PortBox_LostFocus" />
-                            </StackPanel>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <TextBlock x:Name="SocksPortLabel" Grid.Row="0" Grid.Column="0" Text="SOCKS5 port" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,0,8,0" VerticalAlignment="Center" />
+                            <TextBox x:Name="SocksPortBox" Grid.Row="0" Grid.Column="1" Width="76" MinHeight="36" Padding="8,4" FontSize="13" FlowDirection="LeftToRight" HorizontalAlignment="Left" FontFamily="Consolas, ui-monospace, monospace" TextAlignment="Center" VerticalContentAlignment="Center" LostFocus="PortBox_LostFocus" />
+                            <TextBlock x:Name="HttpPortLabel" Grid.Row="1" Grid.Column="0" Text="HTTP port" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,8,8,0" VerticalAlignment="Center" />
+                            <TextBox x:Name="HttpPortBox" Grid.Row="1" Grid.Column="1" Width="76" MinHeight="36" Padding="8,4" FontSize="13" FlowDirection="LeftToRight" HorizontalAlignment="Left" FontFamily="Consolas, ui-monospace, monospace" TextAlignment="Center" VerticalContentAlignment="Center" Margin="0,8,0,0" LostFocus="PortBox_LostFocus" />
                         </Grid>
                         <CheckBox x:Name="AuthSwitch" Content="Require a username and password for the proxy" FontSize="13" Foreground="{DynamicResource TextBrush}" Margin="0,12,0,0" Checked="AuthSwitch_Changed" Unchecked="AuthSwitch_Changed" />
                         <Grid Margin="0,12,0,0">

@@ -193,6 +193,10 @@ namespace UnbarWindows.Pages
             ProxySectionTitle.Text = Strings.Get("set_proxy");
             SocksPortLabel.Text = Strings.Get("f_port");
             HttpPortLabel.Text = Strings.Get("f_hport");
+            // The port grid is forced LTR so labels stay physically left of the
+            // fields; the label text itself follows the UI direction for bidi.
+            SocksPortLabel.FlowDirection = Strings.Direction;
+            HttpPortLabel.FlowDirection = Strings.Direction;
             ProxyUserLabel.Text = Strings.Get("f_user");
             ProxyPassLabel.Text = Strings.Get("f_pass");
             PassEyeButton.Content = Strings.Get(_passwordRevealed ? "hide" : "show");
