@@ -741,7 +741,9 @@ namespace UnbarWindows.Pages
 
                 Grid row = new Grid { Margin = new Thickness(0, 0, 0, 2) };
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                // Auto, not Star: the IP frame hugs its text like the
+                // Home SOCKS5/HTTP address frames.
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
                 TextBlock iface = new TextBlock
@@ -772,7 +774,6 @@ namespace UnbarWindows.Pages
                     FlowDirection = FlowDirection.LeftToRight,
                     FontFamily = new FontFamily("Consolas, ui-monospace, monospace"),
                     VerticalAlignment = VerticalAlignment.Center,
-                    TextTrimming = TextTrimming.CharacterEllipsis,
                 };
                 ipText.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
                 frame.Child = ipText;
