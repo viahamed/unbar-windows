@@ -55,6 +55,14 @@ Source: "..\dist\unbar-core-386.exe"; DestDir: "{app}"; Flags: ignoreversion
 Name: "{userprograms}\Unbar"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"
 Name: "{userdesktop}\Unbar"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; Tasks: desktopicon
 
+[Run]
+; Finish-page checkbox (checked by default; the user can uncheck it).
+; AppMutex above has already required any running instance to exit, so
+; launching here starts the newly installed build. runascurrentuser
+; keeps it unelevated for this per-user install, and skipifsilent means
+; a silent install never launches the app.
+Filename: "{app}\{#MyAppExeName}"; Description: "Run Unbar"; WorkingDir: "{app}"; Flags: postinstall nowait skipifsilent runascurrentuser
+
 [Code]
 const
   DotNet48MinimumRelease = 528040;
