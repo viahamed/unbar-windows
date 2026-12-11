@@ -20,7 +20,7 @@ using Microsoft.Win32;
 namespace UnbarWindows.Pages
 {
     // Full Settings page (preview Space renderSettings): local proxy,
-    // connection, resolvers + the 3-stage scan, routing & bandwidth,
+    // general, connection, resolvers + the 3-stage scan, routing & bandwidth,
     // appearance & system, logs & troubleshooting. Sub-pages (network
     // test, logs, history, geo) are hosted inside this page; the shell
     // opens them through ShowSubPage. "Paths" is a small built-in view
@@ -205,6 +205,7 @@ namespace UnbarWindows.Pages
             LanSwitch.Content = Strings.Get("f_lan");
             UpdateLanNote();
             UpdateLanAddress();
+            GeneralSectionTitle.Text = Strings.Get("set_general");
             AutostartSwitch.Content = Strings.Get("f_autostart");
             AutostartNoteText.Text = _autostartFailed ? Strings.Get("f_autostart_failed") : Strings.Get("f_autostart_note");
             ConnSectionTitle.Text = Strings.Get("set_conn");
@@ -877,7 +878,7 @@ namespace UnbarWindows.Pages
             revert.Start();
         }
 
-        // ---- (2) Connection ----
+        // ---- (3) Connection ----
 
         private void TcpSwitch_Changed(object sender, RoutedEventArgs e)
         {
@@ -914,7 +915,7 @@ namespace UnbarWindows.Pages
             ShowSubPage("nettest");
         }
 
-        // ---- (3) Resolvers ----
+        // ---- (4) Resolvers ----
 
         private void ResModeChip_Click(object sender, RoutedEventArgs e)
         {
@@ -1406,7 +1407,7 @@ namespace UnbarWindows.Pages
             foreach (ScanRow row in rows) PathsListPanel.Children.Add(BuildResolverRow(row));
         }
 
-        // ---- (4) Routing & bandwidth ----
+        // ---- (5) Routing & bandwidth ----
 
         private void BypassSwitch_Changed(object sender, RoutedEventArgs e)
         {
@@ -1452,7 +1453,7 @@ namespace UnbarWindows.Pages
             _state.SaveSettings();
         }
 
-        // ---- (5) Appearance & system ----
+        // ---- (6) Appearance & system ----
 
         private void LangChip_Click(object sender, RoutedEventArgs e)
         {
@@ -1497,7 +1498,7 @@ namespace UnbarWindows.Pages
             _state.OnLog("Diagnostic logging turned on (bounded, rotates at 2 MB).");
         }
 
-        // ---- (6) Logs & troubleshooting ----
+        // ---- (7) Logs & troubleshooting ----
 
         private void LogsRowButton_Click(object sender, RoutedEventArgs e)
         {

@@ -68,12 +68,19 @@
                             <StackPanel x:Name="LanAddressRows" />
                             <TextBlock x:Name="LanAddressNoteText" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
                         </StackPanel>
-                        <CheckBox x:Name="AutostartSwitch" Content="Start Unbar when Windows starts" FontSize="13" Foreground="{DynamicResource TextBrush}" Margin="0,12,0,0" Checked="AutostartSwitch_Changed" Unchecked="AutostartSwitch_Changed" />
+                    </StackPanel>
+                </Border>
+
+                <!-- (2) General -->
+                <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="16" Padding="16" Margin="0,0,0,12">
+                    <StackPanel>
+                        <TextBlock x:Name="GeneralSectionTitle" Text="General" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" />
+                        <CheckBox x:Name="AutostartSwitch" Content="Run when I sign in to Windows" FontSize="13" Foreground="{DynamicResource TextBrush}" Margin="0,12,0,0" Checked="AutostartSwitch_Changed" Unchecked="AutostartSwitch_Changed" />
                         <TextBlock x:Name="AutostartNoteText" Text="When on, Unbar starts when you sign in to Windows. The startup entry is created and removed here." FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
                     </StackPanel>
                 </Border>
 
-                <!-- (2) Connection -->
+                <!-- (3) Connection -->
                 <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="16" Padding="16" Margin="0,0,0,12">
                     <StackPanel>
                         <TextBlock x:Name="ConnSectionTitle" Text="Connection" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" />
@@ -115,7 +122,7 @@
                     </StackPanel>
                 </Border>
 
-                <!-- (3) Resolvers -->
+                <!-- (4) Resolvers -->
                 <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="16" Padding="16" Margin="0,0,0,12">
                     <StackPanel>
                         <TextBlock x:Name="ResSectionTitle" Text="Resolvers" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" />
@@ -196,7 +203,7 @@
                     </StackPanel>
                 </Border>
 
-                <!-- (4) Routing & bandwidth -->
+                <!-- (5) Routing & bandwidth -->
                 <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="16" Padding="16" Margin="0,0,0,12">
                     <StackPanel>
                         <TextBlock x:Name="RoutingSectionTitle" Text="Routing &amp; bandwidth" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" />
@@ -241,7 +248,7 @@
                     </StackPanel>
                 </Border>
 
-                <!-- (5) Appearance & system -->
+                <!-- (6) Appearance & system -->
                 <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="16" Padding="16" Margin="0,0,0,12">
                     <StackPanel>
                         <TextBlock x:Name="AppearanceTitle" Text="Appearance &amp; system" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" />
@@ -264,7 +271,7 @@
                     </StackPanel>
                 </Border>
 
-                <!-- (6) Logs & troubleshooting -->
+                <!-- (7) Logs & troubleshooting -->
                 <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="16" Padding="16" Margin="0,0,0,12">
                     <StackPanel>
                         <TextBlock x:Name="LogsSectionTitle" Text="Logs &amp; troubleshooting" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" />
