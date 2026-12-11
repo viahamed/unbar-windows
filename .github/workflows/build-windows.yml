@@ -1,0 +1,133 @@
+name: Build Windows
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup MSBuild
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Build WPF UI (.NET Framework 4.8)
+        run: msbuild windows/UnbarWindows/UnbarWindows.csproj /p:Configuration=Release /p:Platform=AnyCPU /m /nologo
+
+      # The core MUST be built with go-legacy-win7, not stock Go: stock
+      # Go >= 1.21 stamps executables for Windows 10+, so the sidecar
+      # would not start on Windows 7 / 8 / 8.1 at all. Pinned release
+      # v1.27.4-1, checksum-verified against the published digest.
+      - name: Cache go-legacy-win7 toolchain
+        id: cache-legacy-go
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/go-legacy-win7
+          key: go-legacy-win7-1.27.4-1-windows_amd64-f8718d445d4a6559
+
+      - name: Download go-legacy-win7 1.27.4-1
+        if: steps.cache-legacy-go.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $url = 'https://github.com/thongtech/go-legacy-win7/releases/download/v1.27.4-1/go-legacy-win7-1.27.4-1.windows_amd64.zip'
+          $expected = 'f8718d445d4a65590027cca434f164d665a04ee2dde96d7a3dc0abad840b6c2d'
+          $zip = Join-Path $env:RUNNER_TEMP 'go-legacy-win7.zip'
+          Invoke-WebRequest -Uri $url -OutFile $zip
+          $actual = (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLowerInvariant()
+          if ($actual -ne $expected) {
+            throw "go-legacy-win7 checksum mismatch: $actual"
+          }
+          Expand-Archive -Path $zip -DestinationPath $env:RUNNER_TEMP -Force
+
+      - name: Build Go sidecar (amd64)
+        working-directory: core
+        shell: pwsh
+        env:
+          GOOS: windows
+          GOARCH: amd64
+        run: |
+          $go = Join-Path $env:RUNNER_TEMP 'go-legacy-win7\bin\go.exe'
+          & $go version
+          & $go build -trimpath -o unbar-core.exe ./cmd/unbar-core
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      # ARM64 only exists on Windows 10/11, so the ARM64 core is built
+      # with stock Go (pinned by core/go.mod); go-legacy-win7 is only
+      # needed for the amd64/386 cores that must start on Windows 7.
+      - name: Setup stock Go (ARM64 core)
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: core/go.mod
+          cache-dependency-path: core/go.sum
+
+      - name: Build Go sidecar (arm64)
+        working-directory: core
+        shell: pwsh
+        env:
+          GOOS: windows
+          GOARCH: arm64
+        run: |
+          go version
+          go build -trimpath -o unbar-core-arm64.exe ./cmd/unbar-core
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Build Go sidecar (386)
+        working-directory: core
+        shell: pwsh
+        env:
+          GOOS: windows
+          GOARCH: '386'
+        run: |
+          $go = Join-Path $env:RUNNER_TEMP 'go-legacy-win7\bin\go.exe'
+          & $go build -trimpath -o unbar-core-386.exe ./cmd/unbar-core
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item windows/UnbarWindows/bin/Release/UnbarWindows.exe dist/
+          if (Test-Path windows/UnbarWindows/bin/Release/UnbarWindows.exe.config) {
+            Copy-Item windows/UnbarWindows/bin/Release/UnbarWindows.exe.config dist/
+          }
+          Copy-Item core/unbar-core.exe dist/
+          Copy-Item core/unbar-core-386.exe dist/
+          Copy-Item core/unbar-core-arm64.exe dist/
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: unbar-windows-1.0.5
+          path: dist/
+          if-no-files-found: error
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: choco install innosetup -y --no-progress
+
+      - name: Build installer
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            throw "Inno Setup compiler not found at $iscc"
+          }
+          & $iscc installer\unbar.iss
+          if ($LASTEXITCODE -ne 0) {
+            exit $LASTEXITCODE
+          }
+
+      - name: Upload installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: unbar-windows-setup-1.0.5
+          path: dist-installer/Unbar-Setup-1.0.5.exe
+          if-no-files-found: error

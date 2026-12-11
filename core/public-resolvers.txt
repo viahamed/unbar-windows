@@ -1,0 +1,69 @@
+# Public DNS resolvers (added 2026-12-04 at Hamed's request).
+#
+# These are tried AFTER the Iranian list (ir-resolvers.txt): the loader
+# appends this file behind it, so Iranian resolvers keep their place at
+# the front. The list is unfiltered-only, except the block added 2026-12-09
+# (see below): those block malware/ads/phishing, but none of them blocks
+# family/adult content — family-filtering resolvers are never listed.
+# IPv4 and IPv6, ports baked in; IPv6 is bracketed ("[addr]:53") so
+# net.ResolveUDPAddr accepts it. IPv6 entries are skipped at connect when
+# the device has no IPv6 route (see deviceHasIPv6), so they never slow a
+# v4-only network down.
+#
+# Every address was checked against the provider's own documentation on
+# 2026-12-04:
+#
+# Google Public DNS - https://developers.google.com/speed/public-dns/docs/using
+8.8.8.8:53
+8.8.4.4:53
+[2001:4860:4860::8888]:53
+[2001:4860:4860::8844]:53
+# Cloudflare 1.1.1.1 (standard, "no content filtering"; NOT 1.1.1.2/1.1.1.3
+# for Families) - https://developers.cloudflare.com/1.1.1.1/ip-addresses/
+1.1.1.1:53
+1.0.0.1:53
+[2606:4700:4700::1111]:53
+[2606:4700:4700::1001]:53
+# Quad9 "Unsecured: No Malware blocking" (NOT 9.9.9.9 / 9.9.9.11)
+# - https://quad9.net/service/service-addresses-and-features/
+9.9.9.10:53
+149.112.112.10:53
+[2620:fe::10]:53
+[2620:fe::fe:10]:53
+# AdGuard DNS "Non-filtering servers" (NOT 94.140.14.14 / .15)
+# - https://adguard-dns.io/en/public-dns.html
+94.140.14.140:53
+94.140.14.141:53
+[2a10:50c0::1:ff]:53
+[2a10:50c0::2:ff]:53
+# DNS.SB ("we do not implement any content filtering or blocking")
+# - https://dns.sb/guide/ and https://dns.sb/faq/
+185.222.222.222:53
+45.11.45.11:53
+[2a09::]:53
+[2a11::]:53
+# Control D free "Unfiltered" (p0; NOT .1-.5 which filter)
+# - https://docs.controld.com/docs/free-dns
+76.76.2.0:53
+76.76.10.0:53
+[2606:1a40::]:53
+[2606:1a40:1::]:53
+# IPv4 counterparts of the public IPv6 resolvers, added 2026-12-09 at
+# Hamed's request (for final 1.0.5). NOTE: unlike the unfiltered entries
+# above, these block malware/ads/phishing — but none of them blocks
+# family/adult content (checked 2026-12-09: Quad9 has no family tier;
+# 1.1.1.2 is malware-only, 1.1.1.3 is the adult-content one; AdGuard
+# Default is not Family; OpenDNS Home is not FamilyShield).
+# Quad9 "Recommended" (malware blocking) - https://quad9.net/service/service-addresses-and-features/
+9.9.9.9:53
+149.112.112.112:53
+# OpenDNS Home (built-in phishing filter; OpenDNS has no unfiltered variant)
+208.67.222.222:53
+208.67.220.220:53
+# AdGuard DNS "Default" (ads, trackers, malware, phishing) - https://adguard-dns.io/en/public-dns.html
+94.140.14.14:53
+94.140.15.15:53
+# Cloudflare 1.1.1.1 for Families (malware blocking only; the adult-content
+# variant is 1.1.1.3) - https://developers.cloudflare.com/1.1.1.1/ip-addresses/
+1.1.1.2:53
+1.0.0.2:53
