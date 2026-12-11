@@ -1,0 +1,29 @@
+<Window x:Class="UnbarWindows.Dialogs.TelegramProxyDialog"
+        Icon="pack://application:,,,/Assets/unbar.ico"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Set Telegram proxy" Width="440" SizeToContent="Height" ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner" Background="{DynamicResource AppBackground}">
+    <StackPanel Margin="16">
+        <TextBlock x:Name="TitleText" Text="Set Telegram proxy" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" />
+        <TextBlock x:Name="BodyText" FontSize="13" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" Margin="0,12,0,0" />
+
+        <!-- Phone QR: encodes the tg:// SOCKS5 link with the LAN IP.
+             Black on white with a quiet zone in both themes. Shown
+             only while LAN is on and a LAN address exists; otherwise
+             the note below explains why there is no QR. -->
+        <StackPanel x:Name="QrPanel" Margin="0,16,0,0" Visibility="Collapsed">
+            <Border Background="White" CornerRadius="12" Padding="8" HorizontalAlignment="Center">
+                <Image x:Name="QrImage" Width="200" Height="200" Stretch="Uniform"
+                       RenderOptions.BitmapScalingMode="NearestNeighbor" />
+            </Border>
+            <TextBlock x:Name="QrNoteText" FontSize="12" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" TextAlignment="Center" Margin="0,10,0,0" />
+        </StackPanel>
+        <TextBlock x:Name="LanOffNoteText" FontSize="12" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,16,0,0" Visibility="Collapsed" />
+
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+            <Button x:Name="NoButton" Content="No" Style="{StaticResource OutlineButton}" Click="NoButton_Click" />
+            <Button x:Name="YesButton" Content="Yes" Style="{StaticResource PrimaryButton}" Click="YesButton_Click" />
+        </StackPanel>
+    </StackPanel>
+</Window>

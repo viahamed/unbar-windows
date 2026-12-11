@@ -620,11 +620,29 @@ namespace UnbarWindows.Pages
                 link += "&user=" + Uri.EscapeDataString(settings.ProxyUser ?? string.Empty)
                       + "&pass=" + Uri.EscapeDataString(settings.ProxyPassword ?? string.Empty);
             }
-            var confirm = MessageBox.Show(
-                Strings.F("tgproxy_confirm", "port", port),
-                "Unbar — " + Strings.Get("tgproxy_set"),
-                MessageBoxButton.YesNo, MessageBoxImage.Question);
-            if (confirm != MessageBoxResult.Yes) return;
+            // Phone QR: the same standard link with the LAN IP
+            // (127.0.0.1 is useless on a phone). Only while LAN is on
+            // and a LAN address exists; otherwise the dialog shows a
+            // note instead of a QR that could not work.
+            string qrLink = null;
+            if (settings.Lan)
+            {
+                var addresses = LanAddresses.Get();
+                if (addresses.Count > 0)
+                {
+                    qrLink = "tg://socks?server=" + addresses[0].Value + "&port=" + port;
+                    if (settings.ProxyAuthEnabled)
+                    {
+                        qrLink += "&user=" + Uri.EscapeDataString(settings.ProxyUser ?? string.Empty)
+                                + "&pass=" + Uri.EscapeDataString(settings.ProxyPassword ?? string.Empty);
+                    }
+                }
+            }
+            var confirm = new UnbarWindows.Dialogs.TelegramProxyDialog(port, qrLink)
+            {
+                Owner = Window.GetWindow(this)
+            };
+            if (confirm.ShowDialog() != true) return;
             try
             {
                 Process.Start(new ProcessStartInfo(link) { UseShellExecute = true });

@@ -4,7 +4,7 @@ using System.Windows;
 namespace UnbarWindows.Dialogs
 {
     // The Servers "Add" dialog, mirroring Android's Add sheet without
-    // QR: first a choice of two cards — Import config (paste an
+    // QR in the add flow: first a choice of two cards — Import config (paste an
     // unbar:// link or JSON; the caller then opens ImportDialog +
     // ImportConfirmDialog, unchanged) and Subscription (enter a
     // subscription link; several subscriptions can be added, each

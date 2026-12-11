@@ -8,7 +8,7 @@
         <TextBlock x:Name="TitleText" Text="Add" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" />
 
         <!-- Choice page: Add config / Subscription (Android Add sheet,
-             without QR — the Windows edition has no QR anywhere). -->
+             without QR in the add flow). -->
         <StackPanel x:Name="ChoicePanel" Margin="0,12,0,0">
             <Button x:Name="ConfigCardButton" Style="{StaticResource ListRowButton}" Click="ConfigCardButton_Click">
                 <Grid>

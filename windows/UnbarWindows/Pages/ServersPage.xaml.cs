@@ -304,7 +304,7 @@ namespace UnbarWindows.Pages
 
         // ---- Toolbar ----
 
-        // Add opens the two-mode dialog (Android Add sheet, no QR):
+        // Add opens the two-mode dialog (Android Add sheet, no QR in the add flow):
         // Import config runs the existing import + fingerprint
         // confirm; Subscription fetches and stores inside the dialog.
         private void AddButton_Click(object sender, RoutedEventArgs e)
