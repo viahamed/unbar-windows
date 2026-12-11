@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Documents;
@@ -151,8 +152,13 @@ namespace UnbarWindows.Pages
             // still lives in Settings).
             CredsNoteText.Text = Strings.Get("f_proxy_auth_off");
             CredsNoteText.Visibility = settings.ProxyAuthEnabled ? Visibility.Collapsed : Visibility.Visible;
-            CopySocksButton.Content = Strings.Get("copy");
-            CopyHttpButton.Content = Strings.Get("copy");
+            // Copy is an icon now (design A icon at the right of
+            // each address); the word lives in tooltip + accessible
+            // name, in the current language.
+            CopySocksButton.ToolTip = Strings.Get("copy");
+            CopyHttpButton.ToolTip = Strings.Get("copy");
+            AutomationProperties.SetName(CopySocksButton, Strings.Get("copy"));
+            AutomationProperties.SetName(CopyHttpButton, Strings.Get("copy"));
             TelegramProxyButton.Content = Strings.Get("tgproxy_set");
             ScanCardTitle.Text = Strings.Get("resolvers_title");
             ScanButton.Content = Strings.Get("scan_btn");
