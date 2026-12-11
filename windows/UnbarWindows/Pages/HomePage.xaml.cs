@@ -140,6 +140,22 @@ namespace UnbarWindows.Pages
             MonthLabel.Text = Strings.Get("usage_month");
             UpdateScanChips();
             UpdateConnectButton();
+            // The tag alone carries the status now; keep its label in
+            // the current language even before the first status poll.
+            UpdateStatusPill(_connection != null ? _connection.CurrentDisplay : DisplayStatus.Disconnected);
+        }
+
+        private void UpdateStatusPill(DisplayStatus display)
+        {
+            StatusPillText.Text = DisplayStatusLabels.Label(display, Strings.IsPersian);
+            Brush pillBrush;
+            switch (display.GetTone())
+            {
+                case DisplayStatusTone.Blue: pillBrush = (Brush)FindResource("BrandBlue"); break;
+                case DisplayStatusTone.Orange: pillBrush = (Brush)FindResource("BrandOrange"); break;
+                default: pillBrush = (Brush)FindResource("GreyBrush"); break;
+            }
+            StatusPill.Background = pillBrush;
         }
 
         private void OnServersChanged(object sender, EventArgs e)
@@ -231,16 +247,7 @@ namespace UnbarWindows.Pages
         private void ApplyStatus(ControlApiClient.StatusInfo status)
         {
             DisplayStatus display = _connection.CurrentDisplay;
-            StatusPillText.Text = DisplayStatusLabels.Label(display, Strings.IsPersian);
-            Brush pillBrush;
-            switch (display.GetTone())
-            {
-                case DisplayStatusTone.Blue: pillBrush = (Brush)FindResource("BrandBlue"); break;
-                case DisplayStatusTone.Orange: pillBrush = (Brush)FindResource("BrandOrange"); break;
-                default: pillBrush = (Brush)FindResource("GreyBrush"); break;
-            }
-            StatusPill.Background = pillBrush;
-            StatusText.Text = DisplayStatusLabels.Label(display, Strings.IsPersian);
+            UpdateStatusPill(display);
             if (!string.IsNullOrWhiteSpace(status.ServerIP))
             {
                 ServerText.Text = (_state.SelectedServer != null ? _state.SelectedServer.Name + " · " : "") +
