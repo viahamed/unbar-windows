@@ -50,7 +50,10 @@
                                         <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
-                                    <PasswordBox x:Name="ProxyPassBox" Grid.Column="0" Width="220" MinHeight="40" Padding="12,7" Focusable="True" VerticalContentAlignment="Center" FontSize="12.5" FlowDirection="LeftToRight" HorizontalAlignment="Left" FontFamily="Consolas, ui-monospace, monospace" PasswordChanged="CredsBox_PasswordChanged" />
+                                    <Grid Grid.Column="0" Width="220">
+                                        <PasswordBox x:Name="ProxyPassBox" Width="220" MinHeight="40" Padding="12,7" Focusable="True" VerticalContentAlignment="Center" FontSize="12.5" FlowDirection="LeftToRight" HorizontalAlignment="Left" FontFamily="Consolas, ui-monospace, monospace" PasswordChanged="CredsBox_PasswordChanged" />
+                                        <TextBox x:Name="ProxyPassTextBox" Width="220" MinHeight="40" Padding="12,7" Focusable="True" VerticalContentAlignment="Center" FontSize="12.5" FlowDirection="LeftToRight" HorizontalAlignment="Left" FontFamily="Consolas, ui-monospace, monospace" Visibility="Collapsed" TextChanged="ProxyPassTextBox_TextChanged" />
+                                    </Grid>
                                     <Button x:Name="PassEyeButton" Grid.Column="1" Content="Show" Style="{StaticResource OutlineButton}" Padding="9,2" MinHeight="26" FontSize="11" Margin="8,0,0,0" VerticalAlignment="Center" Click="PassEyeButton_Click" />
                                 </Grid>
                             </StackPanel>

@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Media;
+using System.Windows.Threading;
 
 namespace UnbarWindows.Pages
 {
@@ -26,6 +27,10 @@ namespace UnbarWindows.Pages
         private bool _credsDirty;
         private bool _syncingCreds;
         private bool _syncingCredsSwitch;
+        private bool _passwordRevealed;
+        private bool _syncingPasswordReveal;
+        private readonly DispatcherTimer _passwordRevealTimer =
+            new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
 
         public HomePage()
         {
@@ -38,8 +43,10 @@ namespace UnbarWindows.Pages
                 // theme; the dash itself uses DynamicResource.
                 UpdateQualityBar();
             });
+            _passwordRevealTimer.Tick += (sender, args) => HidePasswordReveal();
             Loaded += OnLoaded;
             Unloaded += OnUnloaded;
+            IsVisibleChanged += OnPageVisibleChanged;
         }
 
         private void OnLoaded(object sender, RoutedEventArgs e)
@@ -58,8 +65,14 @@ namespace UnbarWindows.Pages
             Refresh();
         }
 
+        private void OnPageVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
+        {
+            if (!IsVisible) HidePasswordReveal();
+        }
+
         private void OnUnloaded(object sender, RoutedEventArgs e)
         {
+            HidePasswordReveal();
             if (_connection != null)
             {
                 _connection.StatusUpdated -= OnStatusUpdated;
@@ -78,6 +91,9 @@ namespace UnbarWindows.Pages
 
         public void Refresh()
         {
+            // A refresh (page shown again, language/theme/settings
+            // change) never leaves the password revealed.
+            HidePasswordReveal();
             if (_state == null) return;
             var settings = _state.Settings;
             var server = _state.SelectedServer;
@@ -91,7 +107,7 @@ namespace UnbarWindows.Pages
             try { CredsSwitch.IsChecked = settings.CredsVisible; }
             finally { _syncingCredsSwitch = false; }
             CredsGrid.Visibility = settings.CredsVisible ? Visibility.Visible : Visibility.Collapsed;
-            bool credsFocused = ProxyUserBox.IsKeyboardFocusWithin || ProxyPassBox.IsKeyboardFocusWithin;
+            bool credsFocused = ProxyUserBox.IsKeyboardFocusWithin || ProxyPassBox.IsKeyboardFocusWithin || ProxyPassTextBox.IsKeyboardFocusWithin;
             if (!_credsDirty && !credsFocused)
             {
                 _syncingCreds = true;
@@ -108,6 +124,8 @@ namespace UnbarWindows.Pages
             bool authOn = settings.ProxyAuthEnabled;
             ProxyUserBox.IsEnabled = authOn;
             ProxyPassBox.IsEnabled = authOn;
+            ProxyPassTextBox.IsEnabled = authOn;
+            PassEyeButton.IsEnabled = authOn;
             CredsSaveButton.IsEnabled = authOn && _credsDirty;
             SocksAddrBox.Text = "socks5://127.0.0.1:" + settings.SocksPort;
             HttpAddrBox.Text = "http://127.0.0.1:" + settings.HttpPort;
@@ -124,6 +142,7 @@ namespace UnbarWindows.Pages
             ProxyUserLabel.Text = Strings.Get("proxy_user");
             ProxyPassLabel.Text = Strings.Get("proxy_pass");
             CredsSaveButton.Content = Strings.Get("save");
+            PassEyeButton.Content = Strings.Get(_passwordRevealed ? "hide" : "show");
             CredsNoteText.Text = settings.ProxyAuthEnabled ? Strings.Get("creds_note") : Strings.Get("f_proxy_auth_off");
             CopySocksButton.Content = Strings.Get("copy");
             CopyHttpButton.Content = Strings.Get("copy");
@@ -214,6 +233,7 @@ namespace UnbarWindows.Pages
                 UpdateStatusPill(_connection != null ? _connection.CurrentDisplay : DisplayStatus.Disconnected);
                 if (!connected)
                 {
+                    HidePasswordReveal();
                     ClearStats();
                     ServerText.Text = _state != null && _state.SelectedServer != null
                         ? _state.SelectedServer.Name : string.Empty;
@@ -225,6 +245,7 @@ namespace UnbarWindows.Pages
         {
             Dispatcher.Invoke(() =>
             {
+                HidePasswordReveal();
                 ClearStats();
                 UpdateConnectButton();
                 UpdateStatusPill(_connection != null ? _connection.CurrentDisplay : DisplayStatus.Disconnected);
@@ -349,6 +370,7 @@ namespace UnbarWindows.Pages
 
         private async void ConnectButton_Click(object sender, RoutedEventArgs e)
         {
+            HidePasswordReveal();
             if (_connection.IsConnected)
             {
                 ConnectButton.IsEnabled = false;
@@ -397,7 +419,65 @@ namespace UnbarWindows.Pages
 
         private void CredsBox_PasswordChanged(object sender, RoutedEventArgs e)
         {
-            if (_syncingCreds) return;
+            if (_syncingCreds || _syncingPasswordReveal) return;
+            _credsDirty = true;
+            CredsSaveButton.IsEnabled = _state != null && _state.Settings.ProxyAuthEnabled;
+        }
+
+        // Show/Hide reveals the password in the same field (a
+        // plain TextBox occupying the PasswordBox's exact slot —
+        // PasswordBox itself has no reveal), for five seconds
+        // only. No dialog. Pressing Hide, the timer, leaving the
+        // page, a refresh, disconnecting, or turning auth off all
+        // put the dots back and clear the plain-text copy. Auth
+        // off disables Show, matching Settings.
+        private void PassEyeButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (_passwordRevealed)
+            {
+                HidePasswordReveal();
+                return;
+            }
+            if (_state == null || !_state.Settings.ProxyAuthEnabled) return;
+            _syncingPasswordReveal = true;
+            try { ProxyPassTextBox.Text = ProxyPassBox.Password ?? string.Empty; }
+            finally { _syncingPasswordReveal = false; }
+            ProxyPassBox.Visibility = Visibility.Collapsed;
+            ProxyPassTextBox.Visibility = Visibility.Visible;
+            _passwordRevealed = true;
+            PassEyeButton.Content = Strings.Get("hide");
+            _passwordRevealTimer.Stop();
+            _passwordRevealTimer.Start();
+            ProxyPassTextBox.Focus();
+            ProxyPassTextBox.CaretIndex = ProxyPassTextBox.Text.Length;
+        }
+
+        private void HidePasswordReveal()
+        {
+            _passwordRevealTimer.Stop();
+            if (!_passwordRevealed) return;
+            bool hadFocus = ProxyPassTextBox.IsKeyboardFocusWithin;
+            _syncingPasswordReveal = true;
+            try
+            {
+                // Keep any unsaved edit made while revealed.
+                ProxyPassBox.Password = ProxyPassTextBox.Text ?? string.Empty;
+                ProxyPassTextBox.Clear();
+            }
+            finally { _syncingPasswordReveal = false; }
+            ProxyPassTextBox.Visibility = Visibility.Collapsed;
+            ProxyPassBox.Visibility = Visibility.Visible;
+            _passwordRevealed = false;
+            PassEyeButton.Content = Strings.Get("show");
+            if (hadFocus && IsVisible) ProxyPassBox.Focus();
+        }
+
+        private void ProxyPassTextBox_TextChanged(object sender, TextChangedEventArgs e)
+        {
+            if (_syncingPasswordReveal || !_passwordRevealed) return;
+            _syncingPasswordReveal = true;
+            try { ProxyPassBox.Password = ProxyPassTextBox.Text ?? string.Empty; }
+            finally { _syncingPasswordReveal = false; }
             _credsDirty = true;
             CredsSaveButton.IsEnabled = _state != null && _state.Settings.ProxyAuthEnabled;
         }
@@ -405,13 +485,14 @@ namespace UnbarWindows.Pages
         private void CredsSaveButton_Click(object sender, RoutedEventArgs e)
         {
             string user = ProxyUserBox.Text.Trim();
-            string pass = ProxyPassBox.Password;
+            string pass = _passwordRevealed ? ProxyPassTextBox.Text : ProxyPassBox.Password;
             if (string.IsNullOrWhiteSpace(user) || string.IsNullOrWhiteSpace(pass))
             {
                 MessageBox.Show(Strings.Get("cred_empty"),
                     "Unbar", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
+            HidePasswordReveal();
             _state.Settings.ProxyUser = user;
             _state.Settings.ProxyPassword = pass; // DPAPI-encrypted on save.
             _state.SaveSettings();
