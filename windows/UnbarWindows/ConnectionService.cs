@@ -309,10 +309,14 @@ namespace UnbarWindows
         // Visible: 1 s cadence. Hidden in the tray: keep polling at
         // 5 s while connected (instead of stopping entirely) so the
         // tray icon and display status still follow state changes;
-        // disconnected there is nothing to poll.
-        public void SetPollingCadence(bool visible)
+        // disconnected there is nothing to poll. With "Show speed
+        // in the taskbar" on, hidden polling stays at 1 s — the
+        // tray icon is the speed display then, and a 5 s cadence
+        // would make it lag exactly when it is being watched.
+        public void SetPollingCadence(bool visible, bool speedTray = false)
         {
-            _pollTimer.Interval = TimeSpan.FromMilliseconds(visible ? PollIntervalMs : 5000);
+            _pollTimer.Interval = TimeSpan.FromMilliseconds(
+                visible || speedTray ? PollIntervalMs : 5000);
             if (_connected && !_pollTimer.IsEnabled) _pollTimer.Start();
         }
 

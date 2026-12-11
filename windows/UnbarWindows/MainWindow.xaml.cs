@@ -31,6 +31,18 @@ namespace UnbarWindows
         private System.Drawing.Icon _trayIconColour;
         private System.Drawing.Icon _trayIconGrey;
         private bool _trayIconIsColour;
+        // "Show speed in the taskbar": a dynamic icon with the live
+        // down/up rates, regenerated only when the displayed text
+        // changes. Rates are deltas of the core's cumulative
+        // up/down counters between status polls.
+        private System.Drawing.Icon _traySpeedIcon;
+        private string _traySpeedText;
+        private long _lastDownCounter;
+        private long _lastUpCounter;
+        private DateTime _lastRateSampleAt;
+        private bool _hasRateSample;
+        private double _downRate;
+        private double _upRate;
         private Forms.ContextMenuStrip _trayMenu;
         private Forms.ToolStripMenuItem _trayShowItem;
         private Forms.ToolStripMenuItem _trayConnectItem;
@@ -68,8 +80,15 @@ namespace UnbarWindows
             AppState.Current.LogLine += (s, line) => { /* pages show the log; the shell does not keep one */ };
             AppState.Current.Connection.CoreDied += (s, reason) => OnCoreDied(reason);
             AppState.Current.Connection.LogLine += (s, line) => { /* surfaced on the Logs page */ };
-            AppState.Current.SettingsChanged += (s, args) => Dispatcher.Invoke(() => ApplyShellLanguage());
-            AppState.Current.Connection.StatusUpdated += (s, args) => UpdateTrayIcon();
+            AppState.Current.SettingsChanged += (s, args) => Dispatcher.Invoke(() =>
+            {
+                ApplyShellLanguage();
+                // Toggling "Show speed in the taskbar" applies at
+                // once: tray icon and hidden poll cadence follow.
+                ApplyPollingCadence();
+                UpdateTrayIcon();
+            });
+            AppState.Current.Connection.StatusUpdated += (s, status) => OnTrayStatus(status);
             AppState.Current.Connection.DisplayStatusChanged += (s, args) => UpdateTrayIcon();
             AppState.Current.Connection.ConnectionChanged += (s, args) => UpdateTrayIcon();
             UpdateTrayIcon();
@@ -214,12 +233,20 @@ namespace UnbarWindows
 
         private void OnVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
         {
+            ApplyPollingCadence();
+        }
+
+        private void ApplyPollingCadence()
+        {
             var connection = AppState.Current != null ? AppState.Current.Connection : null;
             if (connection == null) return;
             // Polling continues (slower) while hidden so the tray
             // icon still turns grey/coloured on state changes made
-            // from the tray or by the server going silent.
-            connection.SetPollingCadence(IsVisible);
+            // from the tray or by the server going silent. With the
+            // speed tray icon on it stays at 1 s while hidden.
+            bool speedTray = AppState.Current.Settings != null &&
+                AppState.Current.Settings.SpeedTray;
+            connection.SetPollingCadence(IsVisible, speedTray);
         }
 
         // ---- Tray + close behaviour (decision 18) ----
@@ -253,16 +280,54 @@ namespace UnbarWindows
             _trayIcon.DoubleClick += (sender, e) => { Show(); Activate(); };
         }
 
+        // Status poll feed for the tray speed icon. The core's
+        // up/down are cumulative byte counters, so the live rate
+        // is the delta over the real elapsed time between polls
+        // (1 s visible, 5 s hidden without the speed icon).
+        private void OnTrayStatus(ControlApiClient.StatusInfo status)
+        {
+            var connection = AppState.Current != null ? AppState.Current.Connection : null;
+            if (status != null && connection != null && connection.IsConnected && status.Connected)
+            {
+                DateTime now = DateTime.UtcNow;
+                if (_hasRateSample &&
+                    status.Down >= _lastDownCounter && status.Up >= _lastUpCounter)
+                {
+                    double seconds = (now - _lastRateSampleAt).TotalSeconds;
+                    if (seconds >= 0.2 && seconds <= 30)
+                    {
+                        _downRate = (status.Down - _lastDownCounter) / seconds;
+                        _upRate = (status.Up - _lastUpCounter) / seconds;
+                    }
+                }
+                _lastDownCounter = status.Down;
+                _lastUpCounter = status.Up;
+                _lastRateSampleAt = now;
+                _hasRateSample = true;
+            }
+            UpdateTrayIcon();
+        }
+
         // Tray state: coloured only while connected and established
         // (Proxy ready); grey in every other state (disconnected,
         // connecting, authenticating, not answering, blocked,
         // reconnecting, core dead). The window/taskbar icon and the
         // installer icon stay coloured; only the tray icon changes.
+        // With "Show speed in the taskbar" on, the established
+        // state shows a dynamic icon with the live down/up rates
+        // instead of the static coloured icon; every other state
+        // (and the setting off) keeps the coloured/grey rule.
         private void UpdateTrayIcon()
         {
             if (_trayIcon == null) return;
             var connection = AppState.Current != null ? AppState.Current.Connection : null;
             bool connected = connection != null && connection.IsConnected;
+            if (!connected)
+            {
+                _hasRateSample = false;
+                _downRate = 0;
+                _upRate = 0;
+            }
             // The tracker is reset on disconnect / connect failure /
             // core death, so it can be read directly: the tooltip
             // then also names Connecting/Authenticating instead of
@@ -271,12 +336,168 @@ namespace UnbarWindows
             DisplayStatus display = connection != null ? connection.CurrentDisplay : DisplayStatus.Disconnected;
             bool colour = connected &&
                 (display == DisplayStatus.ProxyReady || display == DisplayStatus.Protected);
-            if (colour != _trayIconIsColour)
+            bool speedOn = AppState.Current != null && AppState.Current.Settings != null &&
+                AppState.Current.Settings.SpeedTray;
+            string tooltip = "Unbar — " + DisplayStatusLabels.Label(display, Strings.IsPersian);
+            if (speedOn && colour)
+            {
+                string downLine = FormatTrayRate(_downRate);
+                string upLine = FormatTrayRate(_upRate);
+                string key = downLine + "|" + upLine;
+                if (_traySpeedIcon == null || key != _traySpeedText)
+                {
+                    System.Drawing.Icon fresh = CreateSpeedIcon(downLine, upLine);
+                    if (fresh != null)
+                    {
+                        System.Drawing.Icon old = _traySpeedIcon;
+                        _traySpeedIcon = fresh;
+                        _traySpeedText = key;
+                        _trayIcon.Icon = fresh;
+                        if (old != null) old.Dispose();
+                    }
+                }
+                else if (!object.ReferenceEquals(_trayIcon.Icon, _traySpeedIcon))
+                {
+                    _trayIcon.Icon = _traySpeedIcon;
+                }
+                _trayIconIsColour = true;
+                tooltip += "  \u2193 " + FormatFullRate(_downRate) +
+                    "  \u2191 " + FormatFullRate(_upRate);
+            }
+            else if (colour != _trayIconIsColour ||
+                     object.ReferenceEquals(_trayIcon.Icon, _traySpeedIcon))
             {
                 _trayIconIsColour = colour;
                 _trayIcon.Icon = colour ? _trayIconColour : _trayIconGrey;
             }
-            _trayIcon.Text = "Unbar — " + DisplayStatusLabels.Label(display, Strings.IsPersian);
+            // NotifyIcon.Text is capped (127 chars on .NET Framework).
+            if (tooltip.Length > 120) tooltip = tooltip.Substring(0, 120);
+            _trayIcon.Text = tooltip;
+        }
+
+        // Compact rate for the 32 px tray icon: "512B", "96K",
+        // "340K", "1.2M", "12M", "1.0G" (bytes per second).
+        private static string FormatTrayRate(double bytesPerSecond)
+        {
+            if (bytesPerSecond < 0) bytesPerSecond = 0;
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            if (bytesPerSecond < 1024)
+                return ((long)bytesPerSecond).ToString(inv) + "B";
+            double kb = bytesPerSecond / 1024.0;
+            if (kb < 100) return kb.ToString("F0", inv) + "K";
+            if (kb < 1000) return kb.ToString("F0", inv) + "K";
+            double mb = kb / 1024.0;
+            if (mb < 10) return mb.ToString("F1", inv) + "M";
+            if (mb < 1000) return mb.ToString("F0", inv) + "M";
+            return (mb / 1024.0).ToString("F1", inv) + "G";
+        }
+
+        private static string FormatFullRate(double bytesPerSecond)
+        {
+            if (bytesPerSecond < 0) bytesPerSecond = 0;
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            if (bytesPerSecond < 1024)
+                return ((long)bytesPerSecond).ToString(inv) + " B/s";
+            if (bytesPerSecond < 1024 * 1024)
+                return (bytesPerSecond / 1024.0).ToString("F1", inv) + " KB/s";
+            if (bytesPerSecond < 1024L * 1024 * 1024)
+                return (bytesPerSecond / 1048576.0).ToString("F1", inv) + " MB/s";
+            return (bytesPerSecond / 1073741824.0).ToString("F1", inv) + " GB/s";
+        }
+
+        [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError = true)]
+        private static extern bool DestroyIcon(IntPtr handle);
+
+        // Dynamic tray icon: brand-blue rounded square, white bold
+        // down rate over up rate, small direction triangles drawn
+        // as shapes (arrow glyphs are not in every UI font). The
+        // HICON from GetHicon is cloned and the handle destroyed,
+        // so regenerating on rate changes leaks no GDI handles.
+        private static System.Drawing.Icon CreateSpeedIcon(string downLine, string upLine)
+        {
+            try
+            {
+                using (var bitmap = new System.Drawing.Bitmap(32, 32))
+                using (var g = System.Drawing.Graphics.FromImage(bitmap))
+                {
+                    g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                    g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAlias;
+                    using (var path = new System.Drawing.Drawing2D.GraphicsPath())
+                    {
+                        const int r = 7;
+                        path.AddArc(0, 0, r * 2, r * 2, 180, 90);
+                        path.AddArc(32 - r * 2, 0, r * 2, r * 2, 270, 90);
+                        path.AddArc(32 - r * 2, 32 - r * 2, r * 2, r * 2, 0, 90);
+                        path.AddArc(0, 32 - r * 2, r * 2, r * 2, 90, 90);
+                        path.CloseFigure();
+                        using (var bg = new System.Drawing.SolidBrush(
+                            System.Drawing.Color.FromArgb(0x1A, 0x5B, 0xAA)))
+                        {
+                            g.FillPath(bg, path);
+                        }
+                    }
+                    DrawSpeedLine(g, downLine, 1.5f, true);
+                    DrawSpeedLine(g, upLine, 16.5f, false);
+                    IntPtr handle = bitmap.GetHicon();
+                    try
+                    {
+                        using (var fromHandle = System.Drawing.Icon.FromHandle(handle))
+                        {
+                            return (System.Drawing.Icon)fromHandle.Clone();
+                        }
+                    }
+                    finally
+                    {
+                        DestroyIcon(handle);
+                    }
+                }
+            }
+            catch (Exception)
+            {
+                // The tray icon must never break the app; the caller
+                // keeps the previous icon on failure.
+                return null;
+            }
+        }
+
+        private static void DrawSpeedLine(System.Drawing.Graphics g, string text,
+            float top, bool down)
+        {
+            // Shrink the font until triangle + text fit the 32 px tile.
+            float size = 11f;
+            System.Drawing.Font font = null;
+            System.Drawing.SizeF measured;
+            while (true)
+            {
+                if (font != null) font.Dispose();
+                font = new System.Drawing.Font("Segoe UI", size,
+                    System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Pixel);
+                measured = g.MeasureString(text, font);
+                if (measured.Width <= 23f || size <= 7.5f) break;
+                size -= 0.5f;
+            }
+            using (font)
+            using (var white = new System.Drawing.SolidBrush(System.Drawing.Color.White))
+            {
+                float totalWidth = 6f + measured.Width;
+                float x = (32f - totalWidth) / 2f;
+                float cy = top + 7f;
+                var tri = down
+                    ? new[]
+                    {
+                        new System.Drawing.PointF(x, cy - 3f),
+                        new System.Drawing.PointF(x + 6f, cy - 3f),
+                        new System.Drawing.PointF(x + 3f, cy + 3f)
+                    }
+                    : new[]
+                    {
+                        new System.Drawing.PointF(x, cy + 3f),
+                        new System.Drawing.PointF(x + 6f, cy + 3f),
+                        new System.Drawing.PointF(x + 3f, cy - 3f)
+                    };
+                g.FillPolygon(white, tri);
+                g.DrawString(text, font, white, x + 6f, top + (14f - measured.Height) / 2f);
+            }
         }
 
         // The real Unbar icon from the embedded resource (same
@@ -346,6 +567,7 @@ namespace UnbarWindows
                 if (_trayIconGrey != null && !object.ReferenceEquals(_trayIconGrey, SystemIcons.Application) &&
                     !object.ReferenceEquals(_trayIconGrey, _trayIconColour))
                     _trayIconGrey.Dispose();
+                if (_traySpeedIcon != null) _traySpeedIcon.Dispose();
                 Application.Current.Shutdown();
             });
         }
