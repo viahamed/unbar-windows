@@ -18,13 +18,13 @@
                     </Grid.ColumnDefinitions>
                     <!-- Server name/IP/(country) is one LTR run: in an RTL paragraph the trailing ")" is neutral and would jump to the far end. -->
                     <TextBlock Grid.Column="0" x:Name="ServerText" Text="" FontSize="13" Foreground="{DynamicResource MutedBrush}" FlowDirection="LeftToRight" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                    <Border Grid.Column="1" CornerRadius="8" Background="{StaticResource BrandOrange}" Padding="10,3" Margin="12,0,0,0" VerticalAlignment="Center">
+                    <Border Grid.Column="1" CornerRadius="8" Background="{StaticResource BrandOrange}" Padding="10,2,10,4" Margin="12,0,0,0" VerticalAlignment="Center">
                         <TextBlock Text="SOCKS" FontSize="11.5" FontWeight="Bold" Foreground="White" FlowDirection="LeftToRight" VerticalAlignment="Center" />
                     </Border>
                     <Button Grid.Column="2" x:Name="ConnectButton" Content="Connect" Padding="18,8" MinHeight="36"
                             FontSize="13.5" FontWeight="ExtraBold" Margin="12,0,0,0" VerticalAlignment="Center"
                             Style="{StaticResource PrimaryButton}" Click="ConnectButton_Click" />
-                    <Border Grid.Column="3" x:Name="StatusPill" CornerRadius="8" Background="{StaticResource GreyBrush}" Padding="10,4" Margin="12,0,0,0" VerticalAlignment="Center">
+                    <Border Grid.Column="3" x:Name="StatusPill" CornerRadius="8" Background="{StaticResource GreyBrush}" Padding="10,3,10,5" Margin="12,0,0,0" VerticalAlignment="Center">
                         <TextBlock x:Name="StatusPillText" Text="Disconnected" Foreground="White" FontSize="11.5" FontWeight="ExtraBold" VerticalAlignment="Center" />
                     </Border>
                 </Grid>
@@ -81,7 +81,7 @@
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <Border Grid.Column="0" CornerRadius="8" Background="{StaticResource BrandBlue}" Padding="8,3" Margin="0,0,10,0" VerticalAlignment="Center">
+                        <Border Grid.Column="0" CornerRadius="8" Background="{StaticResource BrandBlue}" Padding="8,2,8,4" Margin="0,0,10,0" VerticalAlignment="Center">
                             <TextBlock Text="SOCKS5" FontSize="11" FontWeight="ExtraBold" Foreground="White" FlowDirection="LeftToRight" HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <Border Grid.Column="1" CornerRadius="8" Background="{DynamicResource SurfaceVariantBrush}" Padding="9,6" MinHeight="32" VerticalAlignment="Center">
@@ -103,7 +103,7 @@
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <Border Grid.Column="0" CornerRadius="8" Background="{StaticResource BrandOrange}" Padding="8,3" Margin="0,0,10,0" VerticalAlignment="Center">
+                        <Border Grid.Column="0" CornerRadius="8" Background="{StaticResource BrandOrange}" Padding="8,2,8,4" Margin="0,0,10,0" VerticalAlignment="Center">
                             <TextBlock Text="HTTP" FontSize="11" FontWeight="ExtraBold" Foreground="White" FlowDirection="LeftToRight" HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <Border Grid.Column="1" CornerRadius="8" Background="{DynamicResource SurfaceVariantBrush}" Padding="9,6" MinHeight="32" VerticalAlignment="Center">

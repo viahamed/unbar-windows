@@ -155,7 +155,7 @@ namespace UnbarWindows.Pages
             {
                 Background = (Brush)FindResource("SurfaceVariantBrush"),
                 CornerRadius = new CornerRadius(6),
-                Padding = new Thickness(8, 2, 8, 2),
+                Padding = new Thickness(8, 1, 8, 3),
                 Margin = new Thickness(8, 0, 0, 0),
                 VerticalAlignment = VerticalAlignment.Center
             };
@@ -191,7 +191,7 @@ namespace UnbarWindows.Pages
                 {
                     Background = (Brush)FindResource("BrandOrange"),
                     CornerRadius = new CornerRadius(6),
-                    Padding = new Thickness(8, 2, 8, 2),
+                    Padding = new Thickness(8, 1, 8, 3),
                     Margin = new Thickness(8, 0, 0, 0),
                     VerticalAlignment = VerticalAlignment.Center
                 };
@@ -207,7 +207,7 @@ namespace UnbarWindows.Pages
             {
                 Background = (Brush)FindResource("SurfaceVariantBrush"),
                 CornerRadius = new CornerRadius(12),
-                Padding = new Thickness(10, 4, 10, 4),
+                Padding = new Thickness(10, 3, 10, 5),
                 MinWidth = 52,
                 MinHeight = 24,
                 Margin = new Thickness(8, 0, 0, 0),

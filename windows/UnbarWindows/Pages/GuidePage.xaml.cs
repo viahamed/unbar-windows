@@ -506,7 +506,7 @@ namespace UnbarWindows.Pages
                             BorderBrush = (Brush)FindResource("OutlineBrush"),
                             BorderThickness = new Thickness(1),
                             CornerRadius = new CornerRadius(4),
-                            Padding = new Thickness(8, 2, 8, 2),
+                            Padding = new Thickness(8, 1, 8, 3),
                             Margin = new Thickness(8, 0, 0, 0),
                             Background = (Brush)FindResource("SurfaceVariantBrush")
                         };

@@ -1373,7 +1373,7 @@ namespace UnbarWindows.Pages
                 {
                     CornerRadius = new CornerRadius(8),
                     Background = tagBg,
-                    Padding = new Thickness(7, 1, 7, 1),
+                    Padding = new Thickness(7, 0, 7, 2),
                     Margin = new Thickness(8, 0, 8, 0),
                     VerticalAlignment = VerticalAlignment.Center
                 };
