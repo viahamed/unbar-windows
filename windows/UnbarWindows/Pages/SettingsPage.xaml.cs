@@ -1,7 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
+using System.Net;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
 using System.Runtime.Serialization;
 using System.Runtime.Serialization.Json;
 using System.Text;
@@ -138,6 +142,7 @@ namespace UnbarWindows.Pages
             AuthSwitch.Content = Strings.Get("f_proxy_auth");
             LanSwitch.Content = Strings.Get("f_lan");
             UpdateLanNote();
+            UpdateLanAddress();
             AutostartSwitch.Content = Strings.Get("f_autostart");
             AutostartNoteText.Text = _autostartFailed ? Strings.Get("f_autostart_failed") : Strings.Get("f_autostart_note");
             ConnSectionTitle.Text = Strings.Get("set_conn");
@@ -534,6 +539,7 @@ namespace UnbarWindows.Pages
             _state.Settings.Lan = LanSwitch.IsChecked == true;
             _state.SaveSettings();
             UpdateLanNote();
+            UpdateLanAddress();
         }
 
         private void AutostartSwitch_Changed(object sender, RoutedEventArgs e)
@@ -591,6 +597,225 @@ namespace UnbarWindows.Pages
             if (_connection != null && _connection.IsConnected)
                 note += " " + Strings.Get("f_lan_reconnect");
             LanNoteText.Text = note;
+        }
+
+        // The computer's LAN address(es), shown only while LAN is
+        // on so the user can read the IP here and type it on the
+        // other device instead of hunting through ipconfig.
+        // Refreshed on every Refresh() (page shown, settings or
+        // ports changed) and when the LAN toggle flips; no polling.
+        // Each row: interface name, the IP in the same bold
+        // monospace address frame as the Home SOCKS/HTTP addresses,
+        // a Copy button (copies the IP only — that is what the
+        // other device asks for as host), and the full SOCKS5/HTTP
+        // endpoints with the configured ports underneath. The
+        // proxy password is never shown here.
+        private void UpdateLanAddress()
+        {
+            if (_state == null || _state.Settings == null || LanAddressPanel == null) return;
+            bool lan = _state.Settings.Lan;
+            LanAddressPanel.Visibility = lan ? Visibility.Visible : Visibility.Collapsed;
+            if (!lan) return;
+
+            LanAddressLabel.Text = Strings.Get("f_lan_address");
+            LanAddressRows.Children.Clear();
+
+            List<KeyValuePair<string, string>> addresses = GetLanAddresses();
+            if (addresses.Count == 0)
+            {
+                LanAddressNoteText.Text = Strings.Get("f_lan_no_address");
+                return;
+            }
+            LanAddressNoteText.Text = Strings.Get("f_lan_address_note");
+
+            int socksPort = _state.Settings.SocksPort;
+            int httpPort = _state.Settings.HttpPort;
+            foreach (KeyValuePair<string, string> entry in addresses)
+            {
+                string ip = entry.Value;
+
+                Grid row = new Grid { Margin = new Thickness(0, 0, 0, 2) };
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+                TextBlock iface = new TextBlock
+                {
+                    Text = entry.Key,
+                    FontSize = 12,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Margin = new Thickness(0, 0, 10, 0),
+                    FlowDirection = FlowDirection.LeftToRight,
+                };
+                iface.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+                Grid.SetColumn(iface, 0);
+                row.Children.Add(iface);
+
+                Border frame = new Border
+                {
+                    CornerRadius = new CornerRadius(8),
+                    Padding = new Thickness(9, 6, 9, 6),
+                    MinHeight = 32,
+                    VerticalAlignment = VerticalAlignment.Center,
+                };
+                frame.SetResourceReference(Border.BackgroundProperty, "SurfaceVariantBrush");
+                TextBlock ipText = new TextBlock
+                {
+                    Text = ip,
+                    FontSize = 13.5,
+                    FontWeight = FontWeights.Bold,
+                    FlowDirection = FlowDirection.LeftToRight,
+                    FontFamily = new FontFamily("Consolas, ui-monospace, monospace"),
+                    VerticalAlignment = VerticalAlignment.Center,
+                    TextTrimming = TextTrimming.CharacterEllipsis,
+                };
+                ipText.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
+                frame.Child = ipText;
+                Grid.SetColumn(frame, 1);
+                row.Children.Add(frame);
+
+                Button copy = new Button
+                {
+                    Content = Strings.Get("copy"),
+                    Style = (Style)FindResource("BlueButton"),
+                    Padding = new Thickness(11, 5, 11, 5),
+                    MinHeight = 32,
+                    FontSize = 12,
+                    Margin = new Thickness(10, 0, 0, 0),
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Tag = ip,
+                };
+                copy.Click += LanAddressCopy_Click;
+                Grid.SetColumn(copy, 2);
+                row.Children.Add(copy);
+
+                LanAddressRows.Children.Add(row);
+
+                TextBlock endpoints = new TextBlock
+                {
+                    Text = "SOCKS5  " + ip + ":" + socksPort.ToString(CultureInfo.InvariantCulture)
+                        + "   ·   HTTP  " + ip + ":" + httpPort.ToString(CultureInfo.InvariantCulture),
+                    FontSize = 12,
+                    FontFamily = new FontFamily("Consolas, ui-monospace, monospace"),
+                    FlowDirection = FlowDirection.LeftToRight,
+                    Margin = new Thickness(0, 0, 0, 6),
+                    TextTrimming = TextTrimming.CharacterEllipsis,
+                };
+                endpoints.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+                LanAddressRows.Children.Add(endpoints);
+            }
+        }
+
+        private void LanAddressCopy_Click(object sender, RoutedEventArgs e)
+        {
+            Button button = sender as Button;
+            if (button == null || button.Tag == null) return;
+            try { Clipboard.SetText(button.Tag.ToString()); }
+            catch (Exception) { return; }
+            button.Content = Strings.Get("copied");
+            DispatcherTimer revert = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1500) };
+            revert.Tick += (s, args) =>
+            {
+                revert.Stop();
+                button.Content = Strings.Get("copy");
+            };
+            revert.Start();
+        }
+
+        // Private IPv4 addresses of the up network interfaces,
+        // best first. Loopback, link-local (169.254.x.x) and tunnel
+        // interfaces never count. Virtual adapters (VMware,
+        // VirtualBox, Hyper-V, Docker, WSL, Tailscale, ...) are
+        // dropped when a real adapter exists, but kept when they
+        // are the only address — never hide the only way in.
+        // Adapters with a gateway and private-range addresses sort
+        // first, so the Wi-Fi/Ethernet address the user needs is
+        // the top row.
+        private static List<KeyValuePair<string, string>> GetLanAddresses()
+        {
+            var found = new List<KeyValuePair<int, KeyValuePair<string, string>>>();
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            try
+            {
+                foreach (NetworkInterface nic in NetworkInterface.GetAllNetworkInterfaces())
+                {
+                    if (nic.OperationalStatus != OperationalStatus.Up) continue;
+                    if (nic.NetworkInterfaceType == NetworkInterfaceType.Loopback
+                        || nic.NetworkInterfaceType == NetworkInterfaceType.Tunnel) continue;
+
+                    IPInterfaceProperties props;
+                    try { props = nic.GetIPProperties(); }
+                    catch (Exception) { continue; }
+
+                    bool hasGateway = false;
+                    foreach (GatewayIPAddressInformation gw in props.GatewayAddresses)
+                    {
+                        if (gw.Address != null
+                            && gw.Address.AddressFamily == AddressFamily.InterNetwork
+                            && !gw.Address.Equals(IPAddress.Any))
+                        {
+                            hasGateway = true;
+                            break;
+                        }
+                    }
+                    bool virtualNic = IsVirtualAdapter(nic);
+
+                    foreach (UnicastIPAddressInformation addr in props.UnicastAddresses)
+                    {
+                        IPAddress ip = addr.Address;
+                        if (ip == null || ip.AddressFamily != AddressFamily.InterNetwork) continue;
+                        byte[] b = ip.GetAddressBytes();
+                        if (b[0] == 127) continue;                    // loopback
+                        if (b[0] == 169 && b[1] == 254) continue;     // link-local
+                        string text = ip.ToString();
+                        if (!seen.Add(text)) continue;
+
+                        bool priv = b[0] == 10
+                            || (b[0] == 172 && b[1] >= 16 && b[1] <= 31)
+                            || (b[0] == 192 && b[1] == 168);
+                        int score = (hasGateway ? 4 : 0) + (priv ? 2 : 0) + (virtualNic ? 0 : 1);
+                        found.Add(new KeyValuePair<int, KeyValuePair<string, string>>(
+                            score, new KeyValuePair<string, string>(nic.Name, text)));
+                    }
+                }
+            }
+            catch (Exception)
+            {
+                // Enumeration failed: fall through with whatever was
+                // collected (possibly empty -> the "not found" note).
+            }
+
+            bool anyReal = false;
+            foreach (var item in found)
+            {
+                // score bit 0 (value 1) marks a non-virtual adapter.
+                if ((item.Key & 1) != 0) { anyReal = true; break; }
+            }
+            var result = new List<KeyValuePair<string, string>>();
+            found.Sort((x, y) => y.Key.CompareTo(x.Key));
+            foreach (var item in found)
+            {
+                if (anyReal && (item.Key & 1) == 0) continue;
+                result.Add(item.Value);
+            }
+            return result;
+        }
+
+        private static bool IsVirtualAdapter(NetworkInterface nic)
+        {
+            string text = ((nic.Name ?? string.Empty) + " " + (nic.Description ?? string.Empty))
+                .ToLowerInvariant();
+            string[] markers =
+            {
+                "virtual", "vmware", "virtualbox", "hyper-v", "vethernet",
+                "docker", "wsl", "tailscale", "zerotier", "tap-", "tun",
+                "loopback", "pseudo",
+            };
+            foreach (string marker in markers)
+            {
+                if (text.Contains(marker)) return true;
+            }
+            return false;
         }
 
         // ---- (2) Connection ----
