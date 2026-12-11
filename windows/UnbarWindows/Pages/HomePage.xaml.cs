@@ -145,7 +145,12 @@ namespace UnbarWindows.Pages
             ProxyPassLabel.Text = Strings.Get("proxy_pass");
             CredsSaveButton.Content = Strings.Get("save");
             PassEyeButton.Content = Strings.Get(_passwordRevealed ? "hide" : "show");
-            CredsNoteText.Text = settings.ProxyAuthEnabled ? Strings.Get("creds_note") : Strings.Get("f_proxy_auth_off");
+            // Design B drops the long credentials note from the
+            // card; the line appears only when authentication is
+            // off, so that state stays explained (the full note
+            // still lives in Settings).
+            CredsNoteText.Text = Strings.Get("f_proxy_auth_off");
+            CredsNoteText.Visibility = settings.ProxyAuthEnabled ? Visibility.Collapsed : Visibility.Visible;
             CopySocksButton.Content = Strings.Get("copy");
             CopyHttpButton.Content = Strings.Get("copy");
             TelegramProxyButton.Content = Strings.Get("tgproxy_set");
