@@ -145,10 +145,11 @@ namespace UnbarWindows.Pages
         private void ClearButton_Click(object sender, RoutedEventArgs e)
         {
             // Destructive: confirm first, with No as the default so
-            // Enter / an accidental click keeps the log.
+            // Enter keeps the log; YesNoCancel (not YesNo) so Esc
+            // also cancels instead of doing nothing.
             MessageBoxResult confirm = MessageBox.Show(
                 Strings.Get("log_clear_b"), Strings.Get("log_clear_t"),
-                MessageBoxButton.YesNo, MessageBoxImage.Warning,
+                MessageBoxButton.YesNoCancel, MessageBoxImage.Warning,
                 MessageBoxResult.No);
             if (confirm != MessageBoxResult.Yes) return;
             _lines.Clear();

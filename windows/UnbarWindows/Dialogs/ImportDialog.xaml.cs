@@ -33,6 +33,14 @@ namespace UnbarWindows.Dialogs
             PubkeyLabel.Text = Strings.Get("pubkey_lbl");
             CancelButton.Content = Strings.Get("cancel");
             OkButton.Content = Strings.Get("add");
+            // Focus the first field on open (import box, or the
+            // name field in edit mode); Enter there follows the
+            // IsDefault/IsCancel rules in the XAML.
+            Loaded += (sender, args) =>
+            {
+                if (_editServer != null) { NameBox.Focus(); NameBox.SelectAll(); }
+                else InputBox.Focus();
+            };
         }
 
         public ImportDialog(StoredServer server) : this()

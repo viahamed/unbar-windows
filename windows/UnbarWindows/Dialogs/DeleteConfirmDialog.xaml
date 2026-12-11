@@ -9,7 +9,11 @@
         <TextBlock x:Name="ServerText" FontSize="13" Foreground="{DynamicResource TextBrush}" FlowDirection="LeftToRight" TextWrapping="Wrap" Margin="0,8,0,0" />
         <TextBlock x:Name="BodyText" Text="This cannot be undone. If this is the connected server, it is disconnected first." FontSize="13" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
-            <Button x:Name="CancelButton" Content="Cancel" Style="{StaticResource OutlineButton}" Click="CancelButton_Click" />
+            <!-- Destructive: Cancel is BOTH the Enter default and the Esc
+             button, and takes focus on open (code-behind), so neither
+             Enter nor Esc can delete. Delete needs a deliberate
+             click or Tab+Enter/Space on the Delete button itself. -->
+            <Button x:Name="CancelButton" Content="Cancel" Style="{StaticResource OutlineButton}" IsDefault="True" IsCancel="True" Click="CancelButton_Click" />
             <Button x:Name="OkButton" Content="Delete" Style="{StaticResource PrimaryButton}" Margin="0,0,0,0" Click="OkButton_Click" />
         </StackPanel>
     </StackPanel>

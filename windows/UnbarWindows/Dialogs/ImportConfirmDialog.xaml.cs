@@ -37,6 +37,9 @@ namespace UnbarWindows.Dialogs
             ZoneText.Text = config.Zone;
             CountryText.Text = string.IsNullOrWhiteSpace(config.Country) ? "IR" : config.Country;
             FingerprintText.Text = ComputeFingerprint(config.Pubkey);
+            // Safe default focused: Enter/Esc both cancel; adding
+            // takes a deliberate move to the Add button.
+            Loaded += (sender, args) => CancelButton.Focus();
         }
 
         // SHA-256 over the UTF-8 bytes of the pubkey, uppercase hex,

@@ -44,6 +44,8 @@ namespace UnbarWindows.Dialogs
                     // through to the note.
                 }
             }
+            // Safe default focused: Enter/Esc both answer No.
+            Loaded += (sender, args) => NoButton.Focus();
             if (!shown)
             {
                 LanOffNoteText.Text = Strings.Get("tgproxy_qr_lan_off");

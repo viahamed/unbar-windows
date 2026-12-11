@@ -595,11 +595,13 @@ namespace UnbarWindows.Pages
             if (!(sender is Button button) || !(button.Tag is int id)) return;
             StoredSubscription sub = FindSubscription(id);
             if (sub == null) return;
+            // Destructive: No is the Enter default; YesNoCancel
+            // (not YesNo) so Esc also cancels.
             var confirm = MessageBox.Show(
                 Strings.F("sub_delete_b", "n",
                     Strings.FaNum(sub.ServerCount.ToString(System.Globalization.CultureInfo.InvariantCulture))),
                 Strings.Get("sub_delete_t"),
-                MessageBoxButton.YesNo, MessageBoxImage.Question,
+                MessageBoxButton.YesNoCancel, MessageBoxImage.Question,
                 MessageBoxResult.No);
             if (confirm != MessageBoxResult.Yes) return;
 

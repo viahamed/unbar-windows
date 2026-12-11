@@ -40,6 +40,9 @@ namespace UnbarWindows.Dialogs
             A11y.Label(CloseButton, Strings.Get("close"));
             TitleText.Text = Strings.Get("export_t") + " — " + server.Name;
             LinkBox.Text = BuildLink(server);
+            // Non-destructive primary focused: Enter copies,
+            // Esc closes.
+            Loaded += (sender, args) => CopyButton.Focus();
         }
 
         // Standard Android share format (ConfigShareCodec.exportToUri):

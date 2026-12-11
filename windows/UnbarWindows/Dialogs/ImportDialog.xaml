@@ -28,8 +28,13 @@
         </StackPanel>
 
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
-            <Button x:Name="CancelButton" Content="Cancel" Style="{StaticResource OutlineButton}" Click="CancelButton_Click" />
-            <Button x:Name="OkButton" Content="Add" Style="{StaticResource PrimaryButton}" Margin="0,0,0,0" Click="OkButton_Click" />
+            <!-- Non-destructive add/edit: Esc cancels, Enter activates the
+             primary (Add/Save). The multiline boxes (config, public
+             key) have AcceptsReturn, so Enter there inserts a
+             newline and never submits; Enter submits only from a
+             single-line field or a button. -->
+            <Button x:Name="CancelButton" Content="Cancel" Style="{StaticResource OutlineButton}" IsCancel="True" Click="CancelButton_Click" />
+            <Button x:Name="OkButton" Content="Add" Style="{StaticResource PrimaryButton}" Margin="0,0,0,0" IsDefault="True" Click="OkButton_Click" />
         </StackPanel>
     </StackPanel>
 </Window>

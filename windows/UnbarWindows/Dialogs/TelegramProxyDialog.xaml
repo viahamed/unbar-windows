@@ -22,7 +22,10 @@
         <TextBlock x:Name="LanOffNoteText" FontSize="12" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,16,0,0" Visibility="Collapsed" />
 
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
-            <Button x:Name="NoButton" Content="No" Style="{StaticResource OutlineButton}" Click="NoButton_Click" />
+            <!-- Confirmation carrying proxy credentials to Telegram: No is
+             BOTH the Enter default and the Esc button, focused on
+             open. Yes needs a deliberate click or Tab+Enter. -->
+            <Button x:Name="NoButton" Content="No" Style="{StaticResource OutlineButton}" IsDefault="True" IsCancel="True" Click="NoButton_Click" />
             <Button x:Name="YesButton" Content="Yes" Style="{StaticResource PrimaryButton}" Click="YesButton_Click" />
         </StackPanel>
     </StackPanel>

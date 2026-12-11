@@ -26,8 +26,14 @@
             <TextBlock x:Name="ConfigErrorText" FontSize="12" FontWeight="Bold" Foreground="{StaticResource BrandOrange}" Margin="0,8,0,0" TextWrapping="Wrap" Visibility="Collapsed" />
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
                 <Button x:Name="ConfigPasteButton" Content="Paste" Style="{StaticResource OutlineButton}" Click="ConfigPasteButton_Click" />
-                <Button x:Name="ConfigCancelButton" Content="Cancel" Style="{StaticResource OutlineButton}" Click="CancelButton_Click" />
-                <Button x:Name="ConfigOkButton" Content="Add" Style="{StaticResource PrimaryButton}" Margin="0" Click="ConfigOkButton_Click" />
+                <!-- Non-destructive add: Esc cancels, Enter activates the active
+                 mode's primary. Only the visible panel's buttons are
+                 IsDefault/IsCancel (ShowMode swaps them), so a hidden
+                 panel can never take Enter/Esc. The config box is
+                 multiline (AcceptsReturn): Enter there is a newline,
+                 never a submit. -->
+                <Button x:Name="ConfigCancelButton" Content="Cancel" Style="{StaticResource OutlineButton}" IsCancel="True" Click="CancelButton_Click" />
+                <Button x:Name="ConfigOkButton" Content="Add" Style="{StaticResource PrimaryButton}" Margin="0" IsDefault="True" Click="ConfigOkButton_Click" />
             </StackPanel>
         </StackPanel>
 

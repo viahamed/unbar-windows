@@ -23,10 +23,16 @@ namespace UnbarWindows.Dialogs
             OkButton.Content = Strings.Get("delete");
             ServerText.TextAlignment = Strings.IsPersian ? TextAlignment.Right : TextAlignment.Left;
             ServerText.Text = server.Name + " · " + server.Zone;
+            // Safe default focused: Enter/Esc both cancel.
+            Loaded += (sender, args) => CancelButton.Focus();
         }
 
         private async void OkButton_Click(object sender, RoutedEventArgs e)
         {
+            // One deliberate activation only: a second Enter/click
+            // while the disconnect is in flight must not re-enter.
+            OkButton.IsEnabled = false;
+            CancelButton.IsEnabled = false;
             var connection = AppState.Current.Connection;
             if (connection != null && connection.IsConnected
                 && connection.CurrentServer != null && connection.CurrentServer.Id == _server.Id)

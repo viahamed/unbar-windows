@@ -51,6 +51,15 @@ namespace UnbarWindows.Dialogs
             SubCancelButton.Content = Strings.Get("cancel");
             SubOkButton.Content = Strings.Get("add");
             ShowMode(subscription: false);
+            // Focus the active mode's field once shown (the
+            // Focus() in ShowMode runs before the window exists
+            // on screen when called from a constructor). In edit
+            // mode the subscription panel is the visible one.
+            Loaded += (sender, args) =>
+            {
+                if (SubPanel.Visibility == Visibility.Visible) SubUrlBox.Focus();
+                else ConfigInputBox.Focus();
+            };
         }
 
         public AddDialog(StoredSubscription subscription) : this()
@@ -78,6 +87,15 @@ namespace UnbarWindows.Dialogs
         {
             ConfigPanel.Visibility = subscription ? Visibility.Collapsed : Visibility.Visible;
             SubPanel.Visibility = subscription ? Visibility.Visible : Visibility.Collapsed;
+            // Only the visible panel owns Enter (IsDefault) and
+            // Esc (IsCancel); the hidden panel's buttons must
+            // never take either key. While a subscription fetch
+            // is busy, Cancel's handler already refuses, and the
+            // disabled primary cannot take Enter.
+            ConfigOkButton.IsDefault = !subscription;
+            ConfigCancelButton.IsCancel = !subscription;
+            SubOkButton.IsDefault = subscription;
+            SubCancelButton.IsCancel = subscription;
             PaintChip(ConfigChip, !subscription);
             PaintChip(SubChip, subscription);
             if (subscription) SubUrlBox.Focus();

@@ -48,7 +48,11 @@
         </Border>
 
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
-            <Button x:Name="CancelButton" Content="Cancel" Style="{StaticResource OutlineButton}" Click="CancelButton_Click" />
+            <!-- Fingerprint confirmation: Cancel is BOTH the Enter default
+             and the Esc button, focused on open, so an accidental
+             Enter cannot add a server whose fingerprint was not
+             checked. Add needs a deliberate click or Tab+Enter. -->
+            <Button x:Name="CancelButton" Content="Cancel" Style="{StaticResource OutlineButton}" IsDefault="True" IsCancel="True" Click="CancelButton_Click" />
             <Button x:Name="OkButton" Content="Add" Style="{StaticResource PrimaryButton}" Margin="0,0,0,0" Click="OkButton_Click" />
         </StackPanel>
     </StackPanel>
