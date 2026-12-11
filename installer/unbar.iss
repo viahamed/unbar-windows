@@ -13,6 +13,20 @@ DefaultDirName={localappdata}\Programs\Unbar
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
+; The app holds this exact single-instance mutex for its whole lifetime
+; (App.xaml.cs). Setup and Uninstall check it at startup and will not
+; proceed until the user exits Unbar from the tray, so an old tray
+; instance cannot keep running and shadow the newly installed build.
+; The Local\ namespace is correct here: this is a per-user install run
+; in the same Windows session as the app. CloseApplications is a second
+; layer for a process that starts after the mutex check or otherwise
+; locks one of the executables. The app does not call
+; RegisterApplicationRestart, so do not claim Restart Manager can
+; relaunch it; the user starts the new build explicitly after setup.
+AppMutex=Local\UnbarWindows
+CloseApplications=yes
+CloseApplicationsFilter=*.exe
+RestartApplications=no
 OutputDir=..\dist-installer
 OutputBaseFilename=Unbar-Setup-1.0.5-beta1
 Compression=lzma2/ultra64
