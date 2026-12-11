@@ -83,7 +83,6 @@ namespace UnbarWindows
             });
             ApplyShellLanguage();
             ApplySidebarLockup();
-            SidebarVersionText.Text = "Unbar " + UpdateChecker.CurrentVersion;
             if (!string.IsNullOrWhiteSpace(App.StartupProxyRestoreSummary))
                 AppState.Current.OnLog("Startup proxy restore: " + App.StartupProxyRestoreSummary);
             AppState.Current.OnLog("Unbar for Windows " + UpdateChecker.CurrentVersion + " — proxy-only (SOCKS + HTTP).");
@@ -96,14 +95,7 @@ namespace UnbarWindows
             // Start the core early (no secrets involved) so the first
             // Connect is fast; a failure is only logged, not fatal —
             // Connect retries EnsureCore.
-            bool ok = await AppState.Current.Connection.EnsureCoreAsync().ConfigureAwait(false);
-            if (ok)
-            {
-                Dispatcher.Invoke(() =>
-                {
-                    SidebarCoreText.Text = AppState.Current.Connection.CoreVersion ?? "core: started";
-                });
-            }
+            await AppState.Current.Connection.EnsureCoreAsync().ConfigureAwait(false);
         }
 
         // Shell language: the window direction (RTL in Persian),
@@ -114,11 +106,6 @@ namespace UnbarWindows
         private void ApplyShellLanguage()
         {
             FlowDirection = Strings.Direction;
-            // Version/core lines are LTR text (the core line ends in a
-            // parenthesis); keep them on the start edge in both languages.
-            TextAlignment sidebarAlign = Strings.IsPersian ? TextAlignment.Right : TextAlignment.Left;
-            SidebarVersionText.TextAlignment = sidebarAlign;
-            SidebarCoreText.TextAlignment = sidebarAlign;
             NavHome.Content = Strings.Get("nav_home");
             NavServers.Content = Strings.Get("nav_servers");
             NavSettings.Content = Strings.Get("nav_settings");

@@ -12,13 +12,14 @@
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
 
-        <!-- Sidebar (preview Space: 208px). Wordmark, nav, version. -->
+        <!-- Sidebar (preview Space: 208px). Wordmark and nav only;
+             no version/core footer texts (removed at the user's
+             request — version info lives on the About page). -->
         <Border Grid.Column="0" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource OutlineBrush}" BorderThickness="0,0,1,0">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
-                    <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
                 <!-- Final approved Unbar lockup (wordmark + "by Break
                      The Barriers"), the same artwork as the About hero
@@ -37,10 +38,6 @@
                     <Button x:Name="NavSettings" Content="Settings" Style="{StaticResource NavButton}" Click="NavButton_Click" Tag="settings" />
                     <Button x:Name="NavHelp" Content="Guide" Style="{StaticResource NavButton}" Click="NavButton_Click" Tag="help" />
                     <Button x:Name="NavAbout" Content="About" Style="{StaticResource NavButton}" Click="NavButton_Click" Tag="about" />
-                </StackPanel>
-                <StackPanel Grid.Row="2" Margin="16,0,16,14">
-                    <TextBlock x:Name="SidebarVersionText" Text="Unbar 1.0.5" FontSize="11" Foreground="{DynamicResource MutedBrush}" FlowDirection="LeftToRight" />
-                    <TextBlock x:Name="SidebarCoreText" Text="core: not started" FontSize="11" Foreground="{DynamicResource MutedBrush}" FlowDirection="LeftToRight" Margin="0,2,0,0" />
                 </StackPanel>
             </Grid>
         </Border>
