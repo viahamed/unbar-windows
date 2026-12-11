@@ -56,6 +56,9 @@ namespace UnbarWindows.Pages
         private int _scanResponding;
         private int _scanVerified;
         private int _scanTotal;
+        private int _scanStage;
+        private int _scanTested;
+        private bool _scanDone;
         private List<ScanRow> _lastScanRows = new List<ScanRow>();
 
         // Autostart toggle bookkeeping: _updatingAutostart guards the
@@ -716,6 +719,9 @@ namespace UnbarWindows.Pages
             _scanResponding = 0;
             _scanVerified = 0;
             _scanTotal = 0;
+            _scanStage = 1;
+            _scanTested = 0;
+            _scanDone = false;
             Dispatcher.Invoke(() =>
             {
                 ScanStatusText.Text = Strings.Get("scan_scanning");
@@ -785,12 +791,16 @@ namespace UnbarWindows.Pages
             if (scan == null) return;
             _scanResponding = scan.RespondingResolvers;
             _scanVerified = scan.ScanVerifiedCount;
+            _scanStage = scan.Stage;
+            _scanTested = scan.Tested;
+            _scanDone = scan.Done;
+            if (scan.Total > 0) _scanTotal = scan.Total;
             _scanPaused = scan.Paused;
             List<ScanRow> rows = ParseScanResult(scan.LastResult, out int total);
             if (rows != null)
             {
                 _lastScanRows = rows;
-                _scanTotal = total;
+                if (_scanTotal <= 0) _scanTotal = total;
                 RefreshSavedList();
             }
             if (!scan.Running && _scanRunning)
@@ -845,17 +855,23 @@ namespace UnbarWindows.Pages
                 return;
             }
             StepperPanel.Visibility = Visibility.Visible;
-            string s1 = _scanFinished || _scanResponding > 0 ? "done" : "active";
-            string s2 = _scanFinished || _scanVerified > 0 ? "done" : (_scanResponding > 0 ? "active" : "pending");
-            string s3 = _scanFinished ? "done" : (_scanVerified > 0 ? "active" : "pending");
+            // Real core stage (Android stepper): 1 screening,
+            // 2 vetting, 3 ranking/saving; done = completed.
+            int stage = _scanDone || _scanFinished ? 3 : (_scanStage < 1 ? 1 : _scanStage);
+            bool completed = _scanDone || _scanFinished;
+            string s1 = completed || stage > 1 ? "done" : "active";
+            string s2 = completed || stage > 2 ? "done" : (stage == 2 ? "active" : "pending");
+            string s3 = completed ? "done" : (stage == 3 ? "active" : "pending");
+            System.Globalization.CultureInfo inv = System.Globalization.CultureInfo.InvariantCulture;
             PaintStep(Step1Mark, Step1Name, Step1Stat, s1,
-                _scanResponding > 0
-                    ? (_scanTotal > 0
-                        ? Strings.F("step_responding", "n", Strings.FaNum(_scanResponding.ToString(System.Globalization.CultureInfo.InvariantCulture)), "m", Strings.FaNum(_scanTotal.ToString(System.Globalization.CultureInfo.InvariantCulture)))
-                        : Strings.F("scan_responding", "n", Strings.FaNum(_scanResponding.ToString(System.Globalization.CultureInfo.InvariantCulture))))
-                    : Strings.Get("step_screening"));
+                (_scanTotal > 0
+                    ? Strings.F("st_scanned", "x", Strings.FaNum(_scanTested.ToString(inv)), "y", Strings.FaNum(_scanTotal.ToString(inv))) + " · "
+                    : string.Empty)
+                + Strings.F("st_responding", "n", Strings.FaNum(_scanResponding.ToString(inv))));
             PaintStep(Step2Mark, Step2Name, Step2Stat, s2,
-                _scanVerified > 0 ? Strings.F("step_verified", "n", Strings.FaNum(_scanVerified.ToString(System.Globalization.CultureInfo.InvariantCulture))) : (_scanResponding > 0 ? Strings.Get("step_vetting") : string.Empty));
+                stage >= 2 || completed
+                    ? Strings.F("st_verified", "n", Strings.FaNum(_scanVerified.ToString(inv)))
+                    : string.Empty);
             PaintStep(Step3Mark, Step3Name, Step3Stat, s3,
                 _scanFinished ? Strings.F(_lastScanRows.Count == 1 ? "step_saved_1" : "step_saved_n", "n", Strings.FaNum(_lastScanRows.Count.ToString(System.Globalization.CultureInfo.InvariantCulture))) : string.Empty);
         }

@@ -492,6 +492,33 @@ namespace UnbarWindows.Pages
             }
         }
 
+        // Live Android stage line for the compact Home row:
+        // "1. DNS + RTT screening — Scanned: x / y · Responding: n",
+        // then vetting with the verified count, then ranking/saving.
+        private static string ScanStageText(ControlApiClient.ScanInfo scan)
+        {
+            System.Globalization.CultureInfo inv = System.Globalization.CultureInfo.InvariantCulture;
+            if (scan.Paused) return Strings.Get("scan_paused");
+            string stage = Strings.Get(scan.Stage <= 1 ? "scan_s1" : scan.Stage == 2 ? "scan_s2" : "scan_s3");
+            string counts;
+            if (scan.Stage <= 1)
+            {
+                counts = scan.Total > 0
+                    ? Strings.F("st_scanned", "x", Strings.FaNum(scan.Tested.ToString(inv)), "y", Strings.FaNum(scan.Total.ToString(inv)))
+                      + " · " + Strings.F("st_responding", "n", Strings.FaNum(scan.RespondingResolvers.ToString(inv)))
+                    : Strings.F("st_responding", "n", Strings.FaNum(scan.RespondingResolvers.ToString(inv)));
+            }
+            else if (scan.Stage == 2)
+            {
+                counts = Strings.F("st_verified", "n", Strings.FaNum(scan.ScanVerifiedCount.ToString(inv)));
+            }
+            else
+            {
+                counts = Strings.F("st_saved", "n", Strings.FaNum(scan.ScanVerifiedCount.ToString(inv)));
+            }
+            return stage + " — " + counts;
+        }
+
         private async Task PollScanAsync()
         {
             while (_scanRunning)
@@ -509,19 +536,20 @@ namespace UnbarWindows.Pages
                             ScanButton.Visibility = Visibility.Visible;
                             ScanStopButton.Visibility = Visibility.Collapsed;
                             ScanPauseButton.Visibility = Visibility.Collapsed;
-                            ScanStatusText.Text = scan.RespondingResolvers > 0
-                                ? Strings.F("scan_responded", "n", Strings.FaNum(scan.RespondingResolvers.ToString(System.Globalization.CultureInfo.InvariantCulture)))
-                                : string.Empty;
+                            ScanStatusText.Text = scan.Done
+                                ? Strings.F("scan_finished",
+                                    "r", Strings.FaNum(scan.RespondingResolvers.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+                                    "v", Strings.FaNum(scan.ScanVerifiedCount.ToString(System.Globalization.CultureInfo.InvariantCulture)))
+                                : scan.RespondingResolvers > 0
+                                    ? Strings.F("scan_responded", "n", Strings.FaNum(scan.RespondingResolvers.ToString(System.Globalization.CultureInfo.InvariantCulture)))
+                                    : string.Empty;
                             UpdateScanChips();
                         });
                         break;
                     }
                     Dispatcher.Invoke(() =>
                     {
-                        ScanStatusText.Text = scan.Paused ? Strings.Get("scan_paused")
-                            : scan.RespondingResolvers > 0
-                                ? Strings.F("scan_responding", "n", Strings.FaNum(scan.RespondingResolvers.ToString(System.Globalization.CultureInfo.InvariantCulture)))
-                                : Strings.Get("scan_scanning");
+                        ScanStatusText.Text = ScanStageText(scan);
                     });
                 }
                 catch (Exception)

@@ -549,7 +549,16 @@ type Tunnel struct {
 	// Stop still wins over a pause. Reset to false when a scan
 	// starts.
 	scanPaused atomic.Bool
-	state      atomic.Value // "stopped" | "connecting" | "connected"
+	// scanStage is the current/most recent full scan's stage for the
+	// Android 3-stage stepper: 0 = no scan yet, 1 = DNS + RTT
+	// screening, 2 = Soar handshake vetting, 3 = ranking/saving
+	// (reached when vetting finished; scanDone separates a completed
+	// scan from one stopped mid-stage). scanTotal is the stage-1
+	// list size, so the UI can show "Scanned: x / y" live.
+	scanStage atomic.Int32
+	scanTotal atomic.Int32
+	scanDone  atomic.Bool
+	state     atomic.Value // "stopped" | "connecting" | "connected"
 	stopCh     chan struct{}
 	stopOnce   sync.Once
 	// startupSem bounds how many tunnel streams may be in their
@@ -1707,6 +1716,8 @@ func (t *Tunnel) probeResolversOnce() {
 	t.testedResolvers.Store(0)
 	t.respondingResolvers.Store(0)
 	t.scanPaused.Store(false)
+	t.scanStage.Store(1)
+	t.scanDone.Store(false)
 	// (1.0.33): a new scan clears the previous scan's vetted
 	// list up front, so a stopped or empty scan never shows
 	// stale verified results.
@@ -1730,6 +1741,7 @@ func (t *Tunnel) probeResolversOnce() {
 	list := append([]string(nil), t.probeList...)
 	mode := normalizeScanTransport(t.scanTransport)
 	t.mu.Unlock()
+	t.scanTotal.Store(int32(len(list)))
 	if len(list) == 0 {
 		t.probeMu.Lock()
 		t.probeResults = nil
@@ -1839,10 +1851,18 @@ func (t *Tunnel) probeResolversOnce() {
 	for _, vr := range responding {
 		addrs = append(addrs, vr.Addr)
 	}
+	t.scanStage.Store(2)
 	verified := t.vetResolvers(ctx, addrs, tcpOnly, bothTCP)
 	t.probeMu.Lock()
 	t.scanVerified = verified
 	t.probeMu.Unlock()
+	if ctx.Err() != nil {
+		return // stopped during vetting: not a completed scan
+	}
+	// Stage 3 (ranking + saving) is the app's pool save; the core
+	// marks it reached + done so the stepper completes.
+	t.scanStage.Store(3)
+	t.scanDone.Store(true)
 }
 
 // vetResolvers verifies the given resolver addrs via Soar
@@ -3314,6 +3334,9 @@ func (t *Tunnel) Stats() string {
 		// 1.0.3: the stage-1 scan transport ("udp" | "udp+tcp").
 		"scanTransport":   scanTransport,
 		"testedResolvers": t.testedResolvers.Load(),
+		"scanStage":       t.scanStage.Load(),
+		"scanTotal":       t.scanTotal.Load(),
+		"scanDone":        t.scanDone.Load(),
 		"dialErrors":      dialErrs,
 		"activeStreams":   activeStreams,
 		"maxStreams":      maxStreams,

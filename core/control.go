@@ -418,6 +418,10 @@ type statsSnapshot struct {
 	ScanPaused          bool   `json:"scanPaused"`
 	RespondingResolvers int    `json:"respondingResolvers"`
 	ScanVerifiedCount   int    `json:"scanVerifiedCount"`
+	ScanStage           int    `json:"scanStage"`
+	ScanTotal           int    `json:"scanTotal"`
+	TestedResolvers     int    `json:"testedResolvers"`
+	ScanDone            bool   `json:"scanDone"`
 }
 
 func parseStats(jsonStr string) (statsSnapshot, error) {
@@ -867,6 +871,13 @@ type scanResponse struct {
 	LastResult          string `json:"lastResult"`
 	RespondingResolvers int    `json:"respondingResolvers"`
 	ScanVerifiedCount   int    `json:"scanVerifiedCount"`
+	// Android 3-stage stepper: stage 0=none, 1=screening,
+	// 2=vetting, 3=ranking/saving; tested/total = stage-1
+	// progress; done = completed (not stopped).
+	Stage  int  `json:"stage"`
+	Total  int  `json:"total"`
+	Tested int  `json:"tested"`
+	Done   bool `json:"done"`
 }
 
 // scanStartRequest is the optional /v1/scan/start body. With a live
@@ -1066,6 +1077,10 @@ func (s *ControlServer) handleScan(w http.ResponseWriter, r *http.Request) {
 	resp.Paused = snap.ScanPaused
 	resp.RespondingResolvers = snap.RespondingResolvers
 	resp.ScanVerifiedCount = snap.ScanVerifiedCount
+	resp.Stage = snap.ScanStage
+	resp.Total = snap.ScanTotal
+	resp.Tested = snap.TestedResolvers
+	resp.Done = snap.ScanDone
 	resp.LastResult = tun.LastScanResult()
 	writeJSON(w, http.StatusOK, resp)
 }

@@ -94,6 +94,13 @@ namespace UnbarWindows
             [DataMember(Name = "lastResult")] public string LastResult { get; set; }
             [DataMember(Name = "respondingResolvers")] public int RespondingResolvers { get; set; }
             [DataMember(Name = "scanVerifiedCount")] public int ScanVerifiedCount { get; set; }
+            // Android 3-stage stepper: 0=none, 1=screening,
+            // 2=vetting, 3=ranking/saving; Tested/Total = stage-1
+            // progress; Done = completed (not stopped).
+            [DataMember(Name = "stage")] public int Stage { get; set; }
+            [DataMember(Name = "total")] public int Total { get; set; }
+            [DataMember(Name = "tested")] public int Tested { get; set; }
+            [DataMember(Name = "done")] public bool Done { get; set; }
         }
 
         // POST /v1/scan/start body: the selected server's config, so

@@ -142,3 +142,41 @@ func TestControlScanSecondStartWhileStandaloneRunning(t *testing.T) {
 		t.Fatalf("connected scan/start during standalone scan: got %d (%v), want 409", code, out)
 	}
 }
+
+// The Android 3-stage stepper fields ride on GET /v1/scan: stage,
+// stage-1 tested/total, and done (completed vs stopped).
+func TestControlScanStageFields(t *testing.T) {
+	cs, base, ln := startTestControlServer(t)
+	defer ln.Close()
+	tun := cs.scanThrowaway()
+	tun.scanStage.Store(2)
+	tun.scanTotal.Store(2462)
+	tun.testedResolvers.Store(2462)
+	tun.respondingResolvers.Store(1888)
+	tun.scanDone.Store(false)
+	cs.mu.Lock()
+	cs.lastScan = tun
+	cs.mu.Unlock()
+
+	code, scan := controlDo(t, "GET", base+"/v1/scan", controlTestToken, nil)
+	if code != http.StatusOK {
+		t.Fatalf("scan get: got %d, want 200", code)
+	}
+	for field, want := range map[string]float64{
+		"stage": 2, "total": 2462, "tested": 2462, "respondingResolvers": 1888,
+	} {
+		if got, ok := scan[field].(float64); !ok || got != want {
+			t.Errorf("scan %s = %v, want %v", field, scan[field], want)
+		}
+	}
+	if scan["done"] != false {
+		t.Errorf("scan done = %v, want false mid-vetting", scan["done"])
+	}
+
+	tun.scanStage.Store(3)
+	tun.scanDone.Store(true)
+	_, scan = controlDo(t, "GET", base+"/v1/scan", controlTestToken, nil)
+	if scan["stage"] != float64(3) || scan["done"] != true {
+		t.Errorf("completed scan stage/done = %v/%v, want 3/true", scan["stage"], scan["done"])
+	}
+}
