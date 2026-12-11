@@ -55,6 +55,57 @@
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
         </Style>
 
+        <!-- Flat surfaces, like the preview: no drop shadow anywhere.
+             Nothing in the app sets an Effect; these implicit styles
+             pin Effect to null so no theme/default chrome can add a
+             grey shadow wash to cards or rows. (The heavy grey
+             fringe in the beta 1 build was Windows bitmap-stretching
+             the DPI-unaware window; app.manifest now declares
+             PerMonitorV2 so it renders at the designed size.) -->
+        <Style TargetType="Border">
+            <Setter Property="Effect" Value="{x:Null}" />
+        </Style>
+
+        <!-- Thin flat scrollbar (preview .view: 6px, outline thumb,
+             no grey track) instead of the wide grey Windows default
+             that showed on every page. -->
+        <Style TargetType="ScrollBar">
+            <Setter Property="Width" Value="6" />
+            <Setter Property="MinWidth" Value="6" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ScrollBar">
+                        <Track x:Name="PART_Track" IsDirectionReversed="{TemplateBinding IsDirectionReversed}">
+                            <Track.DecreaseRepeatButton>
+                                <RepeatButton Command="ScrollBar.PageUpCommand" Opacity="0" Focusable="False" />
+                            </Track.DecreaseRepeatButton>
+                            <Track.Thumb>
+                                <Thumb>
+                                    <Thumb.Template>
+                                        <ControlTemplate TargetType="Thumb">
+                                            <Border Background="{DynamicResource OutlineBrush}" CornerRadius="3" />
+                                        </ControlTemplate>
+                                    </Thumb.Template>
+                                </Thumb>
+                            </Track.Thumb>
+                            <Track.IncreaseRepeatButton>
+                                <RepeatButton Command="ScrollBar.PageDownCommand" Opacity="0" Focusable="False" />
+                            </Track.IncreaseRepeatButton>
+                        </Track>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="Orientation" Value="Horizontal">
+                                <Setter Property="Width" Value="Auto" />
+                                <Setter Property="MinWidth" Value="0" />
+                                <Setter Property="Height" Value="6" />
+                                <Setter Property="MinHeight" Value="6" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <!-- Full-width transparent row button (About link rows, donation
              header): no chrome, hover tints the row. Not a pill — a row
              is a row, and the pill styles are for actions. -->
