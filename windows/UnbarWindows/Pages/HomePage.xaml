@@ -87,11 +87,7 @@
                         <Border Grid.Column="1" CornerRadius="8" Background="{DynamicResource SurfaceVariantBrush}" Padding="9,6" MinHeight="32" VerticalAlignment="Center">
                             <TextBlock x:Name="SocksAddrBox" FontSize="13.5" FontWeight="Bold" FlowDirection="LeftToRight" FontFamily="Consolas, ui-monospace, monospace" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
                         </Border>
-                        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                            <Button x:Name="CopySocksButton" Content="Copy" Style="{StaticResource BlueButton}" Padding="11,5" MinHeight="32" FontSize="12" Margin="10,0,0,0" VerticalAlignment="Center" Click="CopySocksButton_Click" />
-                            <TextBlock x:Name="SocksPortLabel" Text="Port:" FontSize="12.5" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="10,0,7,0" />
-                            <TextBox x:Name="SocksPortBox" Width="62" MinHeight="32" Padding="6,3" FontSize="12" FlowDirection="LeftToRight" FontFamily="Consolas, ui-monospace, monospace" TextAlignment="Center" VerticalContentAlignment="Center" VerticalAlignment="Center" LostFocus="SocksPortBox_LostFocus" />
-                        </StackPanel>
+                        <Button Grid.Column="2" x:Name="CopySocksButton" Content="Copy" Style="{StaticResource BlueButton}" Padding="11,5" MinHeight="32" FontSize="12" Margin="10,0,0,0" VerticalAlignment="Center" Click="CopySocksButton_Click" />
                     </Grid>
                     <Grid Margin="0,8,0,0">
                         <!-- Address frame column is Auto: the frame hugs
@@ -109,11 +105,7 @@
                         <Border Grid.Column="1" CornerRadius="8" Background="{DynamicResource SurfaceVariantBrush}" Padding="9,6" MinHeight="32" VerticalAlignment="Center">
                             <TextBlock x:Name="HttpAddrBox" FontSize="13.5" FontWeight="Bold" FlowDirection="LeftToRight" FontFamily="Consolas, ui-monospace, monospace" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
                         </Border>
-                        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                            <Button x:Name="CopyHttpButton" Content="Copy" Style="{StaticResource BlueButton}" Padding="11,5" MinHeight="32" FontSize="12" Margin="10,0,0,0" VerticalAlignment="Center" Click="CopyHttpButton_Click" />
-                            <TextBlock x:Name="HttpPortLabel" Text="Port:" FontSize="12.5" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="10,0,7,0" />
-                            <TextBox x:Name="HttpPortBox" Width="62" MinHeight="32" Padding="6,3" FontSize="12" FlowDirection="LeftToRight" FontFamily="Consolas, ui-monospace, monospace" TextAlignment="Center" VerticalContentAlignment="Center" VerticalAlignment="Center" LostFocus="HttpPortBox_LostFocus" />
-                        </StackPanel>
+                        <Button Grid.Column="2" x:Name="CopyHttpButton" Content="Copy" Style="{StaticResource BlueButton}" Padding="11,5" MinHeight="32" FontSize="12" Margin="10,0,0,0" VerticalAlignment="Center" Click="CopyHttpButton_Click" />
                     </Grid>
                 </StackPanel>
             </Border>

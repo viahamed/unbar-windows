@@ -135,10 +135,6 @@ namespace UnbarWindows.Pages
             CredsSaveButton.IsEnabled = authOn && _credsDirty;
             SocksAddrBox.Text = "socks5://127.0.0.1:" + settings.SocksPort;
             HttpAddrBox.Text = "http://127.0.0.1:" + settings.HttpPort;
-            if (!SocksPortBox.IsKeyboardFocusWithin)
-                SocksPortBox.Text = settings.SocksPort.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            if (!HttpPortBox.IsKeyboardFocusWithin)
-                HttpPortBox.Text = settings.HttpPort.ToString(System.Globalization.CultureInfo.InvariantCulture);
             ProxyStateText.Text = _connection != null && _connection.IsConnected ? Strings.Get("proxy_running") : Strings.Get("proxy_stopped");
             // Static labels (re-applied on every language change).
             NoServerText.Text = Strings.Get("no_server");
@@ -152,8 +148,6 @@ namespace UnbarWindows.Pages
             CredsNoteText.Text = settings.ProxyAuthEnabled ? Strings.Get("creds_note") : Strings.Get("f_proxy_auth_off");
             CopySocksButton.Content = Strings.Get("copy");
             CopyHttpButton.Content = Strings.Get("copy");
-            SocksPortLabel.Text = Strings.Get("port_lbl");
-            HttpPortLabel.Text = Strings.Get("port_lbl");
             TelegramProxyButton.Content = Strings.Get("tgproxy_set");
             ScanCardTitle.Text = Strings.Get("resolvers_title");
             ScanButton.Content = Strings.Get("scan_btn");
@@ -542,35 +536,6 @@ namespace UnbarWindows.Pages
             _credsDirty = false;
             CredsSaveButton.IsEnabled = false;
             _state.OnLog("Proxy credentials saved (DPAPI). They apply on the next connect.");
-        }
-
-        // ---- Ports ----
-
-        private void SocksPortBox_LostFocus(object sender, RoutedEventArgs e)
-        {
-            ApplyPort(SocksPortBox, true);
-        }
-
-        private void HttpPortBox_LostFocus(object sender, RoutedEventArgs e)
-        {
-            ApplyPort(HttpPortBox, false);
-        }
-
-        private void ApplyPort(TextBox box, bool socks)
-        {
-            int v;
-            if (!int.TryParse(box.Text, out v) || v < 1 || v > 65535)
-            {
-                box.Text = (socks ? _state.Settings.SocksPort : _state.Settings.HttpPort)
-                    .ToString(System.Globalization.CultureInfo.InvariantCulture);
-                MessageBox.Show(Strings.Get("port_invalid"),
-                    "Unbar", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
-            }
-            if (socks) _state.Settings.SocksPort = v; else _state.Settings.HttpPort = v;
-            _state.SaveSettings();
-            _state.OnLog("Proxy port changed to " + v + ". It applies on the next connect.");
-            Refresh();
         }
 
         private void CopySocksButton_Click(object sender, RoutedEventArgs e)
