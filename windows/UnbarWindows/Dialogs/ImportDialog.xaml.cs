@@ -1,4 +1,5 @@
 using System;
+using System.Text.RegularExpressions;
 using System.Windows;
 
 namespace UnbarWindows.Dialogs
@@ -80,15 +81,48 @@ namespace UnbarWindows.Dialogs
             string pubkey = PubkeyBox.Text.Trim();
             if (name.Length == 0 || zone.Length == 0 || pubkey.Length == 0)
             {
-                EditErrorText.Text = Strings.Get("edit_empty");
-                EditErrorText.Visibility = Visibility.Visible;
+                ShowEditError("edit_empty");
                 return;
+            }
+            // Android ServerValidation parity: zone is a hostname,
+            // key is base64 of exactly 32 bytes, and the zone+key
+            // pair must not duplicate another server. Invalid input
+            // stays open with the error; nothing is saved.
+            if (zone.Length > 253 || !Regex.IsMatch(zone,
+                    @"^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$"))
+            {
+                ShowEditError("edit_zone_invalid");
+                return;
+            }
+            byte[] keyBytes = null;
+            try { keyBytes = Convert.FromBase64String(pubkey); }
+            catch (FormatException) { }
+            if (keyBytes == null || keyBytes.Length != 32)
+            {
+                ShowEditError("edit_pubkey_invalid");
+                return;
+            }
+            foreach (StoredServer other in AppState.Current.Servers)
+            {
+                if (other.Id != _editServer.Id
+                    && string.Equals(other.Zone.Trim(), zone, StringComparison.Ordinal)
+                    && string.Equals(other.Pubkey.Trim(), pubkey, StringComparison.Ordinal))
+                {
+                    ShowEditError("edit_duplicate");
+                    return;
+                }
             }
             _editServer.Name = name;
             _editServer.Zone = zone;
             _editServer.Pubkey = pubkey;
             AppState.Current.UpdateServer(_editServer);
             DialogResult = true;
+        }
+
+        private void ShowEditError(string key)
+        {
+            EditErrorText.Text = Strings.Get(key);
+            EditErrorText.Visibility = Visibility.Visible;
         }
 
         private void CancelButton_Click(object sender, RoutedEventArgs e)
