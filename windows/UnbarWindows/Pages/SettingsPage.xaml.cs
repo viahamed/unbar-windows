@@ -232,7 +232,7 @@ namespace UnbarWindows.Pages
 
             TcpSwitch.IsChecked = string.Equals(s.TcpMode, "on", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(s.TcpMode, "only", StringComparison.OrdinalIgnoreCase);
-            PaintChipGroup(s.DnsSize, DnsAutoChip, Dns512Chip, Dns752Chip, Dns992Chip, Dns1232Chip);
+            PaintChipGroup(s.DnsSize, DnsAutoChip, Dns512Chip, Dns752Chip, Dns992Chip);
             PaintChipGroup(s.Mtu, MtuAutoChip, Mtu1280Chip, Mtu1400Chip, Mtu1500Chip);
 
             PaintChipGroup(NormalizeResolverMode(s.ResolverMode), ResModeBuiltinChip, ResModeCustomChip, ResModeImportChip);
@@ -357,7 +357,7 @@ namespace UnbarWindows.Pages
         {
             if (_state == null || _state.Settings == null) return;
             AppSettings s = _state.Settings;
-            PaintChipGroup(s.DnsSize, DnsAutoChip, Dns512Chip, Dns752Chip, Dns992Chip, Dns1232Chip);
+            PaintChipGroup(s.DnsSize, DnsAutoChip, Dns512Chip, Dns752Chip, Dns992Chip);
             PaintChipGroup(s.Mtu, MtuAutoChip, Mtu1280Chip, Mtu1400Chip, Mtu1500Chip);
             PaintChipGroup(NormalizeResolverMode(s.ResolverMode), ResModeBuiltinChip, ResModeCustomChip, ResModeImportChip);
             PaintChipGroup(s.ScanOver, ScanUdpChip, ScanUdpTcpChip);
@@ -580,7 +580,7 @@ namespace UnbarWindows.Pages
             if (chip == null || chip.Tag == null) return;
             _state.Settings.DnsSize = chip.Tag.ToString();
             _state.SaveSettings();
-            PaintChipGroup(_state.Settings.DnsSize, DnsAutoChip, Dns512Chip, Dns752Chip, Dns992Chip, Dns1232Chip);
+            PaintChipGroup(_state.Settings.DnsSize, DnsAutoChip, Dns512Chip, Dns752Chip, Dns992Chip);
             AppliesNoteText.Text = Strings.F("applies_dns", "v", _state.Settings.DnsSize == "auto" ? Strings.Get("auto") : _state.Settings.DnsSize);
         }
 

@@ -115,7 +115,15 @@ namespace UnbarWindows
     {
         public static AppSettings Load()
         {
-            return JsonStore.Load<AppSettings>(AppDataPaths.SettingsFile);
+            AppSettings settings = JsonStore.Load<AppSettings>(AppDataPaths.SettingsFile);
+            // Android parity: Auto already probes up to 1232 bytes,
+            // so beta 1's separate manual "1232" was redundant and
+            // its chip was removed. Migrate any stored value to
+            // Auto (the core's 0) instead of leaving no chip
+            // selected.
+            if (string.Equals(settings.DnsSize, "1232", StringComparison.OrdinalIgnoreCase))
+                settings.DnsSize = "auto";
+            return settings;
         }
 
         public static void Save(AppSettings settings)

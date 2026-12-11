@@ -114,7 +114,8 @@ namespace UnbarWindows
         [DataMember(Name = "autoSwitch")] public bool AutoSwitch { get; set; }
 
         // Connection: TCP mode ("auto" | "on" | "only" | "off"), DNS answer
-        // size ("auto" | "512" | "752" | "992" | "1232"), MTU
+        // size ("auto" | "512" | "752" | "992"; Auto probes up to
+        // 1232 bytes, so there is no separate manual 1232), MTU
         // ("auto" | "1280" | "1400" | "1500").
         [DataMember(Name = "tcpMode")] public string TcpMode { get; set; }
         [DataMember(Name = "dnsSize")] public string DnsSize { get; set; }

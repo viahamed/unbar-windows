@@ -76,7 +76,6 @@
                             <Button x:Name="Dns512Chip" Content="512 B" Style="{StaticResource ChipButton}" Tag="512" Click="DnsChip_Click" />
                             <Button x:Name="Dns752Chip" Content="752 B" Style="{StaticResource ChipButton}" Tag="752" Click="DnsChip_Click" />
                             <Button x:Name="Dns992Chip" Content="992 B" Style="{StaticResource ChipButton}" Tag="992" Click="DnsChip_Click" />
-                            <Button x:Name="Dns1232Chip" Content="1232 B" Style="{StaticResource ChipButton}" Tag="1232" Click="DnsChip_Click" />
                         </StackPanel>
                         <TextBlock x:Name="DnsAutoNoteText" Text="Auto lets the tunnel find the largest answer size that gets through." FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
                         <TextBlock x:Name="MtuLabel" Text="MTU" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,12,0,4" />
