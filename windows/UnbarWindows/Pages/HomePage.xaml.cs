@@ -33,6 +33,12 @@ namespace UnbarWindows.Pages
         private bool _syncingPasswordReveal;
         private readonly DispatcherTimer _passwordRevealSafetyTimer =
             new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
+        // Android latency cadence (TunnelManager): measured once
+        // right after connect, then re-measured every 30 s — the
+        // displayed value is held between measurements instead of
+        // changing on every 1 s stats tick. Other cards stay 1 s.
+        private long _displayedRttMs;
+        private DateTime _rttUpdatedAtUtc = DateTime.MinValue;
 
         public HomePage()
         {
@@ -283,6 +289,8 @@ namespace UnbarWindows.Pages
 
         private void ClearStats()
         {
+            _displayedRttMs = 0;
+            _rttUpdatedAtUtc = DateTime.MinValue;
             SetEmpty(DownNumber, DownUnit); SetEmpty(UpNumber, UpUnit); SetEmpty(RttNumber, RttUnit);
             SetEmpty(SessionNumber, SessionUnit); SetEmpty(TodayNumber, TodayUnit); SetEmpty(MonthNumber, MonthUnit);
             ResolversText.Text = "—"; UptimeText.Text = "—"; StreamsText.Text = "—";
@@ -374,9 +382,22 @@ namespace UnbarWindows.Pages
                 SetValue(DownNumber, DownUnit, (long)Math.Round(_connection.DownRate), perSecond: true);
                 SetValue(UpNumber, UpUnit, (long)Math.Round(_connection.UpRate), perSecond: true);
             }
-            if (status.RttMs > 0)
+            // Latency like Android: first value right after
+            // connect, then refresh at most every 30 s and hold
+            // the displayed number between refreshes (no 1 s
+            // jitter). A missing sample keeps the last value,
+            // like Android's liveLatencyMs; disconnected dashes
+            // via ClearStats above.
+            if (status.RttMs > 0 &&
+                (_displayedRttMs <= 0 ||
+                 DateTime.UtcNow - _rttUpdatedAtUtc >= TimeSpan.FromSeconds(30)))
             {
-                RttNumber.Text = Strings.FaNum(status.RttMs.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                _displayedRttMs = status.RttMs;
+                _rttUpdatedAtUtc = DateTime.UtcNow;
+            }
+            if (_displayedRttMs > 0)
+            {
+                RttNumber.Text = Strings.FaNum(_displayedRttMs.ToString(System.Globalization.CultureInfo.InvariantCulture));
                 RttUnit.Text = " ms";
             }
             else SetEmpty(RttNumber, RttUnit);
