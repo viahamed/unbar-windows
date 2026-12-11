@@ -45,6 +45,7 @@ namespace UnbarWindows.Pages
             _state = AppState.Current;
             _connection = _state.Connection;
             _connection.StatusUpdated += OnStatusUpdated;
+            _connection.DisplayStatusChanged += OnDisplayStatusChanged;
             _connection.ConnectionChanged += OnConnectionChanged;
             _connection.CoreDied += OnCoreDied;
             _state.ServersChanged += OnServersChanged;
@@ -58,6 +59,7 @@ namespace UnbarWindows.Pages
             if (_connection != null)
             {
                 _connection.StatusUpdated -= OnStatusUpdated;
+                _connection.DisplayStatusChanged -= OnDisplayStatusChanged;
                 _connection.ConnectionChanged -= OnConnectionChanged;
                 _connection.CoreDied -= OnCoreDied;
             }
@@ -168,13 +170,39 @@ namespace UnbarWindows.Pages
             Dispatcher.Invoke(() => Refresh());
         }
 
+        // Immediate tag update on transitions that happen outside
+        // the 1 s poll (manual disconnect, connect start/failure,
+        // core death). Without this the tag kept the last polled
+        // state — "Proxy ready" after disconnecting, because the
+        // poll timer stops on disconnect.
+        private void OnDisplayStatusChanged(object sender, DisplayStatus display)
+        {
+            Dispatcher.Invoke(() =>
+            {
+                UpdateStatusPill(display);
+                if (display == DisplayStatus.Disconnected || display == DisplayStatus.Connecting)
+                {
+                    // Name only, like Android: no stale IP/country
+                    // from the previous connection.
+                    ServerText.Text = _state != null && _state.SelectedServer != null
+                        ? _state.SelectedServer.Name : string.Empty;
+                }
+            });
+        }
+
         private void OnConnectionChanged(object sender, bool connected)
         {
             Dispatcher.Invoke(() =>
             {
                 ProxyStateText.Text = connected ? Strings.Get("proxy_running") : Strings.Get("proxy_stopped");
                 UpdateConnectButton();
-                if (!connected) ClearStats();
+                UpdateStatusPill(_connection != null ? _connection.CurrentDisplay : DisplayStatus.Disconnected);
+                if (!connected)
+                {
+                    ClearStats();
+                    ServerText.Text = _state != null && _state.SelectedServer != null
+                        ? _state.SelectedServer.Name : string.Empty;
+                }
             });
         }
 
@@ -184,6 +212,9 @@ namespace UnbarWindows.Pages
             {
                 ClearStats();
                 UpdateConnectButton();
+                UpdateStatusPill(_connection != null ? _connection.CurrentDisplay : DisplayStatus.Disconnected);
+                ServerText.Text = _state != null && _state.SelectedServer != null
+                    ? _state.SelectedServer.Name : string.Empty;
             });
         }
 

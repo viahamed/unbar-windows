@@ -43,6 +43,15 @@ namespace UnbarWindows
         public int QualityScore { get { return _qualityScore; } }
 
         public event EventHandler<ControlApiClient.StatusInfo> StatusUpdated;
+        // Raised the moment the display status changes outside the
+        // 1 s poll (connect start/failure, manual disconnect, core
+        // death), so the Home tag and tray icon update immediately
+        // instead of waiting for a poll that may never come — after
+        // a manual disconnect the poll timer is stopped, so without
+        // this the tag stayed on "Proxy ready". Separate from
+        // ConnectionChanged: that event also drives session history
+        // recording and must only fire on real connect/disconnect.
+        public event EventHandler<DisplayStatus> DisplayStatusChanged;
         public event EventHandler<string> LogLine;
         public event EventHandler<string> CoreDied;
         public event EventHandler<bool> ConnectionChanged;
@@ -82,6 +91,17 @@ namespace UnbarWindows
         private void RaiseConnectionChanged()
         {
             if (ConnectionChanged != null) ConnectionChanged(this, _connected);
+        }
+
+        // Marshals to the UI thread like the other events; safe to
+        // call from the thread pool (connect/disconnect continuations)
+        // and from the UI thread (core-death path).
+        private void RaiseDisplayStatusChanged()
+        {
+            EventHandler<DisplayStatus> handler = DisplayStatusChanged;
+            if (handler == null) return;
+            DisplayStatus current = _statusTracker.Current;
+            _dispatcher.Invoke(() => handler(this, current));
         }
 
         // ---- Core lifecycle ----
@@ -145,6 +165,7 @@ namespace UnbarWindows
 
             _connecting = true;
             _statusTracker.Update(CoreConnectionState.Connecting, 0, false, false);
+            RaiseDisplayStatusChanged();
             Log("Connecting to " + server.Name + " (" + server.Zone + ")...");
             try
             {
@@ -161,11 +182,18 @@ namespace UnbarWindows
                     Log("Connected (tunnel establishing in the background).");
                     RaiseConnectionChanged();
                 });
+                // First status right away instead of after the first
+                // 1 s tick, so Authenticating / Proxy ready show
+                // promptly. PollOnceAsync has its own re-entrancy
+                // guard and failure counting.
+                _ = PollOnceAsync();
                 return true;
             }
             catch (Exception ex)
             {
                 _connecting = false;
+                _statusTracker.Update(CoreConnectionState.Disconnected, 0, false, false);
+                RaiseDisplayStatusChanged();
                 Log("ERROR: connect failed: " + ex.Message);
                 _dispatcher.Invoke(() => RaiseConnectionChanged());
                 return false;
@@ -177,6 +205,13 @@ namespace UnbarWindows
             if (!_connected && !_connecting) return;
             _disconnecting = true;
             _statusTracker.Update(CoreConnectionState.Disconnecting, 0, false, false);
+            // Manual disconnect reads Disconnected at once — before
+            // the core call returns — and no new poll starts during
+            // teardown. (A poll already in flight is dropped by the
+            // guard in ApplyStatus, so it cannot resurrect
+            // "Proxy ready" after the tag has flipped.)
+            _dispatcher.Invoke(() => _pollTimer.Stop());
+            RaiseDisplayStatusChanged();
             try
             {
                 if (_api != null) await _api.DisconnectAsync().ConfigureAwait(false);
@@ -188,6 +223,8 @@ namespace UnbarWindows
             _disconnecting = false;
             _connected = false;
             _currentServer = null;
+            _statusTracker.Update(CoreConnectionState.Disconnected, 0, false, false);
+            RaiseDisplayStatusChanged();
             _dispatcher.Invoke(() =>
             {
                 _pollTimer.Stop();
@@ -320,6 +357,14 @@ namespace UnbarWindows
 
         private void ApplyStatus(ControlApiClient.StatusInfo status, int? rawQualityScore)
         {
+            // A poll that was in flight across a manual disconnect
+            // (or core death) carries the pre-teardown "connected"
+            // snapshot; applying it would flip the tracker back to
+            // Proxy ready with no further poll to correct it. Drop
+            // it. An unexpected drop while still _connected is not
+            // affected: it arrives as status.Connected == false and
+            // is applied below as Disconnected.
+            if (_disconnecting || !_connected) return;
             // Smoothing, like Android (EMA alpha 0.3; reset when the
             // raw score is -1, i.e. no live verified path).
             if (rawQualityScore.HasValue)
@@ -375,6 +420,11 @@ namespace UnbarWindows
             _connected = false;
             _connecting = false;
             _currentServer = null;
+            // The tracker must not keep the last healthy state: the
+            // Home tag reads CurrentDisplay and no poll will run
+            // again to correct it.
+            _statusTracker.Update(CoreConnectionState.Disconnected, 0, false, false);
+            RaiseDisplayStatusChanged();
             _qualityScore = -1;
             _smoothedQualityScore = null;
             Log("ERROR: the core died (" + reason + "). Restoring the system proxy and showing a clear error — not silently staying disconnected.");

@@ -70,6 +70,7 @@ namespace UnbarWindows
             AppState.Current.Connection.LogLine += (s, line) => { /* surfaced on the Logs page */ };
             AppState.Current.SettingsChanged += (s, args) => Dispatcher.Invoke(() => ApplyShellLanguage());
             AppState.Current.Connection.StatusUpdated += (s, args) => UpdateTrayIcon();
+            AppState.Current.Connection.DisplayStatusChanged += (s, args) => UpdateTrayIcon();
             AppState.Current.Connection.ConnectionChanged += (s, args) => UpdateTrayIcon();
             UpdateTrayIcon();
             ThemeManager.ThemeChanged += (s, args) => Dispatcher.Invoke(() =>
@@ -272,7 +273,12 @@ namespace UnbarWindows
             if (_trayIcon == null) return;
             var connection = AppState.Current != null ? AppState.Current.Connection : null;
             bool connected = connection != null && connection.IsConnected;
-            DisplayStatus display = connected ? connection.CurrentDisplay : DisplayStatus.Disconnected;
+            // The tracker is reset on disconnect / connect failure /
+            // core death, so it can be read directly: the tooltip
+            // then also names Connecting/Authenticating instead of
+            // claiming Disconnected while a connect is in flight.
+            // Colour still requires an established connection.
+            DisplayStatus display = connection != null ? connection.CurrentDisplay : DisplayStatus.Disconnected;
             bool colour = connected &&
                 (display == DisplayStatus.ProxyReady || display == DisplayStatus.Protected);
             if (colour != _trayIconIsColour)
