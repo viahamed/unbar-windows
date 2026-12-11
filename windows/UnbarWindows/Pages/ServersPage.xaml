@@ -43,7 +43,7 @@
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <TextBox x:Name="SubUrlBox" Grid.Column="0" Height="40" Padding="12,10" FontSize="12.5" FlowDirection="LeftToRight" FontFamily="Consolas, ui-monospace, monospace"
+                        <TextBox x:Name="SubUrlBox" Grid.Column="0" MinHeight="40" Padding="12,10" FontSize="12.5" FlowDirection="LeftToRight" FontFamily="Consolas, ui-monospace, monospace"
                                  VerticalContentAlignment="Center" VerticalAlignment="Center" LostFocus="SubUrlBox_LostFocus" />
                         <Button x:Name="SubUpdateButton" Grid.Column="1" Content="Update" Style="{StaticResource BlueButton}" Padding="18,5" MinHeight="40" FontSize="12.5" Margin="8,0,0,0" VerticalAlignment="Center" Click="SubUpdateButton_Click" />
                     </Grid>

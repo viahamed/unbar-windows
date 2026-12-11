@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 
 namespace UnbarWindows.Pages
@@ -612,24 +613,49 @@ namespace UnbarWindows.Pages
 
         // ---- Search ----
 
+        // Clicking the label focuses the field, like a placeholder.
+        private void SearchLabel_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            SearchBox.Focus();
+            SearchBox.CaretIndex = SearchBox.Text != null ? SearchBox.Text.Length : 0;
+            e.Handled = true;
+        }
+
+        // Esc clears the query (and only the query) while searching.
+        private void SearchBox_PreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key == Key.Escape && !string.IsNullOrEmpty(SearchBox.Text))
+            {
+                SearchBox.Clear();
+                e.Handled = true;
+            }
+        }
+
         private void SearchBox_TextChanged(object sender, TextChangedEventArgs e)
         {
-            string query = (SearchBox.Text ?? string.Empty).Trim().ToLowerInvariant();
+            string query = NormalizeSearch(SearchBox.Text);
             int shown = 0;
             foreach (var topic in ActiveTopics())
             {
+                // Never throw while typing, even if a theme/language
+                // rebuild is mid-flight and a widget is not there yet.
+                Border border;
+                TopicWidgets widgets;
+                if (!_topicBorders.TryGetValue(topic.Id, out border) ||
+                    !_widgets.TryGetValue(topic.Id, out widgets))
+                    continue;
                 bool match = string.IsNullOrEmpty(query) || TopicMatches(topic, query);
-                _topicBorders[topic.Id].Visibility = match ? Visibility.Visible : Visibility.Collapsed;
+                border.Visibility = match ? Visibility.Visible : Visibility.Collapsed;
                 if (match)
                 {
                     shown++;
                     // While searching, expand every match so the user sees
                     // the text; with no query, restore the single open topic.
-                    _widgets[topic.Id].Body.Visibility = string.IsNullOrEmpty(query)
+                    widgets.Body.Visibility = string.IsNullOrEmpty(query)
                         ? (string.Equals(topic.Id, _openTopicId, StringComparison.OrdinalIgnoreCase)
                             ? Visibility.Visible : Visibility.Collapsed)
                         : Visibility.Visible;
-                    _widgets[topic.Id].Chevron.Text = _widgets[topic.Id].Body.Visibility == Visibility.Visible ? "▾" : "▸";
+                    widgets.Chevron.Text = widgets.Body.Visibility == Visibility.Visible ? "▾" : "▸";
                 }
             }
             NoResultsText.Visibility = shown == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -637,22 +663,47 @@ namespace UnbarWindows.Pages
 
         private static bool TopicMatches(Topic topic, string query)
         {
-            if (topic.Title.ToLowerInvariant().Contains(query)) return true;
+            if (NormalizeSearch(topic.Title).Contains(query)) return true;
             if (topic.Body != null)
             {
                 foreach (var p in topic.Body)
                 {
-                    if (p.ToLowerInvariant().Contains(query)) return true;
+                    if (NormalizeSearch(p).Contains(query)) return true;
                 }
             }
             if (topic.Keys != null)
             {
                 foreach (var key in topic.Keys)
                 {
-                    if (key[0].ToLowerInvariant().Contains(query) || key[1].ToLowerInvariant().Contains(query)) return true;
+                    if (NormalizeSearch(key[0]).Contains(query) ||
+                        NormalizeSearch(key[1]).Contains(query)) return true;
                 }
             }
             return false;
+        }
+
+        // Search normalization for FA + EN: case-fold, unify the
+        // Arabic/Persian letter variants a keyboard may produce
+        // (ي/ی, ك/ک, ة/ه), drop ZWNJ and Arabic diacritics, and fold
+        // Persian/Arabic digits to Latin so "۵۱۲" finds "512".
+        private static string NormalizeSearch(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return string.Empty;
+            var chars = new char[text.Length];
+            int n = 0;
+            foreach (char c in text.Trim().ToLowerInvariant())
+            {
+                if (c == '\u200C' || c == '\u200D' || (c >= '\u064B' && c <= '\u0652'))
+                    continue;
+                char mapped = c;
+                if (c == '\u064A') mapped = '\u06CC';       // ي -> ی
+                else if (c == '\u0643') mapped = '\u06A9';  // ك -> ک
+                else if (c == '\u0629') mapped = '\u0647';  // ة -> ه
+                else if (c >= '\u06F0' && c <= '\u06F9') mapped = (char)('0' + (c - '\u06F0'));
+                else if (c >= '\u0660' && c <= '\u0669') mapped = (char)('0' + (c - '\u0660'));
+                chars[n++] = mapped;
+            }
+            return new string(chars, 0, n);
         }
 
         // ---- Quick start + support ----

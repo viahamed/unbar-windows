@@ -55,11 +55,11 @@
                         </Grid.ColumnDefinitions>
                         <StackPanel Grid.Column="0" Margin="0,0,8,0">
                             <TextBlock x:Name="ProxyUserLabel" Text="Proxy username" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,4" />
-                            <TextBox x:Name="ProxyUserBox" Width="220" Height="32" Padding="9,5" FontSize="12.5" FlowDirection="LeftToRight" HorizontalAlignment="Left" FontFamily="Consolas, ui-monospace, monospace" TextChanged="CredsBox_TextChanged" />
+                            <TextBox x:Name="ProxyUserBox" Width="220" MinHeight="32" Padding="9,5" FontSize="12.5" FlowDirection="LeftToRight" HorizontalAlignment="Left" FontFamily="Consolas, ui-monospace, monospace" TextChanged="CredsBox_TextChanged" />
                         </StackPanel>
                         <StackPanel Grid.Column="1" Margin="0,0,8,0">
                             <TextBlock x:Name="ProxyPassLabel" Text="Proxy password" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,4" />
-                            <PasswordBox x:Name="ProxyPassBox" Width="220" Height="32" Padding="9,5" FontSize="12.5" FlowDirection="LeftToRight" HorizontalAlignment="Left" FontFamily="Consolas, ui-monospace, monospace" PasswordChanged="CredsBox_PasswordChanged" />
+                            <PasswordBox x:Name="ProxyPassBox" Width="220" MinHeight="32" Padding="9,5" FontSize="12.5" FlowDirection="LeftToRight" HorizontalAlignment="Left" FontFamily="Consolas, ui-monospace, monospace" PasswordChanged="CredsBox_PasswordChanged" />
                         </StackPanel>
                         <Button Grid.Column="2" x:Name="CredsSaveButton" Content="Save" Style="{StaticResource PrimaryButton}" Padding="18,5" MinHeight="32" FontSize="12.5" Margin="0" VerticalAlignment="Bottom" IsEnabled="False" Click="CredsSaveButton_Click" />
                     </Grid>
@@ -79,7 +79,7 @@
                         <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                             <Button x:Name="CopySocksButton" Content="Copy" Style="{StaticResource BlueButton}" Padding="11,5" MinHeight="32" FontSize="12" Margin="10,0,0,0" VerticalAlignment="Center" Click="CopySocksButton_Click" />
                             <TextBlock x:Name="SocksPortLabel" Text="Port:" FontSize="12.5" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="10,0,7,0" />
-                            <TextBox x:Name="SocksPortBox" Width="62" Height="32" Padding="6,3" FontSize="12" FlowDirection="LeftToRight" FontFamily="Consolas, ui-monospace, monospace" TextAlignment="Center" VerticalContentAlignment="Center" VerticalAlignment="Center" LostFocus="SocksPortBox_LostFocus" />
+                            <TextBox x:Name="SocksPortBox" Width="62" MinHeight="32" Padding="6,3" FontSize="12" FlowDirection="LeftToRight" FontFamily="Consolas, ui-monospace, monospace" TextAlignment="Center" VerticalContentAlignment="Center" VerticalAlignment="Center" LostFocus="SocksPortBox_LostFocus" />
                         </StackPanel>
                     </Grid>
                     <Grid Margin="0,8,0,0">
@@ -97,7 +97,7 @@
                         <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                             <Button x:Name="CopyHttpButton" Content="Copy" Style="{StaticResource BlueButton}" Padding="11,5" MinHeight="32" FontSize="12" Margin="10,0,0,0" VerticalAlignment="Center" Click="CopyHttpButton_Click" />
                             <TextBlock x:Name="HttpPortLabel" Text="Port:" FontSize="12.5" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="10,0,7,0" />
-                            <TextBox x:Name="HttpPortBox" Width="62" Height="32" Padding="6,3" FontSize="12" FlowDirection="LeftToRight" FontFamily="Consolas, ui-monospace, monospace" TextAlignment="Center" VerticalContentAlignment="Center" VerticalAlignment="Center" LostFocus="HttpPortBox_LostFocus" />
+                            <TextBox x:Name="HttpPortBox" Width="62" MinHeight="32" Padding="6,3" FontSize="12" FlowDirection="LeftToRight" FontFamily="Consolas, ui-monospace, monospace" TextAlignment="Center" VerticalContentAlignment="Center" VerticalAlignment="Center" LostFocus="HttpPortBox_LostFocus" />
                         </StackPanel>
                     </Grid>
                 </StackPanel>

@@ -25,11 +25,11 @@
                             </Grid.ColumnDefinitions>
                             <StackPanel Grid.Column="0" Margin="0,0,8,0">
                                 <TextBlock x:Name="SocksPortLabel" Text="SOCKS port" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,4" />
-                                <TextBox x:Name="SocksPortBox" Width="76" Height="36" Padding="8,4" FontSize="13" FlowDirection="LeftToRight" HorizontalAlignment="Left" FontFamily="Consolas, ui-monospace, monospace" TextAlignment="Center" VerticalContentAlignment="Center" LostFocus="PortBox_LostFocus" />
+                                <TextBox x:Name="SocksPortBox" Width="76" MinHeight="36" Padding="8,4" FontSize="13" FlowDirection="LeftToRight" HorizontalAlignment="Left" FontFamily="Consolas, ui-monospace, monospace" TextAlignment="Center" VerticalContentAlignment="Center" LostFocus="PortBox_LostFocus" />
                             </StackPanel>
                             <StackPanel Grid.Column="1" Margin="8,0,0,0">
                                 <TextBlock x:Name="HttpPortLabel" Text="HTTP port" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,4" />
-                                <TextBox x:Name="HttpPortBox" Width="76" Height="36" Padding="8,4" FontSize="13" FlowDirection="LeftToRight" HorizontalAlignment="Left" FontFamily="Consolas, ui-monospace, monospace" TextAlignment="Center" VerticalContentAlignment="Center" LostFocus="PortBox_LostFocus" />
+                                <TextBox x:Name="HttpPortBox" Width="76" MinHeight="36" Padding="8,4" FontSize="13" FlowDirection="LeftToRight" HorizontalAlignment="Left" FontFamily="Consolas, ui-monospace, monospace" TextAlignment="Center" VerticalContentAlignment="Center" LostFocus="PortBox_LostFocus" />
                             </StackPanel>
                         </Grid>
                         <CheckBox x:Name="AuthSwitch" Content="Require a username and password for the proxy" FontSize="13" Foreground="{DynamicResource TextBrush}" Margin="0,12,0,0" Checked="AuthSwitch_Changed" Unchecked="AuthSwitch_Changed" />
@@ -41,7 +41,7 @@
                             </Grid.ColumnDefinitions>
                             <StackPanel Grid.Column="0" Margin="0,0,8,0">
                                 <TextBlock x:Name="ProxyUserLabel" Text="Proxy username" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,4" />
-                                <TextBox x:Name="ProxyUserBox" Width="220" Height="40" Padding="12,7" IsReadOnly="False" Focusable="True" VerticalContentAlignment="Center" FontSize="12.5" FlowDirection="LeftToRight" HorizontalAlignment="Left" FontFamily="Consolas, ui-monospace, monospace" TextChanged="CredsBox_TextChanged" />
+                                <TextBox x:Name="ProxyUserBox" Width="220" MinHeight="40" Padding="12,7" IsReadOnly="False" Focusable="True" VerticalContentAlignment="Center" FontSize="12.5" FlowDirection="LeftToRight" HorizontalAlignment="Left" FontFamily="Consolas, ui-monospace, monospace" TextChanged="CredsBox_TextChanged" />
                             </StackPanel>
                             <StackPanel Grid.Column="1" Margin="0,0,8,0">
                                 <TextBlock x:Name="ProxyPassLabel" Text="Proxy password" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,4" />
@@ -50,7 +50,7 @@
                                         <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
-                                    <PasswordBox x:Name="ProxyPassBox" Grid.Column="0" Width="220" Height="40" Padding="12,7" Focusable="True" VerticalContentAlignment="Center" FontSize="12.5" FlowDirection="LeftToRight" HorizontalAlignment="Left" FontFamily="Consolas, ui-monospace, monospace" PasswordChanged="CredsBox_PasswordChanged" />
+                                    <PasswordBox x:Name="ProxyPassBox" Grid.Column="0" Width="220" MinHeight="40" Padding="12,7" Focusable="True" VerticalContentAlignment="Center" FontSize="12.5" FlowDirection="LeftToRight" HorizontalAlignment="Left" FontFamily="Consolas, ui-monospace, monospace" PasswordChanged="CredsBox_PasswordChanged" />
                                     <Button x:Name="PassEyeButton" Grid.Column="1" Content="Show" Style="{StaticResource OutlineButton}" Padding="9,2" MinHeight="26" FontSize="11" Margin="8,0,0,0" VerticalAlignment="Center" Click="PassEyeButton_Click" />
                                 </Grid>
                             </StackPanel>
@@ -219,11 +219,11 @@
                             </Grid.ColumnDefinitions>
                             <StackPanel Grid.Column="0" Margin="0,0,8,0">
                                 <TextBlock x:Name="BwDownLabel" Text="Download cap" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,4" />
-                                <TextBox x:Name="BwDownBox" Width="112" Height="40" Padding="12,10" FontSize="12.5" FlowDirection="LeftToRight" HorizontalAlignment="Left" VerticalContentAlignment="Center" FontFamily="Consolas, ui-monospace, monospace" LostFocus="BandwidthBox_LostFocus" />
+                                <TextBox x:Name="BwDownBox" Width="112" MinHeight="40" Padding="12,10" FontSize="12.5" FlowDirection="LeftToRight" HorizontalAlignment="Left" VerticalContentAlignment="Center" FontFamily="Consolas, ui-monospace, monospace" LostFocus="BandwidthBox_LostFocus" />
                             </StackPanel>
                             <StackPanel Grid.Column="1" Margin="8,0,0,0">
                                 <TextBlock x:Name="BwUpLabel" Text="Upload cap" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,4" />
-                                <TextBox x:Name="BwUpBox" Width="112" Height="40" Padding="12,10" FontSize="12.5" FlowDirection="LeftToRight" HorizontalAlignment="Left" VerticalContentAlignment="Center" FontFamily="Consolas, ui-monospace, monospace" LostFocus="BandwidthBox_LostFocus" />
+                                <TextBox x:Name="BwUpBox" Width="112" MinHeight="40" Padding="12,10" FontSize="12.5" FlowDirection="LeftToRight" HorizontalAlignment="Left" VerticalContentAlignment="Center" FontFamily="Consolas, ui-monospace, monospace" LostFocus="BandwidthBox_LostFocus" />
                             </StackPanel>
                         </Grid>
                         <TextBlock x:Name="BwNoteText" Text="Zero means unlimited." FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />

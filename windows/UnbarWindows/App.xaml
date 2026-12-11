@@ -60,7 +60,12 @@
              applies the control Padding (and VerticalContentAlignment)
              itself; binding it on the Border as well double-counts
              the vertical padding and pushes the text down until its
-             bottom is clipped in fixed-height fields. Local values on a page
+             bottom is clipped — and in a fixed-height field with
+             roomy padding (Guide search 48px, Padding 14,12) it
+             leaves no room for the text line at all, so the field
+             looks untypeable. Single-line fields therefore use
+             MinHeight, never Height, so the line always fits.
+             Local values on a page
              (e.g. Background="Transparent" BorderThickness="0" on the
              read-only address/log boxes) still win, and a borderless
              box drops the field padding via the trigger below. -->
