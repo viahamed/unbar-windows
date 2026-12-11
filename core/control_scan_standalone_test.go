@@ -2,6 +2,7 @@ package core
 
 import (
 	"encoding/base64"
+	"errors"
 	"net/http"
 	"testing"
 	"time"
@@ -178,5 +179,36 @@ func TestControlScanStageFields(t *testing.T) {
 	_, scan = controlDo(t, "GET", base+"/v1/scan", controlTestToken, nil)
 	if scan["stage"] != float64(3) || scan["done"] != true {
 		t.Errorf("completed scan stage/done = %v/%v, want 3/true", scan["stage"], scan["done"])
+	}
+}
+
+// Server Test (Android parity): validation, unreachable mapping, and
+// latency/probe passthrough, with the tunnel probe faked.
+func TestControlTestServer(t *testing.T) {
+	_, base, ln := startTestControlServer(t)
+	defer ln.Close()
+	orig := testServerProbe
+	defer func() { testServerProbe = orig }()
+
+	// Missing config: 400.
+	code, _ := controlDo(t, "POST", base+"/v1/test-server", controlTestToken, map[string]any{})
+	if code != http.StatusBadRequest {
+		t.Fatalf("test-server no config: got %d, want 400", code)
+	}
+
+	// Working server: latency + probe kind pass through.
+	testServerProbe = func(req *scanStartRequest) (int64, string, error) { return 712, "204", nil }
+	code, out := controlDo(t, "POST", base+"/v1/test-server", controlTestToken, fakeScanBody())
+	if code != http.StatusOK || out["ok"] != true || out["latencyMs"] != float64(712) || out["probe"] != "204" {
+		t.Fatalf("test-server ok: got %d %v, want 200 ok 712 204", code, out)
+	}
+
+	// Unreachable is a 200 result with latencyMs -1, not an HTTP error.
+	testServerProbe = func(req *scanStartRequest) (int64, string, error) {
+		return -1, "", errors.New("dial failed")
+	}
+	code, out = controlDo(t, "POST", base+"/v1/test-server", controlTestToken, fakeScanBody())
+	if code != http.StatusOK || out["ok"] != false || out["latencyMs"] != float64(-1) {
+		t.Fatalf("test-server unreachable: got %d %v, want 200 ok:false -1", code, out)
 	}
 }

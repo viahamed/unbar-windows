@@ -378,6 +378,25 @@ namespace UnbarWindows
             if (CoreDied != null) CoreDied(this, reason);
         }
 
+        // Android-parity server test via the core probe tunnel.
+        // Returns latency ms, or -1 when unreachable.
+        public async Task<long> TestServerAsync(StoredServer server, AppSettings settings)
+        {
+            if (server == null) return -1;
+            if (!await EnsureCoreAsync().ConfigureAwait(false)) return -1;
+            try
+            {
+                ControlApiClient.TestServerResult result =
+                    await _api.TestServerAsync(server.ToScanStartRequest(settings)).ConfigureAwait(false);
+                return result != null && result.Ok ? result.LatencyMs : -1;
+            }
+            catch (Exception ex)
+            {
+                Log("ERROR: server test failed: " + ex.Message);
+                return -1;
+            }
+        }
+
         // ---- Resolver scan ----
 
         public async Task<ControlApiClient.ScanInfo> GetScanAsync()

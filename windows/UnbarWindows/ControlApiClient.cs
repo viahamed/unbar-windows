@@ -18,22 +18,28 @@ namespace UnbarWindows
     public sealed class ControlApiClient : IDisposable
     {
         private readonly HttpClient _http;
+        // Server test runs a real probe tunnel in the core (dial +
+        // generate_204 over a ~700ms-RTT DNS tunnel): it needs a far
+        // longer budget than the 30s control calls.
+        private readonly HttpClient _httpLong;
 
         public ControlApiClient(string host, int port, string token)
         {
             if (string.IsNullOrWhiteSpace(token)) throw new ArgumentException("token must not be empty", nameof(token));
-            _http = new HttpClient
+            var baseAddress = new Uri("http://" + host + ":" + port.ToString(System.Globalization.CultureInfo.InvariantCulture) + "/");
+            _http = new HttpClient { BaseAddress = baseAddress, Timeout = TimeSpan.FromSeconds(30) };
+            _httpLong = new HttpClient { BaseAddress = baseAddress, Timeout = TimeSpan.FromSeconds(120) };
+            foreach (HttpClient client in new[] { _http, _httpLong })
             {
-                BaseAddress = new Uri("http://" + host + ":" + port.ToString(System.Globalization.CultureInfo.InvariantCulture) + "/"),
-                Timeout = TimeSpan.FromSeconds(30)
-            };
-            _http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
-            _http.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+                client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+                client.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+            }
         }
 
         public void Dispose()
         {
             _http.Dispose();
+            _httpLong.Dispose();
         }
 
         // ---- Response shapes (DataContractJsonSerializer; .NET Framework 4.8
@@ -354,6 +360,31 @@ namespace UnbarWindows
                 string body = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
                 if (!response.IsSuccessStatusCode) throw new InvalidOperationException(await ReadErrorAsync(response).ConfigureAwait(false));
                 return ReadJson<ScanInfo>(body);
+            }
+        }
+
+        [DataContract]
+        public sealed class TestServerResult
+        {
+            [DataMember(Name = "ok")] public bool Ok { get; set; }
+            [DataMember(Name = "latencyMs")] public long LatencyMs { get; set; }
+            [DataMember(Name = "probe")] public string Probe { get; set; }
+            [DataMember(Name = "error")] public string Error { get; set; }
+        }
+
+        // Android-parity server test: the core starts a fresh probe
+        // tunnel with this server's config, dials through it, and
+        // measures generate_204 latency. Never probe the zone
+        // directly — it has no A records and no TCP listener, so a
+        // zone:443 connect reports working servers unreachable.
+        public async Task<TestServerResult> TestServerAsync(ScanStartRequest request)
+        {
+            using (var content = new StringContent(WriteJson(request), Encoding.UTF8, "application/json"))
+            using (HttpResponseMessage response = await _httpLong.PostAsync("v1/test-server", content).ConfigureAwait(false))
+            {
+                if (!response.IsSuccessStatusCode) throw new InvalidOperationException(await ReadErrorAsync(response).ConfigureAwait(false));
+                string body = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
+                return ReadJson<TestServerResult>(body);
             }
         }
 

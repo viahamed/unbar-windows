@@ -274,6 +274,7 @@ func (s *ControlServer) Serve(ln net.Listener) error {
 	mux.HandleFunc("/v1/scan/pause", s.withAuth(s.handleScanPause))
 	mux.HandleFunc("/v1/scan/resume", s.withAuth(s.handleScanResume))
 	mux.HandleFunc("/v1/scan", s.withAuth(s.handleScan))
+	mux.HandleFunc("/v1/test-server", s.withAuth(s.handleTestServer))
 	mux.HandleFunc("/v1/nettest/start", s.withAuth(s.handleNetTestStart))
 	mux.HandleFunc("/v1/nettest/stop", s.withAuth(s.handleNetTestStop))
 	mux.HandleFunc("/v1/nettest", s.withAuth(s.handleNetTest))
@@ -1083,6 +1084,88 @@ func (s *ControlServer) handleScan(w http.ResponseWriter, r *http.Request) {
 	resp.Done = snap.ScanDone
 	resp.LastResult = tun.LastScanResult()
 	writeJSON(w, http.StatusOK, resp)
+}
+
+
+// --- server test (Android testServer parity) ---
+
+// testServerResponse: ok=false + latencyMs=-1 means unreachable
+// (a result, not an HTTP error). probe is "204" (generate_204
+// latency) or "dial" (fallback dial RTT), as on Android.
+type testServerResponse struct {
+	OK        bool   `json:"ok"`
+	LatencyMs int64  `json:"latencyMs"`
+	Probe     string `json:"probe,omitempty"`
+	Error     string `json:"error,omitempty"`
+}
+
+// testServerProbe runs the real tunnel probe; a var so tests can
+// fake it without network. It must NOT probe the zone directly:
+// the zone publishes no A/NS records (only SOA), so resolving it
+// and dialling zone:443 — the old UI probe — reports every working
+// server unreachable. Like Android, a fresh probe Tunnel is
+// started with the server's config and the configured resolvers,
+// health is a dial through that tunnel, and latency is the
+// generate_204 round trip (dial RTT fallback).
+var testServerProbe = func(req *scanStartRequest) (int64, string, error) {
+	mode := strings.ToUpper(strings.TrimSpace(req.ResolverMode))
+	discovery := mode != "CUSTOM"
+	resolversCSV := ""
+	if !discovery {
+		resolversCSV = req.Resolvers
+	}
+	tcpMode := strings.ToLower(strings.TrimSpace(req.TCPMode))
+	if tcpMode == "" {
+		tcpMode = "auto"
+	}
+	tun := NewTunnel()
+	if err := tun.Start(req.Zone, req.Pubkey, resolversCSV, discovery, req.Country, tcpMode); err != nil {
+		_ = tun.Stop()
+		return -1, "", err
+	}
+	defer tun.Stop()
+	start := time.Now()
+	if msg := tun.Test(); msg != "" {
+		return -1, "", errors.New(msg)
+	}
+	dialMs := time.Since(start).Milliseconds()
+	if ms := tun.TestLatency(); ms > 0 {
+		return ms, "204", nil
+	}
+	if dialMs <= 0 {
+		dialMs = 1
+	}
+	return dialMs, "dial", nil
+}
+
+func (s *ControlServer) handleTestServer(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	var req scanStartRequest
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxConnectBody))
+	if err := dec.Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+	if strings.TrimSpace(req.Zone) == "" || strings.TrimSpace(req.Pubkey) == "" {
+		writeError(w, http.StatusBadRequest, "zone and pubkey are required")
+		return
+	}
+	if err := validateScanStart(&req); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	ms, probe, err := testServerProbe(&req)
+	if err != nil {
+		writeJSON(w, http.StatusOK, testServerResponse{
+			OK: false, LatencyMs: -1,
+			Error: s.sanitizeError(err, req.Zone, req.Pubkey),
+		})
+		return
+	}
+	writeJSON(w, http.StatusOK, testServerResponse{OK: true, LatencyMs: ms, Probe: probe})
 }
 
 // --- nettest ---

@@ -179,28 +179,30 @@ namespace UnbarWindows
             }
         }
 
-        // 1.0.5 Fastest: measure every server's latency, then select the
-        // fastest healthy one. Uses a real latency probe (a short TCP
-        // connect to the server's zone on 443 through a fresh socket is
-        // NOT a tunnel probe — it only measures reachability; the real
-        // tunnel latency comes from the core's rttMs once connected).
-        // Here it is implemented as a lightweight DNS + TCP reachability
-        // check; the Servers page calls it and updates LatencyMs/Health.
+        // Server Test / Fastest measurement, Android parity: the core
+        // starts a fresh probe tunnel with the server's config, dials
+        // through it (health) and measures generate_204 latency. The
+        // old UI probe resolved the zone and connected to zone:443 —
+        // the zone has no A records and no TCP listener, so every
+        // working server showed unreachable. Health is reachability
+        // through the tunnel, never a latency threshold (tunnel RTT
+        // is ~700ms, so the old <190ms rule marked everything bad).
         public async Task TestLatencyAsync(StoredServer server)
         {
             if (server == null) return;
-            long ms = await LatencyProbe.ProbeAsync(server.Zone).ConfigureAwait(false);
+            long ms = await Connection.TestServerAsync(server, Settings).ConfigureAwait(false);
             server.LatencyMs = ms;
-            server.Health = ms < 0 ? "bad" : ms < 190 ? "ok" : "bad";
+            server.Health = ms < 0 ? "bad" : "ok";
             server.LastTestedTicks = DateTime.UtcNow.Ticks;
             UpdateServer(server);
         }
 
+        // Sequential, like Android auto-select: each test runs its
+        // own probe tunnel in the core, so parallel tests would
+        // contend for the same resolvers and skew every result.
         public async Task TestAllLatenciesAsync()
         {
-            var tasks = new List<Task>();
-            foreach (var s in Servers) tasks.Add(TestLatencyAsync(s));
-            await Task.WhenAll(tasks).ConfigureAwait(false);
+            foreach (var s in Servers) await TestLatencyAsync(s).ConfigureAwait(false);
         }
 
         public StoredServer PickFastest()
@@ -220,38 +222,6 @@ namespace UnbarWindows
                 }
             }
             return best;
-        }
-    }
-
-    // A lightweight reachability probe for the Servers page "Test" button:
-    // resolves the zone and opens a short TCP connection to port 443.
-    // It does NOT go through the tunnel and it is not a tunnel-latency
-    // measurement; the real tunnel RTT comes from the core (rttMs) once
-    // connected. A failure returns -1 (unreachable).
-    public static class LatencyProbe
-    {
-        public static async Task<long> ProbeAsync(string zone)
-        {
-            if (string.IsNullOrWhiteSpace(zone)) return -1;
-            try
-            {
-                var sw = System.Diagnostics.Stopwatch.StartNew();
-                System.Net.IPAddress[] addresses = await System.Net.Dns.GetHostAddressesAsync(zone).ConfigureAwait(false);
-                if (addresses == null || addresses.Length == 0) return -1;
-                using (var socket = new System.Net.Sockets.TcpClient())
-                {
-                    var connect = socket.ConnectAsync(addresses[0], 443);
-                    var timeout = Task.Delay(TimeSpan.FromSeconds(5));
-                    Task done = await Task.WhenAny(connect, timeout).ConfigureAwait(false);
-                    sw.Stop();
-                    if (done != connect || !socket.Connected) return -1;
-                    return sw.ElapsedMilliseconds;
-                }
-            }
-            catch (Exception)
-            {
-                return -1;
-            }
         }
     }
 }
