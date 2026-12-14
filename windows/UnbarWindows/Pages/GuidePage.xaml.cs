@@ -8,12 +8,13 @@ using System.Windows.Media;
 
 namespace UnbarWindows.Pages
 {
-    // Full Guide / Help page (1.0.5): a search box that filters the topic
-    // list as you type, a three-step quick start, the topic list (20 topics,
+    // Full Guide / Help page (1.0.6): a search box that filters the topic
+    // list as you type, a three-step quick start, the topic list (21 topics,
     // same order in Persian and English), each expanding/collapsing
     // on click, and a support
     // section with About-style link rows. The bodies are honest about Windows:
-    // proxy-only, no VPN mode, no kill switch, no "Protected" claim, the
+    // VPN is full-tunnel only after verification; Proxy never claims
+    // "Protected", the
     // SOCKS proxy is not set by the system-proxy button for apps that
     // ignore it, and the proxy password is per-install random and
     // DPAPI-stored; it reaches Telegram only via the local tg:// link
@@ -37,7 +38,7 @@ namespace UnbarWindows.Pages
             public TextBlock Chevron;
         }
 
-        // 20 topics; TopicsFa below mirrors this order exactly.
+        // 21 topics; TopicsFa below mirrors this order exactly.
         private static readonly Topic[] Topics = new[]
         {
             new Topic { Id = "home", Title = "Home: the status bar & connecting",
@@ -45,7 +46,17 @@ namespace UnbarWindows.Pages
                 {
                     "The status bar at the top of Home shows the selected server and the connection state, and the Connect / Disconnect button sits in the same bar. If no server is configured yet, Home asks you to add one first — Unbar ships with no ready-made server.",
                     "While connected, the bar shows the server name, its IP address and its country code tag, for example (DE). The country is looked up from the server IP, so it tells you where your traffic exits. The zone address is not shown here.",
-                    "The tag at the end of the bar is honest about Windows: it says “Proxy ready” only when the tunnel is up and the local proxy is answering. While connecting or authenticating it says so, and if the server stops answering it warns you instead of pretending everything is fine. It never says “Protected”, because the Windows edition is proxy-only and has no VPN mode or kill switch: only apps where the proxy is set send their traffic through the tunnel.",
+                    "The tag at the end of the bar is honest about the selected mode. In Proxy mode it says “Proxy ready” only when the tunnel is up and the local proxy is answering, and it never says “Protected”. In VPN mode it says “Protected” only after the tunnel is authenticated and Wintun, routes, DNS and the kill switch have been verified. While connecting or authenticating it says so, and if the server stops answering it warns you instead of pretending everything is fine.",
+                } },
+            new Topic { Id = "mode", Title = "Connection mode: VPN & Proxy",
+                Body = new[]
+                {
+                    "Choose the connection mode in the sidebar under the Unbar logo, below “Connection mode”. VPN is blue and Proxy is orange, like Android. The choice is saved, and the two modes are never active together.",
+                    "VPN sends the computer's TCP traffic and DNS through the tunnel, including apps that have no SOCKS5 or HTTP setting. IPv4 and IPv6 are both captured; if the server has no IPv6 exit, IPv6 stays blocked inside the tunnel and apps fall back to IPv4 instead of leaking directly.",
+                    "VPN needs the limited Unbar VPN service installed for all users. The interface itself runs without administrator rights and does not ask for UAC on every connect. A per-user or portable copy stays Proxy-only until the all-users installation provides the service.",
+                    "In Settings → VPN, Kill switch blocks direct traffic if the tunnel or service fails, and Local network direct keeps printers, file shares and other LAN devices reachable outside the tunnel. Iran geo bypass stays in Routing and behaves the same in VPN and Proxy modes.",
+                    "Proxy mode is the local SOCKS5 and HTTP proxy: only apps where the proxy is set, or that follow the Windows system proxy, use the tunnel. Its tag says “Proxy ready”, never “Protected”.",
+                    "Switching while connected stops the current mode and starts the other mode with the same server. If switching fails, Unbar stays disconnected rather than silently falling back to a direct connection. General UDP, live voice, games and QUIC are not carried by the DNS tunnel; DNS is handled, and other UDP is blocked so apps can fall back to TCP where they support it.",
                 } },
             new Topic { Id = "proxy", Title = "The local proxy card (SOCKS5 & HTTP)",
                 Body = new[]
@@ -74,7 +85,7 @@ namespace UnbarWindows.Pages
                 Body = new[]
                 {
                     "Unbar ships with no pre-configured server. To connect, you need your own server — the one you installed with unbar-server on your VPS.",
-                    "On the Servers page, press Add. A window opens with two modes: Import config and Subscription, and each mode has its own field and Paste button. There is no QR scanning for adding servers in the Windows edition.",
+                    "On the Servers page, press Add. A window opens with three modes: Import config, Manual server and Subscription. Manual server takes an optional name, the zone and the server public key; the key must be Base64 for exactly 32 bytes, the fingerprint is shown for checking, and a duplicate zone and key is rejected. There is no QR scanning for adding servers in the Windows edition.",
                     "Import config accepts an unbar:// link or a JSON config. Before anything is saved, a confirmation shows the server name, zone and the SHA-256 fingerprint of its key; check them, then confirm. The server is added but never activated automatically — selecting it is always up to you.",
                     "Subscription takes an HTTPS subscription link. You can add several subscriptions, and each one keeps its own servers. Adding the same link again refreshes the existing subscription instead of creating a duplicate.",
                     "Tip: keep the tunnel domain (zone) short — every DNS query carries the zone name, so a shorter name leaves more room for data in each query.",
@@ -106,7 +117,7 @@ namespace UnbarWindows.Pages
             new Topic { Id = "connect", Title = "Connecting & setting the proxy in apps",
                 Body = new[]
                 {
-                    "Pick a server, then press Connect on Home. When the tag says “Proxy ready”, the tunnel is up and the local SOCKS5 and HTTP proxies are answering. The Windows edition never claims “Protected”, because it has no VPN mode and no kill switch: only apps where the proxy is set go through the tunnel, and apps that ignore the proxy connect directly.",
+                    "Pick a server and a connection mode, then press Connect on Home. In VPN mode, “Protected” means the full tunnel, DNS and kill switch were verified. In Proxy mode, “Proxy ready” means the tunnel is up and the local SOCKS5 and HTTP proxies are answering; only apps where the proxy is set go through the tunnel, and apps that ignore the proxy connect directly.",
                     "The simplest way to cover most apps is the system proxy: Connect sets the Windows HTTP and HTTPS proxy automatically, with local-network exceptions, and Disconnect, exiting the app or a crash restores the previous Windows settings so your internet is not left broken. Some apps ignore the system proxy; for those, set the SOCKS5 address 127.0.0.1 and port 1080 (or your saved port) in the app itself, with the username and password while authentication is on.",
                     "Firefox: open Settings → General → Network Settings → Settings, choose Manual proxy configuration, set SOCKS Host to 127.0.0.1 and port 1080, select SOCKS v5 and enable “Proxy DNS when using SOCKS v5” so DNS goes through the tunnel too.",
                     "Chrome and Edge have no built-in SOCKS setting; they follow the system proxy, or you can launch them with this flag or use a proxy-manager extension:",
@@ -118,10 +129,10 @@ namespace UnbarWindows.Pages
                 Body = new[]
                 {
                     "The DNS tunnel passes through public resolvers on your network, and connection quality depends on them. The scan works in three stages — DNS & RTT screening, the Soar handshake, and ranking and saving verified paths — to find the healthiest resolvers for your current network. You can pause, resume or stop it; results found so far are kept.",
-                    "Run a fresh scan from the Resolvers card on Home whenever your network changes (new Wi-Fi or ISP) or the connection feels slow. The scan works connected or disconnected, using the selected server's config to verify resolvers, so a server must be selected first.",
+                    "Run a fresh scan from the Resolvers card on Home whenever your network changes (new Wi-Fi or ISP) or the connection feels slow. While it runs, the card shows only a progress bar and its percent. The scan works connected or disconnected, using the selected server's config to verify resolvers, so a server must be selected first.",
                     "The chips on the scan card choose the transport: UDP, or UDP + TCP, which also keeps resolvers that answer only over TCP/53; that scan takes longer. The selected chip is shown by its colour. Each saved resolver shows a tag for the transport that verified it — UDP, TCP or UDP·TCP — and is listed once even when it has both paths.",
                     "The app remembers healthy resolvers separately for each network and each list, so reconnecting on a known network starts from resolvers that worked there. Active resolvers manage themselves: ones that die are replaced automatically.",
-                    "After a scan, the healthy resolvers are listed under the card. Tap any resolver to copy it in full IP:53 form, or use “Copy all” to copy every healthy resolver at once, one per line. The same list is in Settings, under the saved resolvers for this network.",
+                    "After a scan, the healthy resolvers are listed under the card. Tap any resolver to copy it in full IP:53 form, or use “Copy all” to copy every healthy resolver at once, one per line. The same list is in Settings, under the saved resolvers for this network; the frame is five rows high and the top 24 scroll inside it; “Copy all” still copies the whole list.",
                 } },
             new Topic { Id = "set-proxy", Title = "Settings: local proxy, LAN & general",
                 Body = new[]
@@ -193,17 +204,17 @@ namespace UnbarWindows.Pages
             new Topic { Id = "about", Title = "About, updates & supporting Unbar",
                 Body = new[]
                 {
-                    "The About page shows the app version, the Soar core version, and links to the website, the Telegram channel and the source code. It also states plainly that the Windows edition is proxy-only, with no VPN mode and no kill switch.",
+                    "The About page shows the app version, the Soar core version, and links to the website, the Telegram channel and the source code.",
                     "Check for a new version only checks: if a newer version exists, it shows the version and a download link to the release page. Nothing is downloaded or installed automatically.",
                     "The support section holds the donation addresses with copy buttons, for anyone who wants to support development. Copying an address never sends anything by itself.",
-                    "The portable zip and the installer contain the same app; keep the core files next to the app file, because the interface starts the core beside it. The installer lets you choose: install only for yourself without administrator rights, or for all users in Program Files with administrator approval. Uninstalling keeps your settings and servers in your user folder while removing your autostart entry.",
+                    "The portable zip and a per-user install provide Proxy mode; keep the core files next to the app file, because the interface starts the core beside it. VPN mode needs the all-users installation in Program Files, which registers the limited VPN service with administrator approval once. Uninstalling removes the service and VPN rules, keeps your settings and servers in your user folder, and removes your autostart entry.",
                 } },
             new Topic { Id = "fix", Title = "Troubleshooting",
                 Body = new[]
                 {
                     "Won't connect? Make sure a server is selected and its zone and public key are correct; the Test button on the server card checks whether it answers through a trial tunnel.",
                     "Slow or dropping? Run a fresh resolver scan, turn on Fastest on the Servers page, run the Network test in Settings → Connection, and if your network throttles UDP, turn on TCP mode — it helps, but uses more resources.",
-                    "One app or site won't open while others work? Check that the app itself uses the proxy, or follows the system proxy, and that DNS goes through the proxy; in Firefox, “Proxy DNS when using SOCKS v5” must be on. Remember there is no VPN mode: an app without the proxy set connects directly and may be blocked.",
+                    "One app or site won't open while others work? In Proxy mode, check that the app itself uses the proxy, or follows the system proxy, and that DNS goes through the proxy; in Firefox, “Proxy DNS when using SOCKS v5” must be on. In VPN mode, check whether the app needs general UDP, live voice or QUIC, which the DNS tunnel does not carry.",
                     "A phone cannot use the LAN proxy? Check that LAN is on, the phone is on the same Wi-Fi, the address is the LAN address shown in Settings (not 127.0.0.1), and Unbar is allowed through the Windows firewall on private networks.",
                     "Settings such as ports, authentication, LAN, TCP mode and DNS answer size apply from the next connection; disconnect and reconnect once after changing them. If you edited the username or password, press Save before using the Telegram proxy button.",
                     "Still stuck? Open the Logs page, try again, and export the log or copy the path report to send to support. The log has times and error levels and contains no passwords or subscription links.",
@@ -212,7 +223,7 @@ namespace UnbarWindows.Pages
                 Body = new[]
                 {
                     "Unbar has no account and no tracking. You bring your own server, and the app ships with none, so nobody else runs your exit point.",
-                    "The Windows edition is proxy-only: there is no VPN mode and no kill switch. Only apps where the proxy is set, or that follow the system proxy, go through the tunnel; other traffic connects directly. The status tag says “Proxy ready” for exactly this reason and never claims you are protected.",
+                    "VPN mode captures IPv4, IPv6 and DNS and can keep traffic blocked with the kill switch if the tunnel fails. Proxy mode covers only apps where the proxy is set, or that follow the system proxy; other traffic connects directly, so its tag says “Proxy ready” and never claims you are protected.",
                     "The proxy username and password are generated randomly on this machine, stored with DPAPI, and never appear in config exports or logs. They reach Telegram only through the local link after your confirmation, and the phone QR shows them only inside that confirmation window while LAN is on.",
                     "LAN is off by default. With LAN on and authentication off, anyone on your local network can use the proxy without a password; the app warns about this state in Settings and on Home.",
                     "Iran geo bypass and the custom bypass list send those sites direct, and your real IP is visible to them. Both are off or empty by default.",
@@ -237,7 +248,17 @@ namespace UnbarWindows.Pages
                 {
                     "نوار وضعیت بالای صفحهٔ خانه سرور انتخاب‌شده و وضعیت اتصال را نشان می‌دهد و دکمهٔ «اتصال / قطع اتصال» در همان نوار است. اگر هنوز سروری اضافه نکرده باشید، خانه اول از شما می‌خواهد سرور اضافه کنید؛ آنبار هیچ سرور آماده‌ای ندارد.",
                     "موقع وصل بودن، نوار نام سرور، IP سرور و برچسب کد کشورش را نشان می‌دهد، مثلاً (DE). کشور از روی IP سرور پیدا می‌شود، پس می‌گوید ترافیک شما از کجا خارج می‌شود. نشانی زون در این نوار دیده نمی‌شود.",
-                    "برچسب انتهای نوار دربارهٔ ویندوز صادق است: فقط وقتی تونل برقرار است و پراکسی محلی جواب می‌دهد «پراکسی آماده» می‌گوید. هنگام اتصال یا احراز هویت همان را نشان می‌دهد و اگر سرور جواب ندهد هشدار می‌دهد، نه اینکه وانمود کند همه‌چیز خوب است. هیچ‌وقت «محافظت‌شده» نمی‌گوید، چون نسخهٔ ویندوز فقط پراکسی است و حالت VPN و kill switch ندارد: فقط ترافیک برنامه‌هایی از تونل می‌گذرد که پراکسی در آن‌ها تنظیم شده باشد.",
+                    "برچسب انتهای نوار دربارهٔ حالت انتخاب‌شده صادق است. در حالت پراکسی فقط وقتی تونل برقرار است و پراکسی محلی جواب می‌دهد «پراکسی آماده» می‌گوید و هرگز «محافظت‌شده» نمی‌گوید. در حالت VPN فقط بعد از احراز تونل و بررسی Wintun، مسیرها، DNS و kill switch «محافظت‌شده» می‌گوید. هنگام اتصال یا احراز هویت همان را نشان می‌دهد و اگر سرور جواب ندهد هشدار می‌دهد.",
+                } },
+            new Topic { Id = "mode", Title = "حالت اتصال: VPN و پراکسی",
+                Body = new[]
+                {
+                    "حالت اتصال را در نوار کناری، زیر لوگوی آنبار و زیر عنوان «حالت اتصال» انتخاب کنید. VPN آبی و پراکسی نارنجی است، مثل اندروید. انتخاب ذخیره می‌شود و دو حالت هرگز هم‌زمان فعال نیستند.",
+                    "حالت VPN ترافیک TCP و DNS رایانه را از تونل رد می‌کند، از جمله برنامه‌هایی که تنظیم SOCKS5 یا HTTP ندارند. IPv4 و IPv6 هر دو گرفته می‌شوند؛ اگر سرور خروجی IPv6 نداشته باشد، IPv6 داخل تونل بسته می‌ماند و برنامه‌ها به IPv4 برمی‌گردند و مستقیم نشت نمی‌کنند.",
+                    "حالت VPN به سرویس محدود VPN آنبار نیاز دارد که برای همهٔ کاربران نصب شده باشد. خود رابط کاربری بدون دسترسی مدیر اجرا می‌شود و در هر اتصال UAC نمی‌خواهد. نسخهٔ فقط برای یک کاربر یا قابل‌حمل، تا وقتی نصب برای همهٔ کاربران سرویس را فراهم نکند، فقط پراکسی است.",
+                    "در تنظیمات ← VPN، «Kill switch» اگر تونل یا سرویس خراب شود ترافیک مستقیم را می‌بندد و «شبکهٔ محلی مستقیم» چاپگر، اشتراک فایل و دستگاه‌های دیگر شبکهٔ محلی را بیرون از تونل در دسترس نگه می‌دارد. عبور مستقیم ایران در بخش مسیریابی می‌ماند و در حالت VPN و پراکسی یکسان کار می‌کند.",
+                    "حالت پراکسی همان پراکسی محلی SOCKS5 و HTTP است: فقط برنامه‌هایی که پراکسی در آن‌ها تنظیم شده یا از پراکسی سیستمی ویندوز پیروی می‌کنند از تونل می‌گذرند. برچسبش «پراکسی آماده» است و هرگز «محافظت‌شده» نمی‌گوید.",
+                    "تعویض حالت هنگام اتصال، حالت فعلی را متوقف و حالت دیگر را با همان سرور شروع می‌کند. اگر تعویض ناموفق باشد، آنبار قطع می‌ماند و بی‌صدا به اتصال مستقیم برنمی‌گردد. UDP عمومی، تماس زنده، بازی و QUIC از تونل DNS عبور نمی‌کنند؛ DNS رسیدگی می‌شود و UDP دیگر بسته می‌شود تا برنامه‌ها در صورت پشتیبانی به TCP برگردند.",
                 } },
             new Topic { Id = "proxy", Title = "کارت پراکسی محلی (SOCKS5 و HTTP)",
                 Body = new[]
@@ -266,7 +287,7 @@ namespace UnbarWindows.Pages
                 Body = new[]
                 {
                     "آنبار هیچ سرور آماده‌ای ندارد. برای اتصال باید سرور خودتان را داشته باشید؛ همان سروری که با unbar-server روی سرور مجازی‌تان نصب کرده‌اید.",
-                    "در صفحهٔ «سرورها» دکمهٔ «افزودن» را بزنید. پنجره‌ای با دو حالت باز می‌شود: «ورودی تنظیمات» و «اشتراک» و هر حالت فیلد و دکمهٔ «چسباندن» خودش را دارد. در نسخهٔ ویندوز برای افزودن سرور اسکن QR وجود ندارد.",
+                    "در صفحهٔ «سرورها» دکمهٔ «افزودن» را بزنید. پنجره‌ای با سه حالت باز می‌شود: «ورودی تنظیمات»، «سرور دستی» و «اشتراک». سرور دستی نام اختیاری، زون و کلید عمومی سرور را می‌گیرد؛ کلید باید Base64 دقیقاً ۳۲ بایتی باشد، اثر انگشت برای بررسی نشان داده می‌شود و زون و کلید تکراری رد می‌شود. در نسخهٔ ویندوز برای افزودن سرور اسکن QR وجود ندارد.",
                     "«ورودی تنظیمات» لینک unbar://‎ یا کانفیگ JSON می‌گیرد. پیش از ذخیرهٔ هر چیز، پنجرهٔ تأیید نام سرور، زون و اثر انگشت SHA-256 کلیدش را نشان می‌دهد؛ آن‌ها را بررسی کنید و بعد تأیید کنید. سرور اضافه می‌شود ولی هرگز خودکار فعال نمی‌شود؛ انتخابش همیشه با شماست.",
                     "«اشتراک» لینک اشتراک HTTPS می‌گیرد. می‌توانید چند اشتراک اضافه کنید و هر کدام سرورهای خودش را نگه می‌دارد. افزودن دوبارهٔ همان لینک، اشتراک موجود را تازه می‌کند و نسخهٔ تکراری نمی‌سازد.",
                     "نکته: دامنهٔ تونل (زون) را کوتاه بگیرید؛ هر کوئری DNS نام زون را با خودش می‌برد، پس نام کوتاه‌تر یعنی جای بیشتر برای داده در هر کوئری.",
@@ -298,7 +319,7 @@ namespace UnbarWindows.Pages
             new Topic { Id = "connect", Title = "اتصال و تنظیم پراکسی در برنامه‌ها",
                 Body = new[]
                 {
-                    "سرور را انتخاب کنید و در خانه «اتصال» را بزنید. وقتی برچسب «پراکسی آماده» آمد، تونل برقرار است و پراکسی‌های محلی SOCKS5 و HTTP جواب می‌دهند. نسخهٔ ویندوز هیچ‌وقت «محافظت‌شده» نمی‌گوید، چون حالت VPN و kill switch ندارد: فقط برنامه‌هایی که پراکسی در آن‌ها تنظیم شده از تونل می‌گذرند و برنامه‌هایی که پراکسی را نادیده می‌گیرند مستقیم وصل می‌شوند.",
+                    "سرور و حالت اتصال را انتخاب کنید و در خانه «اتصال» را بزنید. در حالت VPN، «محافظت‌شده» یعنی تونل کامل، DNS و kill switch بررسی شده‌اند. در حالت پراکسی، «پراکسی آماده» یعنی تونل برقرار است و پراکسی‌های محلی SOCKS5 و HTTP جواب می‌دهند؛ فقط برنامه‌هایی که پراکسی در آن‌ها تنظیم شده از تونل می‌گذرند و برنامه‌هایی که پراکسی را نادیده می‌گیرند مستقیم وصل می‌شوند.",
                     "ساده‌ترین راه برای بیشتر برنامه‌ها پراکسی سیستمی است: با «اتصال» پراکسی HTTP و HTTPS ویندوز خودکار تنظیم می‌شود و شبکهٔ محلی استثنا می‌شود؛ با «قطع اتصال»، خروج از برنامه یا کرش، تنظیمات قبلی ویندوز برمی‌گردد تا اینترنت‌تان قطع نماند. بعضی برنامه‌ها پراکسی سیستمی را نادیده می‌گیرند؛ برای آن‌ها نشانی SOCKS5 یعنی 127.0.0.1 و پورت 1080 (یا پورت ذخیره‌شدهٔ خودتان) را در خود برنامه وارد کنید و تا وقتی احراز هویت روشن است نام کاربری و رمز را هم بدهید.",
                     "فایرفاکس: از Settings به General و بخش Network Settings بروید، Settings را بزنید و Manual proxy configuration را انتخاب کنید؛ در SOCKS Host بنویسید 127.0.0.1 و پورت 1080، گزینهٔ SOCKS v5 و «Proxy DNS when using SOCKS v5» را فعال کنید تا DNS هم از تونل بگذرد.",
                     "کروم و اج تنظیم SOCKS جداگانه ندارند؛ از پراکسی سیستمی استفاده می‌کنند، یا می‌توانید آن‌ها را با این پرچم اجرا کنید یا از یک افزونهٔ مدیریت پراکسی استفاده کنید:",
@@ -310,10 +331,10 @@ namespace UnbarWindows.Pages
                 Body = new[]
                 {
                     "تونل DNS از ریزالورهای عمومی شبکه می‌گذرد و کیفیت اتصال به آن‌ها بستگی دارد. اسکن در سه مرحله — غربال DNS و RTT، هندشیک Soar و رتبه‌بندی و ذخیرهٔ مسیرهای تأییدشده — سالم‌ترین ریزالورها را برای شبکهٔ فعلی‌تان پیدا می‌کند. می‌توانید مکث، ادامه یا توقفش کنید؛ نتایج پیداشده تا آن لحظه نگه داشته می‌شوند.",
-                    "هر وقت شبکه عوض شد (وای‌فای یا اینترنت تازه) یا اتصال کند شد، از کارت «ریزالورها» در خانه اسکن تازه بگیرید. اسکن چه وصل باشید چه قطع کار می‌کند و برای تأیید ریزالورها از کانفیگ سرور انتخاب‌شده استفاده می‌کند، پس اول باید یک سرور انتخاب شده باشد.",
+                    "هر وقت شبکه عوض شد (وای‌فای یا اینترنت تازه) یا اتصال کند شد، از کارت «ریزالورها» در خانه اسکن تازه بگیرید. هنگام اسکن، فقط نوار پیشرفت و درصد آن روی همان کارت دیده می‌شود. اسکن چه وصل باشید چه قطع کار می‌کند و برای تأیید ریزالورها از کانفیگ سرور انتخاب‌شده استفاده می‌کند، پس اول باید یک سرور انتخاب شده باشد.",
                     "چیپ‌های روی کارت اسکن نوع انتقال را تعیین می‌کنند: UDP، یا UDP + TCP که ریزالورهایی را هم نگه می‌دارد که فقط از راه TCP/53 جواب می‌دهند؛ آن اسکن طولانی‌تر می‌شود. چیپ انتخاب‌شده با رنگش مشخص است. کنار هر ریزالور ذخیره‌شده برچسب انتقالی که با آن تأیید شده دیده می‌شود — UDP، TCP یا UDP·TCP — و هر ریزالور فقط یک بار فهرست می‌شود، حتی اگر هر دو مسیر را داشته باشد.",
                     "برنامه ریزالورهای سالم را برای هر شبکه و هر فهرست جدا به خاطر می‌سپارد، پس اتصال دوباره روی شبکهٔ آشنا از ریزالورهایی شروع می‌شود که همان‌جا کار کرده‌اند. ریزالورهای فعال خودکار مدیریت می‌شوند: آن‌هایی که از کار بیفتند جایگزین می‌شوند.",
-                    "بعد از اسکن، ریزالورهای سالم زیر کارت فهرست می‌شوند. روی هر ریزالور بزنید تا به‌صورت کامل (IP:53) کپی شود و «کپی همه» همهٔ ریزالورهای سالم را یکجا، هر کدام در یک خط، کپی می‌کند. همین فهرست در تنظیمات، در ریزالورهای ذخیره‌شدهٔ این شبکه هم هست.",
+                    "بعد از اسکن، ریزالورهای سالم زیر کارت فهرست می‌شوند. روی هر ریزالور بزنید تا به‌صورت کامل (IP:53) کپی شود و «کپی همه» همهٔ ریزالورهای سالم را یکجا، هر کدام در یک خط، کپی می‌کند. همین فهرست در تنظیمات، در ریزالورهای ذخیره‌شدهٔ این شبکه هم هست؛ قاب فهرست به اندازهٔ پنج ردیف است و ۲۴ تای برتر داخل همان قاب اسکرول می‌شوند و «کپی همه» همچنان همهٔ فهرست را کپی می‌کند.",
                 } },
             new Topic { Id = "set-proxy", Title = "تنظیمات: پراکسی محلی، LAN و عمومی",
                 Body = new[]
@@ -385,17 +406,17 @@ namespace UnbarWindows.Pages
             new Topic { Id = "about", Title = "درباره، به‌روزرسانی و حمایت از آنبار",
                 Body = new[]
                 {
-                    "صفحهٔ «درباره» نسخهٔ برنامه، نسخهٔ هستهٔ Soar و لینک‌های وب‌سایت، کانال تلگرام و کد منبع را نشان می‌دهد. همان‌جا روشن نوشته شده که نسخهٔ ویندوز فقط پراکسی است و حالت VPN و kill switch ندارد.",
+                    "صفحهٔ «درباره» نسخهٔ برنامه، نسخهٔ هستهٔ Soar و لینک‌های وب‌سایت، کانال تلگرام و کد منبع را نشان می‌دهد.",
                     "«بررسی نسخهٔ جدید» فقط بررسی می‌کند: اگر نسخهٔ تازه‌تری باشد، نسخه و لینک دانلود صفحهٔ انتشار را نشان می‌دهد. هیچ چیزی خودکار دانلود یا نصب نمی‌شود.",
                     "بخش حمایت، نشانی‌های کمک مالی را با دکمهٔ کپی دارد، برای هر کسی که بخواهد از توسعه حمایت کند. کپی‌کردن نشانی به‌خودی‌خود چیزی نمی‌فرستد.",
-                    "فایل قابل‌حمل و نصب‌کننده همان یک برنامه‌اند؛ فایل‌های هسته را کنار فایل برنامه نگه دارید، چون رابط کاربری هسته را کنار خودش اجرا می‌کند. نصب‌کننده انتخاب می‌دهد: فقط برای خودتان و بدون دسترسی مدیر نصب کنید، یا برای همهٔ کاربران در Program Files با تأیید مدیر. حذف نصب، تنظیمات و سرورهایتان را در پوشهٔ کاربری نگه می‌دارد و ورودی اجرای خودکارتان را پاک می‌کند.",
+                    "نسخهٔ قابل‌حمل و نصب فقط برای یک کاربر حالت پراکسی را می‌دهند؛ فایل‌های هسته را کنار فایل برنامه نگه دارید، چون رابط کاربری هسته را کنار خودش اجرا می‌کند. حالت VPN به نصب برای همهٔ کاربران در Program Files نیاز دارد که سرویس محدود VPN را یک بار با تأیید مدیر ثبت می‌کند. حذف نصب سرویس و قواعد VPN را پاک می‌کند، تنظیمات و سرورهایتان را در پوشهٔ کاربری نگه می‌دارد و ورودی اجرای خودکارتان را حذف می‌کند.",
                 } },
             new Topic { Id = "fix", Title = "عیب‌یابی اتصال",
                 Body = new[]
                 {
                     "وصل نمی‌شود؟ مطمئن شوید یک سرور انتخاب شده و زون و کلید عمومی‌اش درست است؛ دکمهٔ «تست» روی کارت سرور بررسی می‌کند از راه تونل آزمایشی جواب می‌دهد یا نه.",
                     "کند است یا قطع‌ووصل می‌شود؟ اسکن ریزالور تازه بگیرید، «سریع‌ترین» را در صفحهٔ سرورها روشن کنید، «تست شبکه» را در تنظیمات ← اتصال اجرا کنید و اگر شبکه‌تان UDP را محدود می‌کند «حالت TCP» را روشن کنید؛ کمک می‌کند، ولی منابع بیشتری مصرف می‌کند.",
-                    "یک برنامه یا سایت باز نمی‌شود ولی بقیه کار می‌کنند؟ بررسی کنید خود برنامه از پراکسی استفاده می‌کند یا از پراکسی سیستمی پیروی می‌کند و DNS از روی پراکسی رد می‌شود؛ در فایرفاکس گزینهٔ «Proxy DNS when using SOCKS v5» باید روشن باشد. یادتان باشد حالت VPN نیست: برنامه‌ای که پراکسی در آن تنظیم نشده مستقیم وصل می‌شود و ممکن است مسدود باشد.",
+                    "یک برنامه یا سایت باز نمی‌شود ولی بقیه کار می‌کنند؟ در حالت پراکسی بررسی کنید خود برنامه از پراکسی استفاده می‌کند یا از پراکسی سیستمی پیروی می‌کند و DNS از روی پراکسی رد می‌شود؛ در فایرفاکس گزینهٔ «Proxy DNS when using SOCKS v5» باید روشن باشد. در حالت VPN بررسی کنید برنامه به UDP عمومی، تماس زنده یا QUIC نیاز دارد یا نه؛ تونل DNS آن‌ها را حمل نمی‌کند.",
                     "گوشی نمی‌تواند از پراکسی شبکهٔ محلی استفاده کند؟ بررسی کنید LAN روشن است، گوشی روی همان وای‌فای است، نشانی همان نشانی شبکهٔ محلی در تنظیمات است نه 127.0.0.1، و آنبار در فایروال ویندوز برای شبکه‌های خصوصی مجاز است.",
                     "تنظیماتی مثل پورت، احراز هویت، LAN، حالت TCP و اندازهٔ جواب DNS از اتصال بعدی اعمال می‌شوند؛ بعد از تغییرشان یک بار قطع و وصل کنید. اگر نام کاربری یا رمز را ویرایش کرده‌اید، پیش از دکمهٔ پراکسی تلگرام «ذخیره» را بزنید.",
                     "مشکل ماند؟ صفحهٔ لاگ را باز کنید، دوباره امتحان کنید و لاگ را خروجی بگیرید یا گزارش مسیرها را برای پشتیبانی کپی کنید. لاگ زمان و سطح خطا دارد و رمز یا لینک اشتراک در آن نیست.",
@@ -404,7 +425,7 @@ namespace UnbarWindows.Pages
                 Body = new[]
                 {
                     "آنبار حساب کاربری ندارد و ردیابی نمی‌کند. سرور را خودتان می‌آورید و برنامه هیچ سرور آماده‌ای ندارد، پس نقطهٔ خروجتان دست کس دیگری نیست.",
-                    "نسخهٔ ویندوز فقط پراکسی است: حالت VPN و kill switch ندارد. فقط برنامه‌هایی که پراکسی در آن‌ها تنظیم شده یا از پراکسی سیستمی پیروی می‌کنند از تونل می‌گذرند؛ بقیهٔ ترافیک مستقیم وصل می‌شود. برچسب وضعیت دقیقاً به همین دلیل «پراکسی آماده» می‌گوید و هیچ‌وقت ادعا نمی‌کند محافظت شده‌اید.",
+                    "حالت VPN، IPv4 و IPv6 و DNS را می‌گیرد و با kill switch می‌تواند هنگام خرابی تونل ترافیک را بسته نگه دارد. حالت پراکسی فقط برنامه‌هایی را پوشش می‌دهد که پراکسی در آن‌ها تنظیم شده یا از پراکسی سیستمی پیروی می‌کنند؛ بقیهٔ ترافیک مستقیم وصل می‌شود، پس برچسبش «پراکسی آماده» است و ادعا نمی‌کند محافظت شده‌اید.",
                     "نام کاربری و رمز پراکسی روی همین دستگاه به‌صورت تصادفی ساخته می‌شوند، با DPAPI نگه داشته می‌شوند و هرگز در خروجی تنظیمات یا لاگ نمی‌آیند. فقط از راه لینک محلی و بعد از تأیید شما به تلگرام می‌رسند و QR گوشی هم آن‌ها را فقط داخل همان پنجرهٔ تأیید و وقتی LAN روشن است نشان می‌دهد.",
                     "LAN پیش‌فرض خاموش است. با LAN روشن و احراز هویت خاموش، هر کسی در شبکهٔ محلی شما بدون رمز می‌تواند از پراکسی استفاده کند؛ برنامه در تنظیمات و خانه دربارهٔ این حالت هشدار می‌دهد.",
                     "عبور مستقیم ایران و فهرست عبور سفارشی آن سایت‌ها را مستقیم می‌فرستند و IP واقعی شما برایشان دیده می‌شود. هر دو پیش‌فرض خاموش یا خالی‌اند.",

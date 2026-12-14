@@ -96,6 +96,21 @@
                     </StackPanel>
                 </Border>
 
+                <!-- VPN (1.0.6): only Kill switch + Local network
+                     direct. Routing (Iran geo bypass, custom
+                     bypass, bandwidth) stays in its own section
+                     and behaves the same in VPN and Proxy modes. -->
+                <Border x:Name="VpnSection" Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource CardRadius}" Effect="{StaticResource CardShadow}" Padding="16" Margin="0,0,0,12">
+                    <StackPanel>
+                        <TextBlock x:Name="VpnSectionTitle" Text="VPN" FontSize="{StaticResource Type14}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" />
+                        <CheckBox x:Name="KillSwitchSwitch" Content="Kill switch" FontSize="{StaticResource Type13}" Foreground="{DynamicResource TextBrush}" Margin="0,12,0,0" Checked="KillSwitchSwitch_Changed" Unchecked="KillSwitchSwitch_Changed" />
+                        <TextBlock x:Name="KillSwitchNoteText" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                        <CheckBox x:Name="LanDirectSwitch" Content="Local network direct" FontSize="{StaticResource Type13}" Foreground="{DynamicResource TextBrush}" Margin="0,12,0,0" Checked="LanDirectSwitch_Changed" Unchecked="LanDirectSwitch_Changed" />
+                        <TextBlock x:Name="LanDirectNoteText" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                        <TextBlock x:Name="VpnSettingsNoteText" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,8,0,0" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+
                 <!-- (2) General -->
                 <Border x:Name="GeneralSection" Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource CardRadius}" Effect="{StaticResource CardShadow}" Padding="16" Margin="0,0,0,12">
                     <StackPanel>
@@ -175,7 +190,12 @@
                         </StackPanel>
                         <TextBlock x:Name="ScanOverNoteText" Text="UDP + TCP also keeps resolvers that answer only over TCP; the scan takes longer." FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
                         <TextBlock x:Name="SavedTitleText" Text="Saved resolvers" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,12,0,4" />
-                        <StackPanel x:Name="SavedResolversPanel" />
+                        <!-- Android parity: the frame stays five rows high; the
+                             top 24 saved resolvers scroll inside it. Each row is
+                             40 high plus its 6 bottom margin. -->
+                        <ScrollViewer Style="{StaticResource OverlayScrollViewer}" MaxHeight="230" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" PanningMode="VerticalOnly">
+                            <StackPanel x:Name="SavedResolversPanel" />
+                        </ScrollViewer>
                         <TextBlock x:Name="SavedEmptyText" Text="No saved resolvers for this list yet — run a scan while connected." FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
                         <TextBlock x:Name="ResRememberText" Text="The app remembers healthy resolvers separately for each list. Tap a row's Copy to copy one address." FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
                         <StackPanel Orientation="Horizontal" Margin="0,28,0,0">
@@ -252,7 +272,8 @@
                         <TextBlock x:Name="GeoStatusText" Text="" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
                         <TextBlock x:Name="GeoNoteText" Text="The lists are not bundled, so the app stays small: they download through the tunnel after the first connect, and update only with this button." FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
                         <TextBlock x:Name="BypassListLabel" Text="Custom bypass list" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,12,0,4" />
-                        <TextBox x:Name="BypassBox" Height="68" Padding="12,10" FontSize="{StaticResource Type14}" VerticalContentAlignment="Top" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" LostFocus="BypassBox_LostFocus" />
+                        <TextBox x:Name="BypassBox" Height="68" Padding="12,10" FontSize="{StaticResource Type14}" VerticalContentAlignment="Top" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" TextChanged="BypassBox_TextChanged" LostFocus="BypassBox_LostFocus" />
+                        <TextBlock x:Name="BypassErrorText" FontSize="{StaticResource Type12}" FontWeight="Bold" Foreground="{StaticResource BrandOrange}" Margin="0,8,0,0" TextWrapping="Wrap" Visibility="Collapsed" AutomationProperties.LiveSetting="Assertive" />
                         <TextBlock x:Name="BypassHintText" Text="One domain or IP per line; these always go direct. A single label such as “com” would match all of .com — do not use one." FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
                         <TextBlock x:Name="BwTitleText" Text="Bandwidth caps (KB/s)" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,12,0,4" />
                         <Grid>
@@ -345,7 +366,7 @@
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0">
                                     <TextBlock x:Name="UpdateRowTitle" Text="Check for updates" FontSize="{StaticResource Type13}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
-                                    <TextBlock x:Name="UpdateRowSub" Text="Check-only: the app never updates itself. Unbar 1.0.5 is installed." FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+                                    <TextBlock x:Name="UpdateRowSub" Text="Check-only: the app never updates itself. Unbar 1.0.6 is installed." FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
                                 </StackPanel>
                                 <TextBlock x:Name="UpdateChevron" Grid.Column="1" Text="›" FontSize="{StaticResource Type18}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
                             </Grid>
@@ -388,7 +409,9 @@
                     <TextBlock x:Name="PathsIntroText" Text="The resolvers the scan saved for the current list. They are remembered separately for each list." FontSize="{StaticResource Type13}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,12" />
                     <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource CardRadius}" Effect="{StaticResource CardShadow}" Padding="16">
                         <StackPanel>
-                            <StackPanel x:Name="PathsListPanel" />
+                            <ScrollViewer Style="{StaticResource OverlayScrollViewer}" MaxHeight="230" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" PanningMode="VerticalOnly">
+                                <StackPanel x:Name="PathsListPanel" />
+                            </ScrollViewer>
                             <TextBlock x:Name="PathsEmptyText" Text="No saved resolvers for this list yet — run a scan while connected." FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
                             <Button x:Name="PathsCopyAllButton" Content="Copy all" Style="{StaticResource OutlineButton}" HorizontalAlignment="Left" Margin="0,12,0,0" Click="PathsCopyAllButton_Click" />
                         </StackPanel>

@@ -42,7 +42,7 @@
                  once at least one subscription has been added. Header
                  card with status + auto-update, then one row card per
                  subscription (built in code-behind). Adding happens
-                 through the Add button's two-mode dialog. -->
+                 through the Add button's three-mode dialog. -->
             <StackPanel x:Name="SubSection" Visibility="Collapsed">
                 <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource CardRadius}" Effect="{StaticResource CardShadow}" Padding="16" Margin="0,12,0,0"
                         BorderBrush="{StaticResource BrandOrange}" BorderThickness="1.5">

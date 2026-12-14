@@ -889,6 +889,60 @@
             </Style.Triggers>
         </Style>
 
+        <!-- Connection-mode segment (Android classic small
+             selector, 1.0.6): one segment of the 248x27 sidebar
+             selector. The selected segment is solid brand colour
+             (VPN blue / Proxy orange, painted from code-behind)
+             with white text; the unselected segment is
+             transparent with muted text. On press only the
+             segment background scales to 0.85 — the text itself
+             is never scaled. -->
+        <Style x:Key="ModeSegmentButton" TargetType="Button">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+            <Setter Property="FontSize" Value="{StaticResource Type13}" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Margin" Value="0" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid>
+                            <Border x:Name="Segment" Background="{TemplateBinding Background}"
+                                    CornerRadius="13" RenderTransformOrigin="0.5,0.5">
+                                <Border.RenderTransform>
+                                    <ScaleTransform ScaleX="1" ScaleY="1" />
+                                </Border.RenderTransform>
+                            </Border>
+                            <ContentPresenter Margin="0,-1,0,1"
+                                              HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="local:FocusGlow.IsGlowing" Value="True">
+                                <Setter TargetName="Segment" Property="Effect" Value="{StaticResource FocusShadow}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Segment" Property="RenderTransform">
+                                    <Setter.Value>
+                                        <ScaleTransform ScaleX="0.85" ScaleY="0.85" />
+                                    </Setter.Value>
+                                </Setter>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Segment" Property="Opacity" Value="0.55" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <!-- Filter chip (preview .chip / Android FilterChip): 8px
              rounded RECTANGLE, not a pill — short labels in a pill
              read as ovals. Unselected: transparent, outline border,

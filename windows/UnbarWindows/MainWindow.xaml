@@ -2,23 +2,28 @@
         Icon="pack://application:,,,/Assets/unbar.ico"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Unbar" Width="1000" Height="650"
-        MinWidth="900" MinHeight="600"
+        Title="Unbar" Width="1072" Height="650"
+        MinWidth="972" MinHeight="600"
         Background="{DynamicResource AppBackground}"
         WindowStartupLocation="CenterScreen" FontFamily="{StaticResource AppFontFamily}" FontWeight="Medium" TextOptions.TextFormattingMode="Display" TextOptions.TextRenderingMode="ClearType" TextOptions.TextHintingMode="Fixed">
     <Grid>
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="208" />
+            <ColumnDefinition Width="280" />
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
 
-        <!-- Sidebar (preview Space: 208px). Wordmark, nav, and a
+        <!-- Sidebar (280px since 1.0.6, so the 248px Android
+             connection-mode selector fits under the logo with the
+             usual 16px margins; the window grew by the same 72px
+             so the page content keeps its width). Wordmark, mode
+             selector, nav, and a
              small version line at the bottom (user request:
              software version only, standard format, no core/Soar
              line). -->
         <Border Grid.Column="0" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource OutlineBrush}" BorderThickness="0,0,1,0">
             <Grid>
                 <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                     <RowDefinition Height="Auto" />
@@ -34,6 +39,66 @@
                     <Image x:Name="SidebarLockupImage" Source="pack://application:,,,/Assets/lockup-light.png"
                            Height="42" Stretch="Uniform" HorizontalAlignment="Left" />
                 </Grid>
+
+                <!-- Connection-mode selector (Android classic small
+                     selector): label + 248x27 segmented control
+                     under the logo, visible on every screen. VPN
+                     is brand blue, Proxy brand orange, white text
+                     on the selected segment. Disabled while
+                     connecting/switching. Below it, the
+                     kill-switch hold panel appears only while
+                     traffic is blocked by the hold, with the
+                     explicit release/retry path. -->
+                <StackPanel Grid.Row="1" Margin="16,4,16,0">
+                    <TextBlock x:Name="ConnectionModeLabel" Text="Connection mode"
+                               FontSize="{StaticResource Type12}" FontWeight="SemiBold"
+                               Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,6" />
+                    <Border Width="248" Height="27" CornerRadius="13"
+                            Background="{DynamicResource SurfaceVariantBrush}"
+                            HorizontalAlignment="Left">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Button Grid.Column="0" x:Name="ModeVpnButton" Content="VPN"
+                                    Style="{StaticResource ModeSegmentButton}"
+                                    Tag="vpn" Click="ModeButton_Click" />
+                            <Button Grid.Column="1" x:Name="ModeProxyButton" Content="Proxy"
+                                    Style="{StaticResource ModeSegmentButton}"
+                                    Tag="proxy" Click="ModeButton_Click" />
+                        </Grid>
+                    </Border>
+                    <TextBlock x:Name="ModeNoteText" FontSize="{StaticResource Type12}"
+                               Foreground="{StaticResource BrandOrange}" FontWeight="SemiBold"
+                               TextWrapping="Wrap" Margin="0,8,0,0" Visibility="Collapsed"
+                               AutomationProperties.LiveSetting="Assertive" />
+                    <Border x:Name="HoldPanel" CornerRadius="12" Padding="12" Margin="0,10,0,0"
+                            Background="{DynamicResource SurfaceLowBrush}"
+                            BorderBrush="{StaticResource BrandOrange}" BorderThickness="1"
+                            Visibility="Collapsed">
+                        <StackPanel>
+                            <TextBlock x:Name="HoldTitleText" Text="Traffic blocked (kill switch)"
+                                       FontSize="{StaticResource Type13}" FontWeight="Bold"
+                                       Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" />
+                            <TextBlock x:Name="HoldBodyText"
+                                       Text="The kill switch is holding direct traffic blocked. Retry, or release it explicitly."
+                                       FontSize="{StaticResource Type12}"
+                                       Foreground="{DynamicResource MutedBrush}"
+                                       TextWrapping="Wrap" Margin="0,4,0,0" />
+                            <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                <Button x:Name="HoldRetryButton" Content="Retry"
+                                        Style="{StaticResource BlueButton}" Padding="14,4"
+                                        MinHeight="32" FontSize="{StaticResource Type13}"
+                                        Click="HoldRetryButton_Click" />
+                                <Button x:Name="HoldReleaseButton" Content="Release"
+                                        Style="{StaticResource OutlineButton}" Padding="14,4"
+                                        MinHeight="32" FontSize="{StaticResource Type13}"
+                                        Margin="0" Click="HoldReleaseButton_Click" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
                 <!-- Nav items (design proposal 5): a 20px line icon
                      beside each label, one stroke style throughout
                      (1.7px, round caps/joins, no fill). The icon
@@ -49,7 +114,7 @@
                      re-set with the language in ApplyShellLanguage,
                      because composite content has no automatic
                      name. -->
-                <StackPanel Grid.Row="1" Margin="8,12,8,0">
+                <StackPanel Grid.Row="2" Margin="8,12,8,0">
                     <Button x:Name="NavHome" Style="{StaticResource NavButton}" Click="NavButton_Click" Tag="home" AutomationProperties.Name="Home">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                             <Path Width="20" Height="20" VerticalAlignment="Center" Data="M3,10.2 L10,3.6 L17,10.2 M5.6,8.6 V16.4 H14.4 V8.6 M8.6,16.4 V12.6 H11.4 V16.4" Fill="Transparent" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
@@ -96,12 +161,12 @@
                      text, Latin LTR in both languages so it reads
                      the same in FA and EN; set from
                      UpdateChecker.CurrentVersion in code-behind. -->
-                <TextBlock x:Name="SidebarVersionText" Grid.Row="2"
+                <TextBlock x:Name="SidebarVersionText" Grid.Row="3"
                            Margin="16,8,16,14" FlowDirection="LeftToRight"
                            HorizontalAlignment="Left"
                            FontSize="{StaticResource Type11}"
                            Foreground="{DynamicResource MutedBrush}"
-                           Text="Unbar Version 1.0.5" />
+                           Text="Unbar Version 1.0.6" />
             </Grid>
         </Border>
 

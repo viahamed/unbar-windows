@@ -23,6 +23,7 @@ namespace UnbarWindows.Pages
         private ConnectionService _connection;
         private bool _scanRunning;
         private bool _scanPaused;
+        private double _scanPercent;
         private bool _loaded;
         // Same credential-edit guard as Settings: Refresh() must
         // not rewrite unsaved edits or force-disable Save.
@@ -69,6 +70,7 @@ namespace UnbarWindows.Pages
             _connection.StatusUpdated += OnStatusUpdated;
             _connection.DisplayStatusChanged += OnDisplayStatusChanged;
             _connection.ConnectionChanged += OnConnectionChanged;
+            _connection.VpnStateChanged += OnVpnStateChanged;
             _connection.CoreDied += OnCoreDied;
             _state.ServersChanged += OnServersChanged;
             _state.SelectedServerChanged += OnServersChanged;
@@ -89,6 +91,7 @@ namespace UnbarWindows.Pages
                 _connection.StatusUpdated -= OnStatusUpdated;
                 _connection.DisplayStatusChanged -= OnDisplayStatusChanged;
                 _connection.ConnectionChanged -= OnConnectionChanged;
+                _connection.VpnStateChanged -= OnVpnStateChanged;
                 _connection.CoreDied -= OnCoreDied;
             }
             if (_state != null)
@@ -141,7 +144,10 @@ namespace UnbarWindows.Pages
             CredsSaveButton.IsEnabled = authOn && _credsDirty;
             SocksAddrBox.Text = "socks5://127.0.0.1:" + settings.SocksPort;
             HttpAddrBox.Text = "http://127.0.0.1:" + settings.HttpPort;
-            ProxyStateText.Text = _connection != null && _connection.IsConnected ? Strings.Get("proxy_running") : Strings.Get("proxy_stopped");
+            ProxyStateText.Text = _connection != null && _connection.IsConnected &&
+                _connection.ActiveMode == ConnectionMode.Proxy
+                ? Strings.Get("proxy_running") : Strings.Get("proxy_stopped");
+            UpdateModeUi(settings);
             // Static labels (re-applied on every language change).
             NoServerText.Text = Strings.Get("no_server");
             NoServerAddButton.Content = Strings.Get("add_server_t");
@@ -164,6 +170,8 @@ namespace UnbarWindows.Pages
             A11y.Label(CopySocksButton, Strings.Get("a11y_copy_socks"));
             A11y.Label(CopyHttpButton, Strings.Get("a11y_copy_http"));
             TelegramProxyButton.Content = Strings.Get("tgproxy_set");
+            SystemProxyButton.Content = _connection != null && _connection.SystemProxyOn
+                ? Strings.Get("sysproxy_restore") : Strings.Get("sysproxy_set");
             ScanCardTitle.Text = Strings.Get("resolvers_title");
             ScanButton.Content = Strings.Get("scan_btn");
             ScanStopButton.Content = Strings.Get("scan_stop");
@@ -209,6 +217,41 @@ namespace UnbarWindows.Pages
             StatusPill.Background = pillBrush;
         }
 
+        // Mode-aware Home: the status-bar badge (VPN blue /
+        // SOCKS orange), the local-proxy card only in Proxy mode,
+        // the VPN card only in VPN mode. Proxy-only actions
+        // (system proxy, Telegram proxy) live inside the proxy
+        // card, so they are hidden honestly in VPN mode.
+        private void UpdateModeUi(AppSettings settings)
+        {
+            bool vpn = settings != null && settings.IsVpnMode;
+            ModeBadge.Background = (Brush)FindResource(vpn ? "BrandBlue" : "BrandOrange");
+            ModeBadgeText.Text = vpn ? "VPN" : "SOCKS";
+            ProxyCard.Visibility = vpn ? Visibility.Collapsed : Visibility.Visible;
+            VpnCard.Visibility = vpn ? Visibility.Visible : Visibility.Collapsed;
+            VpnCardTitle.Text = Strings.Get("home_vpn_title");
+            bool running = _connection != null && _connection.IsConnected &&
+                _connection.ActiveMode == ConnectionMode.Vpn &&
+                _connection.VpnVerified;
+            VpnStateText.Text = Strings.Get(running ? "home_vpn_running" : "home_vpn_stopped");
+            VpnCardNote.Text = _connection != null &&
+                _connection.VpnServiceAvailable == false
+                ? Strings.Get("vpn_unavailable")
+                : Strings.Get("home_vpn_note");
+            if (vpn) HidePasswordReveal(true);
+        }
+
+        private void OnVpnStateChanged(object sender, EventArgs e)
+        {
+            Dispatcher.Invoke(() =>
+            {
+                if (_state != null) UpdateModeUi(_state.Settings);
+                UpdateConnectButton();
+                UpdateStatusPill(_connection != null
+                    ? _connection.CurrentDisplay : DisplayStatus.Disconnected);
+            });
+        }
+
         private void OnServersChanged(object sender, EventArgs e)
         {
             Dispatcher.Invoke(() => Refresh());
@@ -248,7 +291,10 @@ namespace UnbarWindows.Pages
         {
             Dispatcher.Invoke(() =>
             {
-                ProxyStateText.Text = connected ? Strings.Get("proxy_running") : Strings.Get("proxy_stopped");
+                ProxyStateText.Text = connected &&
+                    _connection.ActiveMode == ConnectionMode.Proxy
+                    ? Strings.Get("proxy_running") : Strings.Get("proxy_stopped");
+                if (_state != null) UpdateModeUi(_state.Settings);
                 UpdateConnectButton();
                 UpdateStatusPill(_connection != null ? _connection.CurrentDisplay : DisplayStatus.Disconnected);
                 if (!connected)
@@ -282,9 +328,11 @@ namespace UnbarWindows.Pages
                 : connecting ? DisplayStatusLabels.Label(DisplayStatus.Connecting, Strings.IsPersian)
                 : Strings.Get("tray_connect");
             ConnectButton.IsEnabled = !connecting;
+            bool vpn = _state != null && _state.Settings != null &&
+                _state.Settings.IsVpnMode;
             ConnectButton.Background = connected
                 ? (Brush)FindResource("GreyBrush")
-                : (Brush)FindResource("BrandOrange");
+                : (Brush)FindResource(vpn ? "BrandBlue" : "BrandOrange");
         }
 
         private void ClearStats()
@@ -436,6 +484,10 @@ namespace UnbarWindows.Pages
             {
                 if (!ok) ConnectButton.IsEnabled = true;
                 UpdateConnectButton();
+                if (!ok && !string.IsNullOrEmpty(_connection.LastErrorKey))
+                    Toast.Show(Strings.Get(_connection.LastErrorKey));
+                else if (ok && _connection.KillSwitchHolding)
+                    Toast.Show(Strings.Get("vpn_release_failed"));
             });
         }
 
@@ -609,10 +661,17 @@ namespace UnbarWindows.Pages
 
         private void SystemProxyButton_Click(object sender, RoutedEventArgs e)
         {
+            if (_state.Settings.IsVpnMode) return;
             bool enable = !_connection.SystemProxyOn;
             bool ok = _connection.SetSystemProxy(enable, _state.Settings.HttpPort);
             if (ok)
             {
+                // Persist the preference: it is restored when
+                // Proxy mode connects again after VPN mode (where
+                // the physical system proxy is forced off).
+                _state.Settings.SystemProxy = enable;
+                _connection.SystemProxyPreference = enable;
+                _state.SaveSettings();
                 SystemProxyButton.Content = _connection.SystemProxyOn ? Strings.Get("sysproxy_restore") : Strings.Get("sysproxy_set");
             }
         }
@@ -658,11 +717,30 @@ namespace UnbarWindows.Pages
                     }
                 }
             }
-            var confirm = new UnbarWindows.Dialogs.TelegramProxyDialog(port, qrLink)
+            // Warn before opening tg://: if the running Telegram
+            // is a different install than the registered handler,
+            // the link opens a fresh logged-out instance. The
+            // dialog always carries the logged-out warning and
+            // the manual alternative; the registry and Telegram's
+            // data are never modified, and the password only ever
+            // travels in the local tg:// link / QR, never in an
+            // https link or a log.
+            TelegramHandler.CheckResult handler = TelegramHandler.Check();
+            var confirm = new UnbarWindows.Dialogs.TelegramProxyDialog(
+                port, qrLink, handler.Mismatch)
             {
                 Owner = Window.GetWindow(this)
             };
             if (confirm.ShowDialog() != true) return;
+            if (confirm.ResultChoice ==
+                UnbarWindows.Dialogs.TelegramProxyDialog.Choice.Manual)
+            {
+                MessageBox.Show(
+                    Strings.F("tgproxy_manual_body", "port", port),
+                    Strings.Get("tgproxy_manual_title"),
+                    MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
             try
             {
                 Process.Start(new ProcessStartInfo(link) { UseShellExecute = true });
@@ -728,18 +806,19 @@ namespace UnbarWindows.Pages
             bool ok = await _connection.ScanStartAsync(server, _state.Settings).ConfigureAwait(false);
             if (!ok)
             {
-                Dispatcher.Invoke(() => { ScanStatusText.Text = Strings.Get("scan_start_fail"); });
+                Dispatcher.Invoke(() => SetScanProgress(Strings.Get("scan_start_fail"), null, false));
                 return;
             }
             _scanRunning = true;
             _scanPaused = false;
+            _scanPercent = 0;
             Dispatcher.Invoke(() =>
             {
                 ScanButton.Visibility = Visibility.Collapsed;
                 ScanStopButton.Visibility = Visibility.Visible;
                 ScanPauseButton.Visibility = Visibility.Visible;
                 ScanPauseButton.Content = Strings.Get("scan_pause");
-                ScanStatusText.Text = Strings.Get("scan_scanning");
+                SetScanProgress(Strings.Get("scan_scanning"), null, true);
                 UpdateScanChips();
             });
             _ = PollScanAsync();
@@ -755,7 +834,7 @@ namespace UnbarWindows.Pages
                 ScanButton.Visibility = Visibility.Visible;
                 ScanStopButton.Visibility = Visibility.Collapsed;
                 ScanPauseButton.Visibility = Visibility.Collapsed;
-                ScanStatusText.Text = string.Empty;
+                SetScanProgress(string.Empty, null, false);
                 UpdateScanChips();
             });
         }
@@ -767,15 +846,61 @@ namespace UnbarWindows.Pages
                 await _connection.ScanResumeAsync().ConfigureAwait(false);
                 _scanPaused = false;
                 ScanPauseButton.Content = Strings.Get("scan_pause");
-                ScanStatusText.Text = Strings.Get("scan_scanning");
+                SetScanProgress(Strings.Get("scan_scanning"), null, true);
             }
             else
             {
                 await _connection.ScanPauseAsync().ConfigureAwait(false);
                 _scanPaused = true;
                 ScanPauseButton.Content = Strings.Get("scan_resume");
-                ScanStatusText.Text = Strings.Get("scan_paused");
+                SetScanProgress(Strings.Get("scan_paused"), new ControlApiClient.ScanInfo { Paused = true }, true);
             }
+        }
+
+
+        // Shows/hides the compact Home scan progress in the middle of
+        // the Resolvers row: the thin bar and percent only, with no
+        // visible status text, so the card gains no height while
+        // scanning. The status text is kept solely as the bar's
+        // automation name for assistive technology. One continuous
+        // percent spans the three stages (screening 0-60, vetting
+        // 60-90, ranking/saving 95 until it finishes), matching the
+        // preview; it never moves backwards within a scan.
+        private void SetScanProgress(string text, ControlApiClient.ScanInfo scan, bool running)
+        {
+            System.Windows.Automation.AutomationProperties.SetName(
+                ScanProgress, text ?? string.Empty);
+            ScanProgress.Visibility = running ? Visibility.Visible : Visibility.Hidden;
+            ScanPercentText.Visibility = running ? Visibility.Visible : Visibility.Hidden;
+            if (!running)
+            {
+                _scanPercent = 0;
+                ScanProgress.IsIndeterminate = false;
+                ScanProgress.Value = 0;
+                ScanPercentText.Text = FormatScanPercent(0);
+                return;
+            }
+            double candidate = _scanPercent;
+            if (scan != null && scan.Stage <= 1 && scan.Total > 0)
+                candidate = 60.0 * scan.Tested / scan.Total;
+            else if (scan != null && scan.Stage == 2)
+                candidate = 60.0 + 30.0 * Math.Min(1.0,
+                    (double)scan.ScanVerifiedCount / Math.Max(1, scan.RespondingResolvers));
+            else if (scan != null && scan.Stage >= 3)
+                candidate = 95.0;
+            _scanPercent = Math.Max(_scanPercent,
+                Math.Max(0, Math.Min(100, candidate)));
+            ScanProgress.IsIndeterminate = false;
+            ScanProgress.Value = _scanPercent;
+            ScanPercentText.Text = FormatScanPercent(_scanPercent);
+        }
+
+        private static string FormatScanPercent(double percent)
+        {
+            string number = Strings.FaNum(
+                ((int)Math.Round(percent)).ToString(
+                    System.Globalization.CultureInfo.InvariantCulture));
+            return Strings.IsPersian ? number + "٪" : number + "%";
         }
 
         // Live Android stage line for the compact Home row:
@@ -807,10 +932,9 @@ namespace UnbarWindows.Pages
 
         private async Task PollScanAsync()
         {
+            int failures = 0;
             while (_scanRunning)
             {
-                await Task.Delay(1000).ConfigureAwait(false);
-                if (!_scanRunning) break;
                 try
                 {
                     var scan = await _connection.GetScanAsync().ConfigureAwait(false);
@@ -825,26 +949,43 @@ namespace UnbarWindows.Pages
                             ScanButton.Visibility = Visibility.Visible;
                             ScanStopButton.Visibility = Visibility.Collapsed;
                             ScanPauseButton.Visibility = Visibility.Collapsed;
-                            ScanStatusText.Text = scan.Done
+                            SetScanProgress(scan.Done
                                 ? Strings.F("scan_finished",
                                     "r", Strings.FaNum(scan.RespondingResolvers.ToString(System.Globalization.CultureInfo.InvariantCulture)),
                                     "v", Strings.FaNum(scan.ScanVerifiedCount.ToString(System.Globalization.CultureInfo.InvariantCulture)))
                                 : scan.RespondingResolvers > 0
                                     ? Strings.F("scan_responded", "n", Strings.FaNum(scan.RespondingResolvers.ToString(System.Globalization.CultureInfo.InvariantCulture)))
-                                    : string.Empty;
+                                    : string.Empty, scan, false);
                             UpdateScanChips();
                         });
                         break;
                     }
                     Dispatcher.Invoke(() =>
                     {
-                        ScanStatusText.Text = ScanStageText(scan);
+                        SetScanProgress(ScanStageText(scan), scan, true);
                     });
+                    failures = 0;
                 }
                 catch (Exception)
                 {
-                    break;
+                    // A transient poll failure must not silently kill
+                    // the progress display; only give up after several
+                    // in a row, and say so instead of freezing.
+                    if (++failures >= 5)
+                    {
+                        _scanRunning = false;
+                        Dispatcher.Invoke(() =>
+                        {
+                            ScanButton.Visibility = Visibility.Visible;
+                            ScanStopButton.Visibility = Visibility.Collapsed;
+                            ScanPauseButton.Visibility = Visibility.Collapsed;
+                            SetScanProgress(Strings.Get("scan_start_fail"), null, false);
+                            UpdateScanChips();
+                        });
+                        break;
+                    }
                 }
+                await Task.Delay(1000).ConfigureAwait(false);
             }
         }
 

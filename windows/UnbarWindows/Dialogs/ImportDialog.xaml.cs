@@ -1,5 +1,4 @@
 using System;
-using System.Text.RegularExpressions;
 using System.Windows;
 
 namespace UnbarWindows.Dialogs
@@ -84,42 +83,32 @@ namespace UnbarWindows.Dialogs
 
         private void SaveEdit()
         {
-            string name = NameBox.Text.Trim();
-            string zone = ZoneBox.Text.Trim();
-            string pubkey = PubkeyBox.Text.Trim();
-            if (name.Length == 0 || zone.Length == 0 || pubkey.Length == 0)
-            {
-                ShowEditError("edit_empty");
-                return;
-            }
-            // Android ServerValidation parity: zone is a hostname,
-            // key is base64 of exactly 32 bytes, and the zone+key
-            // pair must not duplicate another server. Invalid input
-            // stays open with the error; nothing is saved.
-            if (zone.Length > 253 || !Regex.IsMatch(zone,
-                    @"^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$"))
+            // Strict validation shared with the manual add:
+            // hostname zone, canonical Base64 key of exactly 32
+            // bytes, duplicate normalized zone + canonical key
+            // refused (excluding this server). A blank name
+            // defaults to the zone, like the manual add. Invalid
+            // input stays open; the key is never logged or echoed.
+            string zone;
+            if (!ServerValidation.TryNormalizeZone(ZoneBox.Text, out zone))
             {
                 ShowEditError("edit_zone_invalid");
                 return;
             }
-            byte[] keyBytes = null;
-            try { keyBytes = Convert.FromBase64String(pubkey); }
-            catch (FormatException) { }
-            if (keyBytes == null || keyBytes.Length != 32)
+            string pubkey;
+            if (!ServerValidation.TryCanonicalPubkey(PubkeyBox.Text, out pubkey))
             {
                 ShowEditError("edit_pubkey_invalid");
                 return;
             }
-            foreach (StoredServer other in AppState.Current.ServersSnapshot())
+            if (ServerValidation.IsDuplicate(AppState.Current.ServersSnapshot(),
+                    zone, pubkey, _editServer.Id))
             {
-                if (other.Id != _editServer.Id
-                    && string.Equals(other.Zone.Trim(), zone, StringComparison.Ordinal)
-                    && string.Equals(other.Pubkey.Trim(), pubkey, StringComparison.Ordinal))
-                {
-                    ShowEditError("edit_duplicate");
-                    return;
-                }
+                ShowEditError("edit_duplicate");
+                return;
             }
+            string name = NameBox.Text.Trim();
+            if (name.Length == 0) name = zone;
             _editServer.Name = name;
             _editServer.Zone = zone;
             _editServer.Pubkey = pubkey;

@@ -157,6 +157,12 @@ func (g *geoBypass) learnFromDNS(query, resp []byte) {
 	if !ok || !g.isIranianDomain(name) {
 		return
 	}
+	g.learnFromDNSForced(query, resp)
+}
+
+// learnFromDNSForced records a response's addresses without the
+// Iranian-domain check (custom bypass domains, tunnel.go).
+func (g *geoBypass) learnFromDNSForced(query, resp []byte) {
 	addrs, ttl := dnsAnswerAddrs(resp)
 	if len(addrs) == 0 {
 		return

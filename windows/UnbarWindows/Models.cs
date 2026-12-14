@@ -1,9 +1,152 @@
 using System;
 using System.Collections.Generic;
+using System.Net;
 using System.Runtime.Serialization;
 
 namespace UnbarWindows
 {
+    // The two connection modes (1.0.6). They are never active at
+    // the same time: Proxy is the local SOCKS5 + HTTP proxy, Vpn is
+    // the full tunnel through the all-users VPN service.
+    public enum ConnectionMode
+    {
+        Proxy,
+        Vpn
+    }
+
+    public static class ConnectionModes
+    {
+        public static ConnectionMode Parse(string value)
+        {
+            return string.Equals((value ?? string.Empty).Trim(), "vpn",
+                StringComparison.OrdinalIgnoreCase)
+                ? ConnectionMode.Vpn
+                : ConnectionMode.Proxy;
+        }
+
+        public static string ToWire(ConnectionMode mode)
+        {
+            return mode == ConnectionMode.Vpn ? "vpn" : "proxy";
+        }
+    }
+
+    // Client-side validation for the routing settings that are sent
+    // to the core at connect (Iran geo bypass is a plain toggle;
+    // the custom bypass list and the bandwidth caps are validated
+    // here and again by the core). Error text is a Strings key, and
+    // a rejected entry is never echoed back or logged: bypass
+    // destinations are private.
+    public static class RoutingSettingsValidator
+    {
+        public const int MaxBypassEntries = 512;
+        public const int MaxBandwidthKBps = 10000000;
+
+        // Splits exactly like the core (comma / semicolon /
+        // whitespace), normalizes (lower-case, "*." prefix and one
+        // trailing dot stripped) and de-duplicates. Returns false
+        // with a Strings key when any entry is not a domain with a
+        // dot, an IP, or a CIDR.
+        public static bool TryNormalizeBypassList(
+            string list, out string normalized, out int count, out string errorKey)
+        {
+            normalized = string.Empty;
+            count = 0;
+            errorKey = null;
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            var entries = new List<string>();
+            string[] fields = (list ?? string.Empty).Split(
+                new[] { ',', ';', ' ', '\t', '\r', '\n' },
+                StringSplitOptions.RemoveEmptyEntries);
+            foreach (string field in fields)
+            {
+                string entry = field.Trim().ToLowerInvariant();
+                if (entry.StartsWith("*.", StringComparison.Ordinal))
+                    entry = entry.Substring(2);
+                if (entry.EndsWith(".", StringComparison.Ordinal))
+                    entry = entry.Substring(0, entry.Length - 1);
+                if (entry.Length == 0 || seen.Contains(entry)) continue;
+                if (entry.Length > 253 || !IsValidBypassEntry(entry))
+                {
+                    errorKey = "bypass_invalid";
+                    return false;
+                }
+                seen.Add(entry);
+                entries.Add(entry);
+                if (entries.Count > MaxBypassEntries)
+                {
+                    errorKey = "bypass_invalid";
+                    return false;
+                }
+            }
+            count = entries.Count;
+            normalized = string.Join("\n", entries.ToArray());
+            return true;
+        }
+
+        private static bool IsValidBypassEntry(string entry)
+        {
+            int slash = entry.IndexOf('/');
+            if (slash >= 0)
+            {
+                // CIDR: strict IP + prefix length in range.
+                if (entry.IndexOf('/', slash + 1) >= 0) return false;
+                string address = entry.Substring(0, slash);
+                string prefixText = entry.Substring(slash + 1);
+                int prefix;
+                if (!int.TryParse(prefixText,
+                        System.Globalization.NumberStyles.None,
+                        System.Globalization.CultureInfo.InvariantCulture,
+                        out prefix))
+                    return false;
+                bool ipv6 = address.IndexOf(':') >= 0;
+                if (!IsStrictIp(address)) return false;
+                return prefix >= 0 && prefix <= (ipv6 ? 128 : 32);
+            }
+            if (IsStrictIp(entry)) return true;
+            // Domain: must contain a dot (a single label such as
+            // "com" would bypass a whole TLD) and every label must
+            // be a strict hostname label.
+            if (entry.IndexOf('.') < 0) return false;
+            return ServerValidation.IsStrictHostname(entry);
+        }
+
+        // Strict IP text: dotted-quad IPv4 with decimal octets, or
+        // an IPv6 literal. IPAddress.TryParse alone accepts forms
+        // like "1" or "0x7f000001", which must not pass as a
+        // bypass destination.
+        public static bool IsStrictIp(string value)
+        {
+            if (string.IsNullOrEmpty(value)) return false;
+            if (value.IndexOf(':') >= 0)
+            {
+                IPAddress parsed;
+                return IPAddress.TryParse(value, out parsed) &&
+                    parsed.AddressFamily ==
+                        System.Net.Sockets.AddressFamily.InterNetworkV6;
+            }
+            string[] parts = value.Split('.');
+            if (parts.Length != 4) return false;
+            foreach (string part in parts)
+            {
+                if (part.Length == 0 || part.Length > 3) return false;
+                if (part.Length > 1 && part[0] == '0') return false;
+                int octet = 0;
+                foreach (char c in part)
+                {
+                    if (c < '0' || c > '9') return false;
+                    octet = octet * 10 + (c - '0');
+                }
+                if (octet > 255) return false;
+            }
+            return true;
+        }
+
+        public static bool IsValidBandwidth(int value)
+        {
+            return value >= 0 && value <= MaxBandwidthKBps;
+        }
+    }
+
     // A server as stored by the Windows UI (persisted to servers.json).
     // Extends the link-parsed ServerConfig with the fields the UI needs:
     // a stable id, subscription origin, and the last measured latency /
@@ -64,8 +207,33 @@ namespace UnbarWindows
 
         // The per-server resolver mode wins; the global setting is only the
         // default for servers imported without one (all links carry one).
-        public ControlApiClient.ConnectRequest ToConnectRequest(AppSettings settings, string proxyUser, string proxyPass)
+        // Builds the /v1/connect body. In Proxy mode proxyUser /
+        // proxyPass are the stored local-proxy credentials (empty
+        // when auth is off) and the VPN fields stay empty. In VPN
+        // mode the caller passes empty proxy credentials plus the
+        // fresh per-session internal SOCKS credentials and the
+        // physical interface index from the VPN service's prepare;
+        // the user proxies, LAN and system proxy stay off. Geo
+        // bypass, the custom bypass list and the bandwidth caps
+        // are sent in BOTH modes (identical routing semantics).
+        public ControlApiClient.ConnectRequest ToConnectRequest(
+            AppSettings settings, string proxyUser, string proxyPass,
+            ConnectionMode mode = ConnectionMode.Proxy,
+            string vpnSocksUser = null, string vpnSocksPass = null,
+            int physicalInterfaceIndex = 0)
         {
+            string bypassList;
+            int bypassCount;
+            string bypassError;
+            if (!RoutingSettingsValidator.TryNormalizeBypassList(
+                    settings == null ? string.Empty : settings.BypassList,
+                    out bypassList, out bypassCount, out bypassError))
+            {
+                // Never echo the list: destinations are private.
+                throw new InvalidOperationException(
+                    "The custom bypass list is not valid.");
+            }
+            bool vpn = mode == ConnectionMode.Vpn;
             return new ControlApiClient.ConnectRequest
             {
                 Name = Name,
@@ -83,14 +251,25 @@ namespace UnbarWindows
                 Mtu = settings == null ? 0 : ParseAutoInt(settings.Mtu),
                 SocksPort = settings == null ? 1080 : settings.SocksPort,
                 HttpPort = settings == null ? 8080 : settings.HttpPort,
-                ProxyUser = proxyUser,
-                ProxyPass = proxyPass,
-                Lan = settings != null && settings.Lan,
+                ProxyUser = vpn ? string.Empty : proxyUser,
+                ProxyPass = vpn ? string.Empty : proxyPass,
+                Lan = !vpn && settings != null && settings.Lan,
                 // The core needs the explicit flag: it is what
                 // allows LAN + no credentials (an explicit user
                 // choice); without it, empty credentials in LAN
-                // mode are refused.
-                Auth = settings == null ? true : settings.ProxyAuthEnabled
+                // mode are refused. In VPN mode there is no user
+                // proxy at all, so auth is explicitly off with
+                // empty credentials.
+                Auth = vpn ? false
+                    : settings == null ? true : settings.ProxyAuthEnabled,
+                Mode = ConnectionModes.ToWire(mode),
+                VpnSocksUser = vpn ? (vpnSocksUser ?? string.Empty) : string.Empty,
+                VpnSocksPass = vpn ? (vpnSocksPass ?? string.Empty) : string.Empty,
+                PhysicalInterfaceIndex = vpn ? physicalInterfaceIndex : 0,
+                GeoBypass = settings != null && settings.BypassEnabled,
+                BypassList = bypassList,
+                BwDownKBps = settings == null ? 0 : settings.BwDown,
+                BwUpKBps = settings == null ? 0 : settings.BwUp
             };
         }
 
@@ -176,6 +355,38 @@ namespace UnbarWindows
         [DataMember(Name = "lan")] public bool Lan { get; set; }
         [DataMember(Name = "autostart")] public bool Autostart { get; set; }
 
+        // Connection mode (1.0.6): "proxy" | "vpn". Null in
+        // settings files written before VPN existed, which means
+        // Proxy (the only mode those builds had). AppState makes
+        // the value explicit on first load after the upgrade.
+        [DataMember(Name = "connectionMode")] public string ConnectionMode { get; set; }
+
+        public ConnectionMode EffectiveConnectionMode
+        {
+            get { return ConnectionModes.Parse(ConnectionMode); }
+        }
+
+        public bool IsVpnMode
+        {
+            get { return EffectiveConnectionMode == UnbarWindows.ConnectionMode.Vpn; }
+        }
+
+        // VPN options. Nullable so pre-1.0.6 settings files load
+        // as null, which means the safe defaults: kill switch ON,
+        // local network direct ON. The UI always writes explicit
+        // true/false once the values have been normalized.
+        [DataMember(Name = "killSwitch")] public bool? KillSwitch { get; set; }
+        [DataMember(Name = "lanDirect")] public bool? LanDirect { get; set; }
+
+        public bool KillSwitchEnabled { get { return KillSwitch != false; } }
+        public bool LanDirectEnabled { get { return LanDirect != false; } }
+
+        // The user's system-proxy preference in Proxy mode. The
+        // physical WinINet setting is turned off while VPN mode is
+        // active (and on disconnect); this preference is what is
+        // restored when Proxy mode connects again.
+        [DataMember(Name = "systemProxy")] public bool SystemProxy { get; set; }
+
         // Whether the shared proxy username/password is required.
         // Nullable so settings files written before this toggle
         // existed load as null, which means ON (the old
@@ -244,6 +455,10 @@ namespace UnbarWindows
             ProxyPassEncrypted = string.Empty;
             Lan = false;
             Autostart = false;
+            ConnectionMode = "proxy";
+            KillSwitch = true;
+            LanDirect = true;
+            SystemProxy = false;
             ProxyAuth = true;
             Fastest = false;
             AutoSwitch = true;

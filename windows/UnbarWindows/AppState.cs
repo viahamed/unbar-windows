@@ -58,6 +58,31 @@ namespace UnbarWindows
                 Settings.ProxyAuth = true;
                 SaveSettings();
             }
+            // 1.0.6 upgrade: settings files written before VPN
+            // existed have no connectionMode / killSwitch /
+            // lanDirect. The safe defaults are Proxy mode, kill
+            // switch on, local network direct on; make them
+            // explicit and persisted once, here.
+            bool modeChanged = false;
+            string normalizedMode = ConnectionModes.ToWire(
+                Settings.EffectiveConnectionMode);
+            if (!string.Equals(Settings.ConnectionMode, normalizedMode,
+                    StringComparison.Ordinal))
+            {
+                Settings.ConnectionMode = normalizedMode;
+                modeChanged = true;
+            }
+            if (Settings.KillSwitch == null)
+            {
+                Settings.KillSwitch = true;
+                modeChanged = true;
+            }
+            if (Settings.LanDirect == null)
+            {
+                Settings.LanDirect = true;
+                modeChanged = true;
+            }
+            if (modeChanged) SaveSettings();
             SelectedServerId = Servers.Count > 0 ? Servers[0].Id : 0;
             Connection = new ConnectionService(dispatcher);
             Connection.LogLine += (sender, line) => OnLog(line);
@@ -556,18 +581,18 @@ namespace UnbarWindows
                     foreach (var server in Servers)
                     {
                         if (server.SubscriptionId != id)
-                            taken.Add(server.Zone + "|" + server.Pubkey);
+                            taken.Add(ServerValidation.IdentityKey(server.Zone, server.Pubkey));
                     }
                     var ownByKey = new Dictionary<string, StoredServer>(StringComparer.OrdinalIgnoreCase);
                     foreach (var server in Servers)
                     {
                         if (server.SubscriptionId == id)
-                            ownByKey[server.Zone + "|" + server.Pubkey] = server;
+                            ownByKey[ServerValidation.IdentityKey(server.Zone, server.Pubkey)] = server;
                     }
 
                     foreach (var cfg in fetched.Configs)
                     {
-                        string key = cfg.Zone + "|" + cfg.Pubkey;
+                        string key = ServerValidation.IdentityKey(cfg.Zone, cfg.Pubkey);
                         if (taken.Contains(key))
                         {
                             skipped++;

@@ -1,15 +1,19 @@
 using System;
 using System.Collections.Generic;
+using System.Security.Cryptography;
 using System.Threading.Tasks;
 using System.Windows.Threading;
 
 namespace UnbarWindows
 {
     // Owns the unbar-core sidecar lifecycle, the control API, connect /
-    // disconnect, status polling, and the system-proxy set/restore. This is
-    // the logic extracted from the WPF test build (MainWindow.xaml.cs),
-    // unchanged in behaviour, so the pages and the shell share one source
-    // of truth instead of each driving the core themselves.
+    // disconnect, status polling, the system-proxy set/restore, and
+    // (1.0.6) the VPN service orchestration: prepare (WFP kill/DNS
+    // hold) -> core connect in VPN mode -> service start with the
+    // returned internal SOCKS port, with fail-closed rollback and
+    // mode switching that never runs Proxy and VPN together. The
+    // pages and the shell share this one source of truth instead of
+    // each driving the core or the service themselves.
     //
     // Threading: the poll timer ticks on the UI dispatcher; API calls run
     // on thread-pool threads (ConfigureAwait(false)) and marshal back to
@@ -26,14 +30,38 @@ namespace UnbarWindows
 
         private CoreProcess _core;
         private ControlApiClient _api;
+        private readonly VpnServiceClient _vpn = new VpnServiceClient();
         private bool _connecting;
         private bool _disconnecting;
+        private bool _switching;
         private bool _connected;
         private bool _coreDead;
         private bool _exiting;
         private bool _polling;
         private int _pollFailures;
+        private int _servicePollFailures;
+        private bool _handlingServiceFailure;
         private StoredServer _currentServer;
+
+        // Mode / VPN state. _activeMode is the mode of the live
+        // (or in-flight) connection; while disconnected it keeps
+        // the last selected mode so the display and the proxy-only
+        // UI follow the selector. _vpnVerified is true only after
+        // a service status poll confirmed state=running with the
+        // expected kill-switch / LAN-direct values — Protected is
+        // never shown without it. _killSwitchHolding means the
+        // WFP hold is installed with no verified tunnel up:
+        // traffic is blocked and the UI offers release/retry; it
+        // is never released silently.
+        private ConnectionMode _activeMode = ConnectionMode.Proxy;
+        private bool _vpnVerified;
+        private bool _killSwitchHolding;
+        private string _vpnServiceState = "idle";
+        private bool? _vpnServiceAvailable;
+        private string _coreArch = "amd64";
+        private bool _activeKillSwitch = true;
+        private bool _activeLanDirect = true;
+        private bool _systemProxyPreference;
 
         // Home quality score, 0-100, or -1 when there is no live
         // verified path (see ComputeQualityScore). -1 also means the
@@ -77,9 +105,37 @@ namespace UnbarWindows
         public event EventHandler<string> LogLine;
         public event EventHandler<string> CoreDied;
         public event EventHandler<bool> ConnectionChanged;
+        // Raised (UI thread) whenever mode / VPN-service / hold
+        // state changes, so the sidebar selector, the hold panel
+        // and the proxy-only UI repaint at once.
+        public event EventHandler VpnStateChanged;
+        // A Strings key the shell should toast (service failure,
+        // hold after core death): failures that happen outside a
+        // connect call the user is already watching.
+        public event EventHandler<string> UserMessageKey;
+        // The system-proxy preference was captured from the
+        // physical setting (entering VPN mode); the shell
+        // persists it so it survives a restart.
+        public event EventHandler<bool> SystemProxyPreferenceChanged;
 
         public bool IsConnected { get { return _connected; } }
-        public bool IsConnecting { get { return _connecting; } }
+        public bool IsConnecting { get { return _connecting || _switching; } }
+        public bool IsSwitching { get { return _switching; } }
+        public bool IsBusy { get { return _connecting || _disconnecting || _switching; } }
+        public ConnectionMode ActiveMode { get { return _activeMode; } }
+        public bool KillSwitchHolding { get { return _killSwitchHolding; } }
+        public bool VpnVerified { get { return _vpnVerified; } }
+        public string VpnServiceState { get { return _vpnServiceState; } }
+        public bool? VpnServiceAvailable { get { return _vpnServiceAvailable; } }
+        // Strings key for the last connect/switch failure, or
+        // null. Callers toast it; the detail stays in the log
+        // (without credentials, zone, key or bypass entries).
+        public string LastErrorKey { get; private set; }
+        public bool SystemProxyPreference
+        {
+            get { return _systemProxyPreference; }
+            set { _systemProxyPreference = value; }
+        }
         public bool IsCoreRunning { get { return _core != null && _core.IsRunning; } }
         public bool SystemProxyOn { get; private set; }
         public DisplayStatus CurrentDisplay { get { return _statusTracker.Current; } }
@@ -160,6 +216,46 @@ namespace UnbarWindows
             _dispatcher.Invoke(() => handler(this, current));
         }
 
+        private void RaiseVpnStateChanged()
+        {
+            EventHandler handler = VpnStateChanged;
+            if (handler == null) return;
+            _dispatcher.Invoke(() => handler(this, EventArgs.Empty));
+        }
+
+        private void RaiseUserMessage(string key)
+        {
+            EventHandler<string> handler = UserMessageKey;
+            if (handler == null || string.IsNullOrEmpty(key)) return;
+            _dispatcher.Invoke(() => handler(this, key));
+        }
+
+        // One place that feeds the tracker, so every transition
+        // carries the mode, the verified-service flag and the
+        // kill-switch hold. Without this a stray call could show
+        // Protected for an unverified VPN or Proxy ready while
+        // the hold is blocking traffic.
+        private void UpdateDisplay(
+            CoreConnectionState state, long silentMs, bool everAuth,
+            bool isStatsTick = false)
+        {
+            _statusTracker.Update(state, silentMs, everAuth,
+                _killSwitchHolding, isStatsTick, _activeMode, _vpnVerified);
+            LogDisplayTransition();
+        }
+
+        private static string RandomHex(int byteCount)
+        {
+            byte[] bytes = new byte[byteCount];
+            using (var rng = new RNGCryptoServiceProvider())
+            {
+                rng.GetBytes(bytes);
+            }
+            var sb = new System.Text.StringBuilder(byteCount * 2);
+            foreach (byte b in bytes) sb.Append(b.ToString("x2"));
+            return sb.ToString();
+        }
+
         // ---- Core lifecycle ----
 
         public string FindCoreExe()
@@ -183,6 +279,7 @@ namespace UnbarWindows
                         "Copy the amd64, x86 or ARM64 unbar-core exe next to this exe and restart.");
                     return false;
                 }
+                _coreArch = CoreProcess.ArchForExe(coreExe);
                 int port = await _core.StartAsync(coreExe, 1080, 8080).ConfigureAwait(false);
                 _api = new ControlApiClient("127.0.0.1", port, _core.Token);
                 ControlApiClient.VersionInfo version = await _api.GetVersionAsync().ConfigureAwait(false);
@@ -197,50 +294,289 @@ namespace UnbarWindows
             }
         }
 
-        // ---- Connect / Disconnect ----
+        // ---- Connect / Disconnect / mode switch ----
+        //
+        // One serialized state machine: _connecting / _disconnecting /
+        // _switching guard every entry point (Home, tray, sidebar
+        // selector), so rapid clicks can never interleave a prepare
+        // with a release. Proxy and VPN are never active together:
+        // a switch fully stops the current mode before starting the
+        // other on the same server, and a failed switch stays
+        // disconnected — with the kill-switch hold kept (blocked,
+        // explicit release/retry in the UI) whenever the kill
+        // switch is on. The hold is released silently in exactly
+        // two cases: an intentional disconnect, and a Proxy
+        // connection that has just succeeded after a VPN->Proxy
+        // switch.
 
         public async Task<bool> ConnectAsync(StoredServer server, AppSettings settings)
         {
             if (server == null) throw new ArgumentNullException(nameof(server));
             if (settings == null) throw new ArgumentNullException(nameof(settings));
-            if (_connected || _connecting) return false;
-            // Auth off means the proxies run without a username and
-            // password: send empty credentials (the stored ones are
-            // kept in DPAPI for re-enabling) and the explicit
-            // auth:false flag. Auth on still needs the stored
-            // credentials, exactly as before.
-            bool authOn = settings.ProxyAuthEnabled;
-            string proxyUser = authOn ? settings.ProxyUser : string.Empty;
-            string proxyPass = authOn ? settings.ProxyPassword : string.Empty;
-            if (authOn && (string.IsNullOrWhiteSpace(proxyUser) || string.IsNullOrWhiteSpace(proxyPass)))
+            if (_connected || IsBusy) return false;
+            return await ConnectInternalAsync(
+                server, settings, settings.EffectiveConnectionMode)
+                .ConfigureAwait(false);
+        }
+
+        // Sidebar selector entry point. The caller has already
+        // persisted the new mode. Disconnected: the choice is
+        // saved at once, the system proxy is turned off when
+        // entering VPN (preference kept), and VPN availability is
+        // probed so a per-user/portable install gets the honest
+        // message immediately instead of at Connect time.
+        // Connected: stop the current mode, start the other on
+        // the same server; failure stays disconnected/blocked.
+        public async Task<bool> SwitchModeAsync(
+            StoredServer server, AppSettings settings, ConnectionMode target)
+        {
+            if (settings == null) throw new ArgumentNullException(nameof(settings));
+            if (IsBusy) return false;
+            LastErrorKey = null;
+            if (!_connected)
             {
+                _activeMode = target;
+                if (target == ConnectionMode.Vpn)
+                {
+                    CaptureSystemProxyPreference();
+                    if (SystemProxyOn) SetSystemProxy(false);
+                    bool available = await RefreshVpnServiceStateAsync()
+                        .ConfigureAwait(false);
+                    RaiseVpnStateChanged();
+                    if (!available)
+                    {
+                        LastErrorKey = "vpn_unavailable";
+                        return false;
+                    }
+                    return true;
+                }
+                RaiseVpnStateChanged();
+                return true;
+            }
+            if (target == _activeMode) return true;
+            StoredServer current = _currentServer ?? server;
+            if (current == null) return false;
+
+            _switching = true;
+            RaiseVpnStateChanged();
+            try
+            {
+                // VPN -> Proxy keeps the WFP hold until the proxy
+                // connection succeeds (ConnectInternal releases it
+                // then, and only then). Proxy -> VPN has no hold
+                // to keep: prepare installs it before the core
+                // connects.
+                bool holdAfterStop = _activeMode == ConnectionMode.Vpn &&
+                    settings.KillSwitchEnabled;
+                await DisconnectInternalAsync(holdAfterStop).ConfigureAwait(false);
+                return await ConnectInternalAsync(current, settings, target)
+                    .ConfigureAwait(false);
+            }
+            finally
+            {
+                _switching = false;
+                RaiseVpnStateChanged();
+                RaiseDisplayStatusChanged();
+            }
+        }
+
+        private void CaptureSystemProxyPreference()
+        {
+            if (!SystemProxyOn || _systemProxyPreference) return;
+            _systemProxyPreference = true;
+            EventHandler<bool> handler = SystemProxyPreferenceChanged;
+            if (handler != null)
+                _dispatcher.Invoke(() => handler(this, true));
+        }
+
+        private async Task<bool> ConnectInternalAsync(
+            StoredServer server, AppSettings settings, ConnectionMode mode)
+        {
+            LastErrorKey = null;
+            bool vpn = mode == ConnectionMode.Vpn;
+
+            // Validate routing first: an invalid bypass list or
+            // bandwidth cap must fail here, with a clear message,
+            // not as an opaque core error. Entries are never
+            // echoed or logged.
+            string bypassNormalized;
+            int bypassCount;
+            string bypassError;
+            if (!RoutingSettingsValidator.TryNormalizeBypassList(
+                    settings.BypassList, out bypassNormalized,
+                    out bypassCount, out bypassError))
+            {
+                LastErrorKey = "bypass_invalid";
+                Log("ERROR: the custom bypass list is not valid; connect refused.");
+                return false;
+            }
+            if (!RoutingSettingsValidator.IsValidBandwidth(settings.BwDown) ||
+                !RoutingSettingsValidator.IsValidBandwidth(settings.BwUp))
+            {
+                LastErrorKey = "bw_invalid";
+                Log("ERROR: a bandwidth cap is out of range; connect refused.");
+                return false;
+            }
+
+            // Proxy credentials are only needed in Proxy mode. Auth
+            // off sends empty credentials (stored ones kept in
+            // DPAPI) with the explicit auth:false flag.
+            bool authOn = settings.ProxyAuthEnabled;
+            string proxyUser = !vpn && authOn ? settings.ProxyUser : string.Empty;
+            string proxyPass = !vpn && authOn ? settings.ProxyPassword : string.Empty;
+            if (!vpn && authOn &&
+                (string.IsNullOrWhiteSpace(proxyUser) ||
+                 string.IsNullOrWhiteSpace(proxyPass)))
+            {
+                LastErrorKey = "cred_empty";
                 Log("ERROR: the proxy username and password must not be empty (Settings → Local proxy).");
                 return false;
             }
-            if (!await EnsureCoreAsync().ConfigureAwait(false)) return false;
+            if (!await EnsureCoreAsync().ConfigureAwait(false))
+            {
+                LastErrorKey = "connect_failed";
+                return false;
+            }
 
             _connecting = true;
-            _statusTracker.Update(CoreConnectionState.Connecting, 0, false, false);
-            LogDisplayTransition();
+            _activeMode = mode;
+            _activeKillSwitch = settings.KillSwitchEnabled;
+            _activeLanDirect = settings.LanDirectEnabled;
+            _vpnVerified = false;
+            _servicePollFailures = 0;
+            UpdateDisplay(CoreConnectionState.Connecting, 0, false);
             RaiseDisplayStatusChanged();
-            // Never log the zone/pubkey/config: country + mode only.
-            Log("Connecting (country: " + (string.IsNullOrEmpty(server.Country) ? "?" : server.Country) +
-                ", LAN: " + (settings.Lan ? "on" : "off") +
-                ", proxy auth: " + (authOn ? "on" : "off") +
-                ", SOCKS port: " + settings.SocksPort +
-                ", HTTP port: " + settings.HttpPort +
+            RaiseVpnStateChanged();
+            // Never log the zone/pubkey/config, credentials or
+            // bypass entries: country, mode and counts only.
+            Log("Connecting (mode: " + ConnectionModes.ToWire(mode) +
+                ", country: " + (string.IsNullOrEmpty(server.Country) ? "?" : server.Country) +
+                (vpn
+                    ? ", kill switch: " + (_activeKillSwitch ? "on" : "off") +
+                      ", LAN direct: " + (_activeLanDirect ? "on" : "off")
+                    : ", LAN: " + (settings.Lan ? "on" : "off") +
+                      ", proxy auth: " + (authOn ? "on" : "off") +
+                      ", SOCKS port: " + settings.SocksPort +
+                      ", HTTP port: " + settings.HttpPort) +
+                ", geo bypass: " + (settings.BypassEnabled ? "on" : "off") +
+                ", bypass entries: " + bypassCount +
+                ", bandwidth caps KB/s: " + settings.BwDown + "/" + settings.BwUp +
                 ", TCP mode: " + settings.TcpMode +
                 ", DNS answer size: " + settings.DnsSize +
                 ", MTU: " + settings.Mtu + ")...");
+
+            bool coreConnected = false;
+            bool prepareAttempted = false;
             try
             {
-                ControlApiClient.ConnectRequest request = server.ToConnectRequest(
-                    settings, proxyUser, proxyPass);
-                await _api.ConnectAsync(request).ConfigureAwait(false);
+                if (!vpn)
+                {
+                    ControlApiClient.ConnectResult result = await _api.ConnectAsync(
+                        server.ToConnectRequest(settings, proxyUser, proxyPass, mode))
+                        .ConfigureAwait(false);
+                    if (result != null && !string.IsNullOrEmpty(result.Mode) &&
+                        !string.Equals(result.Mode, "proxy", StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidOperationException(
+                            "core connected in an unexpected mode");
+                    coreConnected = true;
+                }
+                else
+                {
+                    // Entering VPN: the system proxy goes off first
+                    // (preference kept for the return to Proxy).
+                    CaptureSystemProxyPreference();
+                    if (SystemProxyOn) SetSystemProxy(false);
+
+                    int mtu = await ResolveMtuAsync(settings).ConfigureAwait(false);
+                    prepareAttempted = true;
+                    VpnServiceClient.Response prepared = await _vpn.PrepareAsync(
+                        _activeKillSwitch, _activeLanDirect, _coreArch, mtu)
+                        .ConfigureAwait(false);
+                    _vpnServiceAvailable = true;
+                    _vpnServiceState = prepared.State ?? "prepared";
+                    if (prepared.PhysicalInterfaceIndex <= 0 ||
+                        !(prepared.IsState("prepared") || prepared.IsState("held")) ||
+                        prepared.KillSwitchActive != _activeKillSwitch ||
+                        prepared.LanDirect != _activeLanDirect)
+                    {
+                        throw new VpnServiceClient.ServiceException(
+                            "VPN service prepare did not verify (state " +
+                            _vpnServiceState + ").");
+                    }
+                    // The hold is installed from here on; until the
+                    // service is verified running, the display must
+                    // not claim Protected.
+                    _killSwitchHolding = _activeKillSwitch;
+
+                    // Fresh per-session internal SOCKS credentials:
+                    // crypto RNG hex, never stored, never logged.
+                    string vpnUser = RandomHex(16);
+                    string vpnPass = RandomHex(32);
+                    ControlApiClient.ConnectResult result = await _api.ConnectAsync(
+                        server.ToConnectRequest(settings, string.Empty, string.Empty,
+                            mode, vpnUser, vpnPass, prepared.PhysicalInterfaceIndex))
+                        .ConfigureAwait(false);
+                    coreConnected = true;
+                    if (result == null || !result.Ok ||
+                        !string.Equals(result.Mode, "vpn", StringComparison.OrdinalIgnoreCase) ||
+                        result.VpnSocksPort < 1 || result.VpnSocksPort > 65535)
+                    {
+                        throw new InvalidOperationException(
+                            "core did not return an internal SOCKS port for VPN mode");
+                    }
+
+                    VpnServiceClient.Response started = await _vpn.StartAsync(
+                        _activeKillSwitch, _activeLanDirect, _coreArch,
+                        result.VpnSocksPort, vpnUser, vpnPass, mtu)
+                        .ConfigureAwait(false);
+                    _vpnServiceState = started.State ?? "running";
+                    if (!started.IsState("running") ||
+                        started.AdapterInterfaceIndex <= 0 ||
+                        started.PhysicalInterfaceIndex <= 0 ||
+                        started.KillSwitchActive != _activeKillSwitch ||
+                        started.LanDirect != _activeLanDirect)
+                    {
+                        throw new VpnServiceClient.ServiceException(
+                            "VPN service start did not verify (state " +
+                            _vpnServiceState + ").");
+                    }
+                    _vpnVerified = true;
+                    _killSwitchHolding = false;
+                    Log("VPN service running (adapter verified, kill switch " +
+                        (_activeKillSwitch ? "active" : "off") + ").");
+                }
+
                 _connected = true;
                 _connecting = false;
                 _currentServer = server;
                 _pollFailures = 0;
+
+                if (!vpn)
+                {
+                    // Restore the system-proxy preference now that
+                    // the local proxy is answering.
+                    if (settings.SystemProxy || _systemProxyPreference)
+                    {
+                        _systemProxyPreference = true;
+                        if (!SetSystemProxy(true, settings.HttpPort))
+                            Log("WARN: could not restore the system proxy; " +
+                                "the local proxy itself is connected.");
+                    }
+                    // A kept kill-switch hold (VPN->Proxy switch or
+                    // retry from the blocked state) is released
+                    // only now, after the proxy connection
+                    // succeeded. If the release fails the proxy
+                    // stays connected but blocked, with the
+                    // explicit release/retry path in the UI.
+                    if (_killSwitchHolding)
+                    {
+                        bool released = await ReleaseHoldCoreAsync()
+                            .ConfigureAwait(false);
+                        if (!released)
+                            LastErrorKey = "vpn_release_failed";
+                    }
+                }
+
                 _dispatcher.Invoke(() =>
                 {
                     ResetRates();
@@ -248,51 +584,328 @@ namespace UnbarWindows
                     Log("Connected (tunnel establishing in the background).");
                     RaiseConnectionChanged();
                 });
-                // First status right away instead of after the first
-                // 1 s tick, so Authenticating / Proxy ready show
-                // promptly. PollOnceAsync has its own re-entrancy
-                // guard and failure counting.
+                RaiseVpnStateChanged();
+                RaiseDisplayStatusChanged();
+                // First status right away instead of after the
+                // first 1 s tick, so Authenticating / Proxy ready /
+                // Protected show promptly.
                 _ = PollOnceAsync();
                 return true;
             }
             catch (Exception ex)
             {
                 _connecting = false;
-                _statusTracker.Update(CoreConnectionState.Disconnected, 0, false, false);
-                LogDisplayTransition();
-                RaiseDisplayStatusChanged();
+                _connected = false;
+                _currentServer = null;
+                _vpnVerified = false;
+                bool unavailable = ex is VpnServiceClient.UnavailableException;
+                if (unavailable) _vpnServiceAvailable = false;
+                LastErrorKey = unavailable ? "vpn_unavailable"
+                    : vpn ? "vpn_service_failed"
+                    : "connect_failed";
                 Log("ERROR: connect failed: " + ex.Message);
+
+                // Roll back fail-closed. Core first (its tunnel
+                // must not outlive a failed VPN start), then the
+                // service: with the kill switch on, stop with
+                // hold=true so traffic stays blocked with an
+                // explicit release/retry path; with it off, stop
+                // and release so the user is not trapped.
+                if (coreConnected && _api != null)
+                {
+                    try { await _api.DisconnectAsync().ConfigureAwait(false); }
+                    catch (Exception) { }
+                }
+                if (vpn && prepareAttempted && !unavailable)
+                {
+                    await RollbackVpnServiceAsync().ConfigureAwait(false);
+                }
+                else if (vpn && unavailable)
+                {
+                    // Prepare never reached a service, so no hold
+                    // was installed by this attempt. A hold from
+                    // an earlier failure stays as it was.
+                    _vpnServiceState = "idle";
+                }
+
+                UpdateDisplay(CoreConnectionState.Disconnected, 0, false);
+                RaiseDisplayStatusChanged();
+                RaiseVpnStateChanged();
                 _dispatcher.Invoke(() => RaiseConnectionChanged());
                 return false;
             }
         }
 
+        // After a failed VPN connect: leave the service held when
+        // the kill switch is on (blocked, explicit release/retry),
+        // fully released when it is off. State is verified with a
+        // status call whenever a step's outcome is uncertain.
+        private async Task RollbackVpnServiceAsync()
+        {
+            try
+            {
+                VpnServiceClient.Response stopped = await _vpn.StopAsync(
+                    _activeKillSwitch, _coreArch).ConfigureAwait(false);
+                _vpnServiceState = stopped.State ?? _vpnServiceState;
+                if (_activeKillSwitch)
+                {
+                    _killSwitchHolding =
+                        stopped.IsState("held") || stopped.IsState("prepared");
+                    if (!_killSwitchHolding)
+                    {
+                        // Stop reported idle despite hold=true: the
+                        // hold is gone. That is the service's
+                        // verified answer, not a silent release by
+                        // the UI, but it must be loud in the log.
+                        Log("WARN: VPN service stop did not keep the kill-switch hold.");
+                    }
+                    return;
+                }
+                await ReleaseHoldCoreAsync().ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                Log("ERROR: VPN service rollback failed: " + ex.Message);
+                // Uncertain state: ask the service. Anything other
+                // than idle counts as holding while the kill
+                // switch is on, so the UI keeps the blocked state
+                // and the release/retry path.
+                try
+                {
+                    VpnServiceClient.Response status = await _vpn.StatusAsync(_coreArch)
+                        .ConfigureAwait(false);
+                    _vpnServiceAvailable = true;
+                    _vpnServiceState = status.State ?? _vpnServiceState;
+                    if (_activeKillSwitch)
+                        _killSwitchHolding = !status.IsState("idle");
+                    else if (!status.IsState("idle"))
+                        await ReleaseHoldCoreAsync().ConfigureAwait(false);
+                }
+                catch (Exception)
+                {
+                    if (_activeKillSwitch) _killSwitchHolding = true;
+                }
+            }
+        }
+
+        // Release the hold without the busy guards (callers own
+        // the state machine). True when the service verified
+        // idle afterwards. Never called silently except after a
+        // successful Proxy connect or an intentional disconnect.
+        private async Task<bool> ReleaseHoldCoreAsync()
+        {
+            try
+            {
+                VpnServiceClient.Response status = await _vpn.StatusAsync(_coreArch)
+                    .ConfigureAwait(false);
+                _vpnServiceAvailable = true;
+                _vpnServiceState = status.State ?? _vpnServiceState;
+                if (status.IsState("running"))
+                {
+                    VpnServiceClient.Response stopped = await _vpn.StopAsync(
+                        false, _coreArch).ConfigureAwait(false);
+                    _vpnServiceState = stopped.State ?? _vpnServiceState;
+                }
+                if (!_vpnServiceState.Equals("idle", StringComparison.OrdinalIgnoreCase))
+                {
+                    VpnServiceClient.Response released = await _vpn.ReleaseAsync(_coreArch)
+                        .ConfigureAwait(false);
+                    _vpnServiceState = released.State ?? _vpnServiceState;
+                }
+                bool idle = string.Equals(_vpnServiceState, "idle",
+                    StringComparison.OrdinalIgnoreCase);
+                if (idle) _killSwitchHolding = false;
+                return idle;
+            }
+            catch (VpnServiceClient.UnavailableException)
+            {
+                _vpnServiceAvailable = false;
+                return false;
+            }
+            catch (Exception ex)
+            {
+                Log("ERROR: releasing the kill-switch hold failed: " + ex.Message);
+                return false;
+            }
+        }
+
+        // Explicit user action from the hold panel: release the
+        // kill-switch hold while disconnected (or while a Proxy
+        // connection is up but blocked by a failed release).
+        // Refused while VPN is connected — that would drop the
+        // kill switch under a live tunnel.
+        public async Task<bool> ReleaseHoldAsync()
+        {
+            if (IsBusy) return false;
+            if (_connected && _activeMode == ConnectionMode.Vpn) return false;
+            LastErrorKey = null;
+            bool released = await ReleaseHoldCoreAsync().ConfigureAwait(false);
+            if (!released) LastErrorKey = "vpn_release_failed";
+            if (_connected && LastStatus != null)
+            {
+                UpdateDisplay(CoreConnectionState.Connected,
+                    LastStatus.ServerSilentMs < 0 ? 0 : LastStatus.ServerSilentMs,
+                    LastStatus.ServerEverAuth);
+            }
+            else
+            {
+                UpdateDisplay(CoreConnectionState.Disconnected, 0, false);
+            }
+            RaiseDisplayStatusChanged();
+            RaiseVpnStateChanged();
+            if (released) _ = PollOnceAsync();
+            return released;
+        }
+
+        // Probe the service (startup, disconnected mode switch):
+        // discovers a hold left by a previous run/crash so the UI
+        // shows the blocked state with release/retry instead of
+        // pretending the network is free. Returns availability.
+        public async Task<bool> RefreshVpnServiceStateAsync()
+        {
+            if (string.IsNullOrEmpty(_coreArch) || _coreArch == "amd64")
+            {
+                string exe = CoreProcess.FindCoreExe();
+                if (exe != null) _coreArch = CoreProcess.ArchForExe(exe);
+            }
+            try
+            {
+                VpnServiceClient.Response status = await _vpn.StatusAsync(_coreArch)
+                    .ConfigureAwait(false);
+                _vpnServiceAvailable = true;
+                _vpnServiceState = status.State ?? "idle";
+                if (!_connected && !IsBusy)
+                {
+                    // prepared/held/running with no live tunnel in
+                    // this process: traffic is held or routed to a
+                    // dead bridge. Blocked until release/retry.
+                    _killSwitchHolding = !status.IsState("idle");
+                    UpdateDisplay(CoreConnectionState.Disconnected, 0, false);
+                    RaiseDisplayStatusChanged();
+                }
+                RaiseVpnStateChanged();
+                return true;
+            }
+            catch (VpnServiceClient.UnavailableException)
+            {
+                _vpnServiceAvailable = false;
+                RaiseVpnStateChanged();
+                return false;
+            }
+            catch (Exception ex)
+            {
+                Log("ERROR: VPN service status failed: " + ex.Message);
+                RaiseVpnStateChanged();
+                return false;
+            }
+        }
+
+        private async Task<int> ResolveMtuAsync(AppSettings settings)
+        {
+            int manual;
+            if (int.TryParse(settings.Mtu, out manual) && manual > 0)
+                return Math.Max(1280, Math.Min(1500, manual));
+            // Auto: the core's measured effective MTU (interface
+            // MTU minus tunnel overhead, clamped by the core).
+            try
+            {
+                ControlApiClient.StatusInfo status = await _api.GetStatusAsync()
+                    .ConfigureAwait(false);
+                if (status != null && status.EffectiveMtu > 0)
+                    return Math.Max(1280, Math.Min(1500, status.EffectiveMtu));
+            }
+            catch (Exception) { }
+            return 1400;
+        }
+
         public async Task DisconnectAsync()
         {
             if (!_connected && !_connecting) return;
+            if (IsBusy && !_connected) return;
+            // Intentional disconnect: the hold is released as part
+            // of it (the user asked for their network back).
+            await DisconnectInternalAsync(holdAfter: false).ConfigureAwait(false);
+        }
+
+        private async Task DisconnectInternalAsync(bool holdAfter)
+        {
             _disconnecting = true;
-            _statusTracker.Update(CoreConnectionState.Disconnecting, 0, false, false);
             // Manual disconnect reads Disconnected at once — before
             // the core call returns — and no new poll starts during
             // teardown. (A poll already in flight is dropped by the
             // guard in ApplyStatus, so it cannot resurrect
-            // "Proxy ready" after the tag has flipped.)
+            // "Proxy ready" / "Protected" after the tag flipped.)
             _dispatcher.Invoke(() => _pollTimer.Stop());
+            UpdateDisplay(CoreConnectionState.Disconnecting, 0, false);
             RaiseDisplayStatusChanged();
+            bool wasVpn = _activeMode == ConnectionMode.Vpn;
             try
             {
+                // Core first: while the service still routes into
+                // the bridge, stopping the core fails closed
+                // instead of opening a direct-traffic window.
                 if (_api != null) await _api.DisconnectAsync().ConfigureAwait(false);
             }
             catch (Exception ex)
             {
                 Log("Disconnect error (ignored): " + ex.Message);
             }
+            if (wasVpn)
+            {
+                try
+                {
+                    VpnServiceClient.Response stopped = await _vpn.StopAsync(
+                        holdAfter, _coreArch).ConfigureAwait(false);
+                    _vpnServiceAvailable = true;
+                    _vpnServiceState = stopped.State ?? _vpnServiceState;
+                    if (holdAfter)
+                    {
+                        _killSwitchHolding =
+                            stopped.IsState("held") || stopped.IsState("prepared");
+                        if (!_killSwitchHolding)
+                            Log("WARN: VPN service stop did not keep the kill-switch hold.");
+                    }
+                    else
+                    {
+                        bool released = await ReleaseHoldCoreAsync()
+                            .ConfigureAwait(false);
+                        if (!released)
+                        {
+                            _killSwitchHolding = true;
+                            LastErrorKey = "vpn_release_failed";
+                            RaiseUserMessage("vpn_release_failed");
+                        }
+                    }
+                }
+                catch (VpnServiceClient.UnavailableException)
+                {
+                    _vpnServiceAvailable = false;
+                    if (holdAfter) _killSwitchHolding = true;
+                    Log("ERROR: VPN service unavailable during disconnect.");
+                }
+                catch (Exception ex)
+                {
+                    Log("ERROR: VPN service stop failed: " + ex.Message);
+                    _killSwitchHolding = true;
+                    LastErrorKey = "vpn_release_failed";
+                    RaiseUserMessage("vpn_release_failed");
+                }
+            }
+            else if (SystemProxyOn)
+            {
+                // Physical system proxy off on disconnect; the
+                // preference is kept and restored on the next
+                // Proxy connect.
+                SetSystemProxy(false);
+            }
             _disconnecting = false;
             _connected = false;
+            _connecting = false;
             _currentServer = null;
-            _statusTracker.Update(CoreConnectionState.Disconnected, 0, false, false);
-            LogDisplayTransition();
+            _vpnVerified = false;
+            UpdateDisplay(CoreConnectionState.Disconnected, 0, false);
             RaiseDisplayStatusChanged();
+            RaiseVpnStateChanged();
             _dispatcher.Invoke(() =>
             {
                 _pollTimer.Stop();
@@ -310,6 +923,23 @@ namespace UnbarWindows
             _exiting = true;
             Log("Core stopping (app exit).");
             _pollTimer.Stop();
+            // Intentional exit releases the VPN hold (best effort;
+            // if the service cannot be reached, the next launch
+            // discovers the hold via RefreshVpnServiceStateAsync
+            // and shows the release/retry path).
+            try
+            {
+                if (_connected || _connecting)
+                    await DisconnectInternalAsync(holdAfter: false)
+                        .ConfigureAwait(false);
+                else if (_killSwitchHolding)
+                    await ReleaseHoldCoreAsync().ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                Log("ERROR: VPN cleanup on exit failed: " + ex.Message);
+            }
+            if (SystemProxyOn) SetSystemProxy(false);
             if (_api != null)
             {
                 try { await _api.ShutdownAsync().ConfigureAwait(false); } catch (Exception) { }
@@ -374,9 +1004,37 @@ namespace UnbarWindows
                     if (_pollFailures >= MaxConsecutivePollFailures)
                     {
                         _pollTimer.Stop();
-                        _dispatcher.Invoke(() => OnCoreDead("status polling failed " + MaxConsecutivePollFailures + " times in a row"));
+                        _ = OnCoreDeadAsync("status polling failed " + MaxConsecutivePollFailures + " times in a row");
                     }
                     return;
+                }
+                // VPN mode: Protected requires the service
+                // verified running on every poll, with the
+                // kill-switch / LAN-direct values the session
+                // started with. A service that reports anything
+                // else (idle/prepared/held, wrong flags) is a
+                // failure at once; a status call that merely
+                // fails marks the VPN unverified (never Protected)
+                // and only tears down after repeated failures, so
+                // one slow pipe answer cannot kill a healthy
+                // tunnel — but it also cannot keep claiming
+                // Protected while unverified.
+                if (_connected && _activeMode == ConnectionMode.Vpn &&
+                    !_disconnecting && !_switching)
+                {
+                    bool serviceOk = await VerifyVpnServiceAsync()
+                        .ConfigureAwait(false);
+                    if (!serviceOk) return;
+                    if (!status.Connected)
+                    {
+                        // The core tunnel dropped under a running
+                        // VPN service: tear down fail-closed
+                        // instead of routing into a dead bridge
+                        // while claiming a live session.
+                        await HandleVpnServiceFailureAsync(
+                            "core tunnel dropped").ConfigureAwait(false);
+                        return;
+                    }
                 }
                 DateTime sampleAt = DateTime.UtcNow;
                 int? rawQualityScore = null;
@@ -486,9 +1144,17 @@ namespace UnbarWindows
             else if (status.State == "connected") state = CoreConnectionState.Connected;
             else state = CoreConnectionState.Disconnected;
 
+            // The core's mode echo must agree with the mode this
+            // session started in; a mismatch means the tunnel is
+            // not what the UI claims, so VPN verification drops.
+            if (_activeMode == ConnectionMode.Vpn && status.Connected &&
+                !string.IsNullOrEmpty(status.Mode) &&
+                !string.Equals(status.Mode, "vpn", StringComparison.OrdinalIgnoreCase))
+            {
+                _vpnVerified = false;
+            }
             long silentMs = status.ServerSilentMs < 0 ? 0 : status.ServerSilentMs;
-            _statusTracker.Update(state, silentMs, status.ServerEverAuth, killSwitchHolding: false, isStatsTick: true);
-            LogDisplayTransition();
+            UpdateDisplay(state, silentMs, status.ServerEverAuth, isStatsTick: true);
             // Instant speed from the wire-counter delta over the
             // real time since the previous sample (1 s visible,
             // 5 s hidden without the speed tooltip, longer after a
@@ -515,43 +1181,204 @@ namespace UnbarWindows
             RaiseStatus(status);
         }
 
+        // ---- VPN service verification / failure ----
+
+        // One service status check during a VPN session. True
+        // when the session may continue (verified running, or a
+        // transient status failure below the teardown threshold
+        // with verification dropped). False when the failure
+        // handler has torn the session down fail-closed.
+        private async Task<bool> VerifyVpnServiceAsync()
+        {
+            try
+            {
+                VpnServiceClient.Response status = await _vpn.StatusAsync(_coreArch)
+                    .ConfigureAwait(false);
+                _vpnServiceAvailable = true;
+                _vpnServiceState = status.State ?? _vpnServiceState;
+                bool verified = status.IsState("running") &&
+                    status.AdapterInterfaceIndex > 0 &&
+                    status.PhysicalInterfaceIndex > 0 &&
+                    status.KillSwitchActive == _activeKillSwitch &&
+                    status.LanDirect == _activeLanDirect;
+                if (verified)
+                {
+                    _servicePollFailures = 0;
+                    if (!_vpnVerified)
+                    {
+                        _vpnVerified = true;
+                        RaiseVpnStateChanged();
+                    }
+                    return true;
+                }
+                _vpnVerified = false;
+                await HandleVpnServiceFailureAsync(
+                    "service state is " + _vpnServiceState +
+                    " with killSwitchActive=" + status.KillSwitchActive +
+                    ", lanDirect=" + status.LanDirect)
+                    .ConfigureAwait(false);
+                return false;
+            }
+            catch (Exception ex)
+            {
+                _vpnVerified = false;
+                _servicePollFailures++;
+                Log("WARN: VPN service status check failed (" +
+                    _servicePollFailures + "/" + MaxConsecutivePollFailures +
+                    "): " + ex.Message);
+                RaiseVpnStateChanged();
+                if (_servicePollFailures >= MaxConsecutivePollFailures)
+                {
+                    await HandleVpnServiceFailureAsync(
+                        "service status unreachable").ConfigureAwait(false);
+                    return false;
+                }
+                return true;
+            }
+        }
+
+        // The service stopped or stopped matching the session
+        // while the core tunnel is up: tear the core down (never
+        // leave a tunnel claiming protection the service no
+        // longer provides), then re-install the hold when the
+        // kill switch is on so traffic stays blocked with the
+        // explicit release/retry path. With the kill switch off,
+        // clean up fully so the user is not trapped.
+        private async Task HandleVpnServiceFailureAsync(string reason)
+        {
+            if (_handlingServiceFailure || !_connected) return;
+            _handlingServiceFailure = true;
+            try
+            {
+                _vpnVerified = false;
+                LastErrorKey = "vpn_service_failed";
+                Log("ERROR: VPN service failure (" + reason +
+                    "). Disconnecting the core fail-closed.");
+                _dispatcher.Invoke(() => _pollTimer.Stop());
+                try
+                {
+                    if (_api != null)
+                        await _api.DisconnectAsync().ConfigureAwait(false);
+                }
+                catch (Exception) { }
+                _connected = false;
+                _connecting = false;
+                _currentServer = null;
+                if (_activeKillSwitch)
+                {
+                    try
+                    {
+                        VpnServiceClient.Response prepared = await _vpn.PrepareAsync(
+                            true, _activeLanDirect, _coreArch, 1400)
+                            .ConfigureAwait(false);
+                        _vpnServiceAvailable = true;
+                        _vpnServiceState = prepared.State ?? _vpnServiceState;
+                        _killSwitchHolding =
+                            prepared.IsState("prepared") || prepared.IsState("held");
+                    }
+                    catch (Exception ex)
+                    {
+                        Log("ERROR: could not re-install the kill-switch hold: " +
+                            ex.Message);
+                        // Unknown service state with the kill
+                        // switch on counts as holding: blocked UI
+                        // with release/retry, never a silent
+                        // assumption that traffic is free.
+                        _killSwitchHolding = true;
+                    }
+                }
+                else
+                {
+                    await ReleaseHoldCoreAsync().ConfigureAwait(false);
+                }
+                ResetRates();
+                _qualityScore = -1;
+                _smoothedQualityScore = null;
+                UpdateDisplay(CoreConnectionState.Disconnected, 0, false);
+                RaiseDisplayStatusChanged();
+                RaiseVpnStateChanged();
+                _dispatcher.Invoke(() => RaiseConnectionChanged());
+                RaiseUserMessage(_killSwitchHolding
+                    ? "vpn_blocked_retry" : "vpn_service_failed");
+            }
+            finally
+            {
+                _handlingServiceFailure = false;
+            }
+        }
+
         // ---- Core death ----
 
         private void OnCoreExited()
         {
             if (_exiting) return;
-            if (_core != null && !_core.IsRunning && _connected)
+            if (_core != null && !_core.IsRunning && (_connected || _connecting))
             {
                 _pollTimer.Stop();
-                OnCoreDead("the core process exited");
+                _ = OnCoreDeadAsync("the core process exited");
             }
         }
 
-        private void OnCoreDead(string reason)
+        private async Task OnCoreDeadAsync(string reason)
         {
             if (_coreDead) return;
             _coreDead = true;
+            bool wasVpn = _activeMode == ConnectionMode.Vpn &&
+                (_connected || _connecting || _switching);
             _connected = false;
             _connecting = false;
             _currentServer = null;
-            // The tracker must not keep the last healthy state: the
-            // Home tag reads CurrentDisplay and no poll will run
-            // again to correct it.
-            _statusTracker.Update(CoreConnectionState.Disconnected, 0, false, false);
-            LogDisplayTransition();
-            RaiseDisplayStatusChanged();
-            ResetRates();
-            _qualityScore = -1;
-            _smoothedQualityScore = null;
-            Log("ERROR: the core died (" + reason + "). Restoring the system proxy and showing a clear error — not silently staying disconnected.");
+            _vpnVerified = false;
+            Log("ERROR: the core died (" + reason + ").");
+            if (wasVpn)
+            {
+                // Stop the service routing into the dead bridge.
+                // Kill switch on: keep the WFP hold (blocked,
+                // explicit release/retry). Off: release fully.
+                try
+                {
+                    VpnServiceClient.Response stopped = await _vpn.StopAsync(
+                        _activeKillSwitch, _coreArch).ConfigureAwait(false);
+                    _vpnServiceAvailable = true;
+                    _vpnServiceState = stopped.State ?? _vpnServiceState;
+                    if (_activeKillSwitch)
+                    {
+                        _killSwitchHolding =
+                            stopped.IsState("held") || stopped.IsState("prepared");
+                    }
+                    else
+                    {
+                        await ReleaseHoldCoreAsync().ConfigureAwait(false);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Log("ERROR: VPN service stop after core death failed: " +
+                        ex.Message);
+                    if (_activeKillSwitch) _killSwitchHolding = true;
+                }
+                if (_killSwitchHolding) LastErrorKey = "vpn_blocked_retry";
+            }
             if (SystemProxyOn)
             {
                 string summary = ProxyRestoreStore.RestoreIfNeeded();
                 SystemProxyOn = false;
                 Log("System proxy restore: " + summary);
             }
-            RaiseConnectionChanged();
-            if (CoreDied != null) CoreDied(this, reason);
+            // The tracker must not keep the last healthy state: the
+            // Home tag reads CurrentDisplay and no poll will run
+            // again to correct it.
+            UpdateDisplay(CoreConnectionState.Disconnected, 0, false);
+            RaiseDisplayStatusChanged();
+            RaiseVpnStateChanged();
+            ResetRates();
+            _qualityScore = -1;
+            _smoothedQualityScore = null;
+            _dispatcher.Invoke(() =>
+            {
+                RaiseConnectionChanged();
+                if (CoreDied != null) CoreDied(this, reason);
+            });
         }
 
         // Android-parity server test via the core probe tunnel.
@@ -719,6 +1546,15 @@ namespace UnbarWindows
 
         public bool SetSystemProxy(bool enable, int httpPort = 8080)
         {
+            // The system proxy is a Proxy-mode feature: in VPN
+            // mode it stays off (the preference is restored when
+            // Proxy mode connects again).
+            if (enable && _activeMode == ConnectionMode.Vpn &&
+                (_connected || _connecting || _switching))
+            {
+                Log("WARN: system proxy refused while VPN mode is active.");
+                return false;
+            }
             if (enable == SystemProxyOn) return true;
             if (enable)
             {

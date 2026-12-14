@@ -536,9 +536,8 @@ func dnsAsk(ctx context.Context, addr, network, name string, qtype uint16, zoneM
 	query := buildDNSQueryType(binary.BigEndian.Uint16(id[:]), name, qtype)
 	dctx, cancel := context.WithTimeout(ctx, netTestQueryTimeout)
 	defer cancel()
-	var d net.Dialer
 	start := time.Now()
-	conn, err := d.DialContext(dctx, network, addr)
+	conn, err := physicalDialer(0).DialContext(dctx, network, addr)
 	if err != nil {
 		if dctx.Err() != nil {
 			return ntTimeout, 0

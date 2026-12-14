@@ -96,6 +96,32 @@ namespace UnbarWindows
             // measured Auto value while disconnected).
             [DataMember(Name = "effectiveMaxAnswer")] public int EffectiveMaxAnswer { get; set; }
             [DataMember(Name = "effectiveMtu")] public int EffectiveMtu { get; set; }
+            // 1.0.6 routing echo: what the core actually applied
+            // at connect, in both modes. Mode is "proxy" | "vpn"
+            // (empty before the first connect); VpnSocksPort is
+            // the internal bridge port in VPN mode, else 0.
+            [DataMember(Name = "mode")] public string Mode { get; set; }
+            [DataMember(Name = "geoBypass")] public bool GeoBypass { get; set; }
+            [DataMember(Name = "bypassCount")] public int BypassCount { get; set; }
+            [DataMember(Name = "bwDownKBps")] public int BwDownKBps { get; set; }
+            [DataMember(Name = "bwUpKBps")] public int BwUpKBps { get; set; }
+            [DataMember(Name = "vpnSocksPort")] public int VpnSocksPort { get; set; }
+            [DataMember(Name = "lan")] public bool Lan { get; set; }
+            [DataMember(Name = "bindHost")] public string BindHost { get; set; }
+            [DataMember(Name = "auth")] public bool Auth { get; set; }
+        }
+
+        // POST /v1/connect response: {ok, mode, vpnSocksPort}.
+        // VpnSocksPort is the ephemeral loopback port of the
+        // internal SOCKS bridge in VPN mode (0 in Proxy mode);
+        // the VPN service is started with it only after this
+        // response arrives.
+        [DataContract]
+        public sealed class ConnectResult
+        {
+            [DataMember(Name = "ok")] public bool Ok { get; set; }
+            [DataMember(Name = "mode")] public string Mode { get; set; }
+            [DataMember(Name = "vpnSocksPort")] public int VpnSocksPort { get; set; }
         }
 
         [DataContract]
@@ -162,6 +188,24 @@ namespace UnbarWindows
             // authentication (the stored credentials are kept, only
             // the requirement is lifted). Always sent explicitly.
             [DataMember(Name = "auth")] public bool Auth { get; set; }
+            // Mode: "proxy" | "vpn" (1.0.6). In VPN mode the
+            // user SOCKS/HTTP proxies and LAN stay off; instead
+            // the core starts an internal SOCKS bridge on an
+            // ephemeral loopback port, authenticated with the
+            // fresh per-session VpnSocksUser/VpnSocksPass, and
+            // pins its physical sockets to
+            // PhysicalInterfaceIndex (from the VPN service
+            // prepare step) so resolver/direct traffic cannot
+            // loop into Wintun. GeoBypass / BypassList /
+            // bandwidth caps apply identically in both modes.
+            [DataMember(Name = "mode")] public string Mode { get; set; }
+            [DataMember(Name = "vpnSocksUser")] public string VpnSocksUser { get; set; }
+            [DataMember(Name = "vpnSocksPass")] public string VpnSocksPass { get; set; }
+            [DataMember(Name = "physicalInterfaceIndex")] public int PhysicalInterfaceIndex { get; set; }
+            [DataMember(Name = "geoBypass")] public bool GeoBypass { get; set; }
+            [DataMember(Name = "bypassList")] public string BypassList { get; set; }
+            [DataMember(Name = "bwDownKBps")] public int BwDownKBps { get; set; }
+            [DataMember(Name = "bwUpKBps")] public int BwUpKBps { get; set; }
         }
 
         // Thrown by the /v1/nettest and /v1/geo methods (only): it
@@ -341,12 +385,33 @@ namespace UnbarWindows
             }
         }
 
-        public async Task ConnectAsync(ConnectRequest request)
+        public async Task<ConnectResult> ConnectAsync(ConnectRequest request)
         {
             using (var content = new StringContent(WriteJson(request), Encoding.UTF8, "application/json"))
             using (HttpResponseMessage response = await _http.PostAsync("v1/connect", content).ConfigureAwait(false))
             {
-                if (!response.IsSuccessStatusCode) throw new InvalidOperationException(await ReadErrorAsync(response).ConfigureAwait(false));
+                string body = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
+                if (!response.IsSuccessStatusCode)
+                {
+                    string error = null;
+                    try
+                    {
+                        ApiError err = ReadJson<ApiError>(body);
+                        if (!string.IsNullOrWhiteSpace(err.Error)) error = err.Error;
+                    }
+                    catch (Exception) { }
+                    throw new InvalidOperationException(error ??
+                        "HTTP " + ((int)response.StatusCode).ToString(
+                            System.Globalization.CultureInfo.InvariantCulture));
+                }
+                ConnectResult result = null;
+                try { result = ReadJson<ConnectResult>(body); }
+                catch (Exception) { }
+                // An older core answered a bare {ok:true}; treat a
+                // missing/unparseable body as Proxy mode with no
+                // internal port. VPN callers validate the port
+                // and fail closed when it is absent.
+                return result ?? new ConnectResult { Ok = true, Mode = "proxy" };
             }
         }
 

@@ -147,6 +147,21 @@ namespace UnbarWindows
             return null;
         }
 
+        // The service contract's coreArch value for the core exe
+        // FindCoreExe actually selected (which may be an emulation
+        // fallback, e.g. the amd64 core on ARM64 Windows): the VPN
+        // service must match the core that is really running, not
+        // the machine's native architecture.
+        public static string ArchForExe(string coreExePath)
+        {
+            string name = string.IsNullOrEmpty(coreExePath)
+                ? string.Empty
+                : Path.GetFileName(coreExePath).ToLowerInvariant();
+            if (name.IndexOf("arm64", StringComparison.Ordinal) >= 0) return "arm64";
+            if (name.IndexOf("386", StringComparison.Ordinal) >= 0) return "386";
+            return "amd64";
+        }
+
         private static ushort NativeProcessorArchitecture()
         {
             try

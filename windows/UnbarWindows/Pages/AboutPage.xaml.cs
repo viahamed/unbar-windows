@@ -16,7 +16,7 @@ namespace UnbarWindows.Pages
     // (Website / Telegram channel / Source code list rows) →
     // donation card (same list-row header, collapsed by default,
     // USDT · BEP20 + TON addresses with round copy buttons) → the
-    // honest proxy-only note → the check-only update check. The
+    // honest VPN/Proxy note → the check-only update check. The
     // lockup artwork and BTB tile follow the theme like the preview
     // (dark lockup, BTB in a white tile, deeper hero blue). The
     // addresses are verbatim from Android's AboutScreen.

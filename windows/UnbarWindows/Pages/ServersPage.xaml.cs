@@ -319,20 +319,32 @@ namespace UnbarWindows.Pages
 
         // ---- Toolbar ----
 
-        // Add stays in its place and opens one window with both
-        // modes (Import config / Subscription, each with Paste; no
-        // QR in the add flow). Config parses inside the dialog and
-        // then runs the fingerprint confirm; Subscription fetches
-        // and stores inside the dialog.
+        // Add stays in its place and opens one window with three
+        // modes (Import config / Subscription / Manual server; no
+        // QR in the add flow). Config and Manual parse inside the
+        // dialog and then run the fingerprint confirm;
+        // Subscription fetches and stores inside the dialog.
         private void AddButton_Click(object sender, RoutedEventArgs e)
         {
             var dialog = new AddDialog { Owner = Window.GetWindow(this) };
             bool? result = dialog.ShowDialog();
-            if (result == true && dialog.ResultChoice == AddDialog.Choice.Config
-                && dialog.ParsedConfig != null)
+            if (result == true &&
+                (dialog.ResultChoice == AddDialog.Choice.Config ||
+                 dialog.ResultChoice == AddDialog.Choice.Manual) &&
+                dialog.ParsedConfig != null)
             {
-                var confirm = new ImportConfirmDialog(dialog.ParsedConfig) { Owner = Window.GetWindow(this) };
-                confirm.ShowDialog();
+                // Duplicate guard on normalized zone + canonical
+                // key for both import and manual adds.
+                if (ServerValidation.IsDuplicate(_state.Servers,
+                        dialog.ParsedConfig.Zone, dialog.ParsedConfig.Pubkey))
+                {
+                    Toast.Show(Strings.Get("edit_duplicate"));
+                }
+                else
+                {
+                    var confirm = new ImportConfirmDialog(dialog.ParsedConfig) { Owner = Window.GetWindow(this) };
+                    confirm.ShowDialog();
+                }
             }
             Refresh();
         }

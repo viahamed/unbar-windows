@@ -65,6 +65,8 @@ namespace UnbarWindows.Pages
         private int _scanTested;
         private bool _scanDone;
         private List<ScanRow> _lastScanRows = new List<ScanRow>();
+        // Saved-resolver lists show only the first 5, like Android;
+        // Copy all still copies the whole pool.
 
         // Autostart toggle bookkeeping: _updatingAutostart guards the
         // Checked/Unchecked handler while Refresh() sets the toggle
@@ -83,6 +85,10 @@ namespace UnbarWindows.Pages
         private bool _credsDirty;
         private bool _syncingCreds;
         private bool _syncingAuth;
+        // Refresh() sets toggle states from settings; without a
+        // guard the Checked/Unchecked handlers would re-save and
+        // toast "applies on the next connection" on every refresh.
+        private bool _syncingToggles;
         private bool _passwordRevealed;
         private bool _syncingPasswordReveal;
         private readonly DispatcherTimer _passwordRevealSafetyTimer =
@@ -196,6 +202,12 @@ namespace UnbarWindows.Pages
             System.Windows.Automation.AutomationProperties.SetName(
                 SettingsSearchBox, Strings.Get("settings_search_ph"));
             ProxySectionTitle.Text = Strings.Get("set_proxy");
+            VpnSectionTitle.Text = Strings.Get("set_vpn");
+            KillSwitchSwitch.Content = Strings.Get("f_kill_switch");
+            KillSwitchNoteText.Text = Strings.Get("f_kill_switch_note");
+            LanDirectSwitch.Content = Strings.Get("f_lan_direct");
+            LanDirectNoteText.Text = Strings.Get("f_lan_direct_note");
+            VpnSettingsNoteText.Text = Strings.Get("vpn_settings_note");
             SocksPortLabel.Text = Strings.Get("f_port");
             HttpPortLabel.Text = Strings.Get("f_hport");
             // The port grid is forced LTR so labels stay physically left of the
@@ -326,7 +338,21 @@ namespace UnbarWindows.Pages
             try { AuthSwitch.IsChecked = s.ProxyAuthEnabled; }
             finally { _syncingAuth = false; }
             UpdateAuthFields();
-            LanSwitch.IsChecked = s.Lan;
+            _syncingToggles = true;
+            try
+            {
+                LanSwitch.IsChecked = s.Lan;
+                KillSwitchSwitch.IsChecked = s.KillSwitchEnabled;
+                LanDirectSwitch.IsChecked = s.LanDirectEnabled;
+                BypassSwitch.IsChecked = s.BypassEnabled;
+            }
+            finally { _syncingToggles = false; }
+            // Proxy-only section hidden in VPN mode (the mode
+            // selector is always visible in the sidebar to switch
+            // back); the VPN section stays visible in both modes
+            // so it can be configured before switching.
+            ProxySection.Visibility = s.IsVpnMode
+                ? Visibility.Collapsed : Visibility.Visible;
             // Autostart shows the REAL state: whether the Windows
             // startup entry exists and points at this exe. If the
             // stored preference disagrees (entry removed outside
@@ -357,7 +383,6 @@ namespace UnbarWindows.Pages
             ScanUdpChip.IsEnabled = !_scanRunning;
             ScanUdpTcpChip.IsEnabled = !_scanRunning;
 
-            BypassSwitch.IsChecked = s.BypassEnabled;
             GeoVersionText.Text = string.IsNullOrWhiteSpace(s.GeoVersion) ? Strings.Get("geo_not_downloaded") : s.GeoVersion;
             GeoUpdatedText.Text = string.IsNullOrWhiteSpace(s.GeoUpdated) ? "—" : s.GeoUpdated;
             if (!BypassBox.IsKeyboardFocusWithin) BypassBox.Text = s.BypassList ?? string.Empty;
@@ -412,6 +437,9 @@ namespace UnbarWindows.Pages
                 new SettingsSection { Card = ProxySection, Keywords =
                     "local proxy socks http port username password credentials authentication lan network " +
                     "پراکسی پروکسی محلی پورت نام کاربری رمز عبور احراز هویت شبکه محلی" },
+                new SettingsSection { Card = VpnSection, Keywords =
+                    "vpn kill switch lan direct local network service " +
+                    "کیث سوییچ شبکه محلی مستقیم سرویس" },
                 new SettingsSection { Card = GeneralSection, Keywords =
                     "general autostart startup sign in windows run " +
                     "عمومی اجرای خودکار ورود ویندوز شروع" },
@@ -471,6 +499,11 @@ namespace UnbarWindows.Pages
                         }
                     }
                 }
+                // The local-proxy section stays hidden in VPN
+                // mode even when a search would match it.
+                if (section.Card == ProxySection && _state != null &&
+                    _state.Settings != null && _state.Settings.IsVpnMode)
+                    show = false;
                 section.Card.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
                 // Highlight a match with the soft focus shadow in
                 // place of the card shadow (no layout change);
@@ -847,7 +880,7 @@ namespace UnbarWindows.Pages
 
         private void LanSwitch_Changed(object sender, RoutedEventArgs e)
         {
-            if (_state == null) return;
+            if (_state == null || _syncingToggles) return;
             _state.Settings.Lan = LanSwitch.IsChecked == true;
             _state.SaveSettings();
             _state.OnLog(_state.Settings.Lan
@@ -1392,12 +1425,12 @@ namespace UnbarWindows.Pages
             SavedResolversPanel.Children.Clear();
             List<ScanRow> rows = RowsForCurrentList();
             SavedEmptyText.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-            foreach (ScanRow row in rows)
-            {
-                SavedResolversPanel.Children.Add(BuildResolverRow(row));
-            }
+            int shown = Math.Min(24, rows.Count);
+            for (int i = 0; i < shown; i++)
+                SavedResolversPanel.Children.Add(BuildResolverRow(rows[i]));
             if (_currentSub == "paths") RefreshPathsView();
         }
+
 
         private List<ScanRow> RowsForCurrentList()
         {
@@ -1573,16 +1606,50 @@ namespace UnbarWindows.Pages
             PathsListPanel.Children.Clear();
             List<ScanRow> rows = RowsForCurrentList();
             PathsEmptyText.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-            foreach (ScanRow row in rows) PathsListPanel.Children.Add(BuildResolverRow(row));
+            int shown = Math.Min(24, rows.Count);
+            for (int i = 0; i < shown; i++) PathsListPanel.Children.Add(BuildResolverRow(rows[i]));
         }
 
         // ---- (5) Routing & bandwidth ----
 
+        // VPN section: only Kill switch + Local network direct.
+        // Both apply at the next VPN connection (the service is
+        // started with them); while connected that is said
+        // honestly with a toast instead of pretending they apply
+        // live.
+        private void KillSwitchSwitch_Changed(object sender, RoutedEventArgs e)
+        {
+            if (_state == null || _syncingToggles) return;
+            _state.Settings.KillSwitch = KillSwitchSwitch.IsChecked == true;
+            _state.SaveSettings();
+            _state.OnLog(_state.Settings.KillSwitchEnabled
+                ? "Kill switch turned on. It applies on the next VPN connection."
+                : "WARN: kill switch turned off; a VPN failure will not hold traffic blocked. It applies on the next VPN connection.");
+            if (_connection != null && _connection.IsConnected)
+                Toast.Show(Strings.Get("vpn_next_connect"));
+        }
+
+        private void LanDirectSwitch_Changed(object sender, RoutedEventArgs e)
+        {
+            if (_state == null || _syncingToggles) return;
+            _state.Settings.LanDirect = LanDirectSwitch.IsChecked == true;
+            _state.SaveSettings();
+            _state.OnLog(_state.Settings.LanDirectEnabled
+                ? "Local network direct turned on. It applies on the next VPN connection."
+                : "Local network direct turned off. It applies on the next VPN connection.");
+            if (_connection != null && _connection.IsConnected)
+                Toast.Show(Strings.Get("vpn_next_connect"));
+        }
+
         private void BypassSwitch_Changed(object sender, RoutedEventArgs e)
         {
-            if (_state == null) return;
+            if (_state == null || _syncingToggles) return;
+            bool previous = _state.Settings.BypassEnabled;
             _state.Settings.BypassEnabled = BypassSwitch.IsChecked == true;
             _state.SaveSettings();
+            if (_connection != null && _connection.IsConnected &&
+                previous != _state.Settings.BypassEnabled)
+                Toast.Show(Strings.Get("routing_next_connect"));
         }
 
         private async void GeoUpdateButton_Click(object sender, RoutedEventArgs e)
@@ -1598,10 +1665,38 @@ namespace UnbarWindows.Pages
             });
         }
 
+        private void BypassBox_TextChanged(object sender, TextChangedEventArgs e)
+        {
+            InlineError.Clear(BypassErrorText);
+        }
+
         private void BypassBox_LostFocus(object sender, RoutedEventArgs e)
         {
-            _state.Settings.BypassList = BypassBox.Text ?? string.Empty;
+            if (_state == null) return;
+            string normalized;
+            int count;
+            string errorKey;
+            if (!RoutingSettingsValidator.TryNormalizeBypassList(
+                    BypassBox.Text, out normalized, out count, out errorKey))
+            {
+                // Invalid entries are never saved, echoed or
+                // logged; the text stays for correction and the
+                // saved list keeps applying until it is valid.
+                InlineError.Show(BypassErrorText, Strings.Get("bypass_invalid"));
+                return;
+            }
+            InlineError.Clear(BypassErrorText);
+            string previous = _state.Settings.BypassList ?? string.Empty;
+            _state.Settings.BypassList = normalized;
             _state.SaveSettings();
+            if (!string.Equals(previous, normalized, StringComparison.Ordinal))
+            {
+                BypassBox.Text = normalized;
+                if (_connection != null && _connection.IsConnected)
+                    Toast.Show(Strings.Get("routing_next_connect"));
+                else
+                    Toast.ShowKey("toast_saved");
+            }
         }
 
         private void BandwidthBox_TextChanged(object sender, TextChangedEventArgs e)
@@ -1616,7 +1711,8 @@ namespace UnbarWindows.Pages
             bool down = box == BwDownBox;
             int previous = down ? _state.Settings.BwDown : _state.Settings.BwUp;
             int v;
-            if (!int.TryParse(box.Text, out v) || v < 0)
+            if (!int.TryParse(box.Text, out v) ||
+                !RoutingSettingsValidator.IsValidBandwidth(v))
             {
                 box.Text = previous
                     .ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -1626,7 +1722,13 @@ namespace UnbarWindows.Pages
             InlineError.Clear(BwErrorText);
             if (down) _state.Settings.BwDown = v; else _state.Settings.BwUp = v;
             _state.SaveSettings();
-            if (v != previous) Toast.ShowKey("toast_saved");
+            if (v != previous)
+            {
+                if (_connection != null && _connection.IsConnected)
+                    Toast.Show(Strings.Get("routing_next_connect"));
+                else
+                    Toast.ShowKey("toast_saved");
+            }
         }
 
         // ---- (6) Appearance & system ----

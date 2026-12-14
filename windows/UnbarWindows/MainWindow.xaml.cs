@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Drawing;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
@@ -14,8 +13,9 @@ using UnbarWindows.Pages;
 
 namespace UnbarWindows
 {
-    // Application shell: a 208px sidebar (Home / Servers / Settings /
-    // Guide / About, per the preview Space) + a ContentControl that hosts
+    // Application shell: a 280px sidebar (logo, Android-style
+    // connection-mode selector, Home / Servers / Settings / Guide /
+    // About) + a ContentControl that hosts
     // one page at a time. The shell owns the tray icon, close-to-tray,
     // and the core lifecycle (via AppState.Connection); the pages own
     // their own content and talk to AppState / ConnectionService.
@@ -94,8 +94,35 @@ namespace UnbarWindows
                 UpdateTrayIcon();
             });
             AppState.Current.Connection.StatusUpdated += (s, status) => OnTrayStatus(status);
-            AppState.Current.Connection.DisplayStatusChanged += (s, args) => UpdateTrayIcon();
-            AppState.Current.Connection.ConnectionChanged += (s, args) => UpdateTrayIcon();
+            AppState.Current.Connection.DisplayStatusChanged += (s, args) =>
+            {
+                UpdateTrayIcon();
+                PaintModeSelector();
+            };
+            AppState.Current.Connection.ConnectionChanged += (s, args) =>
+            {
+                UpdateTrayIcon();
+                PaintModeSelector();
+            };
+            AppState.Current.Connection.VpnStateChanged += (s, args) =>
+                Dispatcher.Invoke(() =>
+                {
+                    PaintModeSelector();
+                    UpdateTrayIcon();
+                });
+            AppState.Current.Connection.UserMessageKey += (s, key) =>
+                Dispatcher.Invoke(() => ShowToast(Strings.Get(key)));
+            AppState.Current.Connection.SystemProxyPreferenceChanged += (s, value) =>
+                Dispatcher.Invoke(() =>
+                {
+                    if (AppState.Current.Settings.SystemProxy != value)
+                    {
+                        AppState.Current.Settings.SystemProxy = value;
+                        AppState.Current.SaveSettings();
+                    }
+                });
+            AppState.Current.Connection.SystemProxyPreference =
+                AppState.Current.Settings.SystemProxy;
             UpdateTrayIcon();
             ThemeManager.ThemeChanged += (s, args) => Dispatcher.Invoke(() =>
             {
@@ -113,9 +140,15 @@ namespace UnbarWindows
             AppState.Current.OnLog("App started: Unbar for Windows " + UpdateChecker.CurrentVersion +
                 " on " + Environment.OSVersion.VersionString +
                 (Environment.Is64BitProcess ? " (64-bit)" : " (32-bit)") +
-                " — proxy-only (SOCKS + HTTP).");
+                ", connection mode: " +
+                ConnectionModes.ToWire(AppState.Current.Settings.EffectiveConnectionMode) + ".");
+            PaintModeSelector();
             ShowPage("home");
             _ = EnsureCoreInBackgroundAsync();
+            // Discover a kill-switch hold left by a previous run
+            // (crash, service restart) so the blocked state and
+            // its release/retry path show immediately.
+            _ = AppState.Current.Connection.RefreshVpnServiceStateAsync();
         }
 
         private async Task EnsureCoreInBackgroundAsync()
@@ -144,6 +177,18 @@ namespace UnbarWindows
             SetNavLabel(NavSettings, NavSettingsLabel, Strings.Get("nav_settings"));
             SetNavLabel(NavHelp, NavHelpLabel, Strings.Get("nav_help"));
             SetNavLabel(NavAbout, NavAboutLabel, Strings.Get("nav_about"));
+            ConnectionModeLabel.Text = Strings.Get("connection_mode");
+            ModeVpnButton.Content = Strings.Get("mode_vpn");
+            ModeProxyButton.Content = Strings.Get("mode_proxy");
+            AutomationProperties.SetName(ModeVpnButton,
+                Strings.Get("connection_mode") + ": " + Strings.Get("mode_vpn"));
+            AutomationProperties.SetName(ModeProxyButton,
+                Strings.Get("connection_mode") + ": " + Strings.Get("mode_proxy"));
+            HoldTitleText.Text = Strings.Get("vpn_hold_title");
+            HoldBodyText.Text = Strings.Get("vpn_hold_body");
+            HoldRetryButton.Content = Strings.Get("vpn_retry");
+            HoldReleaseButton.Content = Strings.Get("vpn_release");
+            PaintModeSelector();
             if (_trayShowItem != null) _trayShowItem.Text = Strings.Get("tray_show");
             if (_trayConnectItem != null) _trayConnectItem.Text = Strings.Get("tray_connect");
             if (_trayDisconnectItem != null) _trayDisconnectItem.Text = Strings.Get("tray_disconnect");
@@ -170,6 +215,108 @@ namespace UnbarWindows
             if (_trayMenu == null) return;
             _trayMenu.BackColor = System.Drawing.Color.FromArgb(ThemeManager.Surface.A, ThemeManager.Surface.R, ThemeManager.Surface.G, ThemeManager.Surface.B);
             _trayMenu.ForeColor = System.Drawing.Color.FromArgb(ThemeManager.Text.A, ThemeManager.Text.R, ThemeManager.Text.G, ThemeManager.Text.B);
+        }
+
+        // ---- Connection-mode selector + kill-switch hold panel ----
+
+        // Paints the Android classic selector from the saved mode:
+        // selected VPN solid blue / selected Proxy solid orange,
+        // white text; unselected transparent with muted text.
+        // Disabled while connecting/switching. The hold panel is
+        // visible on every screen while the kill switch is
+        // holding traffic blocked, with explicit retry/release —
+        // the hold is never released silently.
+        private void PaintModeSelector()
+        {
+            if (ModeVpnButton == null) return;
+            var state = AppState.Current;
+            ConnectionMode mode = state != null && state.Settings != null
+                ? state.Settings.EffectiveConnectionMode
+                : ConnectionMode.Proxy;
+            var connection = state != null ? state.Connection : null;
+            bool busy = connection != null && connection.IsBusy;
+            PaintModeSegment(ModeVpnButton, mode == ConnectionMode.Vpn, "BrandBlue");
+            PaintModeSegment(ModeProxyButton, mode == ConnectionMode.Proxy, "BrandOrange");
+            ModeVpnButton.IsEnabled = !busy;
+            ModeProxyButton.IsEnabled = !busy;
+            bool holding = connection != null && connection.KillSwitchHolding;
+            HoldPanel.Visibility = holding ? Visibility.Visible : Visibility.Collapsed;
+            HoldRetryButton.IsEnabled = !busy;
+            HoldReleaseButton.IsEnabled = !busy;
+            bool unavailable = mode == ConnectionMode.Vpn && connection != null &&
+                connection.VpnServiceAvailable == false && !holding;
+            ModeNoteText.Text = unavailable ? Strings.Get("vpn_unavailable") : string.Empty;
+            ModeNoteText.Visibility = unavailable ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private void PaintModeSegment(Button button, bool selected, string brushKey)
+        {
+            button.Background = selected
+                ? (Brush)FindResource(brushKey)
+                : Brushes.Transparent;
+            button.Foreground = selected
+                ? Brushes.White
+                : (Brush)FindResource("MutedBrush");
+        }
+
+        private async void ModeButton_Click(object sender, RoutedEventArgs e)
+        {
+            var button = sender as Button;
+            if (button == null) return;
+            ConnectionMode target = ConnectionModes.Parse(button.Tag as string);
+            var state = AppState.Current;
+            if (state == null || state.Settings == null) return;
+            if (target == state.Settings.EffectiveConnectionMode &&
+                !state.Connection.IsConnected)
+            {
+                PaintModeSelector();
+                return;
+            }
+            // Saved immediately, disconnected or connected. A
+            // connected switch stops the current mode and starts
+            // the other on the same server inside
+            // SwitchModeAsync; failure stays disconnected/blocked
+            // with the saved mode showing in the selector.
+            state.Settings.ConnectionMode = ConnectionModes.ToWire(target);
+            state.SaveSettings();
+            PaintModeSelector();
+            bool ok = await state.Connection.SwitchModeAsync(
+                state.SelectedServer, state.Settings, target).ConfigureAwait(true);
+            PaintModeSelector();
+            UpdateTrayIcon();
+            if (!ok && !string.IsNullOrEmpty(state.Connection.LastErrorKey))
+                ShowToast(Strings.Get(state.Connection.LastErrorKey));
+        }
+
+        private async void HoldRetryButton_Click(object sender, RoutedEventArgs e)
+        {
+            var state = AppState.Current;
+            if (state == null || state.Settings == null) return;
+            var server = state.SelectedServer;
+            if (server == null)
+            {
+                ShowToast(Strings.Get("no_server"));
+                return;
+            }
+            bool ok = await state.Connection.ConnectAsync(server, state.Settings)
+                .ConfigureAwait(true);
+            PaintModeSelector();
+            UpdateTrayIcon();
+            if (!ok && !string.IsNullOrEmpty(state.Connection.LastErrorKey))
+                ShowToast(Strings.Get(state.Connection.LastErrorKey));
+            else if (ok && state.Connection.KillSwitchHolding)
+                ShowToast(Strings.Get("vpn_release_failed"));
+        }
+
+        private async void HoldReleaseButton_Click(object sender, RoutedEventArgs e)
+        {
+            var state = AppState.Current;
+            if (state == null) return;
+            bool released = await state.Connection.ReleaseHoldAsync()
+                .ConfigureAwait(true);
+            PaintModeSelector();
+            UpdateTrayIcon();
+            ShowToast(Strings.Get(released ? "vpn_released" : "vpn_release_failed"));
         }
 
         // ---- Navigation ----
@@ -298,9 +445,15 @@ namespace UnbarWindows
             // Show a clear error (never silently stay disconnected).
             // The dialog's own labels are localized; the reason text
             // comes from the core and stays as-is (English).
+            bool holding = AppState.Current != null &&
+                AppState.Current.Connection != null &&
+                AppState.Current.Connection.KillSwitchHolding;
             MessageBox.Show(
-                Strings.F("core_died_body", "reason", reason),
+                holding
+                    ? Strings.Get("vpn_core_died_hold")
+                    : Strings.F("core_died_body", "reason", reason),
                 Strings.Get("core_died_title"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            PaintModeSelector();
             ShowPage(_currentPage);
         }
 
@@ -335,7 +488,7 @@ namespace UnbarWindows
             _trayIconIsColour = false;
             _trayIcon = new Forms.NotifyIcon
             {
-                // Grey until the tunnel is established (Proxy ready);
+                // Grey until the tunnel is established (Proxy ready / Protected);
                 // coloured only while connected. Startup is always
                 // disconnected, so the first icon shown is grey.
                 Icon = _trayIconGrey,
@@ -373,7 +526,8 @@ namespace UnbarWindows
         }
 
         // Tray state: coloured only while connected and established
-        // (Proxy ready); grey in every other state (disconnected,
+        // (Proxy ready in Proxy mode, Protected in VPN mode); grey
+        // in every other state (disconnected,
         // connecting, authenticating, not answering, blocked,
         // reconnecting, core dead). The window/taskbar icon and the
         // installer icon stay coloured; only the tray icon changes.
@@ -447,7 +601,7 @@ namespace UnbarWindows
             {
                 // Tray icon must never block startup.
             }
-            return SystemIcons.Application;
+            return System.Drawing.SystemIcons.Application;
         }
 
         private async Task TrayConnectAsync()
@@ -457,7 +611,11 @@ namespace UnbarWindows
             if (server == null) return;
             Show();
             Activate();
-            await state.Connection.ConnectAsync(server, state.Settings).ConfigureAwait(false);
+            bool ok = await state.Connection.ConnectAsync(server, state.Settings)
+                .ConfigureAwait(true);
+            PaintModeSelector();
+            if (!ok && !string.IsNullOrEmpty(state.Connection.LastErrorKey))
+                ShowToast(Strings.Get(state.Connection.LastErrorKey));
         }
 
         // Closing the window goes to the tray and the proxy stays on
@@ -467,7 +625,7 @@ namespace UnbarWindows
             if (_exiting) return;
             e.Cancel = true;
             Hide();
-            AppState.Current.OnLog("Window hidden to the tray (proxy stays on). Exit from the tray menu.");
+            AppState.Current.OnLog("Window hidden to the tray (connection stays on). Exit from the tray menu.");
         }
 
         private async Task ExitAppAsync()
@@ -486,9 +644,9 @@ namespace UnbarWindows
             Dispatcher.Invoke(() =>
             {
                 if (_trayIcon != null) { _trayIcon.Visible = false; _trayIcon.Dispose(); }
-                if (_trayIconColour != null && !object.ReferenceEquals(_trayIconColour, SystemIcons.Application))
+                if (_trayIconColour != null && !object.ReferenceEquals(_trayIconColour, System.Drawing.SystemIcons.Application))
                     _trayIconColour.Dispose();
-                if (_trayIconGrey != null && !object.ReferenceEquals(_trayIconGrey, SystemIcons.Application) &&
+                if (_trayIconGrey != null && !object.ReferenceEquals(_trayIconGrey, System.Drawing.SystemIcons.Application) &&
                     !object.ReferenceEquals(_trayIconGrey, _trayIconColour))
                     _trayIconGrey.Dispose();
                 Application.Current.Shutdown();

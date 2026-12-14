@@ -9,9 +9,39 @@ on:
 permissions:
   contents: read
 
+# Prerelease tags (for example v1.0.6-beta1) create or update a
+# DRAFT prerelease with distinctly named test assets. This workflow
+# never publishes a final release.
+env:
+  UNBAR_VERSION: '1.0.6'
+  # go-legacy-win7: amd64/386 cores and VPN services must start on
+  # Windows 7 SP1 / 8.1, which stock Go >= 1.21 no longer supports.
+  LEGACY_GO_VERSION: '1.27.4-1'
+  LEGACY_GO_URL: 'https://github.com/thongtech/go-legacy-win7/releases/download/v1.27.4-1/go-legacy-win7-1.27.4-1.windows_amd64.zip'
+  LEGACY_GO_SHA256: 'f8718d445d4a65590027cca434f164d665a04ee2dde96d7a3dc0abad840b6c2d'
+  # hev-socks5-tunnel is built from the pinned official source
+  # tarball (tag 2.21.0, commit 74a76b9eca60f34b72f333f8664d353a0c9adf20;
+  # the tarball contains the pinned submodules). Official Windows
+  # zips exist for 2.21.0 but are unsigned, so CI builds from source
+  # with MSVC + Clang + GNU make exactly like upstream CI instead of
+  # shipping a downloaded executable. See third_party/NOTICES.md.
+  HEV_VERSION: '2.21.0'
+  HEV_COMMIT: '74a76b9eca60f34b72f333f8664d353a0c9adf20'
+  HEV_SOURCE_URL: 'https://github.com/heiher/hev-socks5-tunnel/releases/download/2.21.0/hev-socks5-tunnel-2.21.0.tar.xz'
+  HEV_SOURCE_SHA256: 'c44024187f71ddcda046e719aae4176db53838601c0b76e92457046ef56c59fc'
+  # Wintun: only the official signed DLLs from wintun.net are used,
+  # unmodified. The SHA-256 below is the digest published on
+  # https://www.wintun.net/ for 0.14.1; each DLL's Authenticode
+  # signature (WireGuard LLC) is also verified before packaging.
+  WINTUN_VERSION: '0.14.1'
+  WINTUN_URL: 'https://www.wintun.net/builds/wintun-0.14.1.zip'
+  WINTUN_SHA256: '07c256185d6ee3652e09fa55c0b673e2624b565e02c4b9091c79ca7d2f24ef51'
+
 jobs:
   build:
     runs-on: windows-latest
+    permissions:
+      contents: write
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -22,32 +52,72 @@ jobs:
       - name: Build WPF UI (.NET Framework 4.8)
         run: msbuild windows/UnbarWindows/UnbarWindows.csproj /p:Configuration=Release /p:Platform=AnyCPU /m /nologo
 
-      # The core MUST be built with go-legacy-win7, not stock Go: stock
-      # Go >= 1.21 stamps executables for Windows 10+, so the sidecar
-      # would not start on Windows 7 / 8 / 8.1 at all. Pinned release
-      # v1.27.4-1, checksum-verified against the published digest.
-      - name: Cache go-legacy-win7 toolchain
+      # Every downloaded archive is cached under a key that includes
+      # its pinned SHA-256, and the hash is verified again on every
+      # run after a cache restore, before anything is extracted.
+      - name: Cache go-legacy-win7 archive
         id: cache-legacy-go
         uses: actions/cache@v4
         with:
-          path: ${{ runner.temp }}/go-legacy-win7
-          key: go-legacy-win7-1.27.4-1-windows_amd64-f8718d445d4a6559
+          path: ${{ runner.temp }}/downloads/go-legacy-win7.zip
+          key: go-legacy-win7-1.27.4-1-${{ env.LEGACY_GO_SHA256 }}
 
-      - name: Download go-legacy-win7 1.27.4-1
-        if: steps.cache-legacy-go.outputs.cache-hit != 'true'
+      - name: Cache hev-socks5-tunnel source archive
+        id: cache-hev
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/downloads/hev-socks5-tunnel-2.21.0.tar.xz
+          key: hev-socks5-tunnel-2.21.0-source-${{ env.HEV_SOURCE_SHA256 }}
+
+      - name: Cache Wintun archive
+        id: cache-wintun
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/downloads/wintun-0.14.1.zip
+          key: wintun-0.14.1-${{ env.WINTUN_SHA256 }}
+
+      - name: Download pinned archives (cache misses only)
+        shell: pwsh
+        env:
+          LEGACY_GO_HIT: ${{ steps.cache-legacy-go.outputs.cache-hit }}
+          HEV_HIT: ${{ steps.cache-hev.outputs.cache-hit }}
+          WINTUN_HIT: ${{ steps.cache-wintun.outputs.cache-hit }}
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'downloads'
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          if ($env:LEGACY_GO_HIT -ne 'true') {
+            Invoke-WebRequest -Uri $env:LEGACY_GO_URL -OutFile (Join-Path $dir 'go-legacy-win7.zip')
+          }
+          if ($env:HEV_HIT -ne 'true') {
+            Invoke-WebRequest -Uri $env:HEV_SOURCE_URL -OutFile (Join-Path $dir 'hev-socks5-tunnel-2.21.0.tar.xz')
+          }
+          if ($env:WINTUN_HIT -ne 'true') {
+            Invoke-WebRequest -Uri $env:WINTUN_URL -OutFile (Join-Path $dir 'wintun-0.14.1.zip')
+          }
+
+      - name: Verify pinned archive hashes (every run)
         shell: pwsh
         run: |
-          $url = 'https://github.com/thongtech/go-legacy-win7/releases/download/v1.27.4-1/go-legacy-win7-1.27.4-1.windows_amd64.zip'
-          $expected = 'f8718d445d4a65590027cca434f164d665a04ee2dde96d7a3dc0abad840b6c2d'
-          $zip = Join-Path $env:RUNNER_TEMP 'go-legacy-win7.zip'
-          Invoke-WebRequest -Uri $url -OutFile $zip
-          $actual = (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLowerInvariant()
-          if ($actual -ne $expected) {
-            throw "go-legacy-win7 checksum mismatch: $actual"
+          $dir = Join-Path $env:RUNNER_TEMP 'downloads'
+          $checks = @(
+            @('go-legacy-win7.zip', $env:LEGACY_GO_SHA256),
+            @('hev-socks5-tunnel-2.21.0.tar.xz', $env:HEV_SOURCE_SHA256),
+            @('wintun-0.14.1.zip', $env:WINTUN_SHA256)
+          )
+          foreach ($check in $checks) {
+            $path = Join-Path $dir $check[0]
+            if (-not (Test-Path $path)) { throw "Missing download: $path" }
+            $actual = (Get-FileHash -Algorithm SHA256 $path).Hash.ToLowerInvariant()
+            if ($actual -ne $check[1]) {
+              throw "SHA-256 mismatch for $($check[0]): $actual (expected $($check[1]))"
+            }
+            Write-Host "OK $($check[0]) $actual"
           }
-          Expand-Archive -Path $zip -DestinationPath $env:RUNNER_TEMP -Force
+          Expand-Archive -Path (Join-Path $dir 'go-legacy-win7.zip') -DestinationPath $env:RUNNER_TEMP -Force
 
-      - name: Build Go sidecar (amd64)
+      # Core + VPN service, amd64 and 386, with go-legacy-win7 so
+      # they start on Windows 7 SP1 / 8.1.
+      - name: Build Go core and VPN service (amd64, legacy-win7)
         working-directory: core
         shell: pwsh
         env:
@@ -58,28 +128,10 @@ jobs:
           & $go version
           & $go build -trimpath -o unbar-core.exe ./cmd/unbar-core
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-      # ARM64 only exists on Windows 10/11, so the ARM64 core is built
-      # with stock Go (pinned by core/go.mod); go-legacy-win7 is only
-      # needed for the amd64/386 cores that must start on Windows 7.
-      - name: Setup stock Go (ARM64 core)
-        uses: actions/setup-go@v5
-        with:
-          go-version-file: core/go.mod
-          cache-dependency-path: core/go.sum
-
-      - name: Build Go sidecar (arm64)
-        working-directory: core
-        shell: pwsh
-        env:
-          GOOS: windows
-          GOARCH: arm64
-        run: |
-          go version
-          go build -trimpath -o unbar-core-arm64.exe ./cmd/unbar-core
+          & $go build -trimpath -o unbar-vpn-service.exe ./cmd/unbar-vpn-service
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Build Go sidecar (386)
+      - name: Build Go core and VPN service (386, legacy-win7)
         working-directory: core
         shell: pwsh
         env:
@@ -89,8 +141,162 @@ jobs:
           $go = Join-Path $env:RUNNER_TEMP 'go-legacy-win7\bin\go.exe'
           & $go build -trimpath -o unbar-core-386.exe ./cmd/unbar-core
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $go build -trimpath -o unbar-vpn-service-386.exe ./cmd/unbar-vpn-service
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Package
+      # ARM64 only exists on Windows 10/11, so the ARM64 core and
+      # service are built with stock Go (pinned by core/go.mod).
+      - name: Setup stock Go (ARM64 core and service)
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: core/go.mod
+          cache-dependency-path: core/go.sum
+
+      - name: Build Go core and VPN service (arm64, stock Go)
+        working-directory: core
+        shell: pwsh
+        env:
+          GOOS: windows
+          GOARCH: arm64
+        run: |
+          go version
+          go build -trimpath -o unbar-core-arm64.exe ./cmd/unbar-core
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          go build -trimpath -o unbar-vpn-service-arm64.exe ./cmd/unbar-vpn-service
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      # hev-socks5-tunnel from pinned source, MSVC + Clang + GNU
+      # make, mirroring upstream CI (windows-msvc-x64/x86/arm64).
+      # ARCH must match the vcvarsall environment: x64, x86 and
+      # amd64_arm64 (cross) respectively. The Makefile needs a
+      # POSIX sh.exe (Git for Windows) and clang/llvm-ar from the
+      # Visual Studio LLVM component.
+      - name: Install GNU make
+        shell: pwsh
+        run: choco install make -y --no-progress
+
+      - name: Extract hev-socks5-tunnel source
+        shell: pwsh
+        run: |
+          $srcRoot = Join-Path $env:RUNNER_TEMP 'hev-src'
+          New-Item -ItemType Directory -Force $srcRoot | Out-Null
+          $tar = Join-Path $env:SystemRoot 'System32\tar.exe'
+          & $tar -xJf (Join-Path $env:RUNNER_TEMP 'downloads\hev-socks5-tunnel-2.21.0.tar.xz') -C $srcRoot
+          if ($LASTEXITCODE -ne 0) { throw "tar extraction failed: $LASTEXITCODE" }
+          $src = Join-Path $srcRoot 'hev-socks5-tunnel-2.21.0'
+          $rev = (Get-Content (Join-Path $src '.rev-id') -Raw).Trim()
+          if (-not $env:HEV_COMMIT.StartsWith($rev)) {
+            throw "hev source rev-id '$rev' does not match pinned commit $env:HEV_COMMIT"
+          }
+          Write-Host "hev source $env:HEV_VERSION at $rev"
+          "HEV_SRC=$src" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Build hev-socks5-tunnel (x64, x86, arm64)
+        shell: pwsh
+        run: |
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          if (-not (Test-Path $vswhere)) { throw "vswhere not found at $vswhere" }
+          $vs = (& $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | Select-Object -First 1)
+          if (-not $vs) { throw 'No Visual Studio with VC tools found' }
+          $vcvars = Join-Path $vs 'VC\Auxiliary\Build\vcvarsall.bat'
+          $llvmBin = $null
+          foreach ($candidate in @(
+            (Join-Path $vs 'VC\Tools\Llvm\x64\bin'),
+            (Join-Path $env:ProgramFiles 'LLVM\bin')
+          )) {
+            if ((Test-Path (Join-Path $candidate 'clang.exe')) -and
+                (Test-Path (Join-Path $candidate 'llvm-ar.exe'))) {
+              $llvmBin = $candidate
+              break
+            }
+          }
+          if (-not $llvmBin) {
+            throw 'clang.exe/llvm-ar.exe not found (Visual Studio LLVM component required)'
+          }
+          $gitUsrBin = 'C:\Program Files\Git\usr\bin'
+          if (-not (Test-Path (Join-Path $gitUsrBin 'sh.exe'))) {
+            throw "POSIX sh.exe not found in $gitUsrBin (Git for Windows required)"
+          }
+          # dist layout arch -> (vcvarsall arg, make ARCH, PE machine)
+          $builds = @(
+            @('amd64', 'x64',         'x64',   0x8664),
+            @('386',   'x86',         'x86',   0x014c),
+            @('arm64', 'amd64_arm64', 'arm64', 0xaa64)
+          )
+          foreach ($build in $builds) {
+            $distArch, $vcArch, $makeArch, $machine = $build
+            # Fresh source copy per architecture: no reliance on
+            # "make clean" removing another architecture's objects.
+            $buildDir = Join-Path $env:RUNNER_TEMP "hev-build-$distArch"
+            if (Test-Path $buildDir) { Remove-Item $buildDir -Recurse -Force }
+            Copy-Item $env:HEV_SRC $buildDir -Recurse
+            # A generated .bat avoids PowerShell-to-cmd quoting
+            # mangling of the vcvarsall/PATH/make command line.
+            $bat = Join-Path $env:RUNNER_TEMP "hev-build-$distArch.bat"
+            @(
+              '@echo off',
+              "call `"$vcvars`" $vcArch >nul",
+              'if errorlevel 1 exit /b %ERRORLEVEL%',
+              "set `"PATH=$llvmBin;$gitUsrBin;%PATH%`"",
+              "cd /d `"$buildDir`"",
+              'if errorlevel 1 exit /b %ERRORLEVEL%',
+              "make -j4 ARCH=$makeArch",
+              'exit /b %ERRORLEVEL%'
+            ) | Set-Content -Path $bat -Encoding ascii
+            Write-Host "Building hev for $distArch (vcvarsall $vcArch, ARCH=$makeArch)"
+            & $env:ComSpec /c $bat
+            if ($LASTEXITCODE -ne 0) { throw "hev build failed for $distArch (exit $LASTEXITCODE)" }
+            $exe = Join-Path $buildDir 'bin\hev-socks5-tunnel.exe'
+            if (-not (Test-Path $exe)) { throw "hev executable missing after $distArch build" }
+            $bytes = [System.IO.File]::ReadAllBytes($exe)
+            $peOffset = [System.BitConverter]::ToInt32($bytes, 0x3c)
+            $actualMachine = [System.BitConverter]::ToUInt16($bytes, $peOffset + 4)
+            if ($actualMachine -ne $machine) {
+              throw ("hev PE machine mismatch for {0}: 0x{1:x4} (expected 0x{2:x4})" -f $distArch, $actualMachine, $machine)
+            }
+            $destDir = Join-Path $PWD "dist\vpn\$distArch"
+            New-Item -ItemType Directory -Force $destDir | Out-Null
+            Copy-Item $exe (Join-Path $destDir 'hev-socks5-tunnel.exe')
+          }
+
+      # Wintun: extract the official signed DLLs unmodified, verify
+      # Authenticode signer and PE machine for each architecture.
+      - name: Extract and verify Wintun DLLs
+        shell: pwsh
+        run: |
+          $wintunRoot = Join-Path $env:RUNNER_TEMP 'wintun'
+          Expand-Archive -Path (Join-Path $env:RUNNER_TEMP 'downloads\wintun-0.14.1.zip') -DestinationPath $wintunRoot -Force
+          # dist layout arch -> (zip arch folder, PE machine)
+          $dlls = @(
+            @('amd64', 'amd64', 0x8664),
+            @('386',   'x86',   0x014c),
+            @('arm64', 'arm64', 0xaa64)
+          )
+          foreach ($entry in $dlls) {
+            $distArch, $zipArch, $machine = $entry
+            $dll = Join-Path $wintunRoot "wintun\bin\$zipArch\wintun.dll"
+            if (-not (Test-Path $dll)) { throw "Wintun DLL missing: $dll" }
+            $bytes = [System.IO.File]::ReadAllBytes($dll)
+            $peOffset = [System.BitConverter]::ToInt32($bytes, 0x3c)
+            $actualMachine = [System.BitConverter]::ToUInt16($bytes, $peOffset + 4)
+            if ($actualMachine -ne $machine) {
+              throw ("Wintun PE machine mismatch for {0}: 0x{1:x4} (expected 0x{2:x4})" -f $distArch, $actualMachine, $machine)
+            }
+            $sig = Get-AuthenticodeSignature -FilePath $dll
+            if ($sig.Status -ne 'Valid') {
+              throw "Wintun $distArch Authenticode status is $($sig.Status), not Valid"
+            }
+            if ($sig.SignerCertificate.Subject -notmatch 'CN=WireGuard LLC') {
+              throw "Wintun $distArch signer is '$($sig.SignerCertificate.Subject)', not WireGuard LLC"
+            }
+            $destDir = Join-Path $PWD "dist\vpn\$distArch"
+            New-Item -ItemType Directory -Force $destDir | Out-Null
+            Copy-Item $dll (Join-Path $destDir 'wintun.dll')
+            Write-Host "Wintun $distArch OK: signed by $($sig.SignerCertificate.Subject)"
+          }
+          "WINTUN_ROOT=$wintunRoot" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Package dist
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force dist | Out-Null
@@ -98,15 +304,59 @@ jobs:
           if (Test-Path windows/UnbarWindows/bin/Release/UnbarWindows.exe.config) {
             Copy-Item windows/UnbarWindows/bin/Release/UnbarWindows.exe.config dist/
           }
-          Copy-Item core/unbar-core.exe dist/
-          Copy-Item core/unbar-core-386.exe dist/
-          Copy-Item core/unbar-core-arm64.exe dist/
+          foreach ($exe in @(
+            'unbar-core.exe', 'unbar-core-386.exe', 'unbar-core-arm64.exe',
+            'unbar-vpn-service.exe', 'unbar-vpn-service-386.exe', 'unbar-vpn-service-arm64.exe'
+          )) {
+            Copy-Item (Join-Path 'core' $exe) dist/
+          }
+          # License texts come from the verified pinned archives,
+          # not from copies in this repo. See third_party/NOTICES.md.
+          $licenses = Join-Path $PWD 'dist\licenses'
+          New-Item -ItemType Directory -Force $licenses | Out-Null
+          Copy-Item third_party/NOTICES.md $licenses/
+          Copy-Item LICENSE (Join-Path $licenses 'Unbar-LICENSE.txt')
+          Copy-Item (Join-Path $env:HEV_SRC 'LICENSE') (Join-Path $licenses 'hev-socks5-tunnel-LICENSE.txt')
+          Copy-Item (Join-Path $env:HEV_SRC 'src\core\LICENSE') (Join-Path $licenses 'hev-socks5-core-LICENSE.txt')
+          Copy-Item (Join-Path $env:HEV_SRC 'third-part\hev-task-system\LICENSE') (Join-Path $licenses 'hev-task-system-LICENSE.txt')
+          Copy-Item (Join-Path $env:HEV_SRC 'third-part\yaml\LICENSE') (Join-Path $licenses 'yaml-LICENSE.txt')
+          Copy-Item (Join-Path $env:HEV_SRC 'third-part\lwip\LICENSE') (Join-Path $licenses 'lwip-LICENSE.txt')
+          Copy-Item (Join-Path $env:WINTUN_ROOT 'wintun\LICENSE.txt') (Join-Path $licenses 'Wintun-LICENSE.txt')
+          # Fail the build if any expected file is missing; a partial
+          # dist must never reach the installer or the portable zip.
+          $expected = @(
+            'UnbarWindows.exe',
+            'unbar-core.exe', 'unbar-core-386.exe', 'unbar-core-arm64.exe',
+            'unbar-vpn-service.exe', 'unbar-vpn-service-386.exe', 'unbar-vpn-service-arm64.exe',
+            'vpn\amd64\hev-socks5-tunnel.exe', 'vpn\amd64\wintun.dll',
+            'vpn\386\hev-socks5-tunnel.exe', 'vpn\386\wintun.dll',
+            'vpn\arm64\hev-socks5-tunnel.exe', 'vpn\arm64\wintun.dll',
+            'licenses\NOTICES.md', 'licenses\Unbar-LICENSE.txt',
+            'licenses\hev-socks5-tunnel-LICENSE.txt', 'licenses\hev-socks5-core-LICENSE.txt',
+            'licenses\hev-task-system-LICENSE.txt', 'licenses\yaml-LICENSE.txt',
+            'licenses\lwip-LICENSE.txt', 'licenses\Wintun-LICENSE.txt'
+          )
+          foreach ($file in $expected) {
+            if (-not (Test-Path (Join-Path $PWD "dist\$file"))) {
+              throw "Expected dist file missing: $file"
+            }
+          }
+          Get-ChildItem dist -Recurse -File | ForEach-Object {
+            $hash = (Get-FileHash -Algorithm SHA256 $_.FullName).Hash.ToLowerInvariant()
+            Write-Host ("{0}  {1}" -f $hash, $_.FullName.Substring($PWD.Path.Length + 1))
+          }
 
-      - name: Upload artifacts
+      - name: Create portable zip
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist-zip | Out-Null
+          Compress-Archive -Path dist/* -DestinationPath "dist-zip/unbar-windows-$env:UNBAR_VERSION.zip" -Force
+
+      - name: Upload portable zip artifact
         uses: actions/upload-artifact@v4
         with:
-          name: unbar-windows-1.0.5
-          path: dist/
+          name: unbar-windows-1.0.6
+          path: dist-zip/unbar-windows-1.0.6.zip
           if-no-files-found: error
 
       - name: Install Inno Setup
@@ -128,6 +378,120 @@ jobs:
       - name: Upload installer artifact
         uses: actions/upload-artifact@v4
         with:
-          name: unbar-windows-setup-1.0.5
-          path: dist-installer/Unbar-Setup-1.0.5.exe
+          name: unbar-windows-setup-1.0.6
+          path: dist-installer/Unbar-Setup-1.0.6.exe
           if-no-files-found: error
+
+      # A prerelease tag creates/updates only a DRAFT prerelease.
+      # It must never publish the final release.
+      - name: Create draft prerelease with test assets
+        if: startsWith(github.ref, 'refs/tags/v') && contains(github.ref_name, '-')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          if ($tag -notmatch '^v(\d+\.\d+\.\d+-.+)$') {
+            throw "Unexpected prerelease tag: $tag"
+          }
+          $label = $Matches[1]
+          $releaseDir = Join-Path $PWD 'dist-release'
+          New-Item -ItemType Directory -Force $releaseDir | Out-Null
+          $installerName = "Unbar-Setup-$label.exe"
+          $zipName = "unbar-windows-$label.zip"
+          $installer = Join-Path $releaseDir $installerName
+          $zip = Join-Path $releaseDir $zipName
+          Copy-Item 'dist-installer/Unbar-Setup-1.0.6.exe' $installer
+          Copy-Item 'dist-zip/unbar-windows-1.0.6.zip' $zip
+          $installerHash = (Get-FileHash -Algorithm SHA256 $installer).Hash.ToLowerInvariant()
+          $zipHash = (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLowerInvariant()
+          $sumsName = "SHA256SUMS-$label.txt"
+          $sums = Join-Path $releaseDir $sumsName
+          @(
+            "$installerHash  $installerName",
+            "$zipHash  $zipName"
+          ) | Set-Content -Path $sums -Encoding ascii
+          $notes = Join-Path $releaseDir 'release-notes.md'
+          @"
+          # Unbar for Windows $label — DRAFT prerelease for testing
+
+          This is **not** the final 1.0.6 release. The latest published
+          release remains 1.0.5. Please test this build and report the
+          result before any final publication.
+
+          ## Test assets
+
+          - **$installerName** — installer for Windows 7 SP1 / 8.1 / 10 / 11,
+            x64, x86 and ARM64. VPN mode requires the all-users
+            (Program Files) install so the limited UnbarVpnService can be
+            registered; per-user and portable copies stay Proxy-only.
+          - **$zipName** — portable Proxy-only build; keep all files together.
+          - **$sumsName** — SHA-256 checksums.
+
+          Before installing, exit Unbar completely from the tray so an old
+          running copy cannot shadow this test build. The installer/app are
+          not code-signed yet, so SmartScreen may warn: **More info → Run
+          anyway**. The bundled wintun.dll is the official signed WireGuard
+          LLC build, shipped unmodified.
+
+          ## What to test
+
+          - VPN and Proxy mode switching from the sidebar.
+          - VPN connect/disconnect, kill switch, DNS/IPv6 behaviour and
+            Geo-bypass Iran.
+          - Manual server add (zone + public key) inside Add.
+          - Resolver scan progress and the five-row scrolling resolver list.
+          - Telegram proxy setup and its handler warning.
+          - Upgrade from 1.0.5, uninstall cleanup, LAN-direct on/off,
+            sleep/resume and network changes.
+
+          ---
+
+          # آنبار برای ویندوز $label — پیش‌انتشار draft برای تست
+
+          این نسخه **نهایی 1.0.6 نیست**. آخرین نسخهٔ منتشرشده هنوز 1.0.5
+          است. لطفاً این ساخت را تست کنید و نتیجه را پیش از انتشار نهایی
+          گزارش دهید.
+
+          - **$installerName** — نصب‌کنندهٔ ویندوز 7 SP1 / 8.1 / 10 / 11 و
+            معماری‌های x64 و x86 و ARM64. حالت VPN به نصب برای همهٔ
+            کاربران در Program Files نیاز دارد تا سرویس محدود
+            UnbarVpnService ثبت شود؛ نسخهٔ per-user و قابل‌حمل فقط
+            پراکسی هستند.
+          - **$zipName** — نسخهٔ قابل‌حمل و فقط پراکسی؛ همهٔ فایل‌ها کنار
+            هم بمانند.
+          - **$sumsName** — هش‌های SHA-256.
+
+          پیش از نصب، آنبار را کامل از سینی سیستم ببندید تا نسخهٔ در حال
+          اجرای قبلی جای این ساخت تستی را نگیرد. نصب‌کننده و برنامه هنوز
+          امضای دیجیتال ندارند و ممکن است SmartScreen هشدار دهد:
+          **More info → Run anyway**.
+
+          ## SHA-256
+
+          ``````
+          $installerHash  $installerName
+          $zipHash  $zipName
+          ``````
+          "@ | Set-Content -Path $notes -Encoding utf8
+
+          $existingJson = & gh release view $tag --json isDraft,isPrerelease,url 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            $existing = $existingJson | ConvertFrom-Json
+            if (-not $existing.isDraft) {
+              throw "Release $tag already exists and is not a draft; refusing to modify it."
+            }
+            & gh release upload $tag $installer $zip $sums --clobber
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            & gh release edit $tag --title "Unbar for Windows $label (draft prerelease)" --notes-file $notes --prerelease
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          } else {
+            & gh release create $tag $installer $zip $sums --draft --prerelease --title "Unbar for Windows $label (draft prerelease)" --notes-file $notes --target $env:GITHUB_SHA
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          $verified = (& gh release view $tag --json isDraft,isPrerelease,url,assets | ConvertFrom-Json)
+          if (-not $verified.isDraft -or -not $verified.isPrerelease) {
+            throw "Draft prerelease verification failed for $tag"
+          }
+          Write-Host "Draft prerelease: $($verified.url)"
+          $verified.assets | ForEach-Object { Write-Host "asset $($_.name) $($_.size) bytes" }

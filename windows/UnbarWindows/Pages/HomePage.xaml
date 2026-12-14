@@ -18,8 +18,8 @@
                     </Grid.ColumnDefinitions>
                     <!-- Server name/IP/(country) is one LTR run: in an RTL paragraph the trailing ")" is neutral and would jump to the far end. -->
                     <TextBlock Grid.Column="0" x:Name="ServerText" Text="" FontSize="{StaticResource Type13}" Foreground="{DynamicResource MutedBrush}" FlowDirection="LeftToRight" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                    <Border Grid.Column="1" CornerRadius="8" Background="{StaticResource BrandOrange}" Padding="10,2,10,4" Margin="12,0,0,0" VerticalAlignment="Center">
-                        <TextBlock Text="SOCKS" FontSize="{StaticResource Type11}" FontWeight="Bold" Foreground="White" FlowDirection="LeftToRight" VerticalAlignment="Center" />
+                    <Border Grid.Column="1" x:Name="ModeBadge" CornerRadius="8" Background="{StaticResource BrandOrange}" Padding="10,2,10,4" Margin="12,0,0,0" VerticalAlignment="Center">
+                        <TextBlock x:Name="ModeBadgeText" Text="SOCKS" FontSize="{StaticResource Type11}" FontWeight="Bold" Foreground="White" FlowDirection="LeftToRight" VerticalAlignment="Center" />
                     </Border>
                     <Button Grid.Column="2" x:Name="ConnectButton" Content="Connect" Padding="18,8" MinHeight="36"
                             FontSize="{StaticResource Type14}" FontWeight="ExtraBold" Margin="12,0,0,0" VerticalAlignment="Center"
@@ -45,7 +45,7 @@
                  Ports are editable only in Settings; no port fields
                  here. The long credentials note is gone; the note
                  line shows only when authentication is off. -->
-            <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource CardRadius}" Effect="{StaticResource CardShadow}" Padding="16" Margin="0,0,0,12">
+            <Border x:Name="ProxyCard" Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource CardRadius}" Effect="{StaticResource CardShadow}" Padding="16" Margin="0,0,0,12">
                 <StackPanel>
                     <StackPanel Orientation="Horizontal">
                         <TextBlock x:Name="ProxyCardTitle" Text="Local proxy" FontSize="{StaticResource Type14}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
@@ -132,6 +132,23 @@
                 </StackPanel>
             </Border>
 
+
+            <!-- VPN card: replaces the local-proxy card in VPN mode.
+                 The proxy-only actions (local proxy addresses,
+                 system proxy, Telegram proxy) are hidden honestly
+                 instead of pretending they apply to the tunnel. -->
+            <Border x:Name="VpnCard" Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource CardRadius}" Effect="{StaticResource CardShadow}" Padding="16" Margin="0,0,0,12" Visibility="Collapsed">
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock x:Name="VpnCardTitle" Text="VPN" FontSize="{StaticResource Type14}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
+                        <Border CornerRadius="6" Background="{DynamicResource SurfaceVariantBrush}" Padding="8,2,8,4" Margin="12,0,0,0" VerticalAlignment="Center">
+                            <TextBlock x:Name="VpnStateText" Text="Stopped" FontSize="{StaticResource Type11}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
+                        </Border>
+                    </StackPanel>
+                    <TextBlock x:Name="VpnCardNote" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,10,0,0" TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
+
             <!-- Stats grid (10 cards, 5 x 2). Values are a large bold
                  number Run + a small unit Run (preview style, e.g.
                  "123 ms"); Streams / Active resolvers are plain
@@ -151,7 +168,21 @@
                     <StackPanel Grid.Row="0" Grid.Column="2"><TextBlock x:Name="RttLabel" Text="Latency" FontSize="{StaticResource Type11}" Foreground="{DynamicResource MutedBrush}" /><TextBlock FontSize="{StaticResource Type15}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"><Run x:Name="RttNumber" Text="—" /><Run x:Name="RttUnit" FontSize="{StaticResource Type11}" Foreground="{DynamicResource MutedBrush}" /></TextBlock></StackPanel>
                     <StackPanel Grid.Row="0" Grid.Column="3"><TextBlock x:Name="ResolversLabel" Text="Active resolvers" FontSize="{StaticResource Type11}" Foreground="{DynamicResource MutedBrush}" /><TextBlock x:Name="ResolversText" Text="—" FontSize="{StaticResource Type15}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" /></StackPanel>
                     <StackPanel Grid.Row="0" Grid.Column="4">
-                        <TextBlock x:Name="QualityLabel" Text="Quality" FontSize="{StaticResource Type11}" Foreground="{DynamicResource MutedBrush}" />
+                        <StackPanel Orientation="Horizontal">
+                            <!-- Android ic_stat_signal_bars: four
+                                 ascending bars, first three brand
+                                 blue, tallest brand orange, beside
+                                 the Quality label. Fixed LTR so the
+                                 bars always ascend the same way. -->
+                            <Canvas Width="16" Height="12" FlowDirection="LeftToRight"
+                                    VerticalAlignment="Center" Margin="0,0,6,0">
+                                <Rectangle Canvas.Left="0" Canvas.Top="9" Width="3" Height="3" RadiusX="1" RadiusY="1" Fill="{StaticResource BrandBlue}" />
+                                <Rectangle Canvas.Left="4.5" Canvas.Top="6" Width="3" Height="6" RadiusX="1" RadiusY="1" Fill="{StaticResource BrandBlue}" />
+                                <Rectangle Canvas.Left="9" Canvas.Top="3" Width="3" Height="9" RadiusX="1" RadiusY="1" Fill="{StaticResource BrandBlue}" />
+                                <Rectangle Canvas.Left="13" Canvas.Top="0" Width="3" Height="12" RadiusX="1" RadiusY="1" Fill="{StaticResource BrandOrange}" />
+                            </Canvas>
+                            <TextBlock x:Name="QualityLabel" Text="Quality" FontSize="{StaticResource Type11}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+                        </StackPanel>
                         <Grid Margin="0,5,0,0" Height="16" VerticalAlignment="Top">
                             <!-- Collapsed until connected with a live
                                  score (UpdateQualityBar): disconnected
@@ -181,19 +212,40 @@
             <!-- Scan card (compact, Home): title + UDP/UDP+TCP chips + Scan/Stop/Pause.
                  No stage timeline and no saved-resolver list here — the full
                  3-stage scan lives in Settings only. -->
-            <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource CardRadius}" Effect="{StaticResource CardShadow}" Padding="16" Margin="0,0,0,12">
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock x:Name="ScanCardTitle" Text="Resolvers" FontSize="{StaticResource Type14}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
-                    <Button x:Name="ScanUdpChip" Content="UDP" Style="{StaticResource ChipButton}" Padding="14,7" MinHeight="34" FontSize="{StaticResource Type13}" Margin="16,0,8,0" VerticalAlignment="Center" Click="ScanChip_Click" Tag="udp" />
-                    <Button x:Name="ScanUdpTcpChip" Content="UDP + TCP" Style="{StaticResource ChipButton}" Padding="14,7" MinHeight="34" FontSize="{StaticResource Type13}" Margin="0" VerticalAlignment="Center" Click="ScanChip_Click" Tag="udptcp" />
-                    <!-- Fixed spacer so the Scan button sits a clear step away
-                         from the UDP + TCP chip in both LTR and RTL. -->
-                    <Border Width="28" />
-                    <Button x:Name="ScanButton" Content="Scan" Style="{StaticResource PrimaryButton}" Padding="14,4" MinHeight="32" FontSize="{StaticResource Type13}" Margin="0" VerticalAlignment="Center" Click="ScanButton_Click" />
-                    <Button x:Name="ScanStopButton" Content="Stop" Style="{StaticResource OutlineButton}" Padding="14,4" MinHeight="32" FontSize="{StaticResource Type13}" Margin="0" VerticalAlignment="Center" Visibility="Collapsed" Click="ScanStopButton_Click" />
-                    <Button x:Name="ScanPauseButton" Content="Pause" Style="{StaticResource OutlineButton}" Padding="14,4" MinHeight="32" FontSize="{StaticResource Type13}" Margin="6,0,6,0" VerticalAlignment="Center" Visibility="Collapsed" Click="ScanPauseButton_Click" />
-                    <TextBlock x:Name="ScanStatusText" Text="" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="12,0,12,0" />
-                </StackPanel>
+            <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource CardRadius}" Effect="{StaticResource CardShadow}" Padding="16,10" Margin="0,0,0,12">
+                <Grid MinHeight="34">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" MinWidth="120" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" x:Name="ScanCardTitle" Text="Resolvers" FontSize="{StaticResource Type14}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
+                    <Button Grid.Column="1" x:Name="ScanUdpChip" Content="UDP" Style="{StaticResource ChipButton}" Padding="14,7" MinHeight="34" FontSize="{StaticResource Type13}" Margin="16,0,8,0" VerticalAlignment="Center" Click="ScanChip_Click" Tag="udp" />
+                    <Button Grid.Column="2" x:Name="ScanUdpTcpChip" Content="UDP + TCP" Style="{StaticResource ChipButton}" Padding="14,7" MinHeight="34" FontSize="{StaticResource Type13}" Margin="0" VerticalAlignment="Center" Click="ScanChip_Click" Tag="udptcp" />
+                    <!-- Compact live progress in the otherwise empty middle
+                         of this same row: the thin bar and its percent only,
+                         with no visible status text. The flexible column,
+                         fixed percent slot and reserved height are always
+                         present, so starting or finishing a scan adds no
+                         height and moves nothing; idle simply leaves the
+                         middle empty. The status still reaches assistive
+                         technology through the bar's automation name. -->
+                    <Grid Grid.Column="3" Margin="18,0" Height="23" VerticalAlignment="Center">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="44" />
+                        </Grid.ColumnDefinitions>
+                        <ProgressBar Grid.Column="0" x:Name="ScanProgress" Height="5" VerticalAlignment="Center" Minimum="0" Maximum="100" Value="0" Visibility="Hidden" />
+                        <TextBlock Grid.Column="1" x:Name="ScanPercentText" Text="0%" Width="44" Margin="4,0" FontSize="{StaticResource Type12}" FontWeight="Bold" Foreground="{StaticResource BrandOrange}" TextAlignment="Center" VerticalAlignment="Center" Visibility="Hidden" />
+                    </Grid>
+                    <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="ScanButton" Content="Scan" Style="{StaticResource PrimaryButton}" Padding="14,4" MinHeight="32" FontSize="{StaticResource Type13}" Margin="0" VerticalAlignment="Center" Click="ScanButton_Click" />
+                        <Button x:Name="ScanStopButton" Content="Stop" Style="{StaticResource OutlineButton}" Padding="14,4" MinHeight="32" FontSize="{StaticResource Type13}" Margin="0" VerticalAlignment="Center" Visibility="Collapsed" Click="ScanStopButton_Click" />
+                        <Button x:Name="ScanPauseButton" Content="Pause" Style="{StaticResource OutlineButton}" Padding="14,4" MinHeight="32" FontSize="{StaticResource Type13}" Margin="6,0,6,0" VerticalAlignment="Center" Visibility="Collapsed" Click="ScanPauseButton_Click" />
+                    </StackPanel>
+                </Grid>
             </Border>
         </StackPanel>
     </ScrollViewer>

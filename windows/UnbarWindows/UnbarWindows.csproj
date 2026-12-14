@@ -151,6 +151,8 @@
     <Compile Include="SubscriptionClient.cs" />
     <Compile Include="UpdateChecker.cs" />
     <Compile Include="ConnectionService.cs" />
+    <Compile Include="TelegramHandler.cs" />
+    <Compile Include="VpnServiceClient.cs" />
     <Compile Include="AutostartManager.cs" />
     <Compile Include="AppState.cs" />
     <Compile Include="Pages\HomePage.xaml.cs">
