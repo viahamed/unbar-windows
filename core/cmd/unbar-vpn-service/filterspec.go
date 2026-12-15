@@ -16,12 +16,44 @@ import (
 const (
 	providerGUID = "01ee898a-d250-441e-aa99-4a138fc15ccb"
 	sublayerGUID = "c46d62a8-7f7b-4bb9-8139-ef05348e58b5"
+
+	// Fixed WFP layer/condition GUIDs (fwpmtypes.h). These strings
+	// live in cross-platform code on purpose: the Windows-only file
+	// that consumes them is excluded from Linux tests, and a single
+	// malformed GUID there panics at package init (exit 2) before
+	// the service or its cleanup command can do anything. The test
+	// suite parses every entry in fixedGUIDs on every platform.
+	layerALEAuthConnectV4GUID = "c38d57d1-05a7-4c33-904f-7fbceee60e82"
+	layerALEAuthConnectV6GUID = "4a72393b-319f-44bc-84c3-ba54dcb3b6b4"
+	condLocalInterfaceGUID    = "4cd62a49-59c3-4969-b7f3-bda5d32890a4"
+	condRemoteAddressGUID     = "b235ae9a-1d64-49b8-a44c-5ff3d9095045"
+	condProtocolGUID          = "3971ef2b-623e-4f9a-8cb1-6e79b806b9a7"
+	condLocalPortGUID         = "0c1ba1af-5765-453f-af22-a8f791ac775b" // also ICMP_TYPE
+	condRemotePortGUID        = "c35a604d-d22b-4e1a-91b4-68f674ee674b"
+	condAppIDGUID             = "d78e1e87-8644-4ea5-9437-d809ecefc971"
+	condFlagsGUID             = "632ce23b-5167-435c-86d7-e903684aa80c" // FWPM_CONDITION_FLAGS
 	// sublayerWeight: high, so Unbar's sublayer is evaluated
 	// before most others. Within the sublayer, filter weights
 	// arbitrate; across sublayers a hard block (CLEAR_ACTION_RIGHT
 	// on every filter we install) still wins over soft permits.
 	sublayerWeight = 0x7fff
 )
+
+// fixedGUIDs lists every hard-coded GUID the service relies on, for
+// the cross-platform parse test. Add new fixed GUIDs here.
+var fixedGUIDs = map[string]string{
+	"provider":           providerGUID,
+	"sublayer":           sublayerGUID,
+	"layerALEConnectV4":  layerALEAuthConnectV4GUID,
+	"layerALEConnectV6":  layerALEAuthConnectV6GUID,
+	"condLocalInterface": condLocalInterfaceGUID,
+	"condRemoteAddress":  condRemoteAddressGUID,
+	"condProtocol":       condProtocolGUID,
+	"condLocalPort":      condLocalPortGUID,
+	"condRemotePort":     condRemotePortGUID,
+	"condAppID":          condAppIDGUID,
+	"condFlags":          condFlagsGUID,
+}
 
 // Filter weights (FWP_UINT8). Ordering contract:
 // permits that must beat the DNS block (core/service/hev apps,

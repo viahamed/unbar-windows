@@ -8,6 +8,7 @@ import (
 	"log"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 
 	"golang.org/x/sys/windows/svc"
@@ -30,7 +31,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, "usage: unbar-vpn-service [run|cleanup|status]")
 		fmt.Fprintln(os.Stderr, "  (no args)  run as the UnbarVpnService Windows service (SCM only)")
 		fmt.Fprintln(os.Stderr, "  run        serve the pipe in the console (elevated; for testing)")
-		fmt.Fprintln(os.Stderr, "  cleanup    remove WFP filters, routes, DNS and journal (elevated; uninstaller)")
+		fmt.Fprintln(os.Stderr, "  cleanup [installDir]  remove WFP filters, routes, DNS and journal (elevated; uninstaller)")
 		fmt.Fprintln(os.Stderr, "  status     print journaled state as JSON")
 		os.Exit(2)
 	}
@@ -59,12 +60,27 @@ func main() {
 		}
 		s.shutdown()
 	case "cleanup":
+		// Optional installDir: the installer runs the cleanup tool
+		// bundled in the new setup (extracted to a temp folder) to
+		// rescue an upgrade over a broken installed copy, and tells
+		// it where the installed hev bridge lives.
+		if len(args) > 2 {
+			fmt.Fprintln(os.Stderr, "usage: unbar-vpn-service cleanup [installDir]")
+			os.Exit(2)
+		}
 		if !isElevated() {
 			fmt.Fprintln(os.Stderr, "cleanup requires elevation")
 			os.Exit(1)
 		}
 		s := mustService()
-		if err := s.cleanupAll(); err != nil {
+		if len(args) == 2 {
+			if !filepath.IsAbs(args[1]) {
+				fmt.Fprintln(os.Stderr, "cleanup installDir must be an absolute path")
+				os.Exit(2)
+			}
+			s.installDir = filepath.Clean(args[1])
+		}
+		if err := runCleanup(s); err != nil {
 			log.Fatalf("cleanup: %v", err)
 		}
 		log.Printf("cleanup complete")
@@ -74,6 +90,18 @@ func main() {
 		fmt.Fprintf(os.Stderr, "unknown mode %q (want run|cleanup|status)\n", args[0])
 		os.Exit(2)
 	}
+}
+
+// runCleanup converts a panic into a plain error (exit 1 with a
+// message) instead of Go's panic exit 2, so the installer can tell
+// "cleanup ran and failed" apart from a broken binary.
+func runCleanup(s *service) (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("cleanup panicked: %v", r)
+		}
+	}()
+	return s.cleanupAll()
 }
 
 func mustService() *service {

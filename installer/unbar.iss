@@ -5,7 +5,7 @@
 #define MyServiceName "UnbarVpnService"
 #define MyServiceDisplayName "Unbar VPN Service"
 
-; Unbar 1.0.6-beta2 is a draft prerelease for testing. This script
+; Unbar 1.0.6-beta3 is a draft prerelease for testing. This script
 ; only builds an installer; it does not publish anything.
 [Setup]
 AppId={{0B420930-F8DE-4940-851A-A9E95B5B357A}
@@ -96,6 +96,15 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional shortcuts:"; Flags: checkedonce
 
 [Files]
+; Service executables first: PrepareToInstall extracts the native
+; one with ExtractTemporaryFile to run the NEW cleanup tool when
+; upgrading over an existing all-users install, so a broken
+; installed cleanup binary cannot block the upgrade. Under solid
+; compression, extracting a file near the top avoids decompressing
+; everything listed above it first.
+Source: "..\dist\unbar-vpn-service.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\dist\unbar-vpn-service-386.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\dist\unbar-vpn-service-arm64.exe"; DestDir: "{app}"; Flags: ignoreversion
 ; The same payload is installed in both modes (as in the portable
 ; zip). In a per-user install the service/bridge files are present
 ; but never registered or started, and VPN stays unavailable until
@@ -104,9 +113,6 @@ Source: "..\dist\UnbarWindows.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\dist\unbar-core.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\dist\unbar-core-386.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\dist\unbar-core-arm64.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\dist\unbar-vpn-service.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\dist\unbar-vpn-service-386.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\dist\unbar-vpn-service-arm64.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\dist\vpn\amd64\hev-socks5-tunnel.exe"; DestDir: "{app}\vpn\amd64"; Flags: ignoreversion
 Source: "..\dist\vpn\amd64\wintun.dll"; DestDir: "{app}\vpn\amd64"; Flags: ignoreversion
 Source: "..\dist\vpn\386\hev-socks5-tunnel.exe"; DestDir: "{app}\vpn\386"; Flags: ignoreversion
@@ -231,7 +237,7 @@ begin
     Result := ExpandConstant('{commonpf}');
 end;
 
-function IsPathUnderDir(Path, Dir: string): Boolean;
+function IsPathUnderDir(Path: string; Dir: string): Boolean;
 var
   P, D: string;
 begin
@@ -397,6 +403,35 @@ begin
   end;
 end;
 
+{ Stop the service and keep it stopped: clear its failure-restart
+  actions and set it disabled first, so a crash-looping service
+  (for example one that panics at startup) cannot restart itself
+  in the middle of cleanup, file replacement or uninstall. An
+  upgrade re-registers it as automatic in CurStepChanged; an
+  uninstall deletes it. }
+function QuiesceServiceAndWait(var ErrorText: string): Boolean;
+var
+  Exists: Boolean;
+  State: string;
+  ResultCode: Integer;
+begin
+  Result := True;
+  ErrorText := '';
+  if not QueryService(Exists, State) then
+  begin
+    ErrorText := 'Could not query the ' + ServiceDisplayName + '.';
+    Result := False;
+    Exit;
+  end;
+  if not Exists then
+    Exit;
+  { Best effort: even if these two fail, the stop below is what
+    matters most, and cleanup retries cover a restart race. }
+  RunSc('failure ' + ServiceName + ' reset= 0 actions= ""', ResultCode);
+  RunSc('config ' + ServiceName + ' start= disabled', ResultCode);
+  Result := StopServiceAndWait(ErrorText);
+end;
+
 { The binary path the service is currently registered with, from
   "sc.exe qc". Empty when it cannot be read or parsed. }
 function RegisteredServiceExePath: string;
@@ -454,40 +489,109 @@ begin
     Result := Candidate;
 end;
 
-{ Run "<service exe> cleanup": removes the kill-switch WFP rules,
-  routes and DNS changes. This must happen before the service is
-  stopped for good, replaced or deleted; otherwise a held kill
-  switch would keep blocking traffic with nothing left to clear it. }
-function RunServiceCleanup(AppDir: string;
+{ Run one cleanup executable (with the installed folder as its
+  argument, so a bundled copy extracted to the temp folder still knows where
+  the installed hev bridge lives), retrying briefly: BFE can be
+  busy for a moment while the service stops. }
+function RunCleanupExe(CleanupExe: string; InstallDir: string;
   var ErrorText: string): Boolean;
 var
-  CleanupExe: string;
-  ResultCode: Integer;
+  Attempt, ResultCode: Integer;
+begin
+  Result := False;
+  ErrorText := '';
+  for Attempt := 1 to 3 do
+  begin
+    if not Exec(CleanupExe, 'cleanup "' + InstallDir + '"', '',
+      SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+    begin
+      ErrorText := 'Could not run "' + CleanupExe + ' cleanup".';
+      Exit;
+    end;
+    Log('"' + CleanupExe + '" cleanup (attempt ' +
+      IntToStr(Attempt) + ') -> exit ' + IntToStr(ResultCode));
+    if ResultCode = 0 then
+    begin
+      Result := True;
+      ErrorText := '';
+      Exit;
+    end;
+    ErrorText := '"' + CleanupExe + ' cleanup" failed with exit ' +
+      IntToStr(ResultCode) + '.';
+    if Attempt < 3 then
+      Sleep(750);
+  end;
+end;
+
+{ The cleanup executable bundled in this setup, extracted to
+  the temp folder. Empty when extraction is not possible (for example in
+  the uninstaller, which carries no payload). }
+function BundledCleanupExe: string;
+var
+  Candidate: string;
+begin
+  Result := '';
+  Candidate := ExpandConstant('{tmp}\') + NativeServiceExeName;
+  try
+    ExtractTemporaryFile(NativeServiceExeName);
+  except
+    Log('Could not extract bundled cleanup tool: ' +
+      GetExceptionMessage);
+    Exit;
+  end;
+  if FileExists(Candidate) then
+    Result := Candidate;
+end;
+
+{ Remove the kill-switch WFP rules, routes and DNS. This must
+  happen before the service is stopped for good, replaced or
+  deleted; otherwise a held kill switch would keep blocking
+  traffic with nothing left to clear it.
+
+  On upgrade (AllowBundled) the NEW cleanup tool bundled in this
+  setup runs first: the installed copy may be exactly what is
+  broken (a startup panic in beta1/beta2 made every cleanup exit
+  with code 2 and blocked both uninstall and upgrade). The
+  installed Program Files copy is the fallback. On uninstall
+  there is no payload to extract, so only the installed copy
+  runs -- which is the fixed one once this version is installed. }
+function RunServiceCleanup(AppDir: string; AllowBundled: Boolean;
+  var ErrorText: string): Boolean;
+var
+  InstalledExe, BundledExe, InstallDir: string;
 begin
   Result := True;
   ErrorText := '';
-  CleanupExe := FindCleanupExe(AppDir);
-  if CleanupExe = '' then
+  InstalledExe := FindCleanupExe(AppDir);
+  if InstalledExe <> '' then
+    InstallDir := ExtractFileDir(InstalledExe)
+  else
+    InstallDir := AppDir;
+  if AllowBundled then
   begin
+    BundledExe := BundledCleanupExe;
+    if (BundledExe <> '') and
+      RunCleanupExe(BundledExe, InstallDir, ErrorText) then
+      Exit;
+    if BundledExe <> '' then
+      Log('Bundled cleanup failed (' + ErrorText +
+        '); trying the installed copy.');
+  end;
+  if InstalledExe = '' then
+  begin
+    if ErrorText <> '' then
+    begin
+      { The bundled tool ran and failed; that is a real failure,
+        not a missing tool. }
+      Result := False;
+      Exit;
+    end;
     Log('No Program Files cleanup executable found for ' +
       ServiceName + '; skipping cleanup.');
     ErrorText := 'nocleanup';
     Exit;
   end;
-  if not Exec(CleanupExe, 'cleanup', '', SW_HIDE,
-    ewWaitUntilTerminated, ResultCode) then
-  begin
-    ErrorText := 'Could not run "' + CleanupExe + ' cleanup".';
-    Result := False;
-    Exit;
-  end;
-  Log('"' + CleanupExe + '" cleanup -> exit ' + IntToStr(ResultCode));
-  if ResultCode <> 0 then
-  begin
-    ErrorText := '"' + CleanupExe + ' cleanup" failed with exit ' +
-      IntToStr(ResultCode) + '.';
-    Result := False;
-  end;
+  Result := RunCleanupExe(InstalledExe, InstallDir, ErrorText);
 end;
 
 function DeleteServiceAndWait(var ErrorText: string): Boolean;
@@ -698,13 +802,13 @@ begin
       rules, routes and DNS first. Replacing the service files
       while persistent block rules remain could strand the user
       with blocked traffic and no working cleanup tool. }
-    if not StopServiceAndWait(ErrorText) then
+    if not QuiesceServiceAndWait(ErrorText) then
     begin
       Result := ErrorText + ' Setup stopped before changing any ' +
         'files. Restart Windows and run the installer again.';
       Exit;
     end;
-    if not RunServiceCleanup(AppDir, ErrorText) then
+    if not RunServiceCleanup(AppDir, True, ErrorText) then
     begin
       Result := ErrorText + ' Setup stopped before changing any ' +
         'files, so the existing cleanup tool is still in place. ' +
@@ -795,7 +899,7 @@ begin
   end;
   if not Exists then
     Exit;
-  if not StopServiceAndWait(ErrorText) then
+  if not QuiesceServiceAndWait(ErrorText) then
   begin
     if not UninstallSilent then
       MsgBox(ErrorText + ' Uninstall stopped; nothing was removed.',
@@ -803,15 +907,16 @@ begin
     Result := False;
     Exit;
   end;
-  if not RunServiceCleanup(AppDir, ErrorText) then
+  if not RunServiceCleanup(AppDir, False, ErrorText) then
   begin
     if not UninstallSilent then
       MsgBox(
         ErrorText + Chr(13) + Chr(10) + Chr(13) + Chr(10) +
         'Uninstall stopped and nothing was removed, so the cleanup ' +
-        'tool is still available. Traffic may stay blocked by the ' +
-        'kill switch until cleanup succeeds; restart Windows and ' +
-        'uninstall again.',
+        'tool is still available. If the VPN kill switch was ' +
+        'active, traffic may stay blocked until cleanup ' +
+        'succeeds. Restart Windows and uninstall again, or ' +
+        'install a newer Unbar build over this one first.',
         mbError, MB_OK);
     Result := False;
     Exit;

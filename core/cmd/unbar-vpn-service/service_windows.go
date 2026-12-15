@@ -3,6 +3,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -690,7 +691,13 @@ func (s *service) shutdown() {
 func (s *service) cleanupAll() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	j, _ := s.loadJournal()
+	var errs []error
+	j, jerr := s.loadJournal()
+	if jerr != nil && !os.IsNotExist(jerr) {
+		// An unreadable journal must not block removing the
+		// persistent WFP rules; it is deleted below either way.
+		log.Printf("cleanup: journal unreadable (%v); continuing", jerr)
+	}
 	if j != nil && j.AdapterInterfaceIndex > 0 {
 		_ = deleteTunRoutes(j.AdapterInterfaceIndex)
 	}
@@ -698,20 +705,43 @@ func (s *service) cleanupAll() error {
 		_ = deleteTunRoutes(int(a.index))
 		clearTunDNS(a.friendlyName)
 	}
-	// Kill a journaled hev if it is still ours.
+	// Kill a journaled hev if it is still ours, and wait briefly
+	// so its adapter/routes are really gone before we finish.
 	if j != nil && processAliveWithImage(j.HevPID, s.hevExePath()) {
 		if proc, err := os.FindProcess(j.HevPID); err == nil {
 			_ = proc.Kill()
 		}
+		for i := 0; i < 20 && processAliveWithImage(j.HevPID, s.hevExePath()); i++ {
+			time.Sleep(100 * time.Millisecond)
+		}
+		if processAliveWithImage(j.HevPID, s.hevExePath()) {
+			errs = append(errs, fmt.Errorf("hev process %d did not exit", j.HevPID))
+		}
 	}
-	if err := s.deleteAllWFP(); err != nil {
-		return err
+	// WFP removal is the step that must not silently fail: retry
+	// a few times (BFE can be briefly busy while the service is
+	// stopping) and verify the objects are gone (deleteAllWFP).
+	var wfpErr error
+	for attempt := 0; attempt < 3; attempt++ {
+		if attempt > 0 {
+			time.Sleep(500 * time.Millisecond)
+		}
+		if wfpErr = s.deleteAllWFP(); wfpErr == nil {
+			break
+		}
+		log.Printf("cleanup: WFP delete attempt %d failed: %v", attempt+1, wfpErr)
 	}
-	_ = os.Remove(s.hevConfigPath())
-	_ = os.Remove(s.journalPath())
+	if wfpErr != nil {
+		errs = append(errs, wfpErr)
+	}
+	for _, path := range []string{s.hevConfigPath(), s.journalPath()} {
+		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+			errs = append(errs, fmt.Errorf("remove %s: %w", filepath.Base(path), err))
+		}
+	}
 	s.journal = nil
 	s.state = "idle"
-	return nil
+	return errors.Join(errs...)
 }
 
 // statusSnapshot is for the CLI status mode (journal only; the

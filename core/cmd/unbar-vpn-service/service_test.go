@@ -129,9 +129,19 @@ func TestFilterGUIDStableUnique(t *testing.T) {
 	if filterGUID("block-all-v4") != filterGUID("block-all-v4") {
 		t.Error("filterGUID not deterministic")
 	}
-	// Provider/sublayer/tun GUIDs parse and differ.
+	// Every fixed GUID parses and differs. This runs on Linux too:
+	// the Windows-only consumer file is excluded there, and a
+	// malformed GUID once panicked the service at init (exit 2),
+	// which also broke uninstall/upgrade cleanup.
+	if condFlagsGUID != "632ce23b-5167-435c-86d7-e903684aa80c" {
+		t.Errorf("FWPM_CONDITION_FLAGS GUID = %s", condFlagsGUID)
+	}
 	guids := map[string]bool{}
-	for _, s := range []string{providerGUID, sublayerGUID, tunGUID} {
+	all := []string{tunGUID}
+	for _, s := range fixedGUIDs {
+		all = append(all, s)
+	}
+	for _, s := range all {
 		g, err := parseGUID(s)
 		if err != nil {
 			t.Fatalf("parseGUID(%s): %v", s, err)

@@ -52,17 +52,19 @@ const (
 	rpcCAuthnDefault = 0xffffffff
 )
 
+// GUID strings are defined in filterspec.go (cross-platform) so
+// the test suite can parse every one of them off Windows too.
 var (
-	layerALEAuthConnectV4 = mustGUID("c38d57d1-05a7-4c33-904f-7fbceee60e82")
-	layerALEAuthConnectV6 = mustGUID("4a72393b-319f-44bc-84c3-ba54dcb3b6b4")
+	layerALEAuthConnectV4 = mustGUID(layerALEAuthConnectV4GUID)
+	layerALEAuthConnectV6 = mustGUID(layerALEAuthConnectV6GUID)
 
-	condGUIDLocalInterface = mustGUID("4cd62a49-59c3-4969-b7f3-bda5d32890a4")
-	condGUIDRemoteAddress  = mustGUID("b235ae9a-1d64-49b8-a44c-5ff3d9095045")
-	condGUIDProtocol       = mustGUID("3971ef2b-623e-4f9a-8cb1-6e79b806b9a7")
-	condGUIDLocalPort      = mustGUID("0c1ba1af-5765-453f-af22-a8f791ac775b") // also ICMP_TYPE
-	condGUIDRemotePort     = mustGUID("c35a604d-d22b-4e1a-91b4-68f674ee674b")
-	condGUIDAppID          = mustGUID("d78e1e87-8644-4ea5-9437-d809ecefc971")
-	condGUIDFlags          = mustGUID("632ce23b-5167-435c-86d7-e903-684a-a80c")
+	condGUIDLocalInterface = mustGUID(condLocalInterfaceGUID)
+	condGUIDRemoteAddress  = mustGUID(condRemoteAddressGUID)
+	condGUIDProtocol       = mustGUID(condProtocolGUID)
+	condGUIDLocalPort      = mustGUID(condLocalPortGUID)
+	condGUIDRemotePort     = mustGUID(condRemotePortGUID)
+	condGUIDAppID          = mustGUID(condAppIDGUID)
+	condGUIDFlags          = mustGUID(condFlagsGUID)
 )
 
 // --- FWPM struct layouts (fwpmtypes.h / fwptypes.h) ---
@@ -615,5 +617,27 @@ func (e *wfpEngine) deleteAllWFP() error {
 	procFwpmSubLayerDeleteByKey0.Call(e.handle, uintptr(unsafe.Pointer(&sub)))
 	prov := toWindowsGUID(mustGUID(providerGUID))
 	procFwpmProviderDeleteByKey0.Call(e.handle, uintptr(unsafe.Pointer(&prov)))
-	return e.txnCommit()
+	if err := e.txnCommit(); err != nil {
+		return err
+	}
+	// The individual DeleteByKey calls above deliberately ignore
+	// NOT_FOUND (idempotent cleanup), so verify the end state:
+	// cleanup must never report success while a persistent
+	// kill-switch filter is still in the BFE store.
+	var remaining []string
+	for _, name := range allFilterNames() {
+		if e.filterExists(name) {
+			remaining = append(remaining, "filter "+name)
+		}
+	}
+	if e.existsByKey(procFwpmSubLayerGetByKey0, mustGUID(sublayerGUID)) {
+		remaining = append(remaining, "sublayer")
+	}
+	if e.existsByKey(procFwpmProviderGetByKey0, mustGUID(providerGUID)) {
+		remaining = append(remaining, "provider")
+	}
+	if len(remaining) > 0 {
+		return fmt.Errorf("WFP objects still present after delete: %v", remaining)
+	}
+	return nil
 }
