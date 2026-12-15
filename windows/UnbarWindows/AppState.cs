@@ -17,6 +17,7 @@ namespace UnbarWindows
         public static AppState Current { get { return _instance; } }
 
         private readonly object _lock = new object();
+        private System.Windows.Threading.Dispatcher _dispatcher;
 
         // Fastest / Auto-switch orchestration state. Generations are
         // the cancellation tokens: turning a toggle off (or a manual
@@ -46,14 +47,30 @@ namespace UnbarWindows
         // HistoryRecorder); the History page only renders the list.
         public HistoryRecorder History { get; private set; }
 
-        // Raised on the UI thread whenever the server list changes.
+        // All events are raised on the UI thread (marshalled in
+        // the raisers below) and a throwing subscriber is isolated
+        // so it cannot poison a background refresh/test/connect.
         public event EventHandler ServersChanged;
-        // Raised whenever the subscription list changes.
         public event EventHandler SubscriptionsChanged;
-        // Raised on the UI thread whenever a setting changes.
         public event EventHandler SettingsChanged;
-        // Raised on the UI thread whenever the selected server changes.
         public event EventHandler SelectedServerChanged;
+
+        private void RaiseOnUi(EventHandler handler)
+        {
+            if (handler == null) return;
+            if (_dispatcher == null || _dispatcher.CheckAccess())
+            {
+                try { handler(this, EventArgs.Empty); } catch (Exception) { }
+            }
+            else
+            {
+                try { _dispatcher.Invoke(() => { try { handler(this, EventArgs.Empty); } catch (Exception) { } }); }
+                catch (Exception) { }
+            }
+        }
+        private void RaiseServersChanged() { RaiseOnUi(ServersChanged); }
+        private void RaiseSettingsChanged() { RaiseOnUi(SettingsChanged); }
+        private void RaiseSelectedServerChanged() { RaiseOnUi(SelectedServerChanged); }
         // App log lines (also written to unbar.log when logging is on).
         public event EventHandler<string> LogLine;
 
@@ -65,6 +82,7 @@ namespace UnbarWindows
         // (the core is only spawned when the user first connects).
         public void Initialize(System.Windows.Threading.Dispatcher dispatcher)
         {
+            _dispatcher = dispatcher;
             Servers = ServerStore.Load();
             Subscriptions = SubscriptionStore.Load();
             Settings = SettingsStore.Load();
@@ -114,6 +132,9 @@ namespace UnbarWindows
             }
             if (modeChanged) SaveSettings();
             SelectedServerId = Servers.Count > 0 ? Servers[0].Id : 0;
+            foreach (var server in Servers)
+                if (server.Id == Settings.SelectedServerId)
+                    SelectedServerId = server.Id;
             Connection = new ConnectionService(dispatcher);
             Connection.LogLine += (sender, line) => OnLog(line);
             Connection.ConnectionChanged += (sender, connected) => { /* pages listen via Connection events */ };
@@ -283,24 +304,32 @@ namespace UnbarWindows
                 if (SelectedServerId == id) return;
                 SelectedServerId = id;
             }
-            if (SelectedServerChanged != null) SelectedServerChanged(this, EventArgs.Empty);
+            // Persist the choice: restarting used to silently
+            // fall back to the first server.
+            if (Settings != null && Settings.SelectedServerId != id)
+            {
+                Settings.SelectedServerId = id;
+                SaveSettings();
+            }
+            RaiseSelectedServerChanged();
         }
 
-        public void AddServer(StoredServer server)
+        public bool AddServer(StoredServer server)
         {
-            if (server == null) return;
+            if (server == null) return false;
             lock (_lock)
             {
                 server.Id = ServerStore.NextId(Servers);
                 Servers.Add(server);
             }
-            SaveServers();
-            if (ServersChanged != null) ServersChanged(this, EventArgs.Empty);
+            bool ok = SaveServers();
+            RaiseServersChanged();
+            return ok;
         }
 
-        public void UpdateServer(StoredServer server)
+        public bool UpdateServer(StoredServer server)
         {
-            if (server == null) return;
+            if (server == null) return false;
             bool found = false;
             lock (_lock)
             {
@@ -318,36 +347,45 @@ namespace UnbarWindows
                     }
                 }
             }
-            if (!found) return;
-            SaveServers();
-            if (ServersChanged != null) ServersChanged(this, EventArgs.Empty);
+            if (!found) return false;
+            bool ok = SaveServers();
+            RaiseServersChanged();
+            return ok;
         }
 
-        public void RemoveServer(int id)
+        public bool RemoveServer(int id)
         {
             lock (_lock)
             {
                 Servers.RemoveAll(s => s.Id == id);
                 if (SelectedServerId == id) SelectedServerId = Servers.Count > 0 ? Servers[0].Id : 0;
             }
-            SaveServers();
-            if (ServersChanged != null) ServersChanged(this, EventArgs.Empty);
-            if (SelectedServerChanged != null) SelectedServerChanged(this, EventArgs.Empty);
+            bool ok = SaveServers();
+            RaiseServersChanged();
+            RaiseSelectedServerChanged();
+            return ok;
         }
 
-        public void SaveServers()
+        // Last persistence failure (null when the last save
+        // succeeded). Save methods return the result so callers
+        // never toast "saved" for a write that failed.
+        public string LastSaveError { get; private set; }
+
+        public bool SaveServers()
         {
             // Serialize a snapshot: the live list can change on a
             // background thread while the JSON writer enumerates it.
-            try { ServerStore.Save(ServersSnapshot()); }
-            catch (Exception ex) { OnLog("ERROR: could not save servers: " + ex.Message); }
+            try { ServerStore.Save(ServersSnapshot()); LastSaveError = null; return true; }
+            catch (Exception ex) { LastSaveError = ex.Message; OnLog("ERROR: could not save servers: " + ex.Message); return false; }
         }
 
-        public void SaveSettings()
+        public bool SaveSettings()
         {
-            try { SettingsStore.Save(Settings); }
-            catch (Exception ex) { OnLog("ERROR: could not save settings: " + ex.Message); }
-            if (SettingsChanged != null) SettingsChanged(this, EventArgs.Empty);
+            bool ok;
+            try { SettingsStore.Save(Settings); LastSaveError = null; ok = true; }
+            catch (Exception ex) { LastSaveError = ex.Message; OnLog("ERROR: could not save settings: " + ex.Message); ok = false; }
+            RaiseSettingsChanged();
+            return ok;
         }
 
         // Bounded diagnostic log: unbar.log rotates to unbar.log.1
@@ -377,7 +415,19 @@ namespace UnbarWindows
                     ? "WARN" : "INFO";
             string line = "[" + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") +
                           "] [" + level + "] " + message;
-            if (LogLine != null) LogLine(this, line);
+            EventHandler<string> logHandler = LogLine;
+            if (logHandler != null)
+            {
+                if (_dispatcher == null || _dispatcher.CheckAccess())
+                {
+                    try { logHandler(this, line); } catch (Exception) { }
+                }
+                else
+                {
+                    try { _dispatcher.BeginInvoke(new Action(() => { try { logHandler(this, line); } catch (Exception) { } })); }
+                    catch (Exception) { }
+                }
+            }
             if (Settings == null || !Settings.LogsEnabledEffective) return;
             lock (_logLock)
             {
@@ -469,15 +519,15 @@ namespace UnbarWindows
             get { lock (_lock) { return _updatingSubscriptions.Count > 0; } }
         }
 
-        public void SaveSubscriptions()
+        public bool SaveSubscriptions()
         {
-            try { SubscriptionStore.Save(SubscriptionsSnapshot()); }
-            catch (Exception ex) { OnLog("ERROR: could not save subscriptions: " + ex.Message); }
+            try { SubscriptionStore.Save(SubscriptionsSnapshot()); LastSaveError = null; return true; }
+            catch (Exception ex) { LastSaveError = ex.Message; OnLog("ERROR: could not save subscriptions: " + ex.Message); return false; }
         }
 
         private void RaiseSubscriptionsChanged()
         {
-            if (SubscriptionsChanged != null) SubscriptionsChanged(this, EventArgs.Empty);
+            RaiseOnUi(SubscriptionsChanged);
         }
 
         // Adds a subscription, or returns the existing one when the
@@ -536,7 +586,7 @@ namespace UnbarWindows
             SaveSubscriptions();
             SaveServers();
             RaiseSubscriptionsChanged();
-            if (ServersChanged != null) ServersChanged(this, EventArgs.Empty);
+            RaiseServersChanged();
             return true;
         }
 
@@ -560,8 +610,8 @@ namespace UnbarWindows
             SaveSubscriptions();
             SaveServers();
             RaiseSubscriptionsChanged();
-            if (ServersChanged != null) ServersChanged(this, EventArgs.Empty);
-            if (SelectedServerChanged != null) SelectedServerChanged(this, EventArgs.Empty);
+            RaiseServersChanged();
+            RaiseSelectedServerChanged();
             OnLog("Subscription deleted (its servers were removed with it).");
         }
 
@@ -721,8 +771,8 @@ namespace UnbarWindows
                 SaveServers();
                 SaveSubscriptions();
                 OnLog("Subscription refresh succeeded (host: " + SafeHost(sub.Url) + "): " + accepted.Count + " servers, " + skipped + " skipped.");
-                if (ServersChanged != null) ServersChanged(this, EventArgs.Empty);
-                if (SelectedServerChanged != null) SelectedServerChanged(this, EventArgs.Empty);
+                RaiseServersChanged();
+                RaiseSelectedServerChanged();
                 return new SubscriptionRefreshResult
                 {
                     Success = true,
@@ -800,7 +850,7 @@ namespace UnbarWindows
             server.Health = ms < 0 ? "bad" : "ok";
             server.LastTestedTicks = DateTime.UtcNow.Ticks;
             SaveServers();
-            if (ServersChanged != null) ServersChanged(this, EventArgs.Empty);
+            RaiseServersChanged();
         }
 
         // Sequential, like Android auto-select: each test runs its
@@ -916,7 +966,7 @@ namespace UnbarWindows
                 int generation = Volatile.Read(ref _fastestGeneration);
                 Func<bool> stillWanted = () => Settings.Fastest &&
                     Volatile.Read(ref _fastestGeneration) == generation;
-                if (ServersSnapshot().Count > 1)
+                if (ServersSnapshot().Count > 0)
                 {
                     bool completed = await TestAllLatenciesAsync(stillWanted)
                         .ConfigureAwait(false);
@@ -971,7 +1021,7 @@ namespace UnbarWindows
                 StoredServer server = SelectedServer;
                 if (server == null) return false;
                 CancelAutoSwitch();
-                if (Settings.Fastest && ServersSnapshot().Count > 1)
+                if (Settings.Fastest && ServersSnapshot().Count > 0)
                 {
                     StoredServer best = await MeasureAndPickFastestAsync()
                         .ConfigureAwait(false);
@@ -1074,7 +1124,11 @@ namespace UnbarWindows
             if (Interlocked.CompareExchange(
                     ref _lastNetworkChangedTicks, now, last) != last)
                 return;
-            _ = FailoverCallAsync("networkChanged", 0);
+            _ = Task.Run(async () =>
+            {
+                try { await FailoverCallAsync("networkChanged", 0).ConfigureAwait(false); }
+                catch (Exception ex) { OnLog("Failover network-change call failed: " + ex.Message); }
+            });
         }
 
         private void OnStatusForFailover(

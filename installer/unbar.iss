@@ -5,8 +5,8 @@
 #define MyServiceName "UnbarVpnService"
 #define MyServiceDisplayName "Unbar VPN Service"
 
-; Unbar 1.0.6-beta4 is a draft prerelease for testing. This script
-; only builds an installer; it does not publish anything.
+; Unbar 1.0.6 final installer. This script only builds an installer;
+; it does not publish anything.
 [Setup]
 AppId={{0B420930-F8DE-4940-851A-A9E95B5B357A}
 AppName={#MyAppName}

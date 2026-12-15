@@ -270,7 +270,7 @@ namespace UnbarWindows
             process.ErrorDataReceived += (sender, e) =>
             {
                 if (e.Data == null) return;
-                stderrLines.AppendLine(e.Data);
+                lock (stderrLines) { stderrLines.AppendLine(e.Data); }
                 if (LogLine != null) LogLine(this, "[core:err] " + e.Data);
             };
 
@@ -355,7 +355,9 @@ namespace UnbarWindows
                     if (completed != ready.Task || !ready.Task.IsCompleted)
                     {
                         Kill();
-                        throw new TimeoutException("unbar-core.exe did not print a READY line within 10 s. Stderr so far:\n" + stderrLines.ToString());
+                        string stderrSnapshot;
+                        lock (stderrLines) { stderrSnapshot = stderrLines.ToString(); }
+                        throw new TimeoutException("unbar-core.exe did not print a READY line within 10 s. Stderr so far:\n" + stderrSnapshot);
                     }
                     ControlPort = await ready.Task.ConfigureAwait(false);
                     return ControlPort;

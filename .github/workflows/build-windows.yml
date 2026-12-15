@@ -10,8 +10,8 @@ permissions:
   contents: read
 
 # Prerelease tags (for example v1.0.6-beta2) create or update a
-# DRAFT prerelease with distinctly named test assets. This workflow
-# never publishes a final release.
+# DRAFT prerelease with distinctly named test assets. The exact final
+# tag matching UNBAR_VERSION (v1.0.6) publishes the public release.
 env:
   UNBAR_VERSION: '1.0.6'
   # go-legacy-win7: amd64/386 cores and VPN services must start on
@@ -310,8 +310,10 @@ jobs:
           )) {
             Copy-Item (Join-Path 'core' $exe) dist/
           }
-          # License texts come from the verified pinned archives,
-          # not from copies in this repo. See third_party/NOTICES.md.
+          # License texts for hev/Wintun come from the verified pinned
+          # archives; the Inter and Vazirmatn OFL texts are
+          # vendored beside their notices. See
+          # third_party/NOTICES.md.
           $licenses = Join-Path $PWD 'dist\licenses'
           New-Item -ItemType Directory -Force $licenses | Out-Null
           Copy-Item third_party/NOTICES.md $licenses/
@@ -322,6 +324,8 @@ jobs:
           Copy-Item (Join-Path $env:HEV_SRC 'third-part\yaml\LICENSE') (Join-Path $licenses 'yaml-LICENSE.txt')
           Copy-Item (Join-Path $env:HEV_SRC 'third-part\lwip\LICENSE') (Join-Path $licenses 'lwip-LICENSE.txt')
           Copy-Item (Join-Path $env:WINTUN_ROOT 'wintun\LICENSE.txt') (Join-Path $licenses 'Wintun-LICENSE.txt')
+          Copy-Item third_party/inter/OFL.txt (Join-Path $licenses 'Inter-OFL.txt')
+          Copy-Item third_party/vazirmatn/OFL.txt (Join-Path $licenses 'Vazirmatn-OFL.txt')
           # Fail the build if any expected file is missing; a partial
           # dist must never reach the installer or the portable zip.
           $expected = @(
@@ -334,7 +338,8 @@ jobs:
             'licenses\NOTICES.md', 'licenses\Unbar-LICENSE.txt',
             'licenses\hev-socks5-tunnel-LICENSE.txt', 'licenses\hev-socks5-core-LICENSE.txt',
             'licenses\hev-task-system-LICENSE.txt', 'licenses\yaml-LICENSE.txt',
-            'licenses\lwip-LICENSE.txt', 'licenses\Wintun-LICENSE.txt'
+            'licenses\lwip-LICENSE.txt', 'licenses\Wintun-LICENSE.txt',
+            'licenses\Inter-OFL.txt', 'licenses\Vazirmatn-OFL.txt'
           )
           foreach ($file in $expected) {
             if (-not (Test-Path (Join-Path $PWD "dist\$file"))) {
@@ -511,4 +516,168 @@ jobs:
             throw "Draft prerelease verification failed for $tag"
           }
           Write-Host "Draft prerelease: $($verified.url)"
+          $verified.assets | ForEach-Object { Write-Host "asset $($_.name) $($_.size) bytes" }
+
+      # The exact final tag publishes the public, non-draft,
+      # non-prerelease release with final asset names and checksums.
+      - name: Publish final release with final assets
+        if: github.ref == format('refs/tags/v{0}', env.UNBAR_VERSION)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          $label = $env:UNBAR_VERSION
+          if ($tag -ne "v$label") {
+            throw "Unexpected final tag: $tag (expected v$label)"
+          }
+          $releaseDir = Join-Path $PWD 'dist-release'
+          New-Item -ItemType Directory -Force $releaseDir | Out-Null
+          $installerName = "Unbar-Setup-$label.exe"
+          $zipName = "unbar-windows-$label.zip"
+          $sumsName = "SHA256SUMS-$label.txt"
+          $installer = Join-Path $releaseDir $installerName
+          $zip = Join-Path $releaseDir $zipName
+          $sums = Join-Path $releaseDir $sumsName
+          Copy-Item "dist-installer/$installerName" $installer
+          Copy-Item "dist-zip/$zipName" $zip
+          $installerHash = (Get-FileHash -Algorithm SHA256 $installer).Hash.ToLowerInvariant()
+          $zipHash = (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLowerInvariant()
+          @(
+            "$installerHash  $installerName",
+            "$zipHash  $zipName"
+          ) | Set-Content -Path $sums -Encoding ascii
+          $notes = Join-Path $releaseDir 'release-notes.md'
+          @"
+          # Unbar for Windows $label
+
+          Unbar $label for Windows adds a full **VPN mode** beside the
+          local **Proxy mode**. Choose the mode in the sidebar or from
+          the tray; the two modes are never active together.
+
+          ## Download
+
+          - **$installerName** — one installer for Windows **7 SP1 / 8.1 /
+            10 / 11** and **x64, x86 (32-bit) and ARM64**. For VPN mode,
+            choose the **all-users (Program Files)** installation so the
+            limited UnbarVpnService can be registered; the interface
+            itself still runs without administrator rights and does not
+            ask for UAC on every connect. A per-user installation stays
+            Proxy-only.
+          - **$zipName** — portable Proxy-only version; keep all files
+            together in one folder.
+          - **$sumsName** — SHA-256 checksums for both files.
+
+          Requires .NET Framework 4.8 (the installer guides you if it is
+          missing; plain Windows 8 must be upgraded to 8.1). Before
+          installing, exit Unbar completely from the tray. The installer
+          and app are not code-signed yet, so SmartScreen may warn:
+          **More info -> Run anyway**. The bundled wintun.dll is the
+          official signed WireGuard LLC build, shipped unmodified.
+
+          ## Highlights
+
+          - **VPN mode** with Wintun, dual-stack IPv4/IPv6 capture, DNS in
+            the tunnel, WFP kill switch and DNS-leak blocking, optional
+            local-network direct access, and an honest **Protected** tag
+            only after the tunnel and protections are verified.
+          - **Proxy mode** with local SOCKS5 + HTTP, optional
+            username/password, LAN sharing, system-proxy integration and
+            Telegram proxy setup; its tag honestly says **Proxy ready**.
+          - Iran **geo-bypass** and the custom bypass list behave the same
+            in VPN and Proxy modes.
+          - Manual server add (zone + public key) inside Add, multiple
+            subscriptions, three-stage resolver scan, network test,
+            **Fastest** on every manual connect, and **Auto-switch**
+            session failover without changing your selected server.
+          - Persian/English UI, light/dark themes, tray mode switching,
+            live status cards, connection history and exportable logs.
+
+          **Honest limit:** the DNS tunnel carries TCP and DNS. General
+          UDP is not carried, so live voice calls, most games and
+          QUIC/HTTP3 do not work through the tunnel; other UDP is blocked
+          so apps can fall back to TCP where they support it.
+
+          ---
+
+          # آنبار برای ویندوز $label
+
+          آنبار $label برای ویندوز حالت **VPN کامل** را کنار حالت
+          **پراکسی** محلی اضافه می‌کند. حالت را از نوار کناری یا سینی
+          سیستم انتخاب کنید؛ دو حالت هرگز هم‌زمان فعال نیستند.
+
+          ## دانلود
+
+          - **$installerName** — یک نصب‌کننده برای ویندوز **7 SP1 / 8.1 /
+            10 / 11** و معماری‌های **۶۴بیتی، ۳۲بیتی و ARM64**. برای حالت
+            VPN، نصب **برای همهٔ کاربران در Program Files** را انتخاب
+            کنید تا سرویس محدود UnbarVpnService ثبت شود؛ خود رابط کاربری
+            بدون دسترسی مدیر اجرا می‌شود و در هر اتصال UAC نمی‌خواهد.
+            نصب فقط برای یک کاربر فقط پراکسی است.
+          - **$zipName** — نسخهٔ قابل‌حمل و فقط پراکسی؛ همهٔ فایل‌ها کنار
+            هم در یک پوشه بمانند.
+          - **$sumsName** — هش SHA-256 هر دو فایل.
+
+          نیازمند .NET Framework 4.8 است؛ اگر نباشد نصب‌کننده راهنمایی
+          می‌کند و ویندوز ۸ معمولی باید به ۸.۱ ارتقا یابد. پیش از نصب،
+          آنبار را کامل از سینی سیستم ببندید. نصب‌کننده و برنامه هنوز
+          امضای دیجیتال ندارند و ممکن است SmartScreen هشدار دهد:
+          **More info -> Run anyway**.
+
+          ## امکانات اصلی
+
+          - **حالت VPN** با Wintun، پوشش هم‌زمان IPv4 و IPv6، DNS داخل
+            تونل، kill switch و جلوگیری از نشت DNS، دسترسی مستقیم
+            اختیاری به شبکهٔ محلی و برچسب صادقانهٔ **محافظت‌شده** فقط
+            بعد از تأیید تونل و محافظت‌ها.
+          - **حالت پراکسی** با SOCKS5 و HTTP محلی، نام کاربری و رمز
+            اختیاری، اشتراک روی شبکهٔ محلی، پراکسی سیستم و تنظیم پراکسی
+            تلگرام؛ برچسب آن صادقانه **Proxy ready** است.
+          - **Geo-bypass ایران** و فهرست عبور سفارشی در هر دو حالت VPN و
+            پراکسی یکسان کار می‌کنند.
+          - افزودن دستی سرور (زون و کلید عمومی) داخل Add، اشتراک‌های
+            متعدد، اسکن سه‌مرحله‌ای ریزالور، تست شبکه، **Fastest** در هر
+            اتصال دستی و **Auto-switch** برای جابه‌جایی نشست بدون تغییر
+            سرور انتخابی شما.
+          - رابط فارسی و انگلیسی، تم روشن و تیره، تغییر حالت از سینی
+            سیستم، کارت‌های وضعیت زنده، تاریخچهٔ اتصال و لاگ قابل خروجی.
+
+          **محدودیت صادقانه:** تونل DNS ترافیک TCP و DNS را حمل می‌کند.
+          UDP عمومی حمل نمی‌شود؛ پس تماس صوتی زنده، بیشتر بازی‌ها و
+          QUIC/HTTP3 از داخل تونل کار نمی‌کنند و UDP دیگر بسته می‌شود تا
+          برنامه‌ها در صورت پشتیبانی به TCP برگردند.
+
+          ## SHA-256
+
+          ``````
+          $installerHash  $installerName
+          $zipHash  $zipName
+          ``````
+          "@ | Set-Content -Path $notes -Encoding utf8
+
+          $existingJson = & gh release view $tag --json isDraft,isPrerelease,url 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            $existing = $existingJson | ConvertFrom-Json
+            if (-not $existing.isDraft -and -not $existing.isPrerelease) {
+              throw "Final release $tag already exists; refusing to modify it."
+            }
+            & gh release upload $tag $installer $zip $sums --clobber
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            & gh release edit $tag --title "Unbar for Windows $label" --notes-file $notes --draft=false --prerelease=false --latest
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          } else {
+            & gh release create $tag $installer $zip $sums --title "Unbar for Windows $label" --notes-file $notes --target $env:GITHUB_SHA --latest
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          $verified = (& gh release view $tag --json isDraft,isPrerelease,url,assets | ConvertFrom-Json)
+          if ($verified.isDraft -or $verified.isPrerelease) {
+            throw "Final release verification failed for $tag"
+          }
+          $assetNames = @($verified.assets | ForEach-Object { $_.name })
+          foreach ($expected in @($installerName, $zipName, $sumsName)) {
+            if ($assetNames -notcontains $expected) {
+              throw "Final release asset missing: $expected"
+            }
+          }
+          Write-Host "Final release: $($verified.url)"
           $verified.assets | ForEach-Object { Write-Host "asset $($_.name) $($_.size) bytes" }

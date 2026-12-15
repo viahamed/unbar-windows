@@ -48,7 +48,11 @@
                      connecting/switching. Below it, the
                      kill-switch hold panel appears only while
                      traffic is blocked by the hold, with the
-                     explicit release/retry path. -->
+                     explicit release/retry path. A hairline
+                     divider closes the whole connection-mode
+                     block before the nav (Home and the rest)
+                     starts, matching the preview's .side-mode
+                     bottom border. -->
                 <StackPanel Grid.Row="1" Margin="16,4,16,0">
                     <TextBlock x:Name="ConnectionModeLabel" Text="Connection mode"
                                FontSize="{StaticResource Type12}" FontWeight="SemiBold"
@@ -98,6 +102,15 @@
                             </StackPanel>
                         </StackPanel>
                     </Border>
+                    <!-- Divider under the connection-mode block:
+                         1px OutlineBrush hairline (theme-swapped,
+                         so light and dark both read), 14px below
+                         the selector/note/hold panel; the nav's
+                         own 12px top margin completes the gap,
+                         exactly like the preview. Symmetric, so
+                         FA (RTL) and EN render it identically. -->
+                    <Border Height="1" Margin="0,14,0,0"
+                            Background="{DynamicResource OutlineBrush}" />
                 </StackPanel>
                 <!-- Nav items (design proposal 5): a 20px line icon
                      beside each label, one stroke style throughout

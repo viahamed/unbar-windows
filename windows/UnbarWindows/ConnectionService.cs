@@ -149,9 +149,9 @@ namespace UnbarWindows
         // where the 1 s poll does not run.
         public async Task<ControlApiClient.StatusInfo> FetchStatusOnceAsync()
         {
-            if (!await EnsureCoreAsync().ConfigureAwait(false) || _api == null) return LastStatus;
             try
             {
+                if (!await EnsureCoreAsync().ConfigureAwait(false) || _api == null) return LastStatus;
                 ControlApiClient.StatusInfo status = await _api.GetStatusAsync().ConfigureAwait(false);
                 _dispatcher.Invoke(() => { LastStatus = status; RaiseStatus(status); });
                 return status;
@@ -172,14 +172,43 @@ namespace UnbarWindows
 
         public void Dispose()
         {
-            _pollTimer.Stop();
+            RaiseOnUi(() => _pollTimer.Stop());
             if (_api != null) _api.Dispose();
             if (_core != null) _core.Dispose();
         }
 
+        // Every event is raised on the UI thread through here, and
+        // a throwing subscriber can never poison the background
+        // operation that raised it (a connect must not roll back
+        // because a page repaint threw, and the 1 s poll must not
+        // crash the app). Log lines use BeginInvoke: they are
+        // frequent and nothing depends on their completion.
+        private void RaiseOnUi(Action raise)
+        {
+            if (_dispatcher.CheckAccess())
+            {
+                try { raise(); } catch (Exception) { }
+            }
+            else
+            {
+                try { _dispatcher.Invoke(() => { try { raise(); } catch (Exception) { } }); }
+                catch (Exception) { /* dispatcher shutting down */ }
+            }
+        }
+
         private void Log(string message)
         {
-            if (LogLine != null) LogLine(this, message);
+            EventHandler<string> handler = LogLine;
+            if (handler == null) return;
+            if (_dispatcher.CheckAccess())
+            {
+                try { handler(this, message); } catch (Exception) { }
+            }
+            else
+            {
+                try { _dispatcher.BeginInvoke(new Action(() => { try { handler(this, message); } catch (Exception) { } })); }
+                catch (Exception) { }
+            }
         }
 
         // Log every display-state transition once (connecting,
@@ -197,12 +226,25 @@ namespace UnbarWindows
 
         private void RaiseStatus(ControlApiClient.StatusInfo status)
         {
-            if (StatusUpdated != null) StatusUpdated(this, status);
+            EventHandler<ControlApiClient.StatusInfo> handler = StatusUpdated;
+            if (handler != null) RaiseOnUi(() => handler(this, status));
         }
 
         private void RaiseConnectionChanged()
         {
-            if (ConnectionChanged != null) ConnectionChanged(this, _connected);
+            EventHandler<bool> handler = ConnectionChanged;
+            bool connected = _connected;
+            if (handler != null) RaiseOnUi(() => handler(this, connected));
+        }
+
+        // Abandoned tasks (timeout races, early poll returns) must
+        // have their fault observed, or it surfaces later as an
+        // unobserved-exception dialog at GC time.
+        internal static void ObserveFault(Task task)
+        {
+            if (task == null) return;
+            task.ContinueWith(t => { var ignored = t.Exception; },
+                TaskContinuationOptions.OnlyOnFaulted);
         }
 
         // Marshals to the UI thread like the other events; safe to
@@ -213,21 +255,21 @@ namespace UnbarWindows
             EventHandler<DisplayStatus> handler = DisplayStatusChanged;
             if (handler == null) return;
             DisplayStatus current = _statusTracker.Current;
-            _dispatcher.Invoke(() => handler(this, current));
+            RaiseOnUi(() => handler(this, current));
         }
 
         private void RaiseVpnStateChanged()
         {
             EventHandler handler = VpnStateChanged;
             if (handler == null) return;
-            _dispatcher.Invoke(() => handler(this, EventArgs.Empty));
+            RaiseOnUi(() => handler(this, EventArgs.Empty));
         }
 
         private void RaiseUserMessage(string key)
         {
             EventHandler<string> handler = UserMessageKey;
             if (handler == null || string.IsNullOrEmpty(key)) return;
-            _dispatcher.Invoke(() => handler(this, key));
+            RaiseOnUi(() => handler(this, key));
         }
 
         // One place that feeds the tracker, so every transition
@@ -268,8 +310,8 @@ namespace UnbarWindows
             if (_core != null && _core.IsRunning && _api != null) return true;
             _coreDead = false;
             _core = new CoreProcess();
-            _core.LogLine += (sender, line) => _dispatcher.Invoke(() => Log(line));
-            _core.Exited += (sender, e) => _dispatcher.Invoke(() => OnCoreExited());
+            _core.LogLine += (sender, line) => Log(line);
+            _core.Exited += (sender, e) => RaiseOnUi(() => OnCoreExited());
             try
             {
                 string coreExe = CoreProcess.FindCoreExe();
@@ -421,11 +463,11 @@ namespace UnbarWindows
         public async Task<ControlApiClient.FailoverResult> FailoverAsync(
             ControlApiClient.FailoverRequest request)
         {
-            if (request == null) throw new ArgumentNullException(nameof(request));
-            if (!await EnsureCoreAsync().ConfigureAwait(false) || _api == null)
-                return null;
+            if (request == null) return null;
             try
             {
+                if (!await EnsureCoreAsync().ConfigureAwait(false) || _api == null)
+                    return null;
                 return await _api.FailoverAsync(request).ConfigureAwait(false);
             }
             catch (Exception ex)
@@ -440,8 +482,7 @@ namespace UnbarWindows
             if (!SystemProxyOn || _systemProxyPreference) return;
             _systemProxyPreference = true;
             EventHandler<bool> handler = SystemProxyPreferenceChanged;
-            if (handler != null)
-                _dispatcher.Invoke(() => handler(this, true));
+            if (handler != null) RaiseOnUi(() => handler(this, true));
         }
 
         private async Task<bool> ConnectInternalAsync(
@@ -1055,10 +1096,11 @@ namespace UnbarWindows
                 }
                 catch (Exception)
                 {
+                    ObserveFault(statsTask);
                     _pollFailures++;
                     if (_pollFailures >= MaxConsecutivePollFailures)
                     {
-                        _pollTimer.Stop();
+                        RaiseOnUi(() => _pollTimer.Stop());
                         _ = OnCoreDeadAsync("status polling failed " + MaxConsecutivePollFailures + " times in a row");
                     }
                     return;
@@ -1079,13 +1121,14 @@ namespace UnbarWindows
                 {
                     bool serviceOk = await VerifyVpnServiceAsync()
                         .ConfigureAwait(false);
-                    if (!serviceOk) return;
+                    if (!serviceOk) { ObserveFault(statsTask); return; }
                     if (!status.Connected)
                     {
                         // The core tunnel dropped under a running
                         // VPN service: tear down fail-closed
                         // instead of routing into a dead bridge
                         // while claiming a live session.
+                        ObserveFault(statsTask);
                         await HandleVpnServiceFailureAsync(
                             "core tunnel dropped").ConfigureAwait(false);
                         return;
@@ -1093,6 +1136,7 @@ namespace UnbarWindows
                 }
                 DateTime sampleAt = DateTime.UtcNow;
                 int? rawQualityScore = null;
+                if (!status.Connected) ObserveFault(statsTask);
                 if (status.Connected)
                 {
                     try
@@ -1106,6 +1150,13 @@ namespace UnbarWindows
                     }
                 }
                 _dispatcher.Invoke(() => ApplyStatus(status, rawQualityScore, sampleAt));
+            }
+            catch (Exception ex)
+            {
+                // The poll runs every second from a timer lambda
+                // (async void): an escaping exception here used to
+                // close the whole app. Log and keep polling.
+                Log("Status poll error (ignored): " + ex.Message);
             }
             finally
             {
@@ -1378,6 +1429,18 @@ namespace UnbarWindows
         {
             if (_coreDead) return;
             _coreDead = true;
+            try
+            {
+                await OnCoreDeadCoreAsync(reason).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                Log("ERROR: core-death cleanup failed: " + ex.Message);
+            }
+        }
+
+        private async Task OnCoreDeadCoreAsync(string reason)
+        {
             bool wasVpn = _activeMode == ConnectionMode.Vpn &&
                 (_connected || _connecting || _switching);
             _connected = false;
@@ -1486,25 +1549,34 @@ namespace UnbarWindows
             }
         }
 
-        public async Task ScanStopAsync()
+        // Returns false when the core rejected/never got the
+        // request, so the UI never shows a stopped/paused scan
+        // that is still running.
+        public async Task<bool> ScanStopAsync()
         {
-            if (_api == null) return;
-            try { await _api.ScanStopAsync().ConfigureAwait(false); Log("Resolver scan stopped by the user."); }
-            catch (Exception ex) { Log("Scan stop error (ignored): " + ex.Message); }
+            if (_api == null) return false;
+            try { await _api.ScanStopAsync().ConfigureAwait(false); Log("Resolver scan stopped by the user."); return true; }
+            catch (Exception ex) { Log("Scan stop error: " + ex.Message); return false; }
         }
 
-        public async Task ScanPauseAsync()
+        // Returns false when the core rejected/never got the
+        // request, so the UI never shows a stopped/paused scan
+        // that is still running.
+        public async Task<bool> ScanPauseAsync()
         {
-            if (_api == null) return;
-            try { await _api.ScanPauseAsync().ConfigureAwait(false); Log("Resolver scan paused."); }
-            catch (Exception ex) { Log("Scan pause error (ignored): " + ex.Message); }
+            if (_api == null) return false;
+            try { await _api.ScanPauseAsync().ConfigureAwait(false); Log("Resolver scan paused."); return true; }
+            catch (Exception ex) { Log("Scan pause error: " + ex.Message); return false; }
         }
 
-        public async Task ScanResumeAsync()
+        // Returns false when the core rejected/never got the
+        // request, so the UI never shows a stopped/paused scan
+        // that is still running.
+        public async Task<bool> ScanResumeAsync()
         {
-            if (_api == null) return;
-            try { await _api.ScanResumeAsync().ConfigureAwait(false); Log("Resolver scan resumed."); }
-            catch (Exception ex) { Log("Scan resume error (ignored): " + ex.Message); }
+            if (_api == null) return false;
+            try { await _api.ScanResumeAsync().ConfigureAwait(false); Log("Resolver scan resumed."); return true; }
+            catch (Exception ex) { Log("Scan resume error: " + ex.Message); return false; }
         }
 
         // ---- Network test + geo files (1.0.5 core endpoints) ----
@@ -1546,11 +1618,11 @@ namespace UnbarWindows
             return await _api.GetNetTestAsync().ConfigureAwait(false);
         }
 
-        public async Task NetTestStopAsync()
+        public async Task<bool> NetTestStopAsync()
         {
-            if (_api == null) return;
-            try { await _api.NetTestStopAsync().ConfigureAwait(false); }
-            catch (Exception ex) { Log("Network test stop error (ignored): " + ex.Message); }
+            if (_api == null) return false;
+            try { await _api.NetTestStopAsync().ConfigureAwait(false); return true; }
+            catch (Exception ex) { Log("Network test stop error: " + ex.Message); return false; }
         }
 
         public async Task<EndpointStartResult> GeoRefreshAsync()

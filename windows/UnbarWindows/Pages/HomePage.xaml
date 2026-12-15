@@ -4,7 +4,7 @@
              Background="{DynamicResource AppBackground}">
     <ScrollViewer Style="{StaticResource OverlayScrollViewer}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <StackPanel Margin="16">
-            <!-- Status bar: server name/IP/(country) + SOCKS badge + Connect
+            <!-- Status bar: server name/IP/(country) + mode badge + Connect
                  + honest status tag. No separate status text: the tag alone
                  carries the status. The grid is fixed LTR so the tag stays
                  at the physical right in both FA and EN (F1 tag rule). -->
@@ -19,7 +19,7 @@
                     <!-- Server name/IP/(country) is one LTR run: in an RTL paragraph the trailing ")" is neutral and would jump to the far end. -->
                     <TextBlock Grid.Column="0" x:Name="ServerText" Text="" FontSize="{StaticResource Type13}" Foreground="{DynamicResource MutedBrush}" FlowDirection="LeftToRight" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                     <Border Grid.Column="1" x:Name="ModeBadge" CornerRadius="8" Background="{StaticResource BrandOrange}" Padding="10,2,10,4" Margin="12,0,0,0" VerticalAlignment="Center">
-                        <TextBlock x:Name="ModeBadgeText" Text="SOCKS" FontSize="{StaticResource Type11}" FontWeight="Bold" Foreground="White" FlowDirection="LeftToRight" VerticalAlignment="Center" />
+                        <TextBlock x:Name="ModeBadgeText" Text="Proxy" FontSize="{StaticResource Type11}" FontWeight="Bold" Foreground="White" FlowDirection="LeftToRight" VerticalAlignment="Center" />
                     </Border>
                     <Button Grid.Column="2" x:Name="ConnectButton" Content="Connect" Padding="18,8" MinHeight="36"
                             FontSize="{StaticResource Type14}" FontWeight="ExtraBold" Margin="12,0,0,0" VerticalAlignment="Center"
@@ -226,7 +226,7 @@
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="44" />
                         </Grid.ColumnDefinitions>
-                        <ProgressBar Grid.Column="0" x:Name="ScanProgress" Height="5" VerticalAlignment="Center" Minimum="0" Maximum="100" Value="0" Visibility="Hidden" />
+                        <ProgressBar Grid.Column="0" x:Name="ScanProgress" Height="5" VerticalAlignment="Center" Minimum="0" Maximum="100" Value="0" Visibility="Hidden" Foreground="{StaticResource BrandOrange}" Background="{DynamicResource SurfaceVariantBrush}" BorderThickness="0" />
                         <TextBlock Grid.Column="1" x:Name="ScanPercentText" Text="0%" Width="44" Margin="4,0" FontSize="{StaticResource Type12}" FontWeight="Bold" Foreground="{StaticResource BrandOrange}" TextAlignment="Center" VerticalAlignment="Center" Visibility="Hidden" />
                     </Grid>
                     <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center">

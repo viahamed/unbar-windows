@@ -80,19 +80,34 @@ namespace UnbarWindows
             }
         }
 
+        // One lock for every save: a UI toggle and a background
+        // refresh saving at the same moment used to share one
+        // .tmp file and one of them failed (and was silently lost).
+        private static readonly object SaveLock = new object();
+
         public static void Save<T>(string path, T value)
         {
-            var serializer = new DataContractJsonSerializer(typeof(T));
-            string tmp = path + ".tmp";
-            using (var stream = new MemoryStream())
+            lock (SaveLock)
             {
-                serializer.WriteObject(stream, value);
-                File.WriteAllText(tmp, Encoding.UTF8.GetString(stream.ToArray()), Encoding.UTF8);
+                var serializer = new DataContractJsonSerializer(typeof(T));
+                string tmp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                try
+                {
+                    using (var stream = new MemoryStream())
+                    {
+                        serializer.WriteObject(stream, value);
+                        File.WriteAllText(tmp, Encoding.UTF8.GetString(stream.ToArray()), Encoding.UTF8);
+                    }
+                    // Atomic-ish replace: the .tmp is fully written
+                    // before it becomes the live file, so a crash
+                    // mid-save cannot corrupt it.
+                    File.Copy(tmp, path, true);
+                }
+                finally
+                {
+                    try { if (File.Exists(tmp)) File.Delete(tmp); } catch (Exception) { }
+                }
             }
-            // Atomic-ish replace: the .tmp is fully written before it
-            // becomes the live file, so a crash mid-save cannot corrupt it.
-            File.Copy(tmp, path, true);
-            File.Delete(tmp);
         }
     }
 

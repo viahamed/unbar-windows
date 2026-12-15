@@ -93,15 +93,22 @@
              light and the dark surface; the focus shadow is pure
              grey at zero depth so it softly elevates the focused
              element without any blue halo or outline. -->
-        <!-- App font (user request 2026-12-11: better perceived
-             contrast WITHOUT changing any colour). Segoe UI
-             Variable Text on Windows 11, Segoe UI on 7-10, Tahoma
-             as the Persian/Arabic fallback (crisper than the
-             default fallback at small sizes). Window roots set
-             FontWeight=Medium so body text renders one weight
-             stronger; headings/buttons/tags keep their explicit
-             SemiBold/Bold. Colours are untouched. -->
-        <FontFamily x:Key="AppFontFamily">Segoe UI Variable Text, Segoe UI, Tahoma</FontFamily>
+        <!-- App fonts (user request 2026-12-15): embedded Inter 4.1 first
+             for English/Latin text and Latin digits, then embedded
+             Vazirmatn 33.003 for Persian/Arabic script (Inter has
+             no Arabic glyphs, so WPF falls through to Vazirmatn per
+             character). Both families ship Regular/Medium/SemiBold/
+             Bold/ExtraBold under SIL OFL 1.1 (third_party/inter/
+             OFL.txt and third_party/vazirmatn/OFL.txt), so the app
+             looks the same on Windows 7-11 without an installed
+             font. Segoe UI Variable Text / Segoe UI / Tahoma remain
+             only as glyph fallbacks for characters neither covers.
+             Window roots set FontWeight=Medium; headings, buttons
+             and tags keep their explicit SemiBold/Bold/ExtraBold,
+             which now resolve to the matching embedded weights.
+             Monospace address/log fields and Segoe UI Symbol copy
+             glyphs keep their local families on purpose. -->
+        <FontFamily x:Key="AppFontFamily">pack://application:,,,/Assets/Fonts/#Inter, pack://application:,,,/Assets/Fonts/#Vazirmatn, Segoe UI Variable Text, Segoe UI, Tahoma</FontFamily>
         <!-- Type scale (design proposal 6): the ONLY font sizes in
              the app. Fixed steps 11-28, no fractional sizes
              anywhere; every FontSize in XAML references one of
@@ -338,7 +345,7 @@
              because popups live outside the window tree and would
              otherwise fall back to the thin default font. Local
              values still win (Consolas address/log fields, Segoe UI
-             Symbol copy icons, explicit SemiBold/Bold headings,
+             Symbol copy icons, explicit SemiBold/Bold/ExtraBold headings,
              buttons and tags). No colour or size changes. -->
         <Style TargetType="Button">
             <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />

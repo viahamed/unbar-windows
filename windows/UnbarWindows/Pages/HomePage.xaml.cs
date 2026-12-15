@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Threading.Tasks;
 using System.Windows;
@@ -245,7 +246,7 @@ namespace UnbarWindows.Pages
         }
 
         // Mode-aware Home: the status-bar badge (VPN blue /
-        // SOCKS orange), the local-proxy card only in Proxy mode,
+        // Proxy orange), the local-proxy card only in Proxy mode,
         // the VPN card only in VPN mode. Proxy-only actions
         // (system proxy, Telegram proxy) live inside the proxy
         // card, so they are hidden honestly in VPN mode.
@@ -258,7 +259,8 @@ namespace UnbarWindows.Pages
             ModeBadge.BorderBrush = vpn && connected
                 ? TagOutlineBrush : Brushes.Transparent;
             ModeBadge.BorderThickness = new Thickness(vpn && connected ? 1 : 0);
-            ModeBadgeText.Text = vpn ? "VPN" : "SOCKS";
+            ModeBadgeText.Text = Strings.Get(vpn ? "mode_vpn" : "mode_proxy");
+            ModeBadgeText.FlowDirection = Strings.Direction;
             ProxyCard.Visibility = vpn ? Visibility.Collapsed : Visibility.Visible;
             VpnCard.Visibility = vpn ? Visibility.Visible : Visibility.Collapsed;
             VpnCardTitle.Text = Strings.Get("home_vpn_title");
@@ -528,6 +530,8 @@ namespace UnbarWindows.Pages
         private async void ConnectButton_Click(object sender, RoutedEventArgs e)
         {
             HidePasswordReveal();
+            try
+            {
             if (_connection.IsConnected)
             {
                 ConnectButton.IsEnabled = false;
@@ -555,6 +559,12 @@ namespace UnbarWindows.Pages
                 else if (ok && _connection.KillSwitchHolding)
                     Toast.Show(Strings.Get("vpn_release_failed"));
             });
+            }
+            catch (Exception ex)
+            {
+                _state.OnLog("ERROR: connect/disconnect failed: " + ex.Message);
+                Dispatcher.Invoke(() => { ConnectButton.IsEnabled = true; UpdateConnectButton(); });
+            }
         }
 
         private void AddServerButton_Click(object sender, RoutedEventArgs e)
@@ -702,7 +712,11 @@ namespace UnbarWindows.Pages
             HidePasswordReveal();
             _state.Settings.ProxyUser = user;
             _state.Settings.ProxyPassword = pass; // DPAPI-encrypted on save.
-            _state.SaveSettings();
+            if (!_state.SaveSettings())
+            {
+                Toast.Show(Strings.F("save_fail", "e", _state.LastSaveError ?? string.Empty));
+                return;
+            }
             _credsDirty = false;
             CredsSaveButton.IsEnabled = false;
             InlineError.Clear(CredsErrorText);
@@ -713,14 +727,12 @@ namespace UnbarWindows.Pages
 
         private void CopySocksButton_Click(object sender, RoutedEventArgs e)
         {
-            Clipboard.SetText("socks5://127.0.0.1:" + _state.Settings.SocksPort);
-            Toast.ShowKey("toast_copied");
+            ClipboardSafe.TryCopy("socks5://127.0.0.1:" + _state.Settings.SocksPort);
         }
 
         private void CopyHttpButton_Click(object sender, RoutedEventArgs e)
         {
-            Clipboard.SetText("http://127.0.0.1:" + _state.Settings.HttpPort);
-            Toast.ShowKey("toast_copied");
+            ClipboardSafe.TryCopy("http://127.0.0.1:" + _state.Settings.HttpPort);
         }
 
         // ---- System proxy + Telegram proxy ----
@@ -728,8 +740,23 @@ namespace UnbarWindows.Pages
         private void SystemProxyButton_Click(object sender, RoutedEventArgs e)
         {
             if (_state.Settings.IsVpnMode) return;
+            // While disconnected, only store the preference:
+            // pointing WinINet at a dead proxy breaks browsers
+            // until the next connect. It applies on connect.
+            if (!_connection.IsConnected)
+            {
+                bool want = !_state.Settings.SystemProxy;
+                _state.Settings.SystemProxy = want;
+                _connection.SystemProxyPreference = want;
+                _state.SaveSettings();
+                SystemProxyButton.Content = want
+                    ? Strings.Get("sysproxy_restore") : Strings.Get("sysproxy_set");
+                Toast.ShowKey("sysproxy_next");
+                return;
+            }
             bool enable = !_connection.SystemProxyOn;
             bool ok = _connection.SetSystemProxy(enable, _state.Settings.HttpPort);
+            if (!ok) Toast.ShowKey("sysproxy_fail");
             if (ok)
             {
                 // Persist the preference: it is restored when
@@ -750,6 +777,7 @@ namespace UnbarWindows.Pages
         private void TelegramProxyButton_Click(object sender, RoutedEventArgs e)
         {
             var settings = _state.Settings;
+            if (!_connection.IsConnected) Toast.ShowKey("tgproxy_disconnected");
             // Unsaved credential edits must not silently send the
             // stale saved values to Telegram.
             if (settings.ProxyAuthEnabled && _credsDirty)
@@ -863,13 +891,31 @@ namespace UnbarWindows.Pages
 
         private async void ScanButton_Click(object sender, RoutedEventArgs e)
         {
+            if (_scanRunning) return;
             StoredServer server = _state == null ? null : _state.SelectedServer;
             if (server == null)
             {
                 Toast.Show(Strings.Get("scan_no_server"));
                 return;
             }
-            bool ok = await _connection.ScanStartAsync(server, _state.Settings).ConfigureAwait(false);
+            string mode = (_state.Settings.ResolverMode ?? "builtin").Trim().ToLowerInvariant();
+            if (mode == "custom" || mode == "import")
+            {
+                string csv = mode == "custom" ? _state.Settings.CustomResolvers : null;
+                if (mode == "import" && _state.Settings.SavedPools != null)
+                    _state.Settings.SavedPools.TryGetValue("import", out csv);
+                List<string> valid; int invalid;
+                ResolverText.Parse(csv ?? string.Empty, out valid, out invalid);
+                if (valid.Count == 0)
+                {
+                    Toast.Show(Strings.Get("scan_empty"));
+                    return;
+                }
+            }
+            ScanButton.IsEnabled = false;
+            bool ok;
+            try { ok = await _connection.ScanStartAsync(server, _state.Settings).ConfigureAwait(false); }
+            finally { Dispatcher.Invoke(() => { ScanButton.IsEnabled = true; }); }
             if (!ok)
             {
                 Dispatcher.Invoke(() => SetScanProgress(Strings.Get("scan_start_fail"), null, false));
@@ -892,7 +938,8 @@ namespace UnbarWindows.Pages
 
         private async void ScanStopButton_Click(object sender, RoutedEventArgs e)
         {
-            await _connection.ScanStopAsync().ConfigureAwait(false);
+            bool ok = await _connection.ScanStopAsync().ConfigureAwait(true);
+            if (!ok) { Toast.ShowKey("scan_ctrl_fail"); return; }
             _scanRunning = false;
             _scanPaused = false;
             Dispatcher.Invoke(() =>
@@ -907,16 +954,22 @@ namespace UnbarWindows.Pages
 
         private async void ScanPauseButton_Click(object sender, RoutedEventArgs e)
         {
+            // ConfigureAwait(true) in both branches: the button label
+            // and SetScanProgress touch WPF controls, so the
+            // continuation must resume on the UI thread. With
+            // ConfigureAwait(false) this crashed on Pause (beta4).
             if (_scanPaused)
             {
-                await _connection.ScanResumeAsync().ConfigureAwait(false);
+                if (!await _connection.ScanResumeAsync().ConfigureAwait(true))
+                { Toast.ShowKey("scan_ctrl_fail"); return; }
                 _scanPaused = false;
                 ScanPauseButton.Content = Strings.Get("scan_pause");
                 SetScanProgress(Strings.Get("scan_scanning"), null, true);
             }
             else
             {
-                await _connection.ScanPauseAsync().ConfigureAwait(false);
+                if (!await _connection.ScanPauseAsync().ConfigureAwait(true))
+                { Toast.ShowKey("scan_ctrl_fail"); return; }
                 _scanPaused = true;
                 ScanPauseButton.Content = Strings.Get("scan_resume");
                 SetScanProgress(Strings.Get("scan_paused"), new ControlApiClient.ScanInfo { Paused = true }, true);
@@ -1051,7 +1104,7 @@ namespace UnbarWindows.Pages
                         break;
                     }
                 }
-                await Task.Delay(1000).ConfigureAwait(false);
+                try { await Task.Delay(1000).ConfigureAwait(false); } catch (Exception) { break; }
             }
         }
 

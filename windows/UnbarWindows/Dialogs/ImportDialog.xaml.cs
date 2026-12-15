@@ -112,7 +112,12 @@ namespace UnbarWindows.Dialogs
             _editServer.Name = name;
             _editServer.Zone = zone;
             _editServer.Pubkey = pubkey;
-            AppState.Current.UpdateServer(_editServer);
+            if (!AppState.Current.UpdateServer(_editServer))
+            {
+                Toast.Show(Strings.F("save_fail", "e",
+                    AppState.Current.LastSaveError ?? string.Empty));
+                return;
+            }
             Toast.ShowKey("toast_saved");
             DialogResult = true;
         }

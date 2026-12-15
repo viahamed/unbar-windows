@@ -77,6 +77,9 @@ namespace UnbarWindows.Pages
         private bool _endpointMode;
         private string _coreReport;
         private DispatcherTimer _pollTimer;
+        private volatile bool _cancelLocal;
+        private string _previousTcp;
+        private string _previousDnsSize;
 
         public NetworkTestPage()
         {
@@ -116,7 +119,7 @@ namespace UnbarWindows.Pages
             UseButton.Visibility = _done && !_saved && _hasSuggestion ? Visibility.Visible : Visibility.Collapsed;
             ForgetButton.Visibility = _done && _saved ? Visibility.Visible : Visibility.Collapsed;
             CopyButton.Visibility = _done ? Visibility.Visible : Visibility.Collapsed;
-            CancelButton.Visibility = _running && _endpointMode ? Visibility.Visible : Visibility.Collapsed;
+            CancelButton.Visibility = _running ? Visibility.Visible : Visibility.Collapsed;
             RunButton.IsEnabled = !_running;
             SavedText.Text = _saved
                 ? Strings.F("nt_saved", "n", Strings.FaNum(_state.Settings.NetProfiles.ToString(System.Globalization.CultureInfo.InvariantCulture)))
@@ -126,6 +129,7 @@ namespace UnbarWindows.Pages
         private async void RunButton_Click(object sender, RoutedEventArgs e)
         {
             if (_running) return;
+            _cancelLocal = false;
             _running = true;
             _done = false;
             _saved = false;
@@ -141,14 +145,18 @@ namespace UnbarWindows.Pages
             StatusText.Text = string.Empty;
             Refresh();
 
-            // Primary path: the core endpoint. It needs the core
-            // running (started here if it is not — the test does not
-            // need a connection, the core vets the tunnel itself).
-            bool endpointTried = await TryRunEndpointAsync().ConfigureAwait(false);
-            if (endpointTried) return;
-
-            // Fallback: the built-in probes (core too old / unreachable).
-            await RunLocalProbesAsync().ConfigureAwait(false);
+            try
+            {
+                bool endpointTried = await TryRunEndpointAsync().ConfigureAwait(true);
+                if (endpointTried) return;
+                await RunLocalProbesAsync().ConfigureAwait(true);
+            }
+            catch (Exception ex)
+            {
+                _running = false;
+                StatusText.Text = ex.Message;
+                Refresh();
+            }
         }
 
         // ---- Endpoint path ----
@@ -218,7 +226,8 @@ namespace UnbarWindows.Pages
                 return;
             }
             if (result == null) return;
-            Dispatcher.Invoke(() => ApplyNetTestResult(result));
+            try { Dispatcher.Invoke(() => ApplyNetTestResult(result)); }
+            catch (Exception ex) { _state.OnLog("Network test update failed: " + ex.Message); }
         }
 
         private void ApplyNetTestResult(ControlApiClient.NetTestResult result)
@@ -352,9 +361,22 @@ namespace UnbarWindows.Pages
 
         private async void CancelButton_Click(object sender, RoutedEventArgs e)
         {
-            if (!_running || !_endpointMode) return;
+            if (!_running) return;
+            if (!_endpointMode)
+            {
+                _cancelLocal = true;
+                StatusText.Text = Strings.Get("nt_canceled");
+                return;
+            }
             _pollTimer.Stop();
-            if (_connection != null) await _connection.NetTestStopAsync().ConfigureAwait(false);
+            bool stopped = _connection != null &&
+                await _connection.NetTestStopAsync().ConfigureAwait(true);
+            if (!stopped)
+            {
+                Toast.ShowKey("nettest_cancel_fail");
+                _pollTimer.Start();
+                return;
+            }
             // One last poll: the core keeps the partial result, marked
             // canceled, and FinishEndpointTest shows what passed.
             ControlApiClient.NetTestResult result = null;
@@ -383,19 +405,29 @@ namespace UnbarWindows.Pages
 
             for (int step = 0; step < 4; step++)
             {
+                if (_cancelLocal) break;
                 _stepState[step] = Active;
                 PaintSteps();
-                bool ok = await RunStepAsync(step, zone, hasServer, resolver).ConfigureAwait(false);
+                bool ok = await RunStepAsync(step, zone, hasServer, resolver).ConfigureAwait(true);
                 Dispatcher.Invoke(() =>
                 {
                     _stepState[step] = ok ? Passed : (_stepNote[step].StartsWith("Skipped", StringComparison.Ordinal) ||
                         _stepNote[step].StartsWith("Not performed", StringComparison.Ordinal) ? Skipped : Failed);
                     PaintSteps();
                 });
-                if (step < 3) await Task.Delay(350).ConfigureAwait(false);
+                if (step < 3) await Task.Delay(350).ConfigureAwait(true);
             }
 
             _running = false;
+            if (_cancelLocal)
+            {
+                Dispatcher.Invoke(() =>
+                {
+                    StatusText.Text = Strings.Get("nt_canceled");
+                    Refresh();
+                });
+                return;
+            }
             _done = true;
             _hasSuggestion = true;
             bool udpOk = _stepState[1] == Passed;
@@ -426,7 +458,7 @@ namespace UnbarWindows.Pages
                 {
                     Task<IPAddress[]> lookup = Dns.GetHostAddressesAsync("example.com");
                     Task done = await Task.WhenAny(lookup, Task.Delay(TimeSpan.FromSeconds(5))).ConfigureAwait(false);
-                    if (done != lookup) { _stepNote[0] = "Failed — no answer within 5 s."; return false; }
+                    if (done != lookup) { ObserveFault(lookup); _stepNote[0] = "Failed — no answer within 5 s."; return false; }
                     IPAddress[] addrs = await lookup.ConfigureAwait(false);
                     if (addrs == null || addrs.Length == 0) { _stepNote[0] = "Failed — no address returned."; return false; }
                     _stepNote[0] = "Passes — example.com resolved.";
@@ -493,10 +525,16 @@ namespace UnbarWindows.Pages
         private void UseButton_Click(object sender, RoutedEventArgs e)
         {
             if (!_done) return;
+            _previousTcp = _state.Settings.TcpMode;
+            _previousDnsSize = _state.Settings.DnsSize;
             _state.Settings.TcpMode = _suggestedTcp;
             _state.Settings.DnsSize = _suggestedSize;
             _state.Settings.NetProfiles = Math.Min(16, _state.Settings.NetProfiles + 1);
-            _state.SaveSettings();
+            if (!_state.SaveSettings())
+            {
+                Toast.Show(Strings.F("save_fail", "e", _state.LastSaveError ?? string.Empty));
+                return;
+            }
             _saved = true;
             Toast.ShowKey("toast_saved");
             _state.OnLog("Network test settings applied: TCP " + _suggestedTcp + ", answer size " + _suggestedSize + ".");
@@ -505,6 +543,10 @@ namespace UnbarWindows.Pages
 
         private void ForgetButton_Click(object sender, RoutedEventArgs e)
         {
+            // Forget also undoes what Use applied, not just the
+            // profile counter.
+            if (_previousTcp != null) _state.Settings.TcpMode = _previousTcp;
+            if (_previousDnsSize != null) _state.Settings.DnsSize = _previousDnsSize;
             _state.Settings.NetProfiles = Math.Max(0, _state.Settings.NetProfiles - 1);
             _state.SaveSettings();
             _saved = false;
@@ -603,7 +645,11 @@ namespace UnbarWindows.Pages
             else if (string.Equals(mode, "import", StringComparison.OrdinalIgnoreCase)) mode = "import";
             else mode = "builtin";
             string csv;
-            if (s.SavedPools != null && s.SavedPools.TryGetValue(mode, out csv) && !string.IsNullOrWhiteSpace(csv))
+            string poolKey = mode == "import" ? "import-saved" : mode;
+            if (s.SavedPools != null &&
+                (s.SavedPools.TryGetValue(poolKey, out csv) ||
+                 (poolKey == "import-saved" && s.SavedPools.TryGetValue("import", out csv))) &&
+                !string.IsNullOrWhiteSpace(csv))
             {
                 return csv;
             }
@@ -627,7 +673,11 @@ namespace UnbarWindows.Pages
             else if (string.Equals(mode, "import", StringComparison.OrdinalIgnoreCase)) mode = "import";
             else mode = "builtin";
             string csv;
-            if (s.SavedPools != null && s.SavedPools.TryGetValue(mode, out csv) && !string.IsNullOrWhiteSpace(csv))
+            string poolKey = mode == "import" ? "import-saved" : mode;
+            if (s.SavedPools != null &&
+                (s.SavedPools.TryGetValue(poolKey, out csv) ||
+                 (poolKey == "import-saved" && s.SavedPools.TryGetValue("import", out csv))) &&
+                !string.IsNullOrWhiteSpace(csv))
             {
                 string first = csv.Split(',')[0].Trim();
                 if (!string.IsNullOrEmpty(first)) return first;
@@ -728,7 +778,8 @@ namespace UnbarWindows.Pages
                 {
                     Task connect = client.ConnectAsync(host, port);
                     Task done = await Task.WhenAny(connect, Task.Delay(TimeSpan.FromSeconds(5))).ConfigureAwait(false);
-                    if (done != connect || !client.Connected) return false;
+                    if (done != connect) { ObserveFault(connect); return false; }
+                    if (!client.Connected) return false;
                     await connect.ConfigureAwait(false);
                     NetworkStream stream = client.GetStream();
                     // DNS over TCP is length-prefixed (2-byte big-endian).
@@ -759,10 +810,11 @@ namespace UnbarWindows.Pages
             var deadline = DateTime.UtcNow + timeout;
             while (read < count)
             {
-                if (DateTime.UtcNow >= deadline) return null;
+                TimeSpan remaining = deadline - DateTime.UtcNow;
+                if (remaining <= TimeSpan.Zero) return null;
                 Task<int> r = stream.ReadAsync(buf, read, count - read);
-                Task done = await Task.WhenAny(r, Task.Delay(TimeSpan.FromMilliseconds(500))).ConfigureAwait(false);
-                if (done != r) continue;
+                Task done = await Task.WhenAny(r, Task.Delay(remaining)).ConfigureAwait(false);
+                if (done != r) { ObserveFault(r); return null; }
                 int n = await r.ConfigureAwait(false);
                 if (n <= 0) return null;
                 read += n;

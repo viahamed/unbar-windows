@@ -174,7 +174,6 @@ namespace UnbarWindows.Pages
                 MessageBoxButton.YesNoCancel, MessageBoxImage.Warning,
                 MessageBoxResult.No);
             if (confirm != MessageBoxResult.Yes) return;
-            _lines.Clear();
             try
             {
                 string path = AppDataPaths.LogFile;
@@ -187,6 +186,7 @@ namespace UnbarWindows.Pages
                 Render();
                 return;
             }
+            _lines.Clear();
             if (_state != null) _state.ResetLogCounter();
             StatusText.Text = string.Empty;
             Toast.Show(Strings.Get("log_cleared"));

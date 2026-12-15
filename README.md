@@ -5,11 +5,12 @@
 [Soar](https://github.com/getlantern/soar), by **Break The Barriers**.
 Built for total blackouts, when DNS is the only way out.
 
-> **1.0.6-beta4 is a draft prerelease for testing, not the final
-> release.** The latest published release is still 1.0.5. Beta asset
-> names and SHA-256 checksums are listed only in the draft prerelease
-> notes; final 1.0.6 checksums are **TBD** and will be published with
-> the final release.
+> **Unbar 1.0.6 for Windows is the final public release.** It adds a
+> full VPN mode (all-users installation) beside the local Proxy mode.
+> The interface uses embedded Inter for English/Latin text and digits
+> and embedded Vazirmatn for Persian/Arabic script.
+> SHA-256 checksums are in the release notes and in
+> `SHA256SUMS-1.0.6.txt` on the release page.
 
 Website: [unbar.cc](https://unbar.cc) · Android/iOS:
 [viahamed/unbar](https://github.com/viahamed/unbar) · Server:
@@ -17,17 +18,15 @@ Website: [unbar.cc](https://unbar.cc) · Android/iOS:
 
 ## Download
 
-Get the latest published release from the
-[Releases page](https://github.com/viahamed/unbar-windows/releases).
-The 1.0.6-beta4 draft prerelease provides distinctly named test assets
-(`Unbar-Setup-1.0.6-beta4.exe` and `unbar-windows-1.0.6-beta4.zip`).
-When final 1.0.6 is published it will provide:
+Get **Unbar 1.0.6** from the
+[release page](https://github.com/viahamed/unbar-windows/releases/tag/v1.0.6):
 
 - **`Unbar-Setup-1.0.6.exe`** — one installer for every supported Windows
-  and architecture (see below). Final SHA-256: TBD.
-- **`unbar-windows-1.0.6.zip`** — portable version; keep all files
-  together in one folder, the UI starts the core next to it.
-  Final SHA-256: TBD.
+  and architecture (see below). Choose the all-users installation for
+  VPN mode; a per-user installation stays Proxy-only.
+- **`unbar-windows-1.0.6.zip`** — portable Proxy-only version; keep all
+  files together in one folder, the UI starts the core next to it.
+- **`SHA256SUMS-1.0.6.txt`** — SHA-256 checksums for both files.
 
 The installer and the app are not code-signed yet, so Windows SmartScreen
 may show "Windows protected your PC". Choose **More info → Run anyway**.
@@ -177,7 +176,7 @@ folder.
 core/                 Go core (DNS tunnel + SOCKS5 + HTTP proxy + control API)
 core/cmd/unbar-vpn-service/  Limited VPN service (Wintun, routes, DNS, kill switch)
 third_party/soar/     Vendored Soar v0.2.6 with Unbar's local patches
-third_party/NOTICES.md  hev-socks5-tunnel / Wintun versions, hashes, licenses
+third_party/NOTICES.md  hev / Wintun / Inter / Vazirmatn versions, hashes, licenses
 windows/UnbarWindows/ C# / .NET Framework 4.8 WPF UI
 installer/            Inno Setup script
 ```
@@ -197,25 +196,25 @@ third-party components keep their own licenses; see
 Soar، از **Break The Barriers**. ساخته‌شده برای قطعی کامل اینترنت، وقتی
 DNS تنها راه خروج است.
 
-> **نسخهٔ 1.0.6-beta4 یک پیش‌انتشار draft برای تست است و نسخهٔ نهایی
-> نیست.** آخرین نسخهٔ منتشرشده هنوز 1.0.5 است. نام فایل‌ها و هش
-> SHA-256 نسخهٔ بتا فقط در توضیحات همان draft آمده است؛ هش نسخهٔ نهایی
-> 1.0.6 هنوز **TBD** است و همراه انتشار نهایی اعلام می‌شود.
+> **آنبار 1.0.6 برای ویندوز نسخهٔ نهایی و عمومی است.** حالت VPN کامل
+> (با نصب برای همهٔ کاربران) کنار حالت پراکسی محلی اضافه شده است.
+> هش‌های SHA-256 در توضیحات انتشار و فایل `SHA256SUMS-1.0.6.txt`
+> در صفحهٔ انتشار آمده‌اند.
 
 وب‌سایت: [unbar.cc](https://unbar.cc)
 
 ## دانلود
 
-آخرین نسخهٔ منتشرشده را از صفحهٔ
-[Releases](https://github.com/viahamed/unbar-windows/releases) بگیرید.
-پیش‌انتشار draft نسخهٔ 1.0.6-beta4 فایل‌های تستی با نام جدا دارد
-(`Unbar-Setup-1.0.6-beta4.exe` و `unbar-windows-1.0.6-beta4.zip`).
-وقتی نسخهٔ نهایی 1.0.6 منتشر شود، این فایل‌ها را خواهد داشت:
+**آنبار 1.0.6** را از
+[صفحهٔ انتشار](https://github.com/viahamed/unbar-windows/releases/tag/v1.0.6)
+بگیرید:
 
 - **`Unbar-Setup-1.0.6.exe`** — یک نصب‌کننده برای همهٔ ویندوزها و
-  معماری‌های پشتیبانی‌شده. هش نهایی SHA-256: TBD
-- **`unbar-windows-1.0.6.zip`** — نسخهٔ قابل‌حمل؛ همهٔ فایل‌ها باید کنار
-  هم در یک پوشه بمانند. هش نهایی SHA-256: TBD
+  معماری‌های پشتیبانی‌شده. برای حالت VPN نصب برای همهٔ کاربران را
+  انتخاب کنید؛ نصب فقط برای یک کاربر فقط پراکسی است.
+- **`unbar-windows-1.0.6.zip`** — نسخهٔ قابل‌حمل و فقط پراکسی؛ همهٔ
+  فایل‌ها باید کنار هم در یک پوشه بمانند.
+- **`SHA256SUMS-1.0.6.txt`** — هش SHA-256 هر دو فایل.
 
 نصب‌کننده و برنامه هنوز امضای دیجیتال ندارند، پس ممکن است SmartScreen
 ویندوز هشدار نشان دهد؛ از **More info** گزینهٔ **Run anyway** را بزنید.

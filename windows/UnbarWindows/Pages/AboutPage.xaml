@@ -241,6 +241,8 @@
                     <StackPanel Orientation="Horizontal">
                         <Button x:Name="CheckUpdatesButton" Content="Check for updates" Style="{StaticResource BlueButton}"
                                 Click="CheckUpdatesButton_Click" />
+                        <Button x:Name="OpenReleaseButton" Content="Open release page" Style="{StaticResource OutlineButton}"
+                                Margin="8,0,0,0" Visibility="Collapsed" Click="OpenReleaseButton_Click" />
                     </StackPanel>
                     <TextBlock x:Name="UpdateResultText" Text="" FontSize="{StaticResource Type13}" Foreground="{DynamicResource TextBrush}"
                                TextWrapping="Wrap" Margin="0,10,0,0" Visibility="Collapsed" />

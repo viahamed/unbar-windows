@@ -237,6 +237,23 @@
     <!-- Greyscale twin of the app icon, tray only: shown while
          disconnected; the coloured icon means Proxy ready. -->
     <Resource Include="Assets\unbar-grey.ico" />
+    <!-- Embedded Inter 4.1 (English/Latin + Latin digits) and
+         Vazirmatn 33.003 (Persian/Arabic) static weights, both
+         SIL OFL 1.1; licences in third_party/inter/OFL.txt and
+         third_party/vazirmatn/OFL.txt, shipped in licenses/.
+         App.xaml's AppFontFamily resolves both families from
+         this folder; MainWindow loads the Medium faces from the
+         same resources for the WinForms tray menu. -->
+    <Resource Include="Assets\Fonts\Inter-Regular.ttf" />
+    <Resource Include="Assets\Fonts\Inter-Medium.ttf" />
+    <Resource Include="Assets\Fonts\Inter-SemiBold.ttf" />
+    <Resource Include="Assets\Fonts\Inter-Bold.ttf" />
+    <Resource Include="Assets\Fonts\Inter-ExtraBold.ttf" />
+    <Resource Include="Assets\Fonts\Vazirmatn-Regular.ttf" />
+    <Resource Include="Assets\Fonts\Vazirmatn-Medium.ttf" />
+    <Resource Include="Assets\Fonts\Vazirmatn-SemiBold.ttf" />
+    <Resource Include="Assets\Fonts\Vazirmatn-Bold.ttf" />
+    <Resource Include="Assets\Fonts\Vazirmatn-ExtraBold.ttf" />
     <None Include="app.manifest" />
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />

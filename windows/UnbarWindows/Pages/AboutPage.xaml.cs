@@ -63,6 +63,7 @@ namespace UnbarWindows.Pages
             UpdatesTitleText.Text = Strings.Get("upd_title");
             UpdatesSubText.Text = Strings.F("f_update_sub", "v", UpdateChecker.CurrentVersion);
             CheckUpdatesButton.Content = Strings.Get("f_update");
+            OpenReleaseButton.Content = Strings.Get("upd_open");
             A11y.Label(CopyUsdtButton, Strings.Get("a11y_copy_usdt"));
             A11y.Label(CopyTonButton, Strings.Get("a11y_copy_ton"));
             // Icon + chevron rows: title as accessible name +
@@ -122,8 +123,8 @@ namespace UnbarWindows.Pages
                 }
                 catch (Exception)
                 {
-                    // Opening a browser must never crash the page; the
-                    // URL is visible in the row subtitle either way.
+                    Toast.ShowKey("link_open_fail");
+                    ClipboardSafe.TryCopy(url, false);
                 }
             }
         }
@@ -134,8 +135,7 @@ namespace UnbarWindows.Pages
         private void CopyAddressButton_Click(object sender, RoutedEventArgs e)
         {
             if (!(sender is Button button) || !(button.Tag is string text)) return;
-            Clipboard.SetText(text);
-            Toast.ShowKey("toast_copied");
+            ClipboardSafe.TryCopy(text);
             RestoreCopyButton();
             _copyingButton = button;
             button.Content = "✓";
@@ -175,6 +175,15 @@ namespace UnbarWindows.Pages
             DonateChevronRotate.Angle = show ? -90 : 90;
         }
 
+        private string _releaseUrl;
+
+        private void OpenReleaseButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (string.IsNullOrWhiteSpace(_releaseUrl)) return;
+            try { Process.Start(new ProcessStartInfo(_releaseUrl) { UseShellExecute = true }); }
+            catch (Exception) { Toast.ShowKey("link_open_fail"); ClipboardSafe.TryCopy(_releaseUrl, false); }
+        }
+
         private async void CheckUpdatesButton_Click(object sender, RoutedEventArgs e)
         {
             CheckUpdatesButton.IsEnabled = false;
@@ -189,9 +198,9 @@ namespace UnbarWindows.Pages
                 }
                 else if (result.UpdateAvailable)
                 {
-                    UpdateResultText.Text = Strings.F("upd_new", "v", result.LatestVersion)
-                        + " Download it from " + result.ReleaseUrl
-                        + " — the app never updates itself automatically.";
+                    _releaseUrl = result.ReleaseUrl;
+                    OpenReleaseButton.Visibility = Visibility.Visible;
+                    UpdateResultText.Text = Strings.F("upd_new", "v", result.LatestVersion);
                 }
                 else
                 {
@@ -200,7 +209,7 @@ namespace UnbarWindows.Pages
             }
             catch (Exception ex)
             {
-                UpdateResultText.Text = "Could not check for updates: " + ex.Message;
+                UpdateResultText.Text = Strings.F("upd_fail", "e", ex.Message);
             }
             finally
             {

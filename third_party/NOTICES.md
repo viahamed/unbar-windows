@@ -1,10 +1,10 @@
 # Third-party notices — Unbar for Windows 1.0.6
 
-1.0.6-beta4 is a draft prerelease for testing. This file records exactly which
+Unbar for Windows 1.0.6 is the final public release. This file records exactly which
 third-party components the Windows build packages, where they come
-from, and under which licenses. CI copies the full license texts from
-the verified pinned archives into `dist/licenses/`; the installer and
-the portable zip ship that folder as `licenses/`.
+from, and under which licenses. CI copies the full license texts
+into `dist/licenses/`; the installer and the portable zip ship that
+folder as `licenses/`.
 
 ## hev-socks5-tunnel 2.21.0 (tun2socks bridge, `vpn/<arch>/hev-socks5-tunnel.exe`)
 
@@ -68,6 +68,32 @@ the portable zip ship that folder as `licenses/`.
   separately redistributing the DLL. The Wintun source itself is
   GPL-2.0, but the signed prebuilt DLLs are distributed under that
   separate license, which is the one that applies here.
+
+## Inter 4.1 (embedded English/Latin interface font)
+
+- Upstream: https://github.com/rsms/inter (release v4.1,
+  `Inter-4.1.zip`, SHA-256
+  `9883fdd4a49d4fb66bd8177ba6625ef9a64aa45899767dde3d36aa425756b11e`).
+- The app embeds the unmodified static Regular, Medium, SemiBold,
+  Bold and ExtraBold faces from the release's `extras/ttf/` folder
+  (`windows/UnbarWindows/Assets/Fonts/`) for English/Latin text and
+  Latin digits in the UI, dialogs and tray menu.
+- License: SIL Open Font License 1.1, Copyright (c) 2016 The Inter
+  Project Authors. Full text: `third_party/inter/OFL.txt` in the
+  repository and `licenses/Inter-OFL.txt` in the package.
+
+## Vazirmatn 33.003 (embedded Persian/Arabic interface font)
+
+- Upstream: https://github.com/rastikerdar/vazirmatn
+- The app embeds static Regular, Medium, SemiBold, Bold and
+  ExtraBold faces (`windows/UnbarWindows/Assets/Fonts/`) for
+  Persian/Arabic script in the UI, dialogs and tray menu (WPF falls
+  through from Inter, which has no Arabic glyphs), with Segoe UI /
+  Tahoma only as glyph fallbacks. The static faces were generated
+  from the upstream 33.003 variable font at weights 400-800.
+- License: SIL Open Font License 1.1, Copyright 2015 The Vazirmatn
+  Project Authors. Full text: `third_party/vazirmatn/OFL.txt` in the
+  repository and `licenses/Vazirmatn-OFL.txt` in the package.
 
 ## Soar v0.2.6 (DNS tunnel core, vendored)
 

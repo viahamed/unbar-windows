@@ -1,14 +1,14 @@
-# Unbar for Windows — WPF app (1.0.6-beta4 draft prerelease)
+# Unbar for Windows — WPF app (1.0.6)
 
-**Status: written, NOT compiled.** This Linux VM has no .NET toolchain
+**Status: final 1.0.6.** This Linux VM has no .NET toolchain
 (no `dotnet`, `mono`, `csc`, or `msbuild`), so WPF / .NET Framework 4.8
-cannot be compiled or run here. The C# below is written and reviewed, not
-built. The first real compile and run must happen on Windows — see
-"How to build on Windows" below.
+is compiled in GitHub Actions on Windows and must still be exercised on
+real Windows for UI/runtime behaviour — see "How to build on Windows"
+below.
 
 ## What this is
 
-The Unbar for Windows 1.0.6-beta4 draft-prerelease app: a 1000×650 WPF window
+The Unbar for Windows 1.0.6 app: a 1000×650 WPF window
 (.NET Framework 4.8, C# 7.3, no NuGet) that drives `unbar-core.exe`
 (the Go sidecar, `core/cmd/unbar-core`) as a child process and exposes
 two connection modes selected in the sidebar under the logo
@@ -18,9 +18,14 @@ and LAN-direct in Settings → VPN, dual-stack IPv4+IPv6, honest
 "Protected" tag only after the service verifies adapter/routes/DNS)
 and **Proxy** (orange; local SOCKS5 + HTTP, honest "Proxy ready"
 tag, never "Protected"). Per-user and portable copies have no
-service and stay Proxy-only. The published release is still 1.0.5
-(proxy-only); 1.0.6-beta4 is a draft prerelease for testing, not final. Closing the window hides to the
+service and stay Proxy-only. Closing the window hides to the
 system tray (proxy stays on); real exit is only from the tray menu.
+
+Fonts: embedded Inter 4.1 for English/Latin text and Latin digits and
+embedded Vazirmatn 33.003 for Persian/Arabic script (both
+Regular/Medium/SemiBold/Bold/ExtraBold, SIL OFL 1.1), including
+dialogs and the tray menu; Segoe UI/Tahoma are glyph fallbacks only,
+and monospace address/log fields keep Consolas.
 
 Pages (sidebar): **Home** (status bar, proxy card, stat cards, resolver
 scan, system-proxy + Telegram-proxy buttons), **Servers** (add/import/

@@ -139,15 +139,13 @@ namespace UnbarWindows.Dialogs
 
         private void ConfigPasteButton_Click(object sender, RoutedEventArgs e)
         {
-            try
+            string pasted = ClipboardSafe.TryPaste();
+            if (pasted != null)
             {
-                string pasted = Clipboard.GetText();
-                if (!string.IsNullOrWhiteSpace(pasted))
+                if (string.IsNullOrWhiteSpace(pasted))
+                    Toast.ShowKey("paste_empty");
+                else
                     ConfigInputBox.Text = pasted.Trim();
-            }
-            catch (Exception)
-            {
-                // Clipboard busy/unavailable: leave the field as is.
             }
             ConfigInputBox.Focus();
         }
@@ -164,6 +162,16 @@ namespace UnbarWindows.Dialogs
                 // Stay open and show the error; the input is never
                 // logged (it may hold a key).
                 ConfigErrorText.Text = Strings.F("import_fail", "e", ex.Message);
+                ConfigErrorText.Visibility = Visibility.Visible;
+                return;
+            }
+            // Duplicate check here, while the input is still on
+            // screen, not after the dialog closed and lost it.
+            AppState state = AppState.Current;
+            if (state != null && ServerValidation.IsDuplicate(
+                    state.ServersSnapshot(), config.Zone, config.Pubkey))
+            {
+                ConfigErrorText.Text = Strings.Get("edit_duplicate");
                 ConfigErrorText.Visibility = Visibility.Visible;
                 return;
             }
@@ -263,15 +271,13 @@ namespace UnbarWindows.Dialogs
 
         private void PasteButton_Click(object sender, RoutedEventArgs e)
         {
-            try
+            string pasted = ClipboardSafe.TryPaste();
+            if (pasted != null)
             {
-                string pasted = Clipboard.GetText();
-                if (!string.IsNullOrWhiteSpace(pasted))
+                if (string.IsNullOrWhiteSpace(pasted))
+                    Toast.ShowKey("paste_empty");
+                else
                     SubUrlBox.Text = pasted.Trim();
-            }
-            catch (Exception)
-            {
-                // Clipboard busy/unavailable: leave the field as is.
             }
             SubUrlBox.Focus();
         }
@@ -288,6 +294,8 @@ namespace UnbarWindows.Dialogs
 
             AppState state = AppState.Current;
             StoredSubscription target;
+            string previousUrl = _editSubscription != null ? _editSubscription.Url : null;
+            bool createdNew = false;
             if (_editSubscription != null)
             {
                 if (!state.UpdateSubscriptionUrl(_editSubscription.Id, url))
@@ -299,14 +307,16 @@ namespace UnbarWindows.Dialogs
             }
             else
             {
-                // Same URL again = refresh the existing subscription
-                // (Android addOrUpdateSubscription), never a duplicate.
+                bool existed = false;
+                foreach (var sub in state.SubscriptionsSnapshot())
+                    if (string.Equals(sub.Url, url, StringComparison.Ordinal)) existed = true;
                 target = state.AddOrGetSubscription(url);
                 if (target == null)
                 {
                     ShowError(Strings.Get("sub_err_new"));
                     return;
                 }
+                createdNew = !existed;
             }
 
             _busy = true;
@@ -329,10 +339,12 @@ namespace UnbarWindows.Dialogs
                     DialogResult = true;
                     return;
                 }
+                RollbackSubscription(state, target, previousUrl, createdNew);
                 ShowError(Strings.F("sub_failed", "e", result.Error ?? string.Empty));
             }
             catch (Exception ex)
             {
+                RollbackSubscription(state, target, previousUrl, createdNew);
                 ShowError(Strings.F("sub_failed", "e", ex.Message));
             }
             finally
@@ -345,6 +357,23 @@ namespace UnbarWindows.Dialogs
                 ManualChip.IsEnabled = true;
                 SubStatusText.Visibility = Visibility.Collapsed;
             }
+        }
+
+        // A failed fetch must not leave a half-registered
+        // subscription or a changed URL behind when the user
+        // cancels: restore exactly what was there before.
+        private void RollbackSubscription(AppState state, StoredSubscription target,
+            string previousUrl, bool createdNew)
+        {
+            try
+            {
+                if (_editSubscription != null && previousUrl != null &&
+                    !string.Equals(previousUrl, target.Url, StringComparison.Ordinal))
+                    state.UpdateSubscriptionUrl(target.Id, previousUrl);
+                else if (createdNew)
+                    state.DeleteSubscription(target.Id);
+            }
+            catch (Exception) { }
         }
 
         private void ShowError(string message)

@@ -455,6 +455,10 @@ namespace UnbarWindows
         // Home: whether the proxy credentials row is expanded.
         [DataMember(Name = "credsVisible")] public bool CredsVisible { get; set; }
 
+        // Selected server id, persisted so a restart keeps the
+        // user's choice instead of falling back to the first.
+        [DataMember(Name = "selectedServerId")] public int SelectedServerId { get; set; }
+
         public AppSettings()
         {
             SocksPort = 1080;
