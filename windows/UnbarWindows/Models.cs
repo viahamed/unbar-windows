@@ -431,7 +431,15 @@ namespace UnbarWindows
         [DataMember(Name = "language")] public string Language { get; set; }
         [DataMember(Name = "theme")] public string Theme { get; set; }
         [DataMember(Name = "speedTray")] public bool SpeedTray { get; set; }
-        [DataMember(Name = "logsEnabled")] public bool LogsEnabled { get; set; }
+        // Nullable so settings files written before this toggle
+        // existed load as null, which means ON (the documented
+        // default). A plain bool loaded as false for those files
+        // (deserialization does not run the constructor), so no
+        // unbar.log was ever created and support had nothing to
+        // ask for. The UI always writes explicit true/false.
+        [DataMember(Name = "logsEnabled")] public bool? LogsEnabled { get; set; }
+
+        public bool LogsEnabledEffective { get { return LogsEnabled != false; } }
 
         // Subscription. SubAuto is the global auto-update switch.
         // SubUrl/SubUpdatedTicks are the pre-multi-subscription single

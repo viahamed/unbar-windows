@@ -12,45 +12,9 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// WFP constants. Layer/condition GUIDs per the verified contract;
-// the rest verified against fwptypes.h/fwpmtypes.h (Microsoft docs
-// and header mirrors):
-//
-//	FWP_ACTION_BLOCK = 0x1001, FWP_ACTION_PERMIT = 0x1002
-//	  (0x1/0x2 | FWP_ACTION_FLAG_TERMINATING 0x1000)
-//	FWPM_FILTER_FLAG_PERSISTENT = 0x1,
-//	FWPM_FILTER_FLAG_CLEAR_ACTION_RIGHT = 0x8
-//	FWPM_PROVIDER_FLAG_PERSISTENT = 0x1,
-//	FWPM_SUBLAYER_FLAG_PERSISTENT = 0x1 (sublayer flags is UINT16)
-//	FWP_DATA_TYPE: UINT8=1 UINT16=2 UINT32=3 UINT64=4
-//	  BYTE_BLOB_TYPE=12 V4_ADDR_MASK=0x100 V6_ADDR_MASK=0x101
-//	FWP_MATCH_EQUAL=0, FWP_MATCH_FLAGS_ANY_SET=7
-//	IP_LOCAL_INTERFACE condition value is FWP_UINT64 (interface LUID)
-//	FWP_CONDITION_FLAG_LOOPBACK = 0x1
-const (
-	fwpActionBlock  = 0x1001
-	fwpActionPermit = 0x1002
-
-	fwpmFilterFlagPersistent       = 0x00000001
-	fwpmFilterFlagClearActionRight = 0x00000008
-	fwpmProviderFlagPersistent     = 0x00000001
-	fwpmSublayerFlagPersistent     = 0x0001
-
-	fwpUint8        = 1
-	fwpUint16       = 2
-	fwpUint32       = 3
-	fwpUint64       = 4
-	fwpByteBlobType = 12
-	fwpV4AddrMask   = 0x100
-	fwpV6AddrMask   = 0x101
-
-	fwpMatchEqual       = 0
-	fwpMatchFlagsAnySet = 7
-
-	fwpConditionFlagLoopback = 0x00000001
-
-	rpcCAuthnDefault = 0xffffffff
-)
+// WFP constants and the explicit-offset struct builder live in
+// wfplayout.go (cross-platform, layout-tested on Linux too).
+const rpcCAuthnDefault = 0xffffffff
 
 // GUID strings are defined in filterspec.go (cross-platform) so
 // the test suite can parse every one of them off Windows too.
@@ -131,6 +95,13 @@ func wfpErr(op string, rc uintptr) error {
 		return nil
 	}
 	return fmt.Errorf("%s failed: WFP error 0x%08x", op, uint32(rc))
+}
+
+func ptrSize() int {
+	if unsafe.Sizeof(uintptr(0)) == 8 {
+		return 8
+	}
+	return 4
 }
 
 func toWindowsGUID(g guid) windows.GUID {
@@ -227,145 +198,7 @@ func freeAppIDBlob(blob **fwpByteBlob) {
 	}
 }
 
-// --- explicit-offset struct building (exact on 386/amd64/arm64) ---
-
-func ptrSize() int {
-	if unsafe.Sizeof(uintptr(0)) == 8 {
-		return 8
-	}
-	return 4
-}
-
-// alignUp to the struct member alignment MSVC uses: pointers and
-// uint64 align to 8 on 64-bit, pointers to 4 and uint64 to 8 on
-// 32-bit x86 (MSVC default /Zp8 struct packing for __int64).
-func alignOff(off, align int) int {
-	return (off + align - 1) &^ (align - 1)
-}
-
-type structBuilder struct {
-	buf []byte
-}
-
-func (b *structBuilder) ensure(n int) {
-	if len(b.buf) < n {
-		b.buf = append(b.buf, make([]byte, n-len(b.buf))...)
-	}
-}
-func (b *structBuilder) u16(off int, v uint16) {
-	b.ensure(off + 2)
-	binary.LittleEndian.PutUint16(b.buf[off:], v)
-}
-func (b *structBuilder) u32(off int, v uint32) {
-	b.ensure(off + 4)
-	binary.LittleEndian.PutUint32(b.buf[off:], v)
-}
-func (b *structBuilder) u64(off int, v uint64) {
-	b.ensure(off + 8)
-	binary.LittleEndian.PutUint64(b.buf[off:], v)
-}
-func (b *structBuilder) ptr(off int, p uintptr) {
-	if ptrSize() == 8 {
-		b.u64(off, uint64(p))
-	} else {
-		b.u32(off, uint32(p))
-	}
-}
-func (b *structBuilder) guidAt(off int, g guid) {
-	b.u32(off, g.data1)
-	b.u16(off+4, g.data2)
-	b.u16(off+6, g.data3)
-	b.ensure(off + 16)
-	copy(b.buf[off+8:], g.data4[:])
-}
-
-// value0 writes an FWP_VALUE0 at off: UINT32 type, then the union
-// slot (pointer-sized, pointer-aligned). Returns end offset.
-func (b *structBuilder) value0(off int, typ uint32, scalar uintptr) int {
-	b.u32(off, typ)
-	slot := alignOff(off+4, ptrSize())
-	b.ptr(slot, scalar)
-	return slot + ptrSize()
-}
-
-// condition0 writes one FWPM_FILTER_CONDITION0 at off:
-// GUID fieldKey, UINT32 matchType, FWP_CONDITION_VALUE0.
-func (b *structBuilder) condition0(off int, field guid, match, typ uint32, scalar uintptr) int {
-	b.guidAt(off, field)
-	b.u32(off+16, match)
-	return b.value0(off+20, typ, scalar)
-}
-
-func condition0Size() int {
-	// 16 GUID + 4 match + value0 (4 type + pad + ptr slot)
-	return alignOff(20+4, ptrSize()) + ptrSize()
-}
-
-// filter0Bytes builds a FWPM_FILTER0 image. Layout (fwpmtypes.h):
-// GUID filterKey; FWPM_DISPLAY_DATA0 displayData; UINT32 flags;
-// GUID* providerKey; FWP_BYTE_BLOB providerData; GUID layerKey;
-// GUID subLayerKey; FWP_VALUE0 weight; UINT32 numFilterConditions;
-// FWPM_FILTER_CONDITION0* filterCondition; FWPM_ACTION0 action
-// (UINT32 type + GUID union); union {UINT64 rawContext; GUID
-// providerContextKey}; GUID* reserved; UINT64 filterId;
-// FWP_VALUE0 effectiveWeight.
-func filter0Bytes(spec filterSpec, displayName *uint16, conds []byte, numConds int) []byte {
-	ps := ptrSize()
-	b := &structBuilder{}
-	off := 0
-	b.guidAt(off, filterGUID(spec.name))
-	off += 16
-	// displayData: two pointers
-	off = alignOff(off, ps)
-	b.ptr(off, uintptr(unsafe.Pointer(displayName)))
-	off += 2 * ps
-	b.u32(off, fwpmFilterFlagPersistent|fwpmFilterFlagClearActionRight)
-	off += 4
-	off = alignOff(off, ps)
-	prov := toWindowsGUID(mustGUID(providerGUID))
-	b.ptr(off, uintptr(unsafe.Pointer(&prov)))
-	off += ps
-	// providerData blob: UINT32 size + pointer
-	b.u32(off, 0)
-	off = alignOff(off+4, ps) + ps
-	layer := layerALEAuthConnectV4
-	if spec.v6 {
-		layer = layerALEAuthConnectV6
-	}
-	b.guidAt(off, layer)
-	off += 16
-	b.guidAt(off, mustGUID(sublayerGUID))
-	off += 16
-	off = b.value0(off, fwpUint8, uintptr(spec.weight))
-	b.u32(off, uint32(numConds))
-	off += 4
-	off = alignOff(off, ps)
-	if numConds > 0 {
-		b.ptr(off, uintptr(unsafe.Pointer(&conds[0])))
-	}
-	off += ps
-	// action
-	if spec.permit {
-		b.u32(off, fwpActionPermit)
-	} else {
-		b.u32(off, fwpActionBlock)
-	}
-	off += 4 + 16 // type + GUID union (zero)
-	// rawContext/providerContextKey union: GUID-sized, 8-aligned
-	off = alignOff(off, 8) + 16
-	off = alignOff(off, ps) + ps // reserved
-	off = alignOff(off, 8) + 8   // filterId
-	off = b.value0(off, 0, 0)    // effectiveWeight: FWP_EMPTY
-	b.ensure(off)
-	// prov must outlive the FwpmFilterAdd0 call; it is referenced
-	// only via the raw pointer in buf. Keep it alive by leaking a
-	// reference into a package-level slot replaced per call — the
-	// caller adds filters one at a time under the service mutex.
-	keepAliveProviderGUID = prov
-	return b.buf
-}
-
-var keepAliveProviderGUID windows.GUID
+// --- explicit-offset struct building: see wfplayout.go ---
 
 // wfpInstallParams carries the resolved paths/values the pure
 // specs reference symbolically.
@@ -444,7 +277,13 @@ func (e *wfpEngine) installFilters(specs []filterSpec, deleteNames []string, p w
 			return err
 		}
 		name, _ := windows.UTF16PtrFromString("Unbar VPN: " + spec.name)
-		img := filter0Bytes(spec, name, conds, len(spec.conditions))
+		prov := toWindowsGUID(mustGUID(providerGUID))
+		var condsPtr uintptr
+		if len(conds) > 0 {
+			condsPtr = uintptr(unsafe.Pointer(&conds[0]))
+		}
+		img := filter0Bytes(spec, ptrSize(), uintptr(unsafe.Pointer(name)),
+			condsPtr, uintptr(unsafe.Pointer(&prov)), len(spec.conditions))
 		var filterID uint64
 		rc, _, _ := procFwpmFilterAdd0.Call(e.handle,
 			uintptr(unsafe.Pointer(&img[0])), 0,
@@ -452,6 +291,7 @@ func (e *wfpEngine) installFilters(specs []filterSpec, deleteNames []string, p w
 		runtime.KeepAlive(conds)
 		runtime.KeepAlive(keepAlive)
 		runtime.KeepAlive(name)
+		runtime.KeepAlive(prov)
 		runtime.KeepAlive(img)
 		if err := wfpErr("FwpmFilterAdd0("+spec.name+")", rc); err != nil {
 			return err
@@ -483,30 +323,13 @@ func (e *wfpEngine) ensureProviderSublayer() error {
 		}
 	}
 	if !e.existsByKey(procFwpmSubLayerGetByKey0, mustGUID(sublayerGUID)) {
-		// Build FWPM_SUBLAYER0 with explicit offsets (flags is
-		// UINT16; providerKey pointer follows).
-		ps := ptrSize()
-		b := &structBuilder{}
-		b.guidAt(0, mustGUID(sublayerGUID))
-		off := alignOff(16, ps)
-		b.ptr(off, uintptr(unsafe.Pointer(name)))
-		b.ptr(off+ps, uintptr(unsafe.Pointer(desc)))
-		off += 2 * ps
-		b.u16(off, fwpmSublayerFlagPersistent)
-		off += 2
-		off = alignOff(off, ps)
 		prov := toWindowsGUID(mustGUID(providerGUID))
-		b.ptr(off, uintptr(unsafe.Pointer(&prov)))
-		off += ps
-		b.u32(off, 0) // providerData.size
-		off = alignOff(off+4, ps) + ps
-		b.u16(off, sublayerWeight)
-		off += 2
-		b.ensure(alignOff(off, ps))
+		img := sublayer0Bytes(ptrSize(), uintptr(unsafe.Pointer(name)),
+			uintptr(unsafe.Pointer(desc)), uintptr(unsafe.Pointer(&prov)))
 		rc, _, _ := procFwpmSubLayerAdd0.Call(e.handle,
-			uintptr(unsafe.Pointer(&b.buf[0])), 0)
+			uintptr(unsafe.Pointer(&img[0])), 0)
 		runtime.KeepAlive(prov)
-		runtime.KeepAlive(b)
+		runtime.KeepAlive(img)
 		if err := wfpErr("FwpmSubLayerAdd0", rc); err != nil {
 			return err
 		}
@@ -517,9 +340,8 @@ func (e *wfpEngine) ensureProviderSublayer() error {
 // buildConditions translates pure conditions to FWPM bytes.
 // keepAlive holds Go objects referenced by raw pointers in conds.
 func buildConditions(spec filterSpec, p wfpInstallParams, blobs map[condKind]*fwpByteBlob) (conds []byte, keepAlive []any, err error) {
-	b := &structBuilder{}
+	b := &structBuilder{ps: ptrSize()}
 	off := 0
-	size := condition0Size()
 	for _, c := range spec.conditions {
 		switch c.kind {
 		case condLoopback:
@@ -531,7 +353,7 @@ func buildConditions(spec filterSpec, p wfpInstallParams, blobs map[condKind]*fw
 				return nil, nil, fmt.Errorf("missing appId for %s", spec.name)
 			}
 			off = b.condition0(off, condGUIDAppID, fwpMatchEqual,
-				fwpByteBlobType, uintptr(unsafe.Pointer(blob)))
+				fwpByteBlobType, uint64(uintptr(unsafe.Pointer(blob))))
 		case condTunLUID:
 			if p.tunLUID == 0 {
 				return nil, nil, fmt.Errorf("tun LUID unknown for %s", spec.name)
@@ -539,16 +361,16 @@ func buildConditions(spec filterSpec, p wfpInstallParams, blobs map[condKind]*fw
 			luid := p.tunLUID
 			keepAlive = append(keepAlive, &luid)
 			off = b.condition0(off, condGUIDLocalInterface, fwpMatchEqual,
-				fwpUint64, uintptr(unsafe.Pointer(&luid)))
+				fwpUint64, uint64(uintptr(unsafe.Pointer(&luid))))
 		case condProtocol:
 			off = b.condition0(off, condGUIDProtocol, fwpMatchEqual,
-				fwpUint8, uintptr(c.proto))
+				fwpUint8, uint64(c.proto))
 		case condLocalPort:
 			off = b.condition0(off, condGUIDLocalPort, fwpMatchEqual,
-				fwpUint16, uintptr(c.port))
+				fwpUint16, uint64(c.port))
 		case condRemotePort:
 			off = b.condition0(off, condGUIDRemotePort, fwpMatchEqual,
-				fwpUint16, uintptr(c.port))
+				fwpUint16, uint64(c.port))
 		case condRemotePrefix:
 			if c.prefix.Addr().Is4() {
 				// FWP_V4_ADDR_AND_MASK: host-byte-order addr/mask.
@@ -558,7 +380,7 @@ func buildConditions(spec filterSpec, p wfpInstallParams, blobs map[condKind]*fw
 				}
 				keepAlive = append(keepAlive, m)
 				off = b.condition0(off, condGUIDRemoteAddress, fwpMatchEqual,
-					fwpV4AddrMask, uintptr(unsafe.Pointer(m)))
+					fwpV4AddrMask, uint64(uintptr(unsafe.Pointer(m))))
 			} else {
 				m := &struct {
 					addr [16]byte
@@ -566,14 +388,13 @@ func buildConditions(spec filterSpec, p wfpInstallParams, blobs map[condKind]*fw
 				}{addr: c.prefix.Addr().As16(), bits: uint8(c.prefix.Bits())}
 				keepAlive = append(keepAlive, m)
 				off = b.condition0(off, condGUIDRemoteAddress, fwpMatchEqual,
-					fwpV6AddrMask, uintptr(unsafe.Pointer(m)))
+					fwpV6AddrMask, uint64(uintptr(unsafe.Pointer(m))))
 			}
 		default:
 			return nil, nil, fmt.Errorf("unknown condition kind %d", c.kind)
 		}
-		// Each condition occupies exactly condition0Size bytes.
-		off = alignOff(off, ptrSize())
-		_ = size
+		// Each condition occupies exactly condition0Size bytes;
+		// condition0 already returns that end offset.
 	}
 	b.ensure(off)
 	return b.buf, keepAlive, nil

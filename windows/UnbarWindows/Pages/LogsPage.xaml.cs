@@ -46,8 +46,10 @@ namespace UnbarWindows.Pages
             A11y.Label(CopyButton, Strings.Get("a11y_log_copy"));
             A11y.Label(ExportButton, Strings.Get("a11y_log_export"));
             A11y.Label(ClearButton, Strings.Get("a11y_log_clear"));
-            OffNoteText.Visibility = _state.Settings != null && _state.Settings.LogsEnabled
+            OffNoteText.Visibility = _state.Settings != null && _state.Settings.LogsEnabledEffective
                 ? Visibility.Collapsed : Visibility.Visible;
+            if (!string.IsNullOrEmpty(_state.LastLogWriteError))
+                StatusText.Text = Strings.F("log_write_fail", "e", _state.LastLogWriteError);
             if (!_fileLoaded)
             {
                 _fileLoaded = true;
@@ -110,11 +112,12 @@ namespace UnbarWindows.Pages
 
         private void ExportButton_Click(object sender, RoutedEventArgs e)
         {
-            if (string.IsNullOrEmpty(LogBox.Text))
-            {
-                StatusText.Text = Strings.Get("copy_nothing");
-                return;
-            }
+            // Export always produces a file, even when unbar.log
+            // does not exist yet (logging off, write failure, fresh
+            // profile): the header records the version, the logging
+            // state, the expected log path and any write error, so
+            // support can tell why there are no lines instead of
+            // the button refusing with "nothing to copy".
             var dialog = new SaveFileDialog
             {
                 Title = Strings.Get("log_export"),
@@ -126,14 +129,31 @@ namespace UnbarWindows.Pages
             {
                 // Export the whole kept log (rotated backup + current
                 // file) when it exists; the view only holds 500 lines.
-                string text = LogBox.Text;
                 string path = AppDataPaths.LogFile;
+                string body = LogBox.Text;
                 if (File.Exists(path))
                 {
-                    text = (File.Exists(path + ".1")
+                    body = (File.Exists(path + ".1")
                         ? File.ReadAllText(path + ".1") : string.Empty) +
                         File.ReadAllText(path);
                 }
+                var header = new System.Text.StringBuilder();
+                header.AppendLine("Unbar for Windows " + UpdateChecker.CurrentVersion +
+                    " diagnostic log export");
+                header.AppendLine("Exported: " +
+                    DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
+                header.AppendLine("Diagnostic logging: " +
+                    (_state.Settings != null && _state.Settings.LogsEnabledEffective
+                        ? "on" : "off"));
+                header.AppendLine("Log file: " + path +
+                    (File.Exists(path) ? string.Empty : " (does not exist)"));
+                if (!string.IsNullOrEmpty(_state.LastLogWriteError))
+                    header.AppendLine("Last log write error: " + _state.LastLogWriteError);
+                header.AppendLine("----");
+                string text = header.ToString() +
+                    (string.IsNullOrEmpty(body)
+                        ? "(no log lines recorded)" + Environment.NewLine
+                        : body);
                 File.WriteAllText(dialog.FileName, text, System.Text.Encoding.UTF8);
                 StatusText.Text = string.Empty;
                 Toast.Show(Strings.Get("log_exported"));

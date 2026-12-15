@@ -103,6 +103,15 @@ namespace UnbarWindows
                 Settings.LanDirect = true;
                 modeChanged = true;
             }
+            // Settings files predating the diagnostic-log toggle
+            // load logsEnabled as null; the documented default is
+            // ON, so make it explicit (a plain bool used to load
+            // false and unbar.log was never created).
+            if (Settings.LogsEnabled == null)
+            {
+                Settings.LogsEnabled = true;
+                modeChanged = true;
+            }
             if (modeChanged) SaveSettings();
             SelectedServerId = Servers.Count > 0 ? Servers[0].Id : 0;
             Connection = new ConnectionService(dispatcher);
@@ -353,6 +362,12 @@ namespace UnbarWindows
         private readonly object _logLock = new object();
         private long _logBytes = -1;
 
+        // Last failure to write unbar.log (null when the last write
+        // succeeded). Surfaced on the Logs page and in the export
+        // header: a silently missing log file left support with
+        // nothing to ask for and the user with no explanation.
+        public string LastLogWriteError { get; private set; }
+
         public void OnLog(string message)
         {
             if (string.IsNullOrEmpty(message)) return;
@@ -363,7 +378,7 @@ namespace UnbarWindows
             string line = "[" + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") +
                           "] [" + level + "] " + message;
             if (LogLine != null) LogLine(this, line);
-            if (Settings == null || !Settings.LogsEnabled) return;
+            if (Settings == null || !Settings.LogsEnabledEffective) return;
             lock (_logLock)
             {
                 try
@@ -385,10 +400,14 @@ namespace UnbarWindows
                     }
                     System.IO.File.AppendAllText(path, line + Environment.NewLine);
                     _logBytes += add;
+                    LastLogWriteError = null;
                 }
-                catch (Exception)
+                catch (Exception ex)
                 {
-                    // Logging must never break the app.
+                    // Logging must never break the app, but the
+                    // failure is recorded for the Logs page/export
+                    // instead of vanishing.
+                    LastLogWriteError = ex.GetType().Name + ": " + ex.Message;
                 }
             }
         }

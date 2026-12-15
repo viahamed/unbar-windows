@@ -1,6 +1,6 @@
 # Unbar for Windows — Control API design (v1)
 
-Status: implemented; updated for 1.0.6-beta3 (draft prerelease for
+Status: implemented; updated for 1.0.6-beta4 (draft prerelease for
 testing; core version `1.0.6`). The control API itself remains local-only.
 Applies to: `unbar-core.exe` (sidecar) ↔ WPF UI. Review doc: rev 7, decisions 6, 8,
 13, 14; specialist review S3 (token details) and S11 (proxy restore). This doc

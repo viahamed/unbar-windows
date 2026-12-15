@@ -17,8 +17,27 @@ namespace UnbarWindows
         {
             get
             {
-                string dir = Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Unbar");
+                string roaming = Environment.GetFolderPath(
+                    Environment.SpecialFolder.ApplicationData);
+                if (string.IsNullOrEmpty(roaming))
+                {
+                    // Broken profile: GetFolderPath can return empty,
+                    // which made every path relative to the working
+                    // directory (Program Files for an all-users
+                    // install) and every write fail silently. Fall
+                    // back to the profile folder, then LocalAppData,
+                    // then temp, so settings and the log always have
+                    // a real, writable home.
+                    string profile = Environment.GetFolderPath(
+                        Environment.SpecialFolder.UserProfile);
+                    roaming = !string.IsNullOrEmpty(profile)
+                        ? Path.Combine(profile, "AppData", "Roaming")
+                        : Environment.GetFolderPath(
+                            Environment.SpecialFolder.LocalApplicationData);
+                    if (string.IsNullOrEmpty(roaming))
+                        roaming = Path.GetTempPath();
+                }
+                string dir = Path.Combine(roaming, "Unbar");
                 try { Directory.CreateDirectory(dir); }
                 catch (Exception)
                 {

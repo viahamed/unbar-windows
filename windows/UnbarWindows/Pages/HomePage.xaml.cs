@@ -40,6 +40,26 @@ namespace UnbarWindows.Pages
         // changing on every 1 s stats tick. Other cards stay 1 s.
         private long _displayedRttMs;
         private DateTime _rttUpdatedAtUtc = DateTime.MinValue;
+        // Preview/Android status-bar state colours (both themes):
+        // disconnected = surface bar + orange Connect; connected =
+        // brand-blue bar + white Disconnect with deep-blue text.
+        private static readonly Brush ConnectedServerBrush =
+            FrozenBrush(Color.FromArgb(224, 255, 255, 255));
+        private static readonly Brush DeepBlueBrush =
+            FrozenBrush((Color)ColorConverter.ConvertFromString("#173A6B"));
+        private static readonly Brush DeepTagBrush =
+            FrozenBrush((Color)ColorConverter.ConvertFromString("#0B2E5A"));
+        private static readonly Brush TagOutlineBrush =
+            FrozenBrush(Color.FromArgb(140, 255, 255, 255));
+        private static readonly Brush ConnectedBarDarkBrush =
+            FrozenBrush((Color)ColorConverter.ConvertFromString("#26548F"));
+
+        private static Brush FrozenBrush(Color color)
+        {
+            var brush = new SolidColorBrush(color);
+            brush.Freeze();
+            return brush;
+        }
 
         public HomePage()
         {
@@ -51,6 +71,7 @@ namespace UnbarWindows.Pages
                 // DynamicResource), so re-apply them for the new
                 // theme; the dash itself uses DynamicResource.
                 UpdateQualityBar();
+                if (_connection != null) UpdateConnectButton();
             });
             _passwordRevealSafetyTimer.Tick += (sender, args) => HidePasswordReveal();
             ProxyPassTextBox.GotKeyboardFocus += ProxyPassTextBox_GotKeyboardFocus;
@@ -210,11 +231,17 @@ namespace UnbarWindows.Pages
             Brush pillBrush;
             switch (display.GetTone())
             {
-                case DisplayStatusTone.Blue: pillBrush = (Brush)FindResource("BrandBlue"); break;
+                // Protected sits on the connected blue status bar:
+                // deep blue + white outline (preview .status-tag),
+                // never brand blue on brand blue.
+                case DisplayStatusTone.Blue: pillBrush = DeepTagBrush; break;
                 case DisplayStatusTone.Orange: pillBrush = (Brush)FindResource("BrandOrange"); break;
                 default: pillBrush = (Brush)FindResource("GreyBrush"); break;
             }
             StatusPill.Background = pillBrush;
+            bool outlined = display.GetTone() == DisplayStatusTone.Blue;
+            StatusPill.BorderBrush = outlined ? TagOutlineBrush : Brushes.Transparent;
+            StatusPill.BorderThickness = new Thickness(outlined ? 1 : 0);
         }
 
         // Mode-aware Home: the status-bar badge (VPN blue /
@@ -225,7 +252,12 @@ namespace UnbarWindows.Pages
         private void UpdateModeUi(AppSettings settings)
         {
             bool vpn = settings != null && settings.IsVpnMode;
-            ModeBadge.Background = (Brush)FindResource(vpn ? "BrandBlue" : "BrandOrange");
+            bool connected = _connection != null && _connection.IsConnected;
+            ModeBadge.Background = vpn && connected ? DeepTagBrush
+                : (Brush)FindResource(vpn ? "BrandBlue" : "BrandOrange");
+            ModeBadge.BorderBrush = vpn && connected
+                ? TagOutlineBrush : Brushes.Transparent;
+            ModeBadge.BorderThickness = new Thickness(vpn && connected ? 1 : 0);
             ModeBadgeText.Text = vpn ? "VPN" : "SOCKS";
             ProxyCard.Visibility = vpn ? Visibility.Collapsed : Visibility.Visible;
             VpnCard.Visibility = vpn ? Visibility.Visible : Visibility.Collapsed;
@@ -323,16 +355,43 @@ namespace UnbarWindows.Pages
         private void UpdateConnectButton()
         {
             bool connected = _connection != null && _connection.IsConnected;
-            bool connecting = _connection != null && _connection.IsConnecting;
-            ConnectButton.Content = connected ? Strings.Get("tray_disconnect")
-                : connecting ? DisplayStatusLabels.Label(DisplayStatus.Connecting, Strings.IsPersian)
+            bool busy = _connection != null && _connection.IsBusy;
+            DisplayStatus busyDisplay = _connection != null &&
+                (_connection.CurrentDisplay == DisplayStatus.Connecting ||
+                 _connection.CurrentDisplay == DisplayStatus.Authenticating)
+                ? _connection.CurrentDisplay : DisplayStatus.Connecting;
+            bool disconnecting = busy && connected && _connection != null &&
+                _connection.CurrentDisplay == DisplayStatus.Disconnected;
+            ConnectButton.Content = disconnecting
+                ? Strings.Get("status_disconn")
+                : busy
+                ? DisplayStatusLabels.Label(busyDisplay, Strings.IsPersian)
+                : connected ? Strings.Get("tray_disconnect")
                 : Strings.Get("tray_connect");
-            ConnectButton.IsEnabled = !connecting;
-            bool vpn = _state != null && _state.Settings != null &&
-                _state.Settings.IsVpnMode;
+            ConnectButton.IsEnabled = !busy;
+            // Android/preview state colours, same in light/dark and
+            // FA/EN: Connect (and Connecting) is always the orange
+            // action; once connected the whole status bar turns
+            // brand blue and Disconnect is white with deep-blue
+            // text — never grey, which read as disabled.
             ConnectButton.Background = connected
-                ? (Brush)FindResource("GreyBrush")
-                : (Brush)FindResource(vpn ? "BrandBlue" : "BrandOrange");
+                ? Brushes.White : (Brush)FindResource("BrandOrange");
+            ConnectButton.Foreground = connected ? DeepBlueBrush : Brushes.White;
+            ConnectButton.Opacity = busy ? 0.65 : 1;
+            if (connected)
+            {
+                StatusBar.Background = ThemeManager.IsDark
+                    ? ConnectedBarDarkBrush
+                    : (Brush)FindResource("BrandBlue");
+                ServerText.Foreground = ConnectedServerBrush;
+            }
+            else
+            {
+                StatusBar.SetResourceReference(
+                    Border.BackgroundProperty, "SurfaceBrush");
+                ServerText.SetResourceReference(
+                    TextBlock.ForegroundProperty, "MutedBrush");
+            }
         }
 
         private void ClearStats()

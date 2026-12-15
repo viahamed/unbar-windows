@@ -1,6 +1,6 @@
 # Third-party notices — Unbar for Windows 1.0.6
 
-1.0.6-beta2 is a draft prerelease for testing. This file records exactly which
+1.0.6-beta4 is a draft prerelease for testing. This file records exactly which
 third-party components the Windows build packages, where they come
 from, and under which licenses. CI copies the full license texts from
 the verified pinned archives into `dist/licenses/`; the installer and

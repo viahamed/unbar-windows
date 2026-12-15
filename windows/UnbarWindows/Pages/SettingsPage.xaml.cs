@@ -394,7 +394,7 @@ namespace UnbarWindows.Pages
             PaintChipGroup(Strings.EffectiveLanguage, LangEnChip, LangFaChip);
             PaintChipGroup(s.Theme, ThemeSystemChip, ThemeLightChip, ThemeDarkChip);
             SpeedTraySwitch.IsChecked = s.SpeedTray;
-            LogsSwitch.IsChecked = s.LogsEnabled;
+            LogsSwitch.IsChecked = s.LogsEnabledEffective;
 
             RefreshSavedList();
             UpdateScanButtons();

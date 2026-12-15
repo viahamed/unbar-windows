@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/binary"
 	"strings"
 	"testing"
 )
@@ -255,6 +256,157 @@ func TestJournalRoundTrip(t *testing.T) {
 	} {
 		if _, err := unmarshalJournal([]byte(bad)); err == nil {
 			t.Errorf("bad journal accepted: %s", bad)
+		}
+	}
+}
+
+// WFP struct layout tests. These run on Linux: the byte images are
+// built by wfplayout.go with an explicit pointer size, so both the
+// 64-bit and 32-bit layouts are asserted here instead of only
+// failing on a real Windows device (beta3: conditionValue written
+// at +20 instead of +24 on 64-bit made BFE read pointer bytes as
+// the data type -> FWP_E_INVALID_ENUMERATOR 0x8032001d on the very
+// first filter, so VPN never started).
+func rd32(b []byte, off int) uint32 { return binary.LittleEndian.Uint32(b[off:]) }
+func rd64(b []byte, off int) uint64 { return binary.LittleEndian.Uint64(b[off:]) }
+func rdPtr(b []byte, off, ps int) uint64 {
+	if ps == 8 {
+		return rd64(b, off)
+	}
+	return uint64(rd32(b, off))
+}
+
+func TestWFPConditionLayout(t *testing.T) {
+	for _, tc := range []struct {
+		ps      int
+		size    int
+		typeOff int
+		slotOff int
+	}{
+		{8, 40, 24, 32},
+		{4, 28, 20, 24},
+	} {
+		if got := condition0Size(tc.ps); got != tc.size {
+			t.Errorf("ps=%d condition0Size=%d want %d", tc.ps, got, tc.size)
+		}
+		b := &structBuilder{ps: tc.ps}
+		// App-id condition like permit-app-core-v4, the filter that
+		// failed on the device: type must land at typeOff and the
+		// blob pointer in the union slot, nothing else.
+		end := b.condition0(0, mustGUID(condAppIDGUID), fwpMatchEqual,
+			fwpByteBlobType, 0x1122334455667788)
+		if end != tc.size || len(b.buf) != tc.size {
+			t.Errorf("ps=%d condition end=%d len=%d want %d", tc.ps, end, len(b.buf), tc.size)
+		}
+		if got := rd32(b.buf, 16); got != fwpMatchEqual {
+			t.Errorf("ps=%d matchType=%d want %d", tc.ps, got, fwpMatchEqual)
+		}
+		if got := rd32(b.buf, tc.typeOff); got != fwpByteBlobType {
+			t.Errorf("ps=%d condition type=%d want %d (FWP_BYTE_BLOB_TYPE)", tc.ps, got, fwpByteBlobType)
+		}
+		wantSlot := uint64(0x1122334455667788)
+		if tc.ps == 4 {
+			wantSlot = 0x55667788
+		}
+		if got := rdPtr(b.buf, tc.slotOff, tc.ps); got != wantSlot {
+			t.Errorf("ps=%d condition slot=%#x want %#x", tc.ps, got, wantSlot)
+		}
+		// Two conditions back to back (DNS block shape): the second
+		// starts exactly one stride later with its own type/slot.
+		b2 := &structBuilder{ps: tc.ps}
+		off := b2.condition0(0, mustGUID(condProtocolGUID), fwpMatchEqual, fwpUint8, 17)
+		off = b2.condition0(off, mustGUID(condRemotePortGUID), fwpMatchEqual, fwpUint16, 53)
+		if off != 2*tc.size {
+			t.Errorf("ps=%d two conditions end=%d want %d", tc.ps, off, 2*tc.size)
+		}
+		if got := rd32(b2.buf, tc.typeOff); got != fwpUint8 {
+			t.Errorf("ps=%d cond0 type=%d want FWP_UINT8", tc.ps, got)
+		}
+		if got := rdPtr(b2.buf, tc.slotOff, tc.ps); got != 17 {
+			t.Errorf("ps=%d cond0 value=%d want 17", tc.ps, got)
+		}
+		if got := rd32(b2.buf, tc.size+tc.typeOff); got != fwpUint16 {
+			t.Errorf("ps=%d cond1 type=%d want FWP_UINT16", tc.ps, got)
+		}
+		if got := rdPtr(b2.buf, tc.size+tc.slotOff, tc.ps); got != 53 {
+			t.Errorf("ps=%d cond1 value=%d want 53", tc.ps, got)
+		}
+	}
+}
+
+func TestWFPFilterLayout(t *testing.T) {
+	spec := filterSpec{name: "permit-app-core-v4", permit: true, weight: weightPermit,
+		conditions: []condition{{kind: condAppCore}}}
+	for _, tc := range []struct {
+		ps         int
+		size       int
+		weightType int
+		weightSlot int
+		numConds   int
+		condsPtr   int
+		action     int
+		effWeight  int
+	}{
+		{8, 200, 96, 104, 112, 120, 128, 184},
+		{4, 168, 72, 80, 88, 92, 96, 152},
+	} {
+		img := filter0Bytes(spec, tc.ps, 0xAAAA, 0xBBBB, 0xCCCC, 1)
+		if len(img) != tc.size {
+			t.Errorf("ps=%d filter size=%d want %d", tc.ps, len(img), tc.size)
+		}
+		if got := rd32(img, tc.weightType); got != fwpUint8 {
+			t.Errorf("ps=%d weight type=%d want FWP_UINT8", tc.ps, got)
+		}
+		if got := rd64(img, tc.weightSlot); got != weightPermit {
+			t.Errorf("ps=%d weight=%d want %d", tc.ps, got, weightPermit)
+		}
+		if got := rd32(img, tc.numConds); got != 1 {
+			t.Errorf("ps=%d numFilterConditions=%d want 1", tc.ps, got)
+		}
+		if got := rdPtr(img, tc.condsPtr, tc.ps); got != 0xBBBB {
+			t.Errorf("ps=%d filterCondition ptr=%#x want 0xbbbb", tc.ps, got)
+		}
+		if got := rd32(img, tc.action); got != fwpActionPermit {
+			t.Errorf("ps=%d action=%#x want FWP_ACTION_PERMIT", tc.ps, got)
+		}
+		if got := rd32(img, tc.effWeight); got != 0 {
+			t.Errorf("ps=%d effectiveWeight type=%d want FWP_EMPTY", tc.ps, got)
+		}
+	}
+	// Block-all shape: no conditions, block action.
+	block := filterSpec{name: "block-all-v4", permit: false, weight: weightBlockAll}
+	img := filter0Bytes(block, 8, 0xAAAA, 0, 0xCCCC, 0)
+	if got := rd32(img, 112); got != 0 {
+		t.Errorf("block-all numFilterConditions=%d want 0", got)
+	}
+	if got := rd32(img, 128); got != fwpActionBlock {
+		t.Errorf("block-all action=%#x want FWP_ACTION_BLOCK", got)
+	}
+}
+
+func TestWFPSublayerLayout(t *testing.T) {
+	for _, tc := range []struct {
+		ps       int
+		size     int
+		flagsOff int
+		provOff  int
+		weight   int
+	}{
+		{8, 72, 32, 40, 64},
+		{4, 44, 24, 28, 40},
+	} {
+		img := sublayer0Bytes(tc.ps, 0xAAAA, 0xBBBB, 0xCCCC)
+		if len(img) != tc.size {
+			t.Errorf("ps=%d sublayer size=%d want %d", tc.ps, len(img), tc.size)
+		}
+		if got := binary.LittleEndian.Uint16(img[tc.flagsOff:]); got != fwpmSublayerFlagPersistent {
+			t.Errorf("ps=%d sublayer flags=%d want persistent", tc.ps, got)
+		}
+		if got := rdPtr(img, tc.provOff, tc.ps); got != 0xCCCC {
+			t.Errorf("ps=%d sublayer providerKey=%#x want 0xcccc", tc.ps, got)
+		}
+		if got := binary.LittleEndian.Uint16(img[tc.weight:]); got != sublayerWeight {
+			t.Errorf("ps=%d sublayer weight=%d want %d", tc.ps, got, sublayerWeight)
 		}
 	}
 }

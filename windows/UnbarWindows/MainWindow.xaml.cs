@@ -43,6 +43,9 @@ namespace UnbarWindows
         private Forms.ToolStripMenuItem _trayShowItem;
         private Forms.ToolStripMenuItem _trayConnectItem;
         private Forms.ToolStripMenuItem _trayDisconnectItem;
+        private Forms.ToolStripMenuItem _trayModeItem;
+        private Forms.ToolStripMenuItem _trayModeVpnItem;
+        private Forms.ToolStripMenuItem _trayModeProxyItem;
         private Forms.ToolStripMenuItem _traySettingsItem;
         private Forms.ToolStripMenuItem _trayGuideItem;
         private Forms.ToolStripMenuItem _trayExitItem;
@@ -192,6 +195,10 @@ namespace UnbarWindows
             if (_trayShowItem != null) _trayShowItem.Text = Strings.Get("tray_show");
             if (_trayConnectItem != null) _trayConnectItem.Text = Strings.Get("tray_connect");
             if (_trayDisconnectItem != null) _trayDisconnectItem.Text = Strings.Get("tray_disconnect");
+            if (_trayModeItem != null) _trayModeItem.Text = Strings.Get("connection_mode");
+            if (_trayModeVpnItem != null) _trayModeVpnItem.Text = Strings.Get("mode_vpn");
+            if (_trayModeProxyItem != null) _trayModeProxyItem.Text = Strings.Get("mode_proxy");
+            RefreshTrayModeItems();
             if (_traySettingsItem != null) _traySettingsItem.Text = Strings.Get("nav_settings");
             if (_trayGuideItem != null) _trayGuideItem.Text = Strings.Get("nav_help");
             if (_trayExitItem != null) _trayExitItem.Text = Strings.Get("tray_exit");
@@ -247,6 +254,37 @@ namespace UnbarWindows
                 connection.VpnServiceAvailable == false && !holding;
             ModeNoteText.Text = unavailable ? Strings.Get("vpn_unavailable") : string.Empty;
             ModeNoteText.Visibility = unavailable ? Visibility.Visible : Visibility.Collapsed;
+            // The tray submenu mirrors the same saved mode, busy
+            // state and known VPN unavailability.
+            RefreshTrayModeItems();
+        }
+
+        // Tray "Connection mode" submenu state: a checkmark on the
+        // saved mode (the same mode the sidebar selector shows),
+        // both entries disabled while connecting / disconnecting /
+        // switching, and VPN disabled once the service is known to
+        // be unavailable (per-user / portable install). Unknown
+        // availability (null, before the first probe) stays enabled:
+        // choosing VPN then probes and reports honestly, exactly
+        // like the sidebar selector. Refreshed on every menu open
+        // and every mode paint, so the checkmark never goes stale
+        // while the window is hidden in the tray.
+        private void RefreshTrayModeItems()
+        {
+            if (_trayModeVpnItem == null || _trayModeProxyItem == null) return;
+            var state = AppState.Current;
+            ConnectionMode mode = state != null && state.Settings != null
+                ? state.Settings.EffectiveConnectionMode
+                : ConnectionMode.Proxy;
+            var connection = state != null ? state.Connection : null;
+            bool busy = connection != null && connection.IsBusy;
+            bool vpnUnavailable = connection != null &&
+                connection.VpnServiceAvailable == false;
+            _trayModeVpnItem.Checked = mode == ConnectionMode.Vpn;
+            _trayModeProxyItem.Checked = mode == ConnectionMode.Proxy;
+            _trayModeVpnItem.Enabled = !busy && !vpnUnavailable;
+            _trayModeProxyItem.Enabled = !busy;
+            if (_trayModeItem != null) _trayModeItem.Enabled = !busy;
         }
 
         private void PaintModeSegment(Button button, bool selected, string brushKey)
@@ -264,19 +302,34 @@ namespace UnbarWindows
             var button = sender as Button;
             if (button == null) return;
             ConnectionMode target = ConnectionModes.Parse(button.Tag as string);
+            await SwitchModeFromShellAsync(target, false).ConfigureAwait(true);
+        }
+
+        // The one mode-switch path for the sidebar selector and the
+        // tray submenu, so both behave identically: the choice is
+        // saved immediately, disconnected or connected; a connected
+        // switch stops the current mode and starts the other on the
+        // same server inside SwitchModeAsync; failure stays
+        // disconnected/blocked with the saved mode showing in the
+        // selector and the tray checkmark. A tray switch that fails
+        // also brings the window forward, because the toast and the
+        // kill-switch hold panel are invisible while hidden.
+        private async Task SwitchModeFromShellAsync(ConnectionMode target, bool fromTray)
+        {
             var state = AppState.Current;
-            if (state == null || state.Settings == null) return;
+            if (state == null || state.Settings == null || state.Connection == null)
+                return;
+            if (state.Connection.IsBusy)
+            {
+                PaintModeSelector();
+                return;
+            }
             if (target == state.Settings.EffectiveConnectionMode &&
                 !state.Connection.IsConnected)
             {
                 PaintModeSelector();
                 return;
             }
-            // Saved immediately, disconnected or connected. A
-            // connected switch stops the current mode and starts
-            // the other on the same server inside
-            // SwitchModeAsync; failure stays disconnected/blocked
-            // with the saved mode showing in the selector.
             state.Settings.ConnectionMode = ConnectionModes.ToWire(target);
             state.SaveSettings();
             PaintModeSelector();
@@ -284,7 +337,10 @@ namespace UnbarWindows
             PaintModeSelector();
             UpdateTrayIcon();
             if (!ok && !string.IsNullOrEmpty(state.Connection.LastErrorKey))
+            {
+                if (fromTray) { Show(); Activate(); }
                 ShowToast(Strings.Get(state.Connection.LastErrorKey));
+            }
         }
 
         private async void HoldRetryButton_Click(object sender, RoutedEventArgs e)
@@ -506,11 +562,33 @@ namespace UnbarWindows
             _trayConnectItem = (Forms.ToolStripMenuItem)menu.Items.Add(Strings.Get("tray_connect"), null, async (sender, e) => { await TrayConnectAsync().ConfigureAwait(false); });
             _trayDisconnectItem = (Forms.ToolStripMenuItem)menu.Items.Add(Strings.Get("tray_disconnect"), null, async (sender, e) => { await AppState.Current.DisconnectAsync().ConfigureAwait(false); });
             menu.Items.Add("-");
+            // Connection-mode submenu: switch VPN / Proxy without
+            // opening the window. CheckOnClick stays off — the
+            // checkmark is painted from the saved mode by
+            // RefreshTrayModeItems, never toggled by the click
+            // itself, so it cannot claim a mode that was not saved.
+            _trayModeItem = new Forms.ToolStripMenuItem(Strings.Get("connection_mode"));
+            _trayModeVpnItem = new Forms.ToolStripMenuItem(
+                Strings.Get("mode_vpn"), null,
+                async (sender, e) => { await SwitchModeFromShellAsync(ConnectionMode.Vpn, true).ConfigureAwait(true); });
+            _trayModeProxyItem = new Forms.ToolStripMenuItem(
+                Strings.Get("mode_proxy"), null,
+                async (sender, e) => { await SwitchModeFromShellAsync(ConnectionMode.Proxy, true).ConfigureAwait(true); });
+            _trayModeVpnItem.CheckOnClick = false;
+            _trayModeProxyItem.CheckOnClick = false;
+            _trayModeItem.DropDownItems.Add(_trayModeVpnItem);
+            _trayModeItem.DropDownItems.Add(_trayModeProxyItem);
+            menu.Items.Add(_trayModeItem);
+            menu.Items.Add("-");
             _traySettingsItem = (Forms.ToolStripMenuItem)menu.Items.Add(Strings.Get("nav_settings"), null, (sender, e) => { Show(); Activate(); ShowPage("settings"); });
             _trayGuideItem = (Forms.ToolStripMenuItem)menu.Items.Add(Strings.Get("nav_help"), null, (sender, e) => { Show(); Activate(); ShowPage("help"); });
             menu.Items.Add("-");
             _trayExitItem = (Forms.ToolStripMenuItem)menu.Items.Add(Strings.Get("tray_exit"), null, async (sender, e) => { await ExitAppAsync().ConfigureAwait(false); });
             _trayIcon.ContextMenuStrip = menu;
+            // State may have changed while the window was hidden;
+            // repaint the mode checkmark / enabled state on open.
+            menu.Opening += (sender, e) => RefreshTrayModeItems();
+            RefreshTrayModeItems();
             ApplyTrayTheme();
             _trayIcon.DoubleClick += (sender, e) => { Show(); Activate(); };
         }
