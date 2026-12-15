@@ -9,7 +9,7 @@ on:
 permissions:
   contents: read
 
-# Prerelease tags (for example v1.0.6-beta1) create or update a
+# Prerelease tags (for example v1.0.6-beta2) create or update a
 # DRAFT prerelease with distinctly named test assets. This workflow
 # never publishes a final release.
 env:
@@ -440,6 +440,13 @@ jobs:
           - VPN connect/disconnect, kill switch, DNS/IPv6 behaviour and
             Geo-bypass Iran.
           - Manual server add (zone + public key) inside Add.
+          - Fastest on: every manual connect tests all servers first;
+            turning it off mid-measurement cancels the pick and keeps
+            your selection. Manual Test/Test all never select.
+          - Auto-switch on: a server silent for about 45 s reconnects
+            or the session moves to another healthy server (Home
+            shows the session server; your selection is unchanged);
+            turning it off cancels a pending move.
           - Resolver scan progress and the five-row scrolling resolver list.
           - Telegram proxy setup and its handler warning.
           - Upgrade from 1.0.5, uninstall cleanup, LAN-direct on/off,
@@ -461,6 +468,16 @@ jobs:
           - **$zipName** — نسخهٔ قابل‌حمل و فقط پراکسی؛ همهٔ فایل‌ها کنار
             هم بمانند.
           - **$sumsName** — هش‌های SHA-256.
+
+          ## چه چیزی را تست کنید
+
+          - «سریع‌ترین» روشن: هر اتصال دستی اول همهٔ سرورها را
+            می‌سنجد؛ خاموش‌کردنش وسط سنجش انتخاب را لغو می‌کند و
+            سرور انتخابی‌تان می‌ماند. تست دستی هیچ‌وقت انتخاب نمی‌کند.
+          - «تعویض خودکار» روشن: سروری که حدود ۴۵ ثانیه جواب ندهد
+            دوباره وصل می‌شود یا جلسه به سرور سالم دیگری می‌رود
+            (خانه سرور جلسه را نشان می‌دهد؛ انتخاب شما تغییر
+            نمی‌کند)؛ خاموش‌کردنش جابه‌جایی در انتظار را لغو می‌کند.
 
           پیش از نصب، آنبار را کامل از سینی سیستم ببندید تا نسخهٔ در حال
           اجرای قبلی جای این ساخت تستی را نگیرد. نصب‌کننده و برنامه هنوز

@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Net.NetworkInformation;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace UnbarWindows
@@ -15,6 +17,25 @@ namespace UnbarWindows
         public static AppState Current { get { return _instance; } }
 
         private readonly object _lock = new object();
+
+        // Fastest / Auto-switch orchestration state. Generations are
+        // the cancellation tokens: turning a toggle off (or a manual
+        // disconnect / mode switch / new manual connect) bumps the
+        // generation, and every pending automatic step re-checks it
+        // before acting, so an off toggle can never change the
+        // user's selection or move the session.
+        private int _fastestGeneration;
+        private int _autoSwitchGeneration;
+        private int _manualConnecting;
+        private int _failoverBusy;
+        private long _lastNetworkChangedTicks;
+        // One Fastest measurement round at a time: a connect that
+        // arrives while the switch-on round runs waits, then runs
+        // its own fresh round (Fastest tests on every connect).
+        private readonly SemaphoreSlim _fastestGate = new SemaphoreSlim(1, 1);
+        // One test-all round at a time, manual or Fastest: parallel
+        // probe tunnels would contend for the same resolvers.
+        private readonly SemaphoreSlim _testAllGate = new SemaphoreSlim(1, 1);
 
         public List<StoredServer> Servers { get; private set; }
         public List<StoredSubscription> Subscriptions { get; private set; }
@@ -87,6 +108,12 @@ namespace UnbarWindows
             Connection = new ConnectionService(dispatcher);
             Connection.LogLine += (sender, line) => OnLog(line);
             Connection.ConnectionChanged += (sender, connected) => { /* pages listen via Connection events */ };
+            // Auto-switch: judge every status poll against the
+            // core's shared failover policy (see EvaluateFailoverAsync).
+            Connection.StatusUpdated += OnStatusForFailover;
+            // A network change/return settles the policy for 30 s:
+            // silence across a Wi-Fi drop is not the server's fault.
+            NetworkChange.NetworkAvailabilityChanged += OnNetworkAvailabilityChanged;
             // History recording starts here, at app start — not when
             // the History page is first opened (see HistoryRecorder).
             History = new HistoryRecorder(Connection);
@@ -633,6 +660,10 @@ namespace UnbarWindows
 
                 if (disconnectNeeded && Connection != null)
                 {
+                    // The session server is going away: cancel any
+                    // pending Auto-switch move first, so the chain
+                    // cannot reconnect under the refresh.
+                    CancelAutoSwitch();
                     await Connection.DisconnectAsync().ConfigureAwait(false);
                 }
 
@@ -759,12 +790,38 @@ namespace UnbarWindows
         // Enumerates a snapshot: each result is written back to the
         // live list, and a subscription refresh may replace entries
         // mid-run; neither may break the enumeration.
-        public async Task TestAllLatenciesAsync()
+        // shouldContinue is checked before every server: Fastest
+        // passes its live toggle + generation, so turning Fastest
+        // off mid-round stops the round and cancels the pick (the
+        // probe already running finishes, but its result selects
+        // nothing). Returns false when cancelled. A manual
+        // Test-all passes null and always runs to the end; manual
+        // tests never select a server either way.
+        public async Task<bool> TestAllLatenciesAsync(Func<bool> shouldContinue = null)
+        {
+            await _testAllGate.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                return await TestAllLatenciesCoreAsync(shouldContinue)
+                    .ConfigureAwait(false);
+            }
+            finally
+            {
+                _testAllGate.Release();
+            }
+        }
+
+        private async Task<bool> TestAllLatenciesCoreAsync(Func<bool> shouldContinue)
         {
             System.Collections.Generic.List<StoredServer> snapshot = ServersSnapshot();
             OnLog("Server test-all started: " + snapshot.Count + " server(s).");
             foreach (var s in snapshot)
             {
+                if (shouldContinue != null && !shouldContinue())
+                {
+                    OnLog("Server test-all cancelled.");
+                    return false;
+                }
                 try { await TestLatencyAsync(s).ConfigureAwait(false); }
                 catch (Exception ex)
                 {
@@ -780,26 +837,331 @@ namespace UnbarWindows
                     !string.Equals(s.Health, "bad", StringComparison.OrdinalIgnoreCase))
                     reachable++;
             OnLog("Server test-all finished: " + reachable + " reachable.");
+            return true;
         }
 
-        public StoredServer PickFastest()
+// ---- Fastest / Auto-switch / manual connect ----
+        //
+        // Android parity, wired for real in 1.0.6-beta2:
+        //  - Fastest (off by default) tests every server on every
+        //    manual connect and connects to the fastest reachable
+        //    one; turning it on also picks once, right away.
+        //    Turning it off mid-round cancels the pick: the user's
+        //    selection is left exactly as it was.
+        //  - Auto-switch (on by default) feeds each status poll to
+        //    the core's FailoverPolicy: about 45 s without a signed
+        //    answer reconnects or moves the session to another
+        //    healthy server. It changes the session server only,
+        //    never the user's selected server, and turning it off
+        //    cancels any pending move.
+        // Internal reconnects (mode switch, failover itself) never
+        // trigger Fastest: only a manual connect does.
+
+        public void CancelFastestSelection()
         {
-            List<StoredServer> servers = ServersSnapshot();
-            StoredServer best = null;
-            foreach (var s in servers)
+            Interlocked.Increment(ref _fastestGeneration);
+        }
+
+        public void CancelAutoSwitch()
+        {
+            Interlocked.Increment(ref _autoSwitchGeneration);
+        }
+
+        // Turning Auto-switch on arms it for the live session: any
+        // pending move is dropped and the next poll judges afresh.
+        public void ArmAutoSwitch()
+        {
+            Interlocked.Increment(ref _autoSwitchGeneration);
+        }
+
+        private StoredServer FindServer(int id)
+        {
+            foreach (var s in ServersSnapshot())
+                if (s.Id == id) return s;
+            return null;
+        }
+
+        // One Fastest round: test every server (sequentially, like
+        // Android), then select the fastest reachable one. Returns
+        // the selected server, or null when Fastest is off, the
+        // round was cancelled by turning it off, or no server was
+        // reachable — in every null case the selection is unchanged
+        // and the caller falls back to the user's own server.
+        public async Task<StoredServer> MeasureAndPickFastestAsync()
+        {
+            if (Settings == null || !Settings.Fastest) return null;
+            await _fastestGate.WaitAsync().ConfigureAwait(false);
+            try
             {
-                if (s.LatencyMs < 0 || string.Equals(s.Health, "bad", StringComparison.OrdinalIgnoreCase)) continue;
-                if (best == null || s.LatencyMs < best.LatencyMs) best = s;
-            }
-            if (best == null)
-            {
-                foreach (var s in servers)
+                if (!Settings.Fastest) return null;
+                int generation = Volatile.Read(ref _fastestGeneration);
+                Func<bool> stillWanted = () => Settings.Fastest &&
+                    Volatile.Read(ref _fastestGeneration) == generation;
+                if (ServersSnapshot().Count > 1)
                 {
-                    if (s.LatencyMs < 0) continue;
+                    bool completed = await TestAllLatenciesAsync(stillWanted)
+                        .ConfigureAwait(false);
+                    if (!completed || !stillWanted())
+                    {
+                        OnLog("Fastest cancelled: selection unchanged.");
+                        return null;
+                    }
+                }
+                if (!stillWanted()) return null;
+                StoredServer best = null;
+                foreach (var s in ServersSnapshot())
+                {
+                    if (s.LatencyMs < 0 ||
+                        string.Equals(s.Health, "bad", StringComparison.OrdinalIgnoreCase))
+                        continue;
                     if (best == null || s.LatencyMs < best.LatencyMs) best = s;
                 }
+                if (best == null)
+                {
+                    OnLog("Fastest: no reachable server; selection unchanged.");
+                    return null;
+                }
+                // Last check before the pick itself: an off toggle
+                // landing here still cancels.
+                if (!stillWanted()) return null;
+                SelectServer(best.Id);
+                StoredServer picked = FindServer(best.Id);
+                if (picked == null) return null;
+                OnLog("Fastest picked the fastest reachable server (" +
+                    picked.LatencyMs + " ms).");
+                return picked;
             }
-            return best;
+            finally
+            {
+                _fastestGate.Release();
+            }
         }
+
+        // The one manual-connect entry point (Home, tray, kill-switch
+        // hold retry). Fastest runs here and only here; the
+        // failover policy resets on the user's (or Fastest's)
+        // server, so a manual choice always wins.
+        public async Task<bool> ConnectAsync()
+        {
+            if (Connection == null || Connection.IsConnected || Connection.IsBusy)
+                return false;
+            if (Interlocked.CompareExchange(ref _manualConnecting, 1, 0) != 0)
+                return false;
+            try
+            {
+                StoredServer server = SelectedServer;
+                if (server == null) return false;
+                CancelAutoSwitch();
+                if (Settings.Fastest && ServersSnapshot().Count > 1)
+                {
+                    StoredServer best = await MeasureAndPickFastestAsync()
+                        .ConfigureAwait(false);
+                    // Cancelled/off/unreachable: connect to the
+                    // user's current selection, unchanged.
+                    server = best ?? SelectedServer;
+                    if (server == null) return false;
+                }
+                await FailoverCallAsync("reset", server.Id).ConfigureAwait(false);
+                bool ok = await Connection.ConnectAsync(server, Settings)
+                    .ConfigureAwait(false);
+                if (ok)
+                    await FailoverCallAsync("connected", server.Id)
+                        .ConfigureAwait(false);
+                return ok;
+            }
+            finally
+            {
+                Interlocked.Exchange(ref _manualConnecting, 0);
+            }
+        }
+
+        // Manual disconnect cancels any pending automatic step.
+        public async Task DisconnectAsync()
+        {
+            CancelFastestSelection();
+            CancelAutoSwitch();
+            if (Connection != null)
+                await Connection.DisconnectAsync().ConfigureAwait(false);
+        }
+
+        // Connected mode switch: same server, other mode, no
+        // Fastest round (it is not a manual connect). A pending
+        // failover is superseded, and the policy gets a fresh
+        // connect grace for the new mode.
+        public async Task<bool> SwitchModeAsync(ConnectionMode target)
+        {
+            if (Connection == null) return false;
+            CancelAutoSwitch();
+            bool wasConnected = Connection.IsConnected;
+            ConnectionMode wasMode = Connection.ActiveMode;
+            bool ok = await Connection.SwitchModeAsync(
+                SelectedServer, Settings, target).ConfigureAwait(false);
+            if (ok && wasConnected && target != wasMode &&
+                Connection.IsConnected && Connection.CurrentServer != null)
+            {
+                await FailoverCallAsync("connected", Connection.CurrentServer.Id)
+                    .ConfigureAwait(false);
+            }
+            return ok;
+        }
+
+        private async Task<ControlApiClient.FailoverResult> FailoverCallAsync(
+            string action, int serverId)
+        {
+            if (Connection == null) return null;
+            var request = new ControlApiClient.FailoverRequest
+            {
+                Action = action,
+                ServerId = serverId,
+                Candidates = new List<ControlApiClient.FailoverCandidate>(),
+            };
+            return await Connection.FailoverAsync(request).ConfigureAwait(false);
+        }
+
+        private List<ControlApiClient.FailoverCandidate> FailoverCandidates()
+        {
+            var candidates = new List<ControlApiClient.FailoverCandidate>();
+            foreach (var s in ServersSnapshot())
+            {
+                bool? healthy = string.Equals(s.Health, "ok", StringComparison.OrdinalIgnoreCase)
+                    ? true
+                    : string.Equals(s.Health, "bad", StringComparison.OrdinalIgnoreCase)
+                        ? false
+                        : (bool?)null;
+                candidates.Add(new ControlApiClient.FailoverCandidate
+                {
+                    Id = s.Id,
+                    Healthy = healthy,
+                    LatencyMs = s.LatencyMs >= 0 ? s.LatencyMs : (long?)null,
+                    // DateTime ticks -> Unix milliseconds.
+                    TestedAtMs = s.LastTestedTicks > 621355968000000000L
+                        ? (s.LastTestedTicks - 621355968000000000L) / 10000L
+                        : 0,
+                });
+            }
+            return candidates;
+        }
+
+        private void OnNetworkAvailabilityChanged(
+            object sender, NetworkAvailabilityEventArgs e)
+        {
+            if (Connection == null || !Connection.IsConnected) return;
+            // Windows can raise this in bursts (adapter up/down);
+            // one settle window per burst is enough, and a storm
+            // must not postpone failover indefinitely.
+            long now = DateTime.UtcNow.Ticks;
+            long last = Interlocked.Read(ref _lastNetworkChangedTicks);
+            if (now - last < TimeSpan.FromSeconds(5).Ticks) return;
+            if (Interlocked.CompareExchange(
+                    ref _lastNetworkChangedTicks, now, last) != last)
+                return;
+            _ = FailoverCallAsync("networkChanged", 0);
+        }
+
+        private void OnStatusForFailover(
+            object sender, ControlApiClient.StatusInfo status)
+        {
+            if (status == null || Settings == null || !Settings.AutoSwitch) return;
+            if (Connection == null || !Connection.IsConnected || Connection.IsBusy)
+                return;
+            if (!status.Connected) return;
+            if (ServersSnapshot().Count < 2) return;
+            if (Interlocked.CompareExchange(ref _failoverBusy, 1, 0) != 0) return;
+            _ = EvaluateFailoverAsync(status);
+        }
+
+        private async Task EvaluateFailoverAsync(ControlApiClient.StatusInfo status)
+        {
+            try
+            {
+                int generation = Volatile.Read(ref _autoSwitchGeneration);
+                StoredServer current = Connection.CurrentServer;
+                if (current == null) return;
+                var request = new ControlApiClient.FailoverRequest
+                {
+                    Action = "evaluate",
+                    ServerId = current.Id,
+                    ServerSilentMs = status.ServerSilentMs,
+                    ResolverErrAgoMs = status.ResolverErrAgoMs,
+                    NetworkUp = NetworkInterface.GetIsNetworkAvailable(),
+                    Candidates = FailoverCandidates(),
+                };
+                ControlApiClient.FailoverResult result =
+                    await Connection.FailoverAsync(request).ConfigureAwait(false);
+                if (result == null || string.IsNullOrEmpty(result.Verdict) ||
+                    result.Verdict == "ok")
+                    return;
+                // Off / disconnect / manual action while the policy
+                // judged: the pending move is cancelled and the
+                // selection is untouched.
+                if (!Settings.AutoSwitch ||
+                    Volatile.Read(ref _autoSwitchGeneration) != generation)
+                    return;
+                if (!Connection.IsConnected || Connection.IsBusy) return;
+                if (Connection.CurrentServer == null ||
+                    Connection.CurrentServer.Id != current.Id)
+                    return;
+
+                StoredServer target = current;
+                if (result.Verdict == "switch" && result.NextId > 0)
+                    target = FindServer((int)result.NextId) ?? current;
+                OnLog(target.Id == current.Id
+                    ? "Auto-switch: the server has not answered for about 45 s; reconnecting it."
+                    : "Auto-switch: the server has not answered for about 45 s; moving the session to another server.");
+                bool ok = await Connection.SwitchServerAsync(target, Settings)
+                    .ConfigureAwait(false);
+                if (ok)
+                {
+                    await FailoverCallAsync("connected", target.Id)
+                        .ConfigureAwait(false);
+                    return;
+                }
+                // The move failed and the session is down (blocked
+                // when the kill switch holds): record the failure
+                // and try the policy's next candidate, until the
+                // chain runs out or Auto-switch is turned off. The
+                // policy never retries a server already tried.
+                StoredServer failed = target;
+                while (Settings.AutoSwitch &&
+                    Volatile.Read(ref _autoSwitchGeneration) == generation &&
+                    !Connection.IsConnected && !Connection.IsBusy)
+                {
+                    var failRequest = new ControlApiClient.FailoverRequest
+                    {
+                        Action = "connectFailed",
+                        ServerId = failed.Id,
+                        Candidates = FailoverCandidates(),
+                    };
+                    ControlApiClient.FailoverResult failResult =
+                        await Connection.FailoverAsync(failRequest)
+                            .ConfigureAwait(false);
+                    if (failResult == null || failResult.NextId <= 0) break;
+                    StoredServer next = FindServer((int)failResult.NextId);
+                    if (next == null) break;
+                    if (!Settings.AutoSwitch ||
+                        Volatile.Read(ref _autoSwitchGeneration) != generation)
+                        break;
+                    OnLog("Auto-switch: trying the next server.");
+                    ok = await Connection.ConnectAsync(next, Settings)
+                        .ConfigureAwait(false);
+                    if (ok)
+                    {
+                        await FailoverCallAsync("connected", next.Id)
+                            .ConfigureAwait(false);
+                        return;
+                    }
+                    failed = next;
+                }
+            }
+            catch (Exception ex)
+            {
+                OnLog("Auto-switch evaluation failed: " + ex.Message);
+            }
+            finally
+            {
+                Interlocked.Exchange(ref _failoverBusy, 0);
+            }
+        }
+
     }
 }

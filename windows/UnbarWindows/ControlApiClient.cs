@@ -81,6 +81,9 @@ namespace UnbarWindows
             [DataMember(Name = "uptimeMs")] public long UptimeMs { get; set; }
             [DataMember(Name = "established")] public bool Established { get; set; }
             [DataMember(Name = "serverSilentMs")] public long ServerSilentMs { get; set; }
+            // How long ago a resolver last returned an error answer
+            // (-1: none): Auto-switch's server-side evidence.
+            [DataMember(Name = "resolverErrAgoMs")] public long ResolverErrAgoMs { get; set; }
             [DataMember(Name = "serverEverAuth")] public bool ServerEverAuth { get; set; }
             [DataMember(Name = "rttMs")] public long RttMs { get; set; }
             [DataMember(Name = "healthyResolvers")] public int HealthyResolvers { get; set; }
@@ -122,6 +125,41 @@ namespace UnbarWindows
             [DataMember(Name = "ok")] public bool Ok { get; set; }
             [DataMember(Name = "mode")] public string Mode { get; set; }
             [DataMember(Name = "vpnSocksPort")] public int VpnSocksPort { get; set; }
+        }
+
+// POST /v1/failover: drives the core's shared Auto-switch
+        // policy (the same FailoverPolicy Android/iOS use). The UI
+        // records events and acts on verdicts; candidates carry
+        // only the id and last test result, never zone or key.
+        [DataContract]
+        public sealed class FailoverCandidate
+        {
+            [DataMember(Name = "id")] public long Id { get; set; }
+            [DataMember(Name = "healthy")] public bool? Healthy { get; set; }
+            [DataMember(Name = "latencyMs")] public long? LatencyMs { get; set; }
+            [DataMember(Name = "testedAtMs")] public long TestedAtMs { get; set; }
+        }
+
+        [DataContract]
+        public sealed class FailoverRequest
+        {
+            [DataMember(Name = "action")] public string Action { get; set; }
+            [DataMember(Name = "serverId")] public long ServerId { get; set; }
+            [DataMember(Name = "serverSilentMs")] public long ServerSilentMs { get; set; }
+            [DataMember(Name = "resolverErrAgoMs")] public long ResolverErrAgoMs { get; set; }
+            [DataMember(Name = "networkUp")] public bool NetworkUp { get; set; }
+            [DataMember(Name = "candidates")] public List<FailoverCandidate> Candidates { get; set; }
+        }
+
+        [DataContract]
+        public sealed class FailoverResult
+        {
+            [DataMember(Name = "ok")] public bool Ok { get; set; }
+            // "ok" | "reconnect" | "switch" (core Failover* verdicts).
+            [DataMember(Name = "verdict")] public string Verdict { get; set; }
+            // Server to switch to when Verdict is "switch"; -1 when
+            // no candidate is left (reconnect the current server).
+            [DataMember(Name = "nextId")] public long NextId { get; set; }
         }
 
         [DataContract]
@@ -421,6 +459,17 @@ namespace UnbarWindows
             using (HttpResponseMessage response = await _http.PostAsync("v1/disconnect", content).ConfigureAwait(false))
             {
                 if (!response.IsSuccessStatusCode) throw new InvalidOperationException(await ReadErrorAsync(response).ConfigureAwait(false));
+            }
+        }
+
+public async Task<FailoverResult> FailoverAsync(FailoverRequest request)
+        {
+            using (var content = new StringContent(WriteJson(request), Encoding.UTF8, "application/json"))
+            using (HttpResponseMessage response = await _http.PostAsync("v1/failover", content).ConfigureAwait(false))
+            {
+                string body = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
+                if (!response.IsSuccessStatusCode) throw new InvalidOperationException(await ReadErrorAsync(response).ConfigureAwait(false));
+                return ReadJson<FailoverResult>(body);
             }
         }
 

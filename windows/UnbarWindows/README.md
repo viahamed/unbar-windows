@@ -1,4 +1,4 @@
-# Unbar for Windows — WPF app (1.0.6-beta1 draft prerelease)
+# Unbar for Windows — WPF app (1.0.6-beta2 draft prerelease)
 
 **Status: written, NOT compiled.** This Linux VM has no .NET toolchain
 (no `dotnet`, `mono`, `csc`, or `msbuild`), so WPF / .NET Framework 4.8
@@ -8,7 +8,7 @@ built. The first real compile and run must happen on Windows — see
 
 ## What this is
 
-The Unbar for Windows 1.0.6-beta1 draft-prerelease app: a 1000×650 WPF window
+The Unbar for Windows 1.0.6-beta2 draft-prerelease app: a 1000×650 WPF window
 (.NET Framework 4.8, C# 7.3, no NuGet) that drives `unbar-core.exe`
 (the Go sidecar, `core/cmd/unbar-core`) as a child process and exposes
 two connection modes selected in the sidebar under the logo
@@ -19,7 +19,7 @@ and LAN-direct in Settings → VPN, dual-stack IPv4+IPv6, honest
 and **Proxy** (orange; local SOCKS5 + HTTP, honest "Proxy ready"
 tag, never "Protected"). Per-user and portable copies have no
 service and stay Proxy-only. The published release is still 1.0.5
-(proxy-only); 1.0.6-beta1 is a draft prerelease for testing, not final. Closing the window hides to the
+(proxy-only); 1.0.6-beta2 is a draft prerelease for testing, not final. Closing the window hides to the
 system tray (proxy stays on); real exit is only from the tray menu.
 
 Pages (sidebar): **Home** (status bar, proxy card, stat cards, resolver

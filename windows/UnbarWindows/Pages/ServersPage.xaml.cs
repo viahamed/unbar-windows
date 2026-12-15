@@ -13,11 +13,13 @@ namespace UnbarWindows.Pages
     // Auto-switch switches side by side (1.0.5), subscription card,
     // server cards (select dot, country code, name, subscription badge,
     // latency pill or "Untested", zone, health, Test / Edit / Export /
-    // Delete). Clicking a card selects it. Selecting Fastest measures
-    // untested servers first, then really picks the fastest measured
-    // one (AppState.TestAllLatenciesAsync + PickFastest) — never random.
-    // Auto-switch is a stored setting only: the core fails over at
-    // ~45 s; the UI does not switch servers itself.
+    // Delete). Clicking a card selects it. Fastest tests every
+    // server on every manual connect and picks the fastest
+    // reachable one; turning it on also picks once, right away,
+    // and turning it off mid-round cancels the pick. Auto-switch
+    // moves the session at ~45 s of silence through the core's
+    // failover policy; turning it off cancels a pending move.
+    // Both live in AppState; this page only flips the toggles.
     public partial class ServersPage : UserControl, IPageRefreshable
     {
         private AppState _state;
@@ -389,6 +391,13 @@ namespace UnbarWindows.Pages
             {
                 _ = RunFastestAsync();
             }
+            else
+            {
+                // Off cancels a running round: no pick, and the
+                // user's selection stays exactly as it was.
+                _state.CancelFastestSelection();
+                StatusText.Text = Strings.Get("fastest_cancelled");
+            }
         }
 
         private void AutoSwitchCheck_Changed(object sender, RoutedEventArgs e)
@@ -396,11 +405,16 @@ namespace UnbarWindows.Pages
             if (_state == null || _syncing) return;
             _state.Settings.AutoSwitch = AutoSwitchCheck.IsChecked == true;
             _state.SaveSettings();
+            // On arms it for the live session; off cancels any
+            // pending move without touching the selection.
+            if (_state.Settings.AutoSwitch) _state.ArmAutoSwitch();
+            else _state.CancelAutoSwitch();
         }
 
-        // Fastest: measure every server, then pick the fastest measured
-        // one. Untested servers are measured first — the pick is never
-        // made on stale or random values.
+        // Fastest switch-on round: AppState measures every server
+        // fresh and selects the fastest reachable one. Turning the
+        // toggle off mid-round cancels it (best stays null and the
+        // selection is unchanged).
         private async Task RunFastestAsync()
         {
             if (_testing || _state.ServersSnapshot().Count == 0) return;
@@ -413,8 +427,8 @@ namespace UnbarWindows.Pages
                     TestAllButton.IsEnabled = false;
                     StatusText.Text = Strings.Get("fastest_measuring");
                 });
-                await _state.TestAllLatenciesAsync().ConfigureAwait(false);
-                best = _state.PickFastest();
+                best = await _state.MeasureAndPickFastestAsync()
+                    .ConfigureAwait(false);
             }
             catch (Exception ex)
             {
@@ -431,8 +445,11 @@ namespace UnbarWindows.Pages
                     TestAllButton.IsEnabled = true;
                     if (best != null)
                     {
-                        _state.SelectServer(best.Id);
                         StatusText.Text = Strings.F("fastest_picked", "name", best.Name, "ms", Strings.FaNum(best.LatencyMs.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+                    }
+                    else if (!_state.Settings.Fastest)
+                    {
+                        StatusText.Text = Strings.Get("fastest_cancelled");
                     }
                     else
                     {
@@ -635,7 +652,7 @@ namespace UnbarWindows.Pages
                 && connection.CurrentServer != null
                 && connection.CurrentServer.SubscriptionId == id)
             {
-                await connection.DisconnectAsync().ConfigureAwait(true);
+                await _state.DisconnectAsync().ConfigureAwait(true);
             }
             _subMessage = null;
             _state.DeleteSubscription(id);

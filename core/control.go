@@ -117,6 +117,12 @@ type ControlServer struct {
 	tun *Tunnel
 	cfg connectConfig
 
+	// failover is the shared Auto-switch policy (core/failover.go),
+	// driven by the Windows UI through /v1/failover. It lives for
+	// the whole sidecar run: a manual connect resets it, so its
+	// history never outlives the user's own choice.
+	failover *FailoverPolicy
+
 	// done is closed when /v1/shutdown is requested (after the
 	// response is flushed). The sidecar main waits on it.
 	done     chan struct{}
@@ -135,7 +141,7 @@ func NewControlServer(token string) *ControlServer {
 	if token == "" {
 		panic("control: token must not be empty")
 	}
-	return &ControlServer{token: []byte(token), done: make(chan struct{})}
+	return &ControlServer{token: []byte(token), done: make(chan struct{}), failover: NewFailoverPolicy()}
 }
 
 // SetDefaultProxyPorts stores the fallback SOCKS/HTTP ports for this
@@ -280,6 +286,7 @@ func (s *ControlServer) Serve(ln net.Listener) error {
 	mux.HandleFunc("/v1/stats", s.withAuth(s.handleStats))
 	mux.HandleFunc("/v1/connect", s.withAuth(s.handleConnect))
 	mux.HandleFunc("/v1/disconnect", s.withAuth(s.handleDisconnect))
+	mux.HandleFunc("/v1/failover", s.withAuth(s.handleFailover))
 	mux.HandleFunc("/v1/scan/start", s.withAuth(s.handleScanStart))
 	mux.HandleFunc("/v1/scan/stop", s.withAuth(s.handleScanStop))
 	mux.HandleFunc("/v1/scan/pause", s.withAuth(s.handleScanPause))
@@ -417,6 +424,7 @@ type statsSnapshot struct {
 	ServerCountry       string `json:"serverCountry"`
 	Established         bool   `json:"established"`
 	ServerSilentMs      int64  `json:"serverSilentMs"`
+	ResolverErrAgoMs    int64  `json:"resolverErrAgoMs"`
 	ServerEverAuth      bool   `json:"serverEverAuth"`
 	RTTMs               int64  `json:"rttMs"`
 	HealthyResolvers    int    `json:"healthyResolvers"`
@@ -490,6 +498,7 @@ type statusResponse struct {
 	UptimeMs         int64  `json:"uptimeMs"`
 	Established      bool   `json:"established"`
 	ServerSilentMs   int64  `json:"serverSilentMs"`
+	ResolverErrAgoMs int64  `json:"resolverErrAgoMs"`
 	ServerEverAuth   bool   `json:"serverEverAuth"`
 	RTTMs            int64  `json:"rttMs"`
 	HealthyResolvers int    `json:"healthyResolvers"`
@@ -515,26 +524,27 @@ func (s *ControlServer) handleStatus(w http.ResponseWriter, r *http.Request) {
 	}
 	tun, cfg := s.snapshot()
 	resp := statusResponse{
-		Connected:      tun != nil,
-		State:          "disconnected",
-		ServerName:     cfg.Name,
-		Zone:           cfg.Zone,
-		Country:        cfg.Country,
-		SocksOn:        cfg.SocksOn,
-		HTTPOn:         cfg.HTTPOn,
-		SocksPort:      cfg.SocksPort,
-		HTTPPort:       cfg.HTTPPort,
-		Lan:            cfg.Lan,
-		BindHost:       cfg.BindHost,
-		Auth:           cfg.Auth,
-		Mode:           cfg.Mode,
-		GeoBypass:      cfg.GeoBypass,
-		BypassCount:    cfg.BypassCount,
-		BwDownKBps:     cfg.BwDownKBps,
-		BwUpKBps:       cfg.BwUpKBps,
-		VpnSocksPort:   cfg.VpnSocksPort,
-		ServerSilentMs: -1,
-		EffectiveMtu:   measuredAutoMTU(),
+		Connected:        tun != nil,
+		State:            "disconnected",
+		ServerName:       cfg.Name,
+		Zone:             cfg.Zone,
+		Country:          cfg.Country,
+		SocksOn:          cfg.SocksOn,
+		HTTPOn:           cfg.HTTPOn,
+		SocksPort:        cfg.SocksPort,
+		HTTPPort:         cfg.HTTPPort,
+		Lan:              cfg.Lan,
+		BindHost:         cfg.BindHost,
+		Auth:             cfg.Auth,
+		Mode:             cfg.Mode,
+		GeoBypass:        cfg.GeoBypass,
+		BypassCount:      cfg.BypassCount,
+		BwDownKBps:       cfg.BwDownKBps,
+		BwUpKBps:         cfg.BwUpKBps,
+		VpnSocksPort:     cfg.VpnSocksPort,
+		ServerSilentMs:   -1,
+		ResolverErrAgoMs: -1,
+		EffectiveMtu:     measuredAutoMTU(),
 	}
 	if tun == nil {
 		writeJSON(w, http.StatusOK, resp)
@@ -550,6 +560,7 @@ func (s *ControlServer) handleStatus(w http.ResponseWriter, r *http.Request) {
 	resp.ServerCountry = snap.ServerCountry
 	resp.Established = snap.Established
 	resp.ServerSilentMs = snap.ServerSilentMs
+	resp.ResolverErrAgoMs = snap.ResolverErrAgoMs
 	resp.ServerEverAuth = snap.ServerEverAuth
 	resp.RTTMs = snap.RTTMs
 	resp.HealthyResolvers = snap.HealthyResolvers
@@ -565,6 +576,80 @@ func (s *ControlServer) handleStatus(w http.ResponseWriter, r *http.Request) {
 	}
 	if !cfg.ConnectedAt.IsZero() {
 		resp.UptimeMs = time.Since(cfg.ConnectedAt).Milliseconds()
+	}
+	writeJSON(w, http.StatusOK, resp)
+}
+
+// --- failover (Auto-switch) ---
+
+// failoverRequest drives the shared FailoverPolicy. The UI owns the
+// connection itself; this endpoint only records events and returns
+// verdicts, exactly like the Android/iOS bridges. Candidate entries
+// carry no zone or key: only the id and the last test result.
+type failoverRequest struct {
+	Action           string              `json:"action"`
+	ServerID         int64               `json:"serverId"`
+	ServerSilentMs   int64               `json:"serverSilentMs"`
+	ResolverErrAgoMs int64               `json:"resolverErrAgoMs"`
+	NetworkUp        bool                `json:"networkUp"`
+	Candidates       []failoverCandidate `json:"candidates"`
+}
+
+type failoverResponse struct {
+	OK      bool   `json:"ok"`
+	Verdict string `json:"verdict"`
+	NextID  int64  `json:"nextId"`
+}
+
+// maxFailoverCandidates bounds the candidate list; a subscription
+// with more saved servers than this is not a real configuration.
+const maxFailoverCandidates = 1000
+
+func (s *ControlServer) handleFailover(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	var req failoverRequest
+	dec := json.NewDecoder(io.LimitReader(r.Body, maxConnectBody))
+	if err := dec.Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "bad request")
+		return
+	}
+	if len(req.Candidates) > maxFailoverCandidates {
+		writeError(w, http.StatusBadRequest, "too many candidates")
+		return
+	}
+	seen := make(map[int64]bool, len(req.Candidates))
+	for _, c := range req.Candidates {
+		if c.ID <= 0 || seen[c.ID] {
+			writeError(w, http.StatusBadRequest, "bad candidate")
+			return
+		}
+		seen[c.ID] = true
+	}
+	now := time.Now().UnixMilli()
+	resp := failoverResponse{OK: true, Verdict: FailoverOK, NextID: -1}
+	switch req.Action {
+	case "reset":
+		s.failover.Reset(req.ServerID)
+	case "preferred":
+		s.failover.SetPreferred(req.ServerID)
+	case "connected":
+		s.failover.OnConnected(req.ServerID, now)
+	case "networkChanged":
+		s.failover.OnNetworkChanged(now)
+	case "evaluate":
+		resp.Verdict = s.failover.Evaluate(now, req.ServerSilentMs, req.ResolverErrAgoMs, req.NetworkUp)
+		if resp.Verdict == FailoverSwitch {
+			resp.NextID = s.failover.NextCandidates(req.Candidates, now)
+		}
+	case "connectFailed":
+		resp.Verdict = s.failover.OnConnectFailed(req.ServerID, now)
+		resp.NextID = s.failover.NextCandidates(req.Candidates, now)
+	default:
+		writeError(w, http.StatusBadRequest, "unknown action")
+		return
 	}
 	writeJSON(w, http.StatusOK, resp)
 }

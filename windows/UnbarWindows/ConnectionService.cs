@@ -380,6 +380,61 @@ namespace UnbarWindows
             }
         }
 
+// Auto-switch entry point: move the live session to another
+        // server (or reconnect the same one) without changing the
+        // mode. Same serialized switch as a mode change: the
+        // current mode stops fully first, a VPN session with the
+        // kill switch on keeps the WFP hold across the move, and a
+        // failure stays disconnected/blocked — never silently
+        // released, never both modes at once. The user's selected
+        // server is not touched here; CurrentServer is the session
+        // server and is the only thing that changes.
+        public async Task<bool> SwitchServerAsync(
+            StoredServer server, AppSettings settings)
+        {
+            if (server == null) throw new ArgumentNullException(nameof(server));
+            if (settings == null) throw new ArgumentNullException(nameof(settings));
+            if (!_connected || IsBusy) return false;
+            LastErrorKey = null;
+            _switching = true;
+            RaiseVpnStateChanged();
+            try
+            {
+                bool holdAfterStop = _activeMode == ConnectionMode.Vpn &&
+                    settings.KillSwitchEnabled;
+                ConnectionMode mode = _activeMode;
+                await DisconnectInternalAsync(holdAfterStop).ConfigureAwait(false);
+                return await ConnectInternalAsync(server, settings, mode)
+                    .ConfigureAwait(false);
+            }
+            finally
+            {
+                _switching = false;
+                RaiseVpnStateChanged();
+                RaiseDisplayStatusChanged();
+            }
+        }
+
+        // Drives the core's Auto-switch policy (/v1/failover).
+        // Returns null when the core is unavailable: the caller
+        // treats that as "no verdict" and never switches blind.
+        public async Task<ControlApiClient.FailoverResult> FailoverAsync(
+            ControlApiClient.FailoverRequest request)
+        {
+            if (request == null) throw new ArgumentNullException(nameof(request));
+            if (!await EnsureCoreAsync().ConfigureAwait(false) || _api == null)
+                return null;
+            try
+            {
+                return await _api.FailoverAsync(request).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                Log("WARN: failover policy call failed: " + ex.Message);
+                return null;
+            }
+        }
+
         private void CaptureSystemProxyPreference()
         {
             if (!SystemProxyOn || _systemProxyPreference) return;

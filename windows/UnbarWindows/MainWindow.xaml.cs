@@ -280,8 +280,7 @@ namespace UnbarWindows
             state.Settings.ConnectionMode = ConnectionModes.ToWire(target);
             state.SaveSettings();
             PaintModeSelector();
-            bool ok = await state.Connection.SwitchModeAsync(
-                state.SelectedServer, state.Settings, target).ConfigureAwait(true);
+            bool ok = await state.SwitchModeAsync(target).ConfigureAwait(true);
             PaintModeSelector();
             UpdateTrayIcon();
             if (!ok && !string.IsNullOrEmpty(state.Connection.LastErrorKey))
@@ -298,8 +297,7 @@ namespace UnbarWindows
                 ShowToast(Strings.Get("no_server"));
                 return;
             }
-            bool ok = await state.Connection.ConnectAsync(server, state.Settings)
-                .ConfigureAwait(true);
+            bool ok = await state.ConnectAsync().ConfigureAwait(true);
             PaintModeSelector();
             UpdateTrayIcon();
             if (!ok && !string.IsNullOrEmpty(state.Connection.LastErrorKey))
@@ -506,7 +504,7 @@ namespace UnbarWindows
             _trayMenu = menu;
             _trayShowItem = (Forms.ToolStripMenuItem)menu.Items.Add(Strings.Get("tray_show"), null, (sender, e) => { Show(); Activate(); });
             _trayConnectItem = (Forms.ToolStripMenuItem)menu.Items.Add(Strings.Get("tray_connect"), null, async (sender, e) => { await TrayConnectAsync().ConfigureAwait(false); });
-            _trayDisconnectItem = (Forms.ToolStripMenuItem)menu.Items.Add(Strings.Get("tray_disconnect"), null, async (sender, e) => { await AppState.Current.Connection.DisconnectAsync().ConfigureAwait(false); });
+            _trayDisconnectItem = (Forms.ToolStripMenuItem)menu.Items.Add(Strings.Get("tray_disconnect"), null, async (sender, e) => { await AppState.Current.DisconnectAsync().ConfigureAwait(false); });
             menu.Items.Add("-");
             _traySettingsItem = (Forms.ToolStripMenuItem)menu.Items.Add(Strings.Get("nav_settings"), null, (sender, e) => { Show(); Activate(); ShowPage("settings"); });
             _trayGuideItem = (Forms.ToolStripMenuItem)menu.Items.Add(Strings.Get("nav_help"), null, (sender, e) => { Show(); Activate(); ShowPage("help"); });
@@ -611,8 +609,7 @@ namespace UnbarWindows
             if (server == null) return;
             Show();
             Activate();
-            bool ok = await state.Connection.ConnectAsync(server, state.Settings)
-                .ConfigureAwait(true);
+            bool ok = await state.ConnectAsync().ConfigureAwait(true);
             PaintModeSelector();
             if (!ok && !string.IsNullOrEmpty(state.Connection.LastErrorKey))
                 ShowToast(Strings.Get(state.Connection.LastErrorKey));

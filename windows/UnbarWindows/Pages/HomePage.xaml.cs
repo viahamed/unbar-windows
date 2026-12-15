@@ -397,9 +397,13 @@ namespace UnbarWindows.Pages
         {
             DisplayStatus display = _connection.CurrentDisplay;
             UpdateStatusPill(display);
+            // The session server, not the selected one: after an
+            // Auto-switch move they differ, and Home must show the
+            // server actually carrying the tunnel.
+            StoredServer sessionServer = _connection.CurrentServer ?? _state.SelectedServer;
             if (!string.IsNullOrWhiteSpace(status.ServerIP))
             {
-                ServerText.Text = (_state.SelectedServer != null ? _state.SelectedServer.Name + " · " : "") +
+                ServerText.Text = (sessionServer != null ? sessionServer.Name + " · " : "") +
                     status.ServerIP +
                     (string.IsNullOrWhiteSpace(status.ServerCountry) ? string.Empty : " (" + status.ServerCountry + ")");
             }
@@ -408,7 +412,7 @@ namespace UnbarWindows.Pages
                 // Disconnected/connecting (or IP not known yet): name
                 // only, like Android — never the zone, and no stale
                 // IP/country left over from a previous connection.
-                ServerText.Text = _state.SelectedServer != null ? _state.SelectedServer.Name : string.Empty;
+                ServerText.Text = sessionServer != null ? sessionServer.Name : string.Empty;
             }
             if (!status.Connected)
             {
@@ -468,7 +472,7 @@ namespace UnbarWindows.Pages
             if (_connection.IsConnected)
             {
                 ConnectButton.IsEnabled = false;
-                await _connection.DisconnectAsync().ConfigureAwait(false);
+                await _state.DisconnectAsync().ConfigureAwait(false);
                 Dispatcher.Invoke(() => UpdateConnectButton());
                 return;
             }
@@ -479,7 +483,10 @@ namespace UnbarWindows.Pages
                 return;
             }
             ConnectButton.IsEnabled = false;
-            bool ok = await _connection.ConnectAsync(server, _state.Settings).ConfigureAwait(false);
+            // Manual connect goes through AppState: Fastest tests
+            // every server first when it is on, and the failover
+            // policy resets on the chosen server.
+            bool ok = await _state.ConnectAsync().ConfigureAwait(false);
             Dispatcher.Invoke(() =>
             {
                 if (!ok) ConnectButton.IsEnabled = true;

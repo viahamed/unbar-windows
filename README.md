@@ -5,7 +5,7 @@
 [Soar](https://github.com/getlantern/soar), by **Break The Barriers**.
 Built for total blackouts, when DNS is the only way out.
 
-> **1.0.6-beta1 is a draft prerelease for testing, not the final
+> **1.0.6-beta2 is a draft prerelease for testing, not the final
 > release.** The latest published release is still 1.0.5. Beta asset
 > names and SHA-256 checksums are listed only in the draft prerelease
 > notes; final 1.0.6 checksums are **TBD** and will be published with
@@ -19,8 +19,8 @@ Website: [unbar.cc](https://unbar.cc) · Android/iOS:
 
 Get the latest published release from the
 [Releases page](https://github.com/viahamed/unbar-windows/releases).
-The 1.0.6-beta1 draft prerelease provides distinctly named test assets
-(`Unbar-Setup-1.0.6-beta1.exe` and `unbar-windows-1.0.6-beta1.zip`).
+The 1.0.6-beta2 draft prerelease provides distinctly named test assets
+(`Unbar-Setup-1.0.6-beta2.exe` and `unbar-windows-1.0.6-beta2.zip`).
 When final 1.0.6 is published it will provide:
 
 - **`Unbar-Setup-1.0.6.exe`** — one installer for every supported Windows
@@ -116,8 +116,11 @@ fall back to TCP where they support it.
   fingerprint is shown for checking and a duplicate zone+key is
   rejected), with a connection
   test.
-- **Fastest** server selection with real latency probes and optional
-  auto-switch.
+- **Fastest** (off by default) tests every server on every manual
+  connect and uses the fastest reachable one; turning it off while it
+  measures cancels the pick. **Auto-switch** (on by default) moves
+  the session to another healthy server after about 45 seconds
+  without a signed answer, without changing your selected server.
 - **Network test** that checks your connection step by step and suggests
   settings.
 - Iran **geo-bypass** plus a custom bypass list, identical in VPN and
@@ -194,7 +197,7 @@ third-party components keep their own licenses; see
 Soar، از **Break The Barriers**. ساخته‌شده برای قطعی کامل اینترنت، وقتی
 DNS تنها راه خروج است.
 
-> **نسخهٔ 1.0.6-beta1 یک پیش‌انتشار draft برای تست است و نسخهٔ نهایی
+> **نسخهٔ 1.0.6-beta2 یک پیش‌انتشار draft برای تست است و نسخهٔ نهایی
 > نیست.** آخرین نسخهٔ منتشرشده هنوز 1.0.5 است. نام فایل‌ها و هش
 > SHA-256 نسخهٔ بتا فقط در توضیحات همان draft آمده است؛ هش نسخهٔ نهایی
 > 1.0.6 هنوز **TBD** است و همراه انتشار نهایی اعلام می‌شود.
@@ -205,8 +208,8 @@ DNS تنها راه خروج است.
 
 آخرین نسخهٔ منتشرشده را از صفحهٔ
 [Releases](https://github.com/viahamed/unbar-windows/releases) بگیرید.
-پیش‌انتشار draft نسخهٔ 1.0.6-beta1 فایل‌های تستی با نام جدا دارد
-(`Unbar-Setup-1.0.6-beta1.exe` و `unbar-windows-1.0.6-beta1.zip`).
+پیش‌انتشار draft نسخهٔ 1.0.6-beta2 فایل‌های تستی با نام جدا دارد
+(`Unbar-Setup-1.0.6-beta2.exe` و `unbar-windows-1.0.6-beta2.zip`).
 وقتی نسخهٔ نهایی 1.0.6 منتشر شود، این فایل‌ها را خواهد داشت:
 
 - **`Unbar-Setup-1.0.6.exe`** — یک نصب‌کننده برای همهٔ ویندوزها و
