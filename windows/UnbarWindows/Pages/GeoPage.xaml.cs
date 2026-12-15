@@ -17,6 +17,7 @@ namespace UnbarWindows.Pages
     {
         private AppState _state;
         private bool _geoRefreshing;
+        private bool _syncingBypass;
 
         public GeoPage()
         {
@@ -42,7 +43,9 @@ namespace UnbarWindows.Pages
             BypassHintText.Text = Strings.Get("f_bypass_list_sub");
             GeoVersionText.Text = string.IsNullOrWhiteSpace(s.GeoVersion) ? Strings.Get("geo_not_downloaded") : s.GeoVersion;
             GeoUpdatedText.Text = string.IsNullOrWhiteSpace(s.GeoUpdated) ? "—" : s.GeoUpdated;
-            BypassSwitch.IsChecked = s.BypassEnabled;
+            _syncingBypass = true;
+            try { BypassSwitch.IsChecked = s.BypassEnabled; }
+            finally { _syncingBypass = false; }
             if (!BypassBox.IsKeyboardFocusWithin) BypassBox.Text = s.BypassList ?? string.Empty;
             // Fill the counts (ranges / domains) from the core when it
             // is running; the saved version/date above stay until then.
@@ -102,26 +105,59 @@ namespace UnbarWindows.Pages
         {
             GeoUpdateButton.IsEnabled = false;
             GeoStatusText.Text = Strings.Get("geo_checking");
-            string message = await GeoUpdateHelper.RequestUpdateAsync(_state).ConfigureAwait(false);
-            Dispatcher.Invoke(() =>
+            try
             {
-                GeoStatusText.Text = message;
-                GeoUpdateButton.IsEnabled = true;
-                Refresh();
-            });
+                string message = await GeoUpdateHelper.RequestUpdateAsync(_state).ConfigureAwait(false);
+                Dispatcher.Invoke(() =>
+                {
+                    GeoStatusText.Text = message;
+                    GeoUpdateButton.IsEnabled = true;
+                    Refresh();
+                });
+            }
+            catch (Exception ex)
+            {
+                Dispatcher.Invoke(() =>
+                {
+                    GeoStatusText.Text = ex.Message;
+                    GeoUpdateButton.IsEnabled = true;
+                });
+            }
         }
 
         private void BypassSwitch_Changed(object sender, RoutedEventArgs e)
         {
-            if (_state == null) return;
+            if (_state == null || _syncingBypass) return;
+            bool previous = _state.Settings.BypassEnabled;
             _state.Settings.BypassEnabled = BypassSwitch.IsChecked == true;
             _state.SaveSettings();
+            if (_state.Connection != null && _state.Connection.IsConnected &&
+                previous != _state.Settings.BypassEnabled)
+                Toast.Show(Strings.Get("routing_next_connect"));
         }
 
         private void BypassBox_LostFocus(object sender, RoutedEventArgs e)
         {
-            _state.Settings.BypassList = BypassBox.Text ?? string.Empty;
+            if (_state == null) return;
+            string normalized; int count; string errorKey;
+            if (!RoutingSettingsValidator.TryNormalizeBypassList(
+                    BypassBox.Text, out normalized, out count, out errorKey))
+            {
+                InlineError.Show(BypassErrorText, Strings.Get("bypass_invalid"));
+                return;
+            }
+            InlineError.Clear(BypassErrorText);
+            string previous = _state.Settings.BypassList ?? string.Empty;
+            _state.Settings.BypassList = normalized;
             _state.SaveSettings();
+            if (!string.Equals(previous, normalized, StringComparison.Ordinal))
+            {
+                BypassBox.Text = normalized;
+                if (_state.Connection != null && _state.Connection.IsConnected)
+                    Toast.Show(Strings.Get("routing_next_connect"));
+                else
+                    Toast.ShowKey("toast_saved");
+            }
         }
     }
 

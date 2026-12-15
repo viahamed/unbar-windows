@@ -16,7 +16,7 @@ namespace UnbarWindows
     // system proxy (direct HTTPS) so it works even while disconnected.
     public static class UpdateChecker
     {
-        public const string CurrentVersion = "1.0.5";
+        public const string CurrentVersion = "1.0.6";
         private const string LatestReleaseUrl = "https://api.github.com/repos/viahamed/unbar-windows/releases/latest";
 
         public sealed class CheckResult
@@ -46,7 +46,7 @@ namespace UnbarWindows
                 using (var handler = new HttpClientHandler { UseProxy = false })
                 using (var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(20) })
                 {
-                    client.DefaultRequestHeaders.UserAgent.ParseAdd("UnbarWindows/1.0.5");
+                    client.DefaultRequestHeaders.UserAgent.ParseAdd("UnbarWindows/1.0.6");
                     client.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
                     body = await client.GetStringAsync(LatestReleaseUrl).ConfigureAwait(false);
                 }

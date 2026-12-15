@@ -229,7 +229,7 @@ func (t *Tunnel) downloadGeo(dir string) (bool, *geoData, geoMeta, error) {
 	if s, _ := t.state.Load().(string); s == "connected" {
 		routes = append(routes, route{true, t.tunnelHTTPClient(geoTunnelTimeout)})
 	} else {
-		routes = append(routes, route{false, &http.Client{Timeout: geoDirectTimeout}})
+		routes = append(routes, route{false, &http.Client{Timeout: geoDirectTimeout, Transport: &http.Transport{DialContext: physicalDialContext}}})
 	}
 
 	var lastErr error

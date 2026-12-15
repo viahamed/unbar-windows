@@ -26,8 +26,7 @@ namespace UnbarWindows.Pages
 
         private void OnEntryRecorded(object sender, EventArgs e)
         {
-            // Raised on the UI thread (see HistoryRecorder).
-            Refresh();
+            Dispatcher.Invoke(Refresh);
         }
 
         public void Refresh()
@@ -43,6 +42,7 @@ namespace UnbarWindows.Pages
         {
             HistoryPanel.Children.Clear();
             EmptyText.Visibility = entries.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            ClearButton.IsEnabled = entries.Count > 0;
             // Newest first.
             for (int i = entries.Count - 1; i >= 0; i--)
             {
@@ -96,7 +96,15 @@ namespace UnbarWindows.Pages
                 MessageBoxButton.YesNoCancel, MessageBoxImage.Warning,
                 MessageBoxResult.No);
             if (confirm != MessageBoxResult.Yes) return;
-            HistoryStore.Save(new List<HistoryEntry>());
+            try
+            {
+                HistoryStore.Save(new List<HistoryEntry>());
+            }
+            catch (Exception ex)
+            {
+                Toast.Show(Strings.F("save_fail", "e", ex.Message));
+                return;
+            }
             Render(new List<HistoryEntry>());
             Toast.Show(Strings.Get("hist_cleared"));
         }

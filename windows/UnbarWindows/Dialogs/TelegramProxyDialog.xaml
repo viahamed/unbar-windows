@@ -7,6 +7,12 @@
     <StackPanel Margin="16">
         <TextBlock x:Name="TitleText" Text="Set Telegram proxy" Style="{StaticResource DialogTitleText}" />
         <TextBlock x:Name="BodyText" FontSize="{StaticResource Type13}" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" Margin="0,12,0,0" />
+        <!-- Logged-out-instance warning: always shown before the
+             tg:// link is opened. The mismatch line appears only
+             when the running Telegram.exe is a different file
+             than the registered tg:// handler's exe. -->
+        <TextBlock x:Name="WarningText" FontSize="{StaticResource Type12}" FontWeight="SemiBold" Foreground="{StaticResource BrandOrange}" TextWrapping="Wrap" Margin="0,10,0,0" />
+        <TextBlock x:Name="MismatchText" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,6,0,0" Visibility="Collapsed" />
 
         <!-- Phone QR: encodes the tg:// SOCKS5 link with the LAN IP.
              Black on white with a quiet zone in both themes. Shown
@@ -25,8 +31,9 @@
             <!-- Confirmation carrying proxy credentials to Telegram: No is
              BOTH the Enter default and the Esc button, focused on
              open. Yes needs a deliberate click or Tab+Enter. -->
+            <Button x:Name="ManualButton" Content="Add manually" Style="{StaticResource OutlineButton}" Click="ManualButton_Click" />
             <Button x:Name="NoButton" Content="No" Style="{StaticResource OutlineButton}" IsDefault="True" IsCancel="True" Click="NoButton_Click" />
-            <Button x:Name="YesButton" Content="Yes" Style="{StaticResource PrimaryButton}" Click="YesButton_Click" />
+            <Button x:Name="YesButton" Content="Yes" Style="{StaticResource PrimaryButton}" Margin="0" Click="YesButton_Click" />
         </StackPanel>
     </StackPanel>
 </Window>

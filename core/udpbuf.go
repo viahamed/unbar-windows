@@ -28,8 +28,7 @@ var udpBufLogOnce sync.Once
 // socket is returned with whatever the OS granted. The granted sizes
 // are logged once per process ("event=udp_buffers").
 func clientListenPacket(ctx context.Context, network, address string) (net.PacketConn, error) {
-	var lc net.ListenConfig
-	pc, err := lc.ListenPacket(ctx, network, address)
+	pc, err := physicalListenPacket(ctx, network, address)
 	if err != nil {
 		return nil, err
 	}

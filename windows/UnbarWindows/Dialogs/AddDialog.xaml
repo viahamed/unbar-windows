@@ -7,14 +7,14 @@
     <StackPanel Margin="16">
         <TextBlock x:Name="TitleText" Text="Add" Style="{StaticResource DialogTitleText}" />
 
-        <!-- Mode switch: the two add modes live in this one window
-             (user correction 2026-12-11): Import config and
-             Subscription, each with its own field + Paste button.
-             No QR in the add flow. Hidden when editing an existing
-             subscription. -->
+        <!-- Mode switch: the three add modes live in this one
+             window: Import config, Subscription and Manual server
+             (optional name, zone, public key). No QR in the add
+             flow. Hidden when editing an existing subscription. -->
         <StackPanel x:Name="ModeChips" Orientation="Horizontal" Margin="0,12,0,0">
             <Button x:Name="ConfigChip" Content="Import config" Style="{StaticResource ChipButton}" Tag="config" Click="ModeChip_Click" />
-            <Button x:Name="SubChip" Content="Subscription" Style="{StaticResource ChipButton}" Tag="subscription" Margin="0" Click="ModeChip_Click" />
+            <Button x:Name="SubChip" Content="Subscription" Style="{StaticResource ChipButton}" Tag="subscription" Click="ModeChip_Click" />
+            <Button x:Name="ManualChip" Content="Manual server" Style="{StaticResource ChipButton}" Tag="manual" Margin="0" Click="ModeChip_Click" />
         </StackPanel>
 
         <!-- Config mode: paste an unbar:// link or a JSON config.
@@ -52,6 +52,30 @@
                 <Button x:Name="PasteButton" Content="Paste" Style="{StaticResource OutlineButton}" Click="PasteButton_Click" />
                 <Button x:Name="SubCancelButton" Content="Cancel" Style="{StaticResource OutlineButton}" Click="CancelButton_Click" />
                 <Button x:Name="SubOkButton" Content="Add" Style="{StaticResource PrimaryButton}" Margin="0" Click="SubOkButton_Click" />
+            </StackPanel>
+        </StackPanel>
+
+        <!-- Manual server mode: optional name (defaults to the
+             zone), zone, public key. Parsed here like a config;
+             the caller shows the same fingerprint confirmation
+             before anything is added. The optional connection
+             test never blocks adding. -->
+        <StackPanel x:Name="ManualPanel" Margin="0,12,0,0" Visibility="Collapsed">
+            <TextBlock x:Name="ManualHintText" FontSize="{StaticResource Type13}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+            <TextBlock x:Name="ManualNameLabel" Text="Name (optional)" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,12,0,0" />
+            <TextBox x:Name="ManualNameBox" MinHeight="44" Margin="0,4,0,0" Padding="12,10" FontSize="{StaticResource Type13}" MaxLength="128" VerticalContentAlignment="Center" />
+            <TextBlock x:Name="ManualZoneLabel" Text="Zone" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,12,0,0" />
+            <TextBox x:Name="ManualZoneBox" MinHeight="44" Margin="0,4,0,0" Padding="12,10" FontSize="{StaticResource Type13}" FlowDirection="LeftToRight" MaxLength="253" VerticalContentAlignment="Center" FontFamily="Consolas, ui-monospace, monospace" />
+            <TextBlock x:Name="ManualPubkeyLabel" Text="Public key" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,12,0,0" />
+            <TextBox x:Name="ManualPubkeyBox" MinHeight="44" Margin="0,4,0,0" Padding="12,10" FontSize="{StaticResource Type13}" FlowDirection="LeftToRight" MaxLength="64" VerticalContentAlignment="Center" FontFamily="Consolas, ui-monospace, monospace" />
+            <TextBlock x:Name="ManualErrorText" FontSize="{StaticResource Type12}" FontWeight="Bold" Foreground="{StaticResource BrandOrange}" Margin="0,8,0,0" TextWrapping="Wrap" Visibility="Collapsed" AutomationProperties.LiveSetting="Assertive" />
+            <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
+                <Button x:Name="ManualTestButton" Content="Test connection" Style="{StaticResource OutlineButton}" Click="ManualTestButton_Click" />
+                <TextBlock x:Name="ManualTestResultText" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" TextWrapping="Wrap" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+                <Button x:Name="ManualCancelButton" Content="Cancel" Style="{StaticResource OutlineButton}" Click="CancelButton_Click" />
+                <Button x:Name="ManualOkButton" Content="Add" Style="{StaticResource PrimaryButton}" Margin="0" Click="ManualOkButton_Click" />
             </StackPanel>
         </StackPanel>
     </StackPanel>

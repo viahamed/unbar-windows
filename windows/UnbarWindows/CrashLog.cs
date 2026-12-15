@@ -25,9 +25,7 @@ namespace UnbarWindows
         {
             get
             {
-                return Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                    "Unbar", "crash.log");
+                return Path.Combine(AppDataPaths.Dir, "crash.log");
             }
         }
 

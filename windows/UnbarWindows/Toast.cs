@@ -40,6 +40,43 @@ namespace UnbarWindows
         }
     }
 
+    // Clipboard access that can never crash the app: a busy
+    // clipboard (another app holding it open) used to throw out
+    // of Copy buttons and close Unbar. Every copy/paste goes
+    // through here and reports failure honestly.
+    public static class ClipboardSafe
+    {
+        public static bool TryCopy(string text, bool toastOnSuccess = true)
+        {
+            try
+            {
+                Clipboard.SetText(text ?? string.Empty);
+                if (toastOnSuccess) Toast.ShowKey("toast_copied");
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Toast.Show(Strings.F("copy_fail", "e", ex.Message));
+                return false;
+            }
+        }
+
+        // Returns null when the clipboard is busy/unreadable;
+        // empty string when it holds no text.
+        public static string TryPaste()
+        {
+            try
+            {
+                return Clipboard.ContainsText() ? Clipboard.GetText() : string.Empty;
+            }
+            catch (Exception ex)
+            {
+                Toast.Show(Strings.F("paste_fail", "e", ex.Message));
+                return null;
+            }
+        }
+    }
+
     // Inline field error (design proposal 9): the message sits
     // under its field (orange bold, like the Add/Import dialog
     // errors) instead of a modal the user must dismiss before

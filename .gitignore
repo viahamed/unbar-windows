@@ -1,0 +1,8 @@
+# Build output (CI assembles dist/, the portable zip and the installer)
+/dist/
+/dist-zip/
+/dist-installer/
+core/unbar-core*.exe
+core/unbar-vpn-service*.exe
+windows/UnbarWindows/bin/
+windows/UnbarWindows/obj/

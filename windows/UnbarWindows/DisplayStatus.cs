@@ -2,25 +2,32 @@ using System;
 
 namespace UnbarWindows
 {
-    // (1.0.5, F1) The DISPLAY state of the connection — what the home status
+    // The DISPLAY state of the connection — what the home status
     // pill shows. A faithful port of the Android DisplayStatus.kt /
     // DisplayStatusTracker and the iOS DisplayStatus.swift, with the same
     // confirmed thresholds. This is display only: no connection logic changes.
     //
-    // Windows is proxy-only, so the healthy state is always PROXY_READY
-    // (never PROTECTED), and there is no kill switch, so killSwitchHolding
-    // is always false — the parameter is kept for parity with the Android
-    // tracker and so the rule order stays identical.
+    // Mode-aware since 1.0.6: the healthy state is PROXY_READY in
+    // Proxy mode and PROTECTED in VPN mode — and PROTECTED is
+    // shown only when the core is authenticated/healthy AND the
+    // VPN service state has been verified running (vpnVerified).
+    // killSwitchHolding means the WFP hold is installed while no
+    // verified tunnel is up (mode switch, failure, core death):
+    // traffic is blocked, never silently direct.
     //
     // Rules (priority top to bottom; confirmed 2026-12-09):
-    //   1. DISCONNECTED / ERROR / DISCONNECTING -> DISCONNECTED (grey).
-    //   2. killSwitchHolding -> RECONNECTING (orange). (Never true on Windows.)
+    //   1. killSwitchHolding while disconnected -> BLOCKED (orange);
+    //      while connecting/connected -> RECONNECTING (orange).
+    //   2. DISCONNECTED / ERROR / DISCONNECTING -> DISCONNECTED (grey).
     //   3. CONNECTING -> CONNECTING (grey).
     //   4. CONNECTED, never authenticated, silent < 30s -> AUTHENTICATING (grey).
     //   5. CONNECTED, never authenticated, silent >= 30s -> BLOCKED (orange).
     //   6. CONNECTED, authenticated, silent >= 15s -> NOT_ANSWERING (orange),
     //      immediate entry, no debounce.
-    //   7. CONNECTED, authenticated, silent < 15s -> PROXY_READY (orange).
+    //   7. CONNECTED, authenticated, silent < 15s -> PROXY_READY
+    //      (orange, Proxy mode) or PROTECTED (blue, VPN mode with
+    //      the service verified); VPN without verification ->
+    //      RECONNECTING, never PROTECTED.
     //      Leaving NOT_ANSWERING needs 2 consecutive stats ticks with
     //      silentMs < 10s (hysteresis: enter at 15s, exit below 10s).
     // Failover still fires at 45s in the core; the 15s pill warns 30s before it.
@@ -29,7 +36,7 @@ namespace UnbarWindows
         Disconnected,
         Connecting,
         Authenticating,
-        Protected,      // Unused on Windows (no VPN mode); kept for parity.
+        Protected,      // VPN mode only, service verified.
         NotAnswering,
         Reconnecting,
         Blocked,
@@ -112,9 +119,12 @@ namespace UnbarWindows
             long serverSilentMs,
             bool serverEverAuth,
             bool killSwitchHolding,
-            bool isStatsTick = false)
+            bool isStatsTick = false,
+            ConnectionMode mode = ConnectionMode.Proxy,
+            bool vpnVerified = false)
         {
-            DisplayStatus raw = ComputeRaw(state, serverSilentMs, serverEverAuth, killSwitchHolding);
+            DisplayStatus raw = ComputeRaw(state, serverSilentMs, serverEverAuth,
+                killSwitchHolding, mode, vpnVerified);
             DisplayStatus next;
             if (Current == DisplayStatus.NotAnswering)
             {
@@ -167,17 +177,27 @@ namespace UnbarWindows
             CoreConnectionState state,
             long serverSilentMs,
             bool serverEverAuth,
-            bool killSwitchHolding)
+            bool killSwitchHolding,
+            ConnectionMode mode,
+            bool vpnVerified)
         {
-            // Rule 1: torn down, failed, or tearing down.
+            // Rule 1: kill-switch hold. With no tunnel up the
+            // traffic is blocked (the hold is doing its job and
+            // the UI offers release/retry); while a switch or
+            // reconnect is in flight it reads Reconnecting.
+            if (killSwitchHolding)
+            {
+                return state == CoreConnectionState.Disconnected ||
+                       state == CoreConnectionState.Disconnecting
+                    ? DisplayStatus.Blocked
+                    : DisplayStatus.Reconnecting;
+            }
+            // Rule 2: torn down, failed, or tearing down.
             if (state == CoreConnectionState.Disconnected ||
                 state == CoreConnectionState.Disconnecting)
             {
                 return DisplayStatus.Disconnected;
             }
-            // Rule 2: kill-switch hold. Never true on Windows (no kill
-            // switch); kept so the rule order matches Android exactly.
-            if (killSwitchHolding) return DisplayStatus.Reconnecting;
             // Rule 3: still establishing the tunnel.
             if (state == CoreConnectionState.Connecting) return DisplayStatus.Connecting;
             // Rules 4-7: CONNECTED.
@@ -191,7 +211,14 @@ namespace UnbarWindows
             {
                 return DisplayStatus.NotAnswering;
             }
-            // Windows is proxy-only: the healthy state is PROXY_READY.
+            // Healthy. Proxy mode is Proxy ready (orange), never
+            // Protected. VPN mode is Protected (blue) only with
+            // the service verified running; an unverified VPN
+            // service reads Reconnecting, never Protected.
+            if (mode == ConnectionMode.Vpn)
+                return vpnVerified
+                    ? DisplayStatus.Protected
+                    : DisplayStatus.Reconnecting;
             return DisplayStatus.ProxyReady;
         }
     }

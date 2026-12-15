@@ -1,29 +1,40 @@
-# Unbar for Windows — WPF app (full 1.0.5 UI)
+# Unbar for Windows — WPF app (1.0.6)
 
-**Status: written, NOT compiled.** This Linux VM has no .NET toolchain
+**Status: final 1.0.6.** This Linux VM has no .NET toolchain
 (no `dotnet`, `mono`, `csc`, or `msbuild`), so WPF / .NET Framework 4.8
-cannot be compiled or run here. The C# below is written and reviewed, not
-built. The first real compile and run must happen on Windows — see
-"How to build on Windows" below.
+is compiled in GitHub Actions on Windows and must still be exercised on
+real Windows for UI/runtime behaviour — see "How to build on Windows"
+below.
 
 ## What this is
 
-The full Unbar for Windows 1.0.5 app: a 1000×650 WPF window
+The Unbar for Windows 1.0.6 app: a 1000×650 WPF window
 (.NET Framework 4.8, C# 7.3, no NuGet) that drives `unbar-core.exe`
 (the Go sidecar, `core/cmd/unbar-core`) as a child process and exposes
-its local SOCKS5 + HTTP proxy. Windows is **proxy-only**: there is no
-VPN mode, no kill switch, and the app never claims "Protected" — the
-honest status tag is "Proxy ready". Closing the window hides to the
+two connection modes selected in the sidebar under the logo
+("Connection mode"): **VPN** (blue; full-device hev-socks5-tunnel /
+Wintun through the limited all-users `UnbarVpnService`, kill switch
+and LAN-direct in Settings → VPN, dual-stack IPv4+IPv6, honest
+"Protected" tag only after the service verifies adapter/routes/DNS)
+and **Proxy** (orange; local SOCKS5 + HTTP, honest "Proxy ready"
+tag, never "Protected"). Per-user and portable copies have no
+service and stay Proxy-only. Closing the window hides to the
 system tray (proxy stays on); real exit is only from the tray menu.
+
+Fonts: embedded Inter 4.1 for English/Latin text and Latin digits and
+embedded Vazirmatn 33.003 for Persian/Arabic script (both
+Regular/Medium/SemiBold/Bold/ExtraBold, SIL OFL 1.1), including
+dialogs and the tray menu; Segoe UI/Tahoma are glyph fallbacks only,
+and monospace address/log fields keep Consolas.
 
 Pages (sidebar): **Home** (status bar, proxy card, stat cards, resolver
 scan, system-proxy + Telegram-proxy buttons), **Servers** (add/import/
 subscription, Fastest + Auto-switch, test, edit, delete, export),
 **Settings** (proxy, connection, resolvers, routing, appearance/system/
 diagnostics, plus Network test, Logs, Paths and History sub-pages),
-**Guide** (search, quick start, 18 help topics, support links) and
+**Guide** (search, quick start, 21 help topics, support links) and
 **About** (blue hero card with version chips, links, collapsible donate
-card with copyable USDT/TON addresses, honest proxy-only note, update
+card with copyable USDT/TON addresses, honest VPN/Proxy note, update
 check).
 
 It does:
@@ -54,14 +65,14 @@ It does:
   (`UpdateChecker.cs` — never downloads or installs).
 - Full Guide + About pages (see `Pages/GuidePage.xaml(.cs)` and
   `Pages/AboutPage.xaml(.cs)`): the Guide reproduces the preview
-  Space's 18 help topics in the same order, in Persian or English; the
+  Space's 21 help topics in the same order, in Persian or English; the
   About page matches Android's About page — blue hero card (72×72 icon
   tiles with a 1×44 divider between them, the real Break The Barriers
   logo image in its tile, wordmark, "by Break The Barriers", the full
-  Android slogan as the tagline in Persian or English, App v1.0.5 / Soar core v0.2.6 /
+  Android slogan as the tagline in Persian or English, App v1.0.6 / Soar core v0.2.6 /
   GPL-3.0 chips), links card (Website, Telegram channel, Source code),
   a donation card collapsed by default with the full USDT (BEP20) and
-  TON addresses in monospace with copy buttons, the honest proxy-only
+  TON addresses in monospace with copy buttons, the honest VPN/Proxy
   note, and the check-only update check. There is no "What's new" card
   (removed by design, WPF-only — the preview Space keeps its own).
 - Dark theme (System / Light / Dark, stored in settings): the dark
@@ -70,7 +81,7 @@ It does:
   Appearance; "system" follows Windows (AppsUseLightTheme) and
   re-checks when Windows changes theme. Brand blue/orange are the
   same in both themes; light stays the default.
-- Full Persian/English localization (`Strings.cs`, 441 keys per
+- Full Persian/English localization (`Strings.cs`, 535 keys per
   language, from the preview Space's FA/EN table): every page, dialog
   and tray-menu label switches with the language; the language chips
   in Settings → Appearance apply immediately (pages re-render via
@@ -178,7 +189,7 @@ installable on 7 SP1 / 8.1), Visual Studio 2019+ (with the
       collapses; quick-start buttons navigate (Add server → Servers,
       Go to Home → Home, Copy proxy address copies
       `socks5://127.0.0.1:<port>`); support links copy, never open.
-- [ ] About page: hero chips show App v1.0.5 and the live Soar core
+- [ ] About page: hero chips show App v1.0.6 and the live Soar core
       version ("Soar core v0.2.6" while the core has not started); the
       three link rows open unbar.cc / t.me/Unbarapp /
       github.com/viahamed/unbar-windows in the browser; Check for
@@ -246,7 +257,7 @@ installable on 7 SP1 / 8.1), Visual Studio 2019+ (with the
 - `ConnectionService.cs` — connect/disconnect, polling, core lifecycle.
 - `DisplayStatus.cs` — F1 honest-status tracker (port of DisplayStatus.kt).
 - `ThemeManager.cs` — light/dark palettes, system-theme detection.
-- `Strings.cs` — FA/EN string table (441 keys/language) + `FaNum`.
+- `Strings.cs` — FA/EN string table (535 keys/language) + `FaNum`.
 - `AutostartManager.cs` — HKCU Run startup entry (real state).
 - `HistoryRecorder.cs` — session recording owned by `AppState`.
 - `SystemProxy.cs` — WinINet system proxy (LAN + RAS entries).

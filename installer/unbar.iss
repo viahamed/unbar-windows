@@ -1,8 +1,12 @@
 #define MyAppName "Unbar"
-#define MyAppVersion "1.0.5"
+#define MyAppVersion "1.0.6"
 #define MyAppPublisher "Break The Barriers"
 #define MyAppExeName "UnbarWindows.exe"
+#define MyServiceName "UnbarVpnService"
+#define MyServiceDisplayName "Unbar VPN Service"
 
+; Unbar 1.0.6 final installer. This script only builds an installer;
+; it does not publish anything.
 [Setup]
 AppId={{0B420930-F8DE-4940-851A-A9E95B5B357A}
 AppName={#MyAppName}
@@ -19,46 +23,69 @@ PrivilegesRequired=lowest
 ; also allows the /CURRENTUSER and /ALLUSERS command-line switches.
 ; UsePreviousPrivileges (explicit, though it is the default) makes an
 ; upgrade reuse the mode of the existing installation instead of
-; asking again, so an existing per-user install stays per-user.
+; asking again, so an existing per-user install stays per-user and an
+; existing all-users install stays all-users.
+;
+; VPN mode needs the limited UnbarVpnService (LocalSystem, named pipe
+; UnbarVpnService-v1). Only an all-users install into the native
+; Program Files folder registers it: a LocalSystem service must never
+; point at a user-writable directory. A per-user install, a portable
+; copy, and an all-users install into a custom folder outside Program
+; Files are Proxy-only; the [Code] section warns about the last case
+; and never registers the service there. The service is registered
+; with automatic start (not demand, not delayed): the unelevated UI
+; cannot start a demand-start service, and a delayed start would
+; leave VPN unavailable for minutes after boot, while the idle
+; service only listens on its named pipe and creates no tunnel,
+; routes, DNS changes or firewall rules until the UI asks.
+;
 ; Deliberately no ArchitecturesInstallIn64BitMode: previous builds
 ; installed in 32-bit install mode, and changing that would make
 ; Setup treat an upgrade as a different, side-by-side application.
 ; GetDefaultDirName below still targets the native Program Files
-; folder for an all-users install on 64-bit Windows.
+; folder for an all-users install on 64-bit Windows, and the [Code]
+; section selects the native-architecture service executable
+; (amd64 / 386 / arm64) explicitly.
 PrivilegesRequiredOverridesAllowed=dialog
 UsePreviousPrivileges=yes
+UsePreviousAppDir=yes
 ; One installer for every architecture and Windows 7 SP1 through 11:
 ; x86, x64 and ARM64 all run this 32-bit setup (ARM64 under emulation)
-; and all three cores are installed; the app picks the native one.
-; Plain Windows 8 is not blocked here so the .NET check below can
-; explain that 8.1 is required instead of failing silently.
+; and all three cores, services and VPN bridges are installed; the
+; app and this script pick the native ones. Plain Windows 8 is not
+; blocked here so the .NET check below can explain that 8.1 is
+; required instead of failing silently.
 ArchitecturesAllowed=x86compatible x64compatible arm64
 MinVersion=6.1sp1
 ; The app holds this exact single-instance mutex for its whole lifetime
 ; (App.xaml.cs). Setup and Uninstall check it at startup and will not
 ; proceed until the user exits Unbar from the tray, so an old tray
-; instance cannot keep running and shadow the newly installed build.
-; The Local\ namespace matches the app's mutex in the same Windows
-; session. An all-users install run from a different session cannot
-; see another session's mutex; CloseApplications is a second
+; instance cannot keep running and shadow the newly installed build,
+; and a live VPN session is disconnected by the user before files are
+; replaced. The Local\ namespace matches the app's mutex in the same
+; Windows session. An all-users install run from a different session
+; cannot see another session's mutex; CloseApplications is a second
 ; layer for a process that starts after the mutex check or otherwise
 ; locks one of the executables. The app does not call
 ; RegisterApplicationRestart, so do not claim Restart Manager can
 ; relaunch it; the user starts the new build explicitly after setup.
+; The VPN service itself is stopped (and its WFP/routes/DNS cleaned
+; up) in PrepareToInstall / InitializeUninstall below, before any
+; service or bridge file is overwritten or deleted.
 AppMutex=Local\UnbarWindows
 CloseApplications=yes
 CloseApplicationsFilter=*.exe
 RestartApplications=no
 OutputDir=..\dist-installer
-OutputBaseFilename=Unbar-Setup-1.0.5
+OutputBaseFilename=Unbar-Setup-1.0.6
 Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern
 SetupIconFile=..\windows\UnbarWindows\Assets\unbar.ico
 UninstallDisplayName={#MyAppName} {#MyAppVersion}
 UninstallDisplayIcon={app}\{#MyAppExeName}
-VersionInfoVersion=1.0.5.0
-VersionInfoProductVersion=1.0.5.0
+VersionInfoVersion=1.0.6.0
+VersionInfoProductVersion=1.0.6.0
 VersionInfoCompany={#MyAppPublisher}
 VersionInfoDescription=Unbar for Windows installer
 
@@ -69,10 +96,30 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional shortcuts:"; Flags: checkedonce
 
 [Files]
+; Service executables first: PrepareToInstall extracts the native
+; one with ExtractTemporaryFile to run the NEW cleanup tool when
+; upgrading over an existing all-users install, so a broken
+; installed cleanup binary cannot block the upgrade. Under solid
+; compression, extracting a file near the top avoids decompressing
+; everything listed above it first.
+Source: "..\dist\unbar-vpn-service.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\dist\unbar-vpn-service-386.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\dist\unbar-vpn-service-arm64.exe"; DestDir: "{app}"; Flags: ignoreversion
+; The same payload is installed in both modes (as in the portable
+; zip). In a per-user install the service/bridge files are present
+; but never registered or started, and VPN stays unavailable until
+; an all-users Program Files install provides the service.
 Source: "..\dist\UnbarWindows.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\dist\unbar-core.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\dist\unbar-core-386.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\dist\unbar-core-arm64.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\dist\vpn\amd64\hev-socks5-tunnel.exe"; DestDir: "{app}\vpn\amd64"; Flags: ignoreversion
+Source: "..\dist\vpn\amd64\wintun.dll"; DestDir: "{app}\vpn\amd64"; Flags: ignoreversion
+Source: "..\dist\vpn\386\hev-socks5-tunnel.exe"; DestDir: "{app}\vpn\386"; Flags: ignoreversion
+Source: "..\dist\vpn\386\wintun.dll"; DestDir: "{app}\vpn\386"; Flags: ignoreversion
+Source: "..\dist\vpn\arm64\hev-socks5-tunnel.exe"; DestDir: "{app}\vpn\arm64"; Flags: ignoreversion
+Source: "..\dist\vpn\arm64\wintun.dll"; DestDir: "{app}\vpn\arm64"; Flags: ignoreversion
+Source: "..\dist\licenses\*"; DestDir: "{app}\licenses"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\Unbar"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"
@@ -90,6 +137,8 @@ Filename: "{app}\{#MyAppExeName}"; Description: "Run Unbar"; WorkingDir: "{app}"
 const
   DotNet48MinimumRelease = 528040;
   DotNet48DownloadUrl = 'https://dotnet.microsoft.com/en-us/download/dotnet-framework/net48';
+  ServiceName = '{#MyServiceName}';
+  ServiceDisplayName = '{#MyServiceDisplayName}';
 
 function GetDefaultDirName(Param: string): string;
 begin
@@ -154,13 +203,756 @@ begin
   end;
 end;
 
+{ --- VPN service helpers -------------------------------------------
+  All service control goes through the fixed system sc.exe with fixed
+  arguments; the only variable part is the quoted, native-architecture
+  service path under Program Files. Every exit code is checked and
+  logged. sc.exe output is captured through a redirect into Setup's
+  own temp folder only where the service state or configured binary
+  path must be read. }
+
+function ScExePath: string;
+begin
+  { The sys constant is System32 (SysWOW64 for this 32-bit setup on 64-bit
+    Windows, including ARM64 emulation); both contain sc.exe, which
+    can manage services of any architecture. }
+  Result := ExpandConstant('{sys}\sc.exe');
+end;
+
+function NativeServiceExeName: string;
+begin
+  if IsArm64 then
+    Result := 'unbar-vpn-service-arm64.exe'
+  else if IsWin64 then
+    Result := 'unbar-vpn-service.exe'
+  else
+    Result := 'unbar-vpn-service-386.exe';
+end;
+
+function NativeProgramFilesDir: string;
+begin
+  if IsWin64 then
+    Result := ExpandConstant('{commonpf64}')
+  else
+    Result := ExpandConstant('{commonpf}');
+end;
+
+function IsPathUnderDir(Path: string; Dir: string): Boolean;
+var
+  P, D: string;
+begin
+  P := Lowercase(AddBackslash(Path));
+  D := Lowercase(AddBackslash(Dir));
+  Result := Pos(D, P) = 1;
+end;
+
+function IsUnderNativeProgramFiles(Path: string): Boolean;
+begin
+  Result := IsPathUnderDir(Path, NativeProgramFilesDir);
+end;
+
+function RunSc(Params: string; var ResultCode: Integer): Boolean;
+begin
+  ResultCode := -1;
+  Result := Exec(ScExePath, Params, '', SW_HIDE,
+    ewWaitUntilTerminated, ResultCode);
+  if Result then
+    Log('sc.exe ' + Params + ' -> exit ' + IntToStr(ResultCode))
+  else
+    Log('sc.exe ' + Params + ' -> could not start');
+end;
+
+function RunScCapture(Params: string; var Output: string;
+  var ResultCode: Integer): Boolean;
+var
+  OutFile, CmdParams: string;
+  RawOutput: AnsiString;
+begin
+  Output := '';
+  ResultCode := -1;
+  OutFile := ExpandConstant('{tmp}\unbar-sc-output.txt');
+  DeleteFile(OutFile);
+  CmdParams := '/C ""' + ScExePath + '" ' + Params +
+    ' > "' + OutFile + '" 2>&1"';
+  Result := Exec(ExpandConstant('{cmd}'), CmdParams, '', SW_HIDE,
+    ewWaitUntilTerminated, ResultCode);
+  if Result then
+  begin
+    Log('sc.exe ' + Params + ' -> exit ' + IntToStr(ResultCode));
+    if LoadStringFromFile(OutFile, RawOutput) then
+      Output := RawOutput;
+    DeleteFile(OutFile);
+  end
+  else
+    Log('sc.exe ' + Params + ' -> could not start');
+end;
+
+{ Returns True when the query itself worked. Exists=False with
+  Result=True means sc.exe reported 1060 (service does not exist).
+  State is RUNNING / STOPPED / START_PENDING / STOP_PENDING / ''. }
+function QueryService(var Exists: Boolean; var State: string): Boolean;
+var
+  Output, Upper: string;
+  ResultCode: Integer;
+begin
+  Exists := False;
+  State := '';
+  Result := RunScCapture('query ' + ServiceName, Output, ResultCode);
+  if not Result then
+    Exit;
+  if ResultCode = 1060 then
+  begin
+    Result := True;
+    Exit;
+  end;
+  if ResultCode <> 0 then
+  begin
+    Result := False;
+    Exit;
+  end;
+  Exists := True;
+  Upper := Uppercase(Output);
+  if Pos('STOP_PENDING', Upper) > 0 then
+    State := 'STOP_PENDING'
+  else if Pos('START_PENDING', Upper) > 0 then
+    State := 'START_PENDING'
+  else if Pos('RUNNING', Upper) > 0 then
+    State := 'RUNNING'
+  else if Pos('STOPPED', Upper) > 0 then
+    State := 'STOPPED';
+  Result := True;
+end;
+
+function WaitForServiceState(TargetState: string;
+  TimeoutSeconds: Integer): Boolean;
+var
+  Exists: Boolean;
+  State: string;
+  I: Integer;
+begin
+  Result := False;
+  for I := 1 to TimeoutSeconds * 2 do
+  begin
+    if QueryService(Exists, State) and Exists and
+      (State = TargetState) then
+    begin
+      Result := True;
+      Exit;
+    end;
+    Sleep(500);
+  end;
+  if QueryService(Exists, State) and Exists and
+    (State = TargetState) then
+    Result := True;
+end;
+
+function WaitForServiceGone(TimeoutSeconds: Integer): Boolean;
+var
+  Exists: Boolean;
+  State: string;
+  I: Integer;
+begin
+  Result := False;
+  for I := 1 to TimeoutSeconds * 2 do
+  begin
+    if QueryService(Exists, State) and (not Exists) then
+    begin
+      Result := True;
+      Exit;
+    end;
+    Sleep(500);
+  end;
+end;
+
+{ Stop the service if it exists and wait until it is really stopped,
+  so no service/bridge file is locked and no tunnel is live while
+  files are replaced or deleted. }
+function StopServiceAndWait(var ErrorText: string): Boolean;
+var
+  Exists: Boolean;
+  State: string;
+  ResultCode: Integer;
+begin
+  Result := True;
+  ErrorText := '';
+  if not QueryService(Exists, State) then
+  begin
+    ErrorText := 'Could not query the ' + ServiceDisplayName + '.';
+    Result := False;
+    Exit;
+  end;
+  if not Exists then
+    Exit;
+  if State = 'STOPPED' then
+    Exit;
+  if not RunSc('stop ' + ServiceName, ResultCode) then
+  begin
+    ErrorText := 'Could not run sc.exe to stop the ' +
+      ServiceDisplayName + '.';
+    Result := False;
+    Exit;
+  end;
+  { 0 = stop requested, 1062 = already stopped. Anything else is
+    only fatal if the service does not reach STOPPED below. }
+  if not WaitForServiceState('STOPPED', 30) then
+  begin
+    ErrorText := 'The ' + ServiceDisplayName +
+      ' did not stop within 30 seconds (sc.exe exit ' +
+      IntToStr(ResultCode) + ').';
+    Result := False;
+  end;
+end;
+
+{ Stop the service and keep it stopped: clear its failure-restart
+  actions and set it disabled first, so a crash-looping service
+  (for example one that panics at startup) cannot restart itself
+  in the middle of cleanup, file replacement or uninstall. An
+  upgrade re-registers it as automatic in CurStepChanged; an
+  uninstall deletes it. }
+function QuiesceServiceAndWait(var ErrorText: string): Boolean;
+var
+  Exists: Boolean;
+  State: string;
+  ResultCode: Integer;
+begin
+  Result := True;
+  ErrorText := '';
+  if not QueryService(Exists, State) then
+  begin
+    ErrorText := 'Could not query the ' + ServiceDisplayName + '.';
+    Result := False;
+    Exit;
+  end;
+  if not Exists then
+    Exit;
+  { Best effort: even if these two fail, the stop below is what
+    matters most, and cleanup retries cover a restart race. }
+  RunSc('failure ' + ServiceName + ' reset= 0 actions= ""', ResultCode);
+  RunSc('config ' + ServiceName + ' start= disabled', ResultCode);
+  Result := StopServiceAndWait(ErrorText);
+end;
+
+{ The binary path the service is currently registered with, from
+  "sc.exe qc". Empty when it cannot be read or parsed. }
+function RegisteredServiceExePath: string;
+var
+  Output, Rest: string;
+  ResultCode, P, Q: Integer;
+begin
+  Result := '';
+  if not RunScCapture('qc ' + ServiceName, Output, ResultCode) then
+    Exit;
+  if ResultCode <> 0 then
+    Exit;
+  P := Pos('BINARY_PATH_NAME', Uppercase(Output));
+  if P = 0 then
+    Exit;
+  Rest := Copy(Output, P, Length(Output));
+  P := Pos(':', Rest);
+  if P = 0 then
+    Exit;
+  Rest := Trim(Copy(Rest, P + 1, Length(Rest)));
+  if (Length(Rest) > 0) and (Rest[1] = '"') then
+  begin
+    Q := Pos('"', Copy(Rest, 2, Length(Rest)));
+    if Q > 0 then
+      Result := Copy(Rest, 2, Q - 1);
+  end
+  else
+  begin
+    P := Pos('.exe', Lowercase(Rest));
+    if P > 0 then
+      Result := Copy(Rest, 1, P + 3);
+  end;
+end;
+
+{ Pick the executable whose "cleanup" command may be run elevated:
+  the native service exe in the app folder, or the exe the service is
+  registered with -- but only when it lives under the native Program
+  Files folder. An exe in a user-writable folder is never executed
+  with administrator rights, whatever the service registration says.
+  Empty result means no trustworthy cleanup tool was found. }
+function FindCleanupExe(AppDir: string): string;
+var
+  Candidate: string;
+begin
+  Result := '';
+  Candidate := AddBackslash(AppDir) + NativeServiceExeName;
+  if FileExists(Candidate) and IsUnderNativeProgramFiles(Candidate) then
+  begin
+    Result := Candidate;
+    Exit;
+  end;
+  Candidate := RegisteredServiceExePath;
+  if (Candidate <> '') and FileExists(Candidate) and
+    IsUnderNativeProgramFiles(Candidate) then
+    Result := Candidate;
+end;
+
+{ Run one cleanup executable (with the installed folder as its
+  argument, so a bundled copy extracted to the temp folder still knows where
+  the installed hev bridge lives), retrying briefly: BFE can be
+  busy for a moment while the service stops. }
+function RunCleanupExe(CleanupExe: string; InstallDir: string;
+  var ErrorText: string): Boolean;
+var
+  Attempt, ResultCode: Integer;
+begin
+  Result := False;
+  ErrorText := '';
+  for Attempt := 1 to 3 do
+  begin
+    if not Exec(CleanupExe, 'cleanup "' + InstallDir + '"', '',
+      SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+    begin
+      ErrorText := 'Could not run "' + CleanupExe + ' cleanup".';
+      Exit;
+    end;
+    Log('"' + CleanupExe + '" cleanup (attempt ' +
+      IntToStr(Attempt) + ') -> exit ' + IntToStr(ResultCode));
+    if ResultCode = 0 then
+    begin
+      Result := True;
+      ErrorText := '';
+      Exit;
+    end;
+    ErrorText := '"' + CleanupExe + ' cleanup" failed with exit ' +
+      IntToStr(ResultCode) + '.';
+    if Attempt < 3 then
+      Sleep(750);
+  end;
+end;
+
+{ The cleanup executable bundled in this setup, extracted to
+  the temp folder. Empty when extraction is not possible (for example in
+  the uninstaller, which carries no payload). }
+function BundledCleanupExe: string;
+var
+  Candidate: string;
+begin
+  Result := '';
+  Candidate := ExpandConstant('{tmp}\') + NativeServiceExeName;
+  try
+    ExtractTemporaryFile(NativeServiceExeName);
+  except
+    Log('Could not extract bundled cleanup tool: ' +
+      GetExceptionMessage);
+    Exit;
+  end;
+  if FileExists(Candidate) then
+    Result := Candidate;
+end;
+
+{ Remove the kill-switch WFP rules, routes and DNS. This must
+  happen before the service is stopped for good, replaced or
+  deleted; otherwise a held kill switch would keep blocking
+  traffic with nothing left to clear it.
+
+  On upgrade (AllowBundled) the NEW cleanup tool bundled in this
+  setup runs first: the installed copy may be exactly what is
+  broken (a startup panic in beta1/beta2 made every cleanup exit
+  with code 2 and blocked both uninstall and upgrade). The
+  installed Program Files copy is the fallback. On uninstall
+  there is no payload to extract, so only the installed copy
+  runs -- which is the fixed one once this version is installed. }
+function RunServiceCleanup(AppDir: string; AllowBundled: Boolean;
+  var ErrorText: string): Boolean;
+var
+  InstalledExe, BundledExe, InstallDir: string;
+begin
+  Result := True;
+  ErrorText := '';
+  InstalledExe := FindCleanupExe(AppDir);
+  if InstalledExe <> '' then
+    InstallDir := ExtractFileDir(InstalledExe)
+  else
+    InstallDir := AppDir;
+  if AllowBundled then
+  begin
+    BundledExe := BundledCleanupExe;
+    if (BundledExe <> '') and
+      RunCleanupExe(BundledExe, InstallDir, ErrorText) then
+      Exit;
+    if BundledExe <> '' then
+      Log('Bundled cleanup failed (' + ErrorText +
+        '); trying the installed copy.');
+  end;
+  if InstalledExe = '' then
+  begin
+    if ErrorText <> '' then
+    begin
+      { The bundled tool ran and failed; that is a real failure,
+        not a missing tool. }
+      Result := False;
+      Exit;
+    end;
+    Log('No Program Files cleanup executable found for ' +
+      ServiceName + '; skipping cleanup.');
+    ErrorText := 'nocleanup';
+    Exit;
+  end;
+  Result := RunCleanupExe(InstalledExe, InstallDir, ErrorText);
+end;
+
+function DeleteServiceAndWait(var ErrorText: string): Boolean;
+var
+  ResultCode: Integer;
+begin
+  Result := True;
+  ErrorText := '';
+  if not RunSc('delete ' + ServiceName, ResultCode) then
+  begin
+    ErrorText := 'Could not run sc.exe to delete the ' +
+      ServiceDisplayName + '.';
+    Result := False;
+    Exit;
+  end;
+  { 0 = deleted, 1060 = already gone, 1072 = marked for deletion
+    (completes when the last handle closes). }
+  if (ResultCode <> 0) and (ResultCode <> 1060) and
+    (ResultCode <> 1072) then
+  begin
+    ErrorText := 'Deleting the ' + ServiceDisplayName +
+      ' failed (sc.exe exit ' + IntToStr(ResultCode) + ').';
+    Result := False;
+    Exit;
+  end;
+  if not WaitForServiceGone(15) then
+    Log(ServiceName + ' is marked for deletion but still visible; ' +
+      'continuing.');
+end;
+
+{ Register or repair the service and start it. Automatic start, not
+  demand or delayed: see the [Setup] comment. Failure actions restart
+  it so a crash does not silently drop the kill switch. }
+function RegisterAndStartService(AppDir: string;
+  var ErrorText: string): Boolean;
+var
+  Exists: Boolean;
+  State, ExePath, BinPathParam: string;
+  ResultCode: Integer;
+begin
+  Result := False;
+  ErrorText := '';
+  ExePath := AddBackslash(AppDir) + NativeServiceExeName;
+  if not FileExists(ExePath) then
+  begin
+    ErrorText := 'The VPN service executable is missing: ' + ExePath;
+    Exit;
+  end;
+  if not QueryService(Exists, State) then
+  begin
+    ErrorText := 'Could not query the ' + ServiceDisplayName + '.';
+    Exit;
+  end;
+  { sc.exe needs a space after each "option=" and the binary path
+    itself quoted, because Program Files contains spaces. }
+  BinPathParam := 'binPath= "\"' + ExePath + '\"" start= auto ' +
+    'obj= LocalSystem DisplayName= "' + ServiceDisplayName + '"';
+  if Exists then
+  begin
+    if not RunSc('config ' + ServiceName + ' ' + BinPathParam,
+      ResultCode) or (ResultCode <> 0) then
+    begin
+      ErrorText := 'Repairing the ' + ServiceDisplayName +
+        ' registration failed (sc.exe exit ' +
+        IntToStr(ResultCode) + ').';
+      Exit;
+    end;
+  end
+  else
+  begin
+    if not RunSc('create ' + ServiceName + ' ' + BinPathParam,
+      ResultCode) or (ResultCode <> 0) then
+    begin
+      ErrorText := 'Registering the ' + ServiceDisplayName +
+        ' failed (sc.exe exit ' + IntToStr(ResultCode) + ').';
+      Exit;
+    end;
+  end;
+  if not RunSc('description ' + ServiceName +
+    ' "Limited Unbar VPN service. Creates the Wintun adapter, routes, ' +
+    'DNS and kill-switch rules for Unbar VPN mode on request from the ' +
+    'Unbar app."', ResultCode) or (ResultCode <> 0) then
+  begin
+    ErrorText := 'Setting the ' + ServiceDisplayName +
+      ' description failed (sc.exe exit ' + IntToStr(ResultCode) + ').';
+    Exit;
+  end;
+  if not RunSc('failure ' + ServiceName +
+    ' reset= 86400 actions= restart/5000/restart/5000/restart/30000',
+    ResultCode) or (ResultCode <> 0) then
+  begin
+    ErrorText := 'Setting the ' + ServiceDisplayName +
+      ' failure actions failed (sc.exe exit ' +
+      IntToStr(ResultCode) + ').';
+    Exit;
+  end;
+  if not RunSc('failureflag ' + ServiceName + ' 1', ResultCode) or
+    (ResultCode <> 0) then
+  begin
+    ErrorText := 'Setting the ' + ServiceDisplayName +
+      ' failure flag failed (sc.exe exit ' + IntToStr(ResultCode) + ').';
+    Exit;
+  end;
+  if not RunSc('start ' + ServiceName, ResultCode) then
+  begin
+    ErrorText := 'Could not run sc.exe to start the ' +
+      ServiceDisplayName + '.';
+    Exit;
+  end;
+  { 0 = start requested, 1056 = already running. }
+  if (ResultCode <> 0) and (ResultCode <> 1056) then
+  begin
+    ErrorText := 'Starting the ' + ServiceDisplayName +
+      ' failed (sc.exe exit ' + IntToStr(ResultCode) + ').';
+    Exit;
+  end;
+  if not WaitForServiceState('RUNNING', 30) then
+  begin
+    ErrorText := 'The ' + ServiceDisplayName +
+      ' did not reach the running state within 30 seconds.';
+    Exit;
+  end;
+  Result := True;
+end;
+
+procedure WarnProxyOnlyNoService(AppDir: string);
+begin
+  Log('All-users install outside Program Files (' + AppDir +
+    '): VPN service not registered, Proxy mode only.');
+  if not WizardSilent then
+    MsgBox(
+      'Unbar was installed for all users, but not into Program Files:' +
+      Chr(13) + Chr(10) + AppDir + Chr(13) + Chr(10) + Chr(13) +
+      Chr(10) +
+      'The VPN service is only registered for a Program Files ' +
+      'installation, because a system service must not run from a ' +
+      'folder that standard users can write to. This copy provides ' +
+      'Proxy mode only. To use VPN mode, run the installer again, ' +
+      'choose "for all users" and keep the Program Files folder.',
+      mbInformation, MB_OK);
+end;
+
+{ Before any file is copied: make the existing service safe to
+  replace, and refuse mode switches that would strand it. Returning a
+  non-empty string aborts Setup with that message, before anything
+  has been overwritten. }
+function PrepareToInstall(var NeedsRestart: Boolean): string;
+var
+  Exists: Boolean;
+  State, ErrorText, AppDir: string;
+begin
+  Result := '';
+  NeedsRestart := False;
+  AppDir := WizardDirValue;
+
+  if not QueryService(Exists, State) then
+  begin
+    if IsAdminInstallMode then
+    begin
+      Result := 'Could not query the ' + ServiceDisplayName +
+        '. Setup cannot safely replace it, so nothing was changed. ' +
+        'Restart Windows and run the installer again.';
+      Exit;
+    end;
+    { A per-user install cannot manage the service anyway; if the
+      query is refused, log it and continue Proxy-only. }
+    Log('Could not query ' + ServiceName +
+      ' in per-user mode; continuing without touching it.');
+    Exists := False;
+  end;
+
+  if not IsAdminInstallMode then
+  begin
+    if Exists then
+      Result :=
+        'An all-users Unbar installation with the VPN service ' +
+        'already exists on this computer. Installing only for the ' +
+        'current user would leave that service and its VPN rules ' +
+        'behind with no matching app, so Setup stopped and changed ' +
+        'nothing.' + Chr(13) + Chr(10) + Chr(13) + Chr(10) +
+        'Run the installer again and choose "for all users" to ' +
+        'upgrade the existing installation, or uninstall the ' +
+        'all-users copy first.';
+    Exit;
+  end;
+
+  { All-users mode from here. A previous per-user folder reused as
+    the install folder would put an all-users install (and possibly
+    the service) inside a user profile; refuse with instructions
+    instead of silently producing a broken, Proxy-only install. }
+  if Pos('\appdata\local\programs\', Lowercase(AddBackslash(AppDir))) > 0 then
+  begin
+    Result :=
+      'The selected folder is the previous per-user installation ' +
+      'folder:' + Chr(13) + Chr(10) + AppDir + Chr(13) + Chr(10) +
+      Chr(13) + Chr(10) +
+      'An all-users installation cannot go there. Run the installer ' +
+      'again, choose "for all users" and select the Program Files ' +
+      'folder (' + NativeProgramFilesDir + '\Unbar). Nothing was ' +
+      'changed.';
+    Exit;
+  end;
+
+  if Exists then
+  begin
+    { Upgrade/repair of an all-users install, possibly while the
+      kill switch is held: stop the service and clear its WFP
+      rules, routes and DNS first. Replacing the service files
+      while persistent block rules remain could strand the user
+      with blocked traffic and no working cleanup tool. }
+    if not QuiesceServiceAndWait(ErrorText) then
+    begin
+      Result := ErrorText + ' Setup stopped before changing any ' +
+        'files. Restart Windows and run the installer again.';
+      Exit;
+    end;
+    if not RunServiceCleanup(AppDir, True, ErrorText) then
+    begin
+      Result := ErrorText + ' Setup stopped before changing any ' +
+        'files, so the existing cleanup tool is still in place. ' +
+        'Traffic may stay blocked by the kill switch until you run ' +
+        'the installer again or disconnect in Unbar.';
+      Exit;
+    end;
+    if ErrorText = 'nocleanup' then
+      Log('Continuing install without service cleanup; the ' +
+        'repaired service is expected to clear stale VPN rules.');
+    if not IsUnderNativeProgramFiles(AppDir) then
+    begin
+      { Moving to a custom folder: the service must not keep
+        pointing at the old Program Files copy, and must not be
+        re-registered from a user-writable folder. It was stopped
+        and cleaned up above; delete it now. }
+      if not DeleteServiceAndWait(ErrorText) then
+      begin
+        Result := ErrorText + ' Setup stopped before changing any ' +
+          'files.';
+        Exit;
+      end;
+    end;
+  end;
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  ErrorText, AppDir: string;
+begin
+  if CurStep <> ssPostInstall then
+    Exit;
+  AppDir := ExpandConstant('{app}');
+  if not IsAdminInstallMode then
+  begin
+    Log('Per-user install: VPN service not registered, Proxy mode only.');
+    Exit;
+  end;
+  if not IsUnderNativeProgramFiles(AppDir) then
+  begin
+    WarnProxyOnlyNoService(AppDir);
+    Exit;
+  end;
+  if not RegisterAndStartService(AppDir, ErrorText) then
+  begin
+    Log('VPN service registration failed: ' + ErrorText);
+    if not WizardSilent then
+      MsgBox(
+        ErrorText + Chr(13) + Chr(10) + Chr(13) + Chr(10) +
+        'Unbar itself was installed and Proxy mode works, but VPN ' +
+        'mode is unavailable until the service is registered. Run ' +
+        'the installer again as administrator to repair it.',
+        mbError, MB_OK);
+  end
+  else
+    Log(ServiceName + ' registered (automatic start) and running.');
+end;
+
+{ All-users uninstall: stop the service, clear its WFP rules, routes
+  and DNS with the native service exe while it still exists, then
+  delete the service -- all before any file is removed. Returning
+  False aborts the uninstall with the cleanup tool still in place.
+  A per-user uninstall never touches the service: it belongs to the
+  all-users installation, and this uninstaller is not elevated.
+  Settings under %APPDATA%\Unbar are kept either way. }
+function InitializeUninstall: Boolean;
+var
+  Exists: Boolean;
+  State, ErrorText, AppDir: string;
+begin
+  Result := True;
+  if not IsAdminInstallMode then
+  begin
+    Log('Per-user uninstall: leaving ' + ServiceName + ' untouched.');
+    Exit;
+  end;
+  AppDir := ExpandConstant('{app}');
+  if not QueryService(Exists, State) then
+  begin
+    if not UninstallSilent then
+      MsgBox(
+        'Could not query the ' + ServiceDisplayName + '. Uninstall ' +
+        'stopped so the VPN cleanup tool stays in place. Restart ' +
+        'Windows and uninstall again.',
+        mbError, MB_OK);
+    Result := False;
+    Exit;
+  end;
+  if not Exists then
+    Exit;
+  if not QuiesceServiceAndWait(ErrorText) then
+  begin
+    if not UninstallSilent then
+      MsgBox(ErrorText + ' Uninstall stopped; nothing was removed.',
+        mbError, MB_OK);
+    Result := False;
+    Exit;
+  end;
+  if not RunServiceCleanup(AppDir, False, ErrorText) then
+  begin
+    if not UninstallSilent then
+      MsgBox(
+        ErrorText + Chr(13) + Chr(10) + Chr(13) + Chr(10) +
+        'Uninstall stopped and nothing was removed, so the cleanup ' +
+        'tool is still available. If the VPN kill switch was ' +
+        'active, traffic may stay blocked until cleanup ' +
+        'succeeds. Restart Windows and uninstall again, or ' +
+        'install a newer Unbar build over this one first.',
+        mbError, MB_OK);
+    Result := False;
+    Exit;
+  end;
+  if ErrorText = 'nocleanup' then
+  begin
+    Log('Uninstalling without service cleanup; WFP rules may remain.');
+    if not UninstallSilent then
+      MsgBox(
+        'The VPN cleanup tool was not found in Program Files, so ' +
+        'kill-switch rules, routes or DNS changes could not be ' +
+        'cleared automatically. The service will still be removed. ' +
+        'If traffic stays blocked afterwards, restart Windows.',
+        mbInformation, MB_OK);
+  end;
+  if not DeleteServiceAndWait(ErrorText) then
+  begin
+    if not UninstallSilent then
+      MsgBox(ErrorText + ' Uninstall stopped; nothing was removed.',
+        mbError, MB_OK);
+    Result := False;
+    Exit;
+  end;
+  Log(ServiceName + ' stopped, cleaned up and deleted.');
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   if CurUninstallStep = usPostUninstall then
   begin
     { The app owns this value through its Autostart setting. Remove it on
       uninstall so Windows does not keep trying to start a deleted app.
-      User settings under %APPDATA%\Unbar are intentionally left in place. }
+      User settings under %APPDATA%\Unbar are intentionally left in place.
+      In an all-users uninstall this removes the entry of the user
+      running the uninstaller; other users' entries are theirs to
+      remove and point at a now-missing exe, which Windows ignores. }
     RegDeleteValue(HKCU,
       'Software\Microsoft\Windows\CurrentVersion\Run', 'Unbar');
   end;

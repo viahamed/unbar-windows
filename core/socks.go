@@ -1350,10 +1350,18 @@ func (s *socksServer) resolveDNS(dst string, query []byte) []byte {
 			return resp
 		}
 	}
+	var resp []byte
 	if s.dohResolve != nil {
-		return s.dohResolve(dst, query)
+		resp = s.dohResolve(dst, query)
+	} else {
+		resp = s.tunnel.resolveViaDoH(dst, query)
 	}
-	return s.tunnel.resolveViaDoH(dst, query)
+	// VPN mode connects to the resolved IP only: remember it when
+	// the name is bypassed so that connect goes direct.
+	if s.tunnel != nil && resp != nil {
+		s.tunnel.learnDNSBypass(query, resp)
+	}
+	return resp
 }
 
 // handleFwdUDP implements the bridge's FWD_UDP extension (cmd 0x05, 1.0.14):

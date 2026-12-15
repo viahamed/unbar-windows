@@ -65,6 +65,10 @@ namespace UnbarWindows.Pages
         private int _scanTested;
         private bool _scanDone;
         private List<ScanRow> _lastScanRows = new List<ScanRow>();
+        private string _lastScanListKey;
+        private int _scanPollFailures;
+        // Saved-resolver lists show only the first 5, like Android;
+        // Copy all still copies the whole pool.
 
         // Autostart toggle bookkeeping: _updatingAutostart guards the
         // Checked/Unchecked handler while Refresh() sets the toggle
@@ -83,6 +87,10 @@ namespace UnbarWindows.Pages
         private bool _credsDirty;
         private bool _syncingCreds;
         private bool _syncingAuth;
+        // Refresh() sets toggle states from settings; without a
+        // guard the Checked/Unchecked handlers would re-save and
+        // toast "applies on the next connection" on every refresh.
+        private bool _syncingToggles;
         private bool _passwordRevealed;
         private bool _syncingPasswordReveal;
         private readonly DispatcherTimer _passwordRevealSafetyTimer =
@@ -145,7 +153,12 @@ namespace UnbarWindows.Pages
             AppSettings s = _state.Settings;
             ControlApiClient.StatusInfo status = _connection != null ? _connection.LastStatus : null;
             bool dnsAuto = string.Equals(s.DnsSize, "auto", StringComparison.OrdinalIgnoreCase);
-            DnsAutoValueText.Visibility = dnsAuto ? Visibility.Visible : Visibility.Collapsed;
+            // A network-test exact size (e.g. 1088) matches no chip;
+            // show the stored value instead of hiding it.
+            bool dnsExact = !dnsAuto && s.DnsSize != "512" && s.DnsSize != "752" && s.DnsSize != "992";
+            DnsAutoValueText.Visibility = (dnsAuto || dnsExact) ? Visibility.Visible : Visibility.Collapsed;
+            if (dnsExact)
+                DnsAutoValueText.Text = Strings.F("auto_value", "v", s.DnsSize);
             if (dnsAuto)
             {
                 int v = status != null && status.Connected && _connection.IsConnected ? status.EffectiveMaxAnswer : 0;
@@ -196,6 +209,12 @@ namespace UnbarWindows.Pages
             System.Windows.Automation.AutomationProperties.SetName(
                 SettingsSearchBox, Strings.Get("settings_search_ph"));
             ProxySectionTitle.Text = Strings.Get("set_proxy");
+            VpnSectionTitle.Text = Strings.Get("set_vpn");
+            KillSwitchSwitch.Content = Strings.Get("f_kill_switch");
+            KillSwitchNoteText.Text = Strings.Get("f_kill_switch_note");
+            LanDirectSwitch.Content = Strings.Get("f_lan_direct");
+            LanDirectNoteText.Text = Strings.Get("f_lan_direct_note");
+            VpnSettingsNoteText.Text = Strings.Get("vpn_settings_note");
             SocksPortLabel.Text = Strings.Get("f_port");
             HttpPortLabel.Text = Strings.Get("f_hport");
             // The port grid is forced LTR so labels stay physically left of the
@@ -266,6 +285,8 @@ namespace UnbarWindows.Pages
             ThemeDarkChip.Content = Strings.Get("theme_dark");
             ThemeNoteText.Text = Strings.Get("theme_note");
             SpeedTraySwitch.Content = Strings.Get("f_speed_tray");
+            SpeedTrayNoteText.Text = Strings.Get("f_speed_tray_sub");
+            LangSystemChip.Content = Strings.Get("lang_system");
             LogsSwitch.Content = Strings.Get("f_logs");
             LogsNoteText.Text = Strings.Get("f_logs_sub");
             LogsSectionTitle.Text = Strings.Get("set_logs");
@@ -326,7 +347,21 @@ namespace UnbarWindows.Pages
             try { AuthSwitch.IsChecked = s.ProxyAuthEnabled; }
             finally { _syncingAuth = false; }
             UpdateAuthFields();
-            LanSwitch.IsChecked = s.Lan;
+            _syncingToggles = true;
+            try
+            {
+                LanSwitch.IsChecked = s.Lan;
+                KillSwitchSwitch.IsChecked = s.KillSwitchEnabled;
+                LanDirectSwitch.IsChecked = s.LanDirectEnabled;
+                BypassSwitch.IsChecked = s.BypassEnabled;
+            }
+            finally { _syncingToggles = false; }
+            // Proxy-only section hidden in VPN mode (the mode
+            // selector is always visible in the sidebar to switch
+            // back); the VPN section stays visible in both modes
+            // so it can be configured before switching.
+            ProxySection.Visibility = s.IsVpnMode
+                ? Visibility.Collapsed : Visibility.Visible;
             // Autostart shows the REAL state: whether the Windows
             // startup entry exists and points at this exe. If the
             // stored preference disagrees (entry removed outside
@@ -342,8 +377,22 @@ namespace UnbarWindows.Pages
                 _state.SaveSettings();
             }
 
-            TcpSwitch.IsChecked = string.Equals(s.TcpMode, "on", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(s.TcpMode, "only", StringComparison.OrdinalIgnoreCase);
+            // Guarded sync: setting IsChecked fires the handler,
+            // which used to rewrite a network-test "only" to "on"
+            // (and save it) the moment Settings opened.
+            _syncingToggles = true;
+            try
+            {
+                TcpSwitch.IsChecked = string.Equals(s.TcpMode, "on", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(s.TcpMode, "only", StringComparison.OrdinalIgnoreCase);
+                SpeedTraySwitch.IsChecked = s.SpeedTray;
+                LogsSwitch.IsChecked = s.LogsEnabledEffective;
+            }
+            finally { _syncingToggles = false; }
+            // LAN-direct only exists inside the kill-switch filter
+            // set; with the kill switch off it can do nothing, so
+            // it is disabled instead of pretending to work.
+            LanDirectSwitch.IsEnabled = s.KillSwitchEnabled;
             PaintChipGroup(s.DnsSize, DnsAutoChip, Dns512Chip, Dns752Chip, Dns992Chip);
             PaintChipGroup(s.Mtu, MtuAutoChip, Mtu1280Chip, Mtu1400Chip, Mtu1500Chip);
             UpdateAutoValues();
@@ -357,7 +406,6 @@ namespace UnbarWindows.Pages
             ScanUdpChip.IsEnabled = !_scanRunning;
             ScanUdpTcpChip.IsEnabled = !_scanRunning;
 
-            BypassSwitch.IsChecked = s.BypassEnabled;
             GeoVersionText.Text = string.IsNullOrWhiteSpace(s.GeoVersion) ? Strings.Get("geo_not_downloaded") : s.GeoVersion;
             GeoUpdatedText.Text = string.IsNullOrWhiteSpace(s.GeoUpdated) ? "—" : s.GeoUpdated;
             if (!BypassBox.IsKeyboardFocusWithin) BypassBox.Text = s.BypassList ?? string.Empty;
@@ -366,10 +414,8 @@ namespace UnbarWindows.Pages
 
             // Language chips paint the effective language: the
             // stored default is "system", which matches neither chip.
-            PaintChipGroup(Strings.EffectiveLanguage, LangEnChip, LangFaChip);
+            PaintChipGroup(StoredLanguageKey(), LangSystemChip, LangEnChip, LangFaChip);
             PaintChipGroup(s.Theme, ThemeSystemChip, ThemeLightChip, ThemeDarkChip);
-            SpeedTraySwitch.IsChecked = s.SpeedTray;
-            LogsSwitch.IsChecked = s.LogsEnabled;
 
             RefreshSavedList();
             UpdateScanButtons();
@@ -410,8 +456,11 @@ namespace UnbarWindows.Pages
             return new[]
             {
                 new SettingsSection { Card = ProxySection, Keywords =
-                    "local proxy socks http port username password credentials authentication lan network " +
-                    "پراکسی پروکسی محلی پورت نام کاربری رمز عبور احراز هویت شبکه محلی" },
+                    "local proxy socks http port username password credentials authentication lan network telegram system proxy " +
+                    "پراکسی پروکسی محلی پورت نام کاربری رمز عبور احراز هویت شبکه محلی تلگرام پروکسی سیستم" },
+                new SettingsSection { Card = VpnSection, Keywords =
+                    "vpn kill switch lan direct local network service " +
+                    "کیث سوییچ شبکه محلی مستقیم سرویس" },
                 new SettingsSection { Card = GeneralSection, Keywords =
                     "general autostart startup sign in windows run " +
                     "عمومی اجرای خودکار ورود ویندوز شروع" },
@@ -471,6 +520,11 @@ namespace UnbarWindows.Pages
                         }
                     }
                 }
+                // The local-proxy section stays hidden in VPN
+                // mode even when a search would match it.
+                if (section.Card == ProxySection && _state != null &&
+                    _state.Settings != null && _state.Settings.IsVpnMode)
+                    show = false;
                 section.Card.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
                 // Highlight a match with the soft focus shadow in
                 // place of the card shadow (no layout change);
@@ -600,7 +654,7 @@ namespace UnbarWindows.Pages
             PaintChipGroup(s.Mtu, MtuAutoChip, Mtu1280Chip, Mtu1400Chip, Mtu1500Chip);
             PaintChipGroup(NormalizeResolverMode(s.ResolverMode), ResModeBuiltinChip, ResModeCustomChip, ResModeImportChip);
             PaintChipGroup(s.ScanOver, ScanUdpChip, ScanUdpTcpChip);
-            PaintChipGroup(Strings.EffectiveLanguage, LangEnChip, LangFaChip);
+            PaintChipGroup(StoredLanguageKey(), LangSystemChip, LangEnChip, LangFaChip);
             PaintChipGroup(s.Theme, ThemeSystemChip, ThemeLightChip, ThemeDarkChip);
         }
 
@@ -634,6 +688,7 @@ namespace UnbarWindows.Pages
             if (mode == "builtin") ResModeNoteText.Text = Strings.Get("res_mode_builtin");
             else if (mode == "custom") ResModeNoteText.Text = Strings.Get("res_mode_custom");
             else ResModeNoteText.Text = Strings.Get("res_mode_import");
+            ResModeNoteText.Text += " " + Strings.Get("resolver_scan_only_note");
             SavedTitleText.Text = Strings.Get("f_saved_res") + " · " + (mode == "builtin" ? Strings.Get("res_builtin") : mode == "custom" ? Strings.Get("res_custom") : Strings.Get("res_import"));
         }
 
@@ -768,7 +823,11 @@ namespace UnbarWindows.Pages
             HidePasswordReveal();
             _state.Settings.ProxyUser = user;
             _state.Settings.ProxyPassword = pass; // DPAPI-encrypted on save.
-            _state.SaveSettings();
+            if (!_state.SaveSettings())
+            {
+                Toast.Show(Strings.F("save_fail", "e", _state.LastSaveError ?? string.Empty));
+                return;
+            }
             _credsDirty = false;
             CredsSaveButton.IsEnabled = false;
             InlineError.Clear(CredsErrorText);
@@ -795,10 +854,23 @@ namespace UnbarWindows.Pages
                 InlineError.Show(PortErrorText, Strings.Get("port_invalid"));
                 return;
             }
+            int other = socks ? _state.Settings.HttpPort : _state.Settings.SocksPort;
+            if (v == other)
+            {
+                box.Text = previous.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                InlineError.Show(PortErrorText, Strings.Get("ports_equal"));
+                return;
+            }
             InlineError.Clear(PortErrorText);
             if (socks) _state.Settings.SocksPort = v; else _state.Settings.HttpPort = v;
-            _state.SaveSettings();
-            if (v != previous) Toast.ShowKey("toast_saved");
+            if (!_state.SaveSettings())
+            {
+                Toast.Show(Strings.F("save_fail", "e", _state.LastSaveError ?? string.Empty));
+                return;
+            }
+            if (v != previous)
+                Toast.Show(_connection != null && _connection.IsConnected
+                    ? Strings.Get("toast_restart") : Strings.Get("toast_saved"));
             _state.OnLog((socks ? "SOCKS5" : "HTTP") + " proxy port changed to " + v + ". It applies on the next connect.");
         }
 
@@ -847,7 +919,7 @@ namespace UnbarWindows.Pages
 
         private void LanSwitch_Changed(object sender, RoutedEventArgs e)
         {
-            if (_state == null) return;
+            if (_state == null || _syncingToggles) return;
             _state.Settings.Lan = LanSwitch.IsChecked == true;
             _state.SaveSettings();
             _state.OnLog(_state.Settings.Lan
@@ -1028,9 +1100,7 @@ namespace UnbarWindows.Pages
         {
             Button button = sender as Button;
             if (button == null || button.Tag == null) return;
-            try { Clipboard.SetText(button.Tag.ToString()); }
-            catch (Exception) { return; }
-            Toast.ShowKey("toast_copied");
+            if (!ClipboardSafe.TryCopy(button.Tag.ToString())) return;
             button.Content = Strings.Get("copied");
             A11y.Label(button, Strings.Get("copied"));
             DispatcherTimer revert = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1500) };
@@ -1047,7 +1117,7 @@ namespace UnbarWindows.Pages
 
         private void TcpSwitch_Changed(object sender, RoutedEventArgs e)
         {
-            if (_state == null) return;
+            if (_state == null || _syncingToggles) return;
             _state.Settings.TcpMode = TcpSwitch.IsChecked == true ? "on" : "auto";
             _state.SaveSettings();
             AppliesNoteText.Text = Strings.F("applies_tcp", "v", _state.Settings.TcpMode == "on" ? Strings.Get("f_tcp") : Strings.Get("auto"));
@@ -1084,9 +1154,14 @@ namespace UnbarWindows.Pages
 
         private void ResModeChip_Click(object sender, RoutedEventArgs e)
         {
+            if (_scanRunning) return;
             Button chip = sender as Button;
             if (chip == null || chip.Tag == null) return;
             _state.Settings.ResolverMode = chip.Tag.ToString();
+            // Stale scan rows belong to the previous list; showing
+            // or copying them under the new list was wrong.
+            _lastScanRows = new List<ScanRow>();
+            _lastScanListKey = null;
             _state.SaveSettings();
             PaintChipGroup(CurrentListKey(), ResModeBuiltinChip, ResModeCustomChip, ResModeImportChip);
             UpdateResolverModePanels();
@@ -1126,11 +1201,14 @@ namespace UnbarWindows.Pages
             string normalized = string.Join(", ", valid.ToArray());
             _state.Settings.CustomResolvers = normalized;
             _state.SaveSettings();
+            if (invalid > 0)
+                Toast.Show(Strings.F("resolver_invalid_n", "n",
+                    Strings.FaNum(invalid.ToString(System.Globalization.CultureInfo.InvariantCulture))));
             if (CustomBox.Text != normalized) CustomBox.Text = normalized;
             UpdateCustomCheck();
         }
 
-        private async void ImportButton_Click(object sender, RoutedEventArgs e)
+        private void ImportButton_Click(object sender, RoutedEventArgs e)
         {
             var dialog = new OpenFileDialog
             {
@@ -1160,6 +1238,9 @@ namespace UnbarWindows.Pages
             }
             if (_state.Settings.SavedPools == null) _state.Settings.SavedPools = new Dictionary<string, string>();
             _state.Settings.SavedPools["import"] = string.Join(",", valid.ToArray());
+            _state.Settings.SavedPools.Remove("import-saved");
+            _lastScanRows = new List<ScanRow>();
+            _lastScanListKey = null;
             _state.Settings.ResolverMode = "import";
             _state.SaveSettings();
             PaintChipGroup("import", ResModeBuiltinChip, ResModeCustomChip, ResModeImportChip);
@@ -1169,7 +1250,6 @@ namespace UnbarWindows.Pages
             ImportStatusText.Text = Strings.F(valid.Count == 1 ? "import_done_1" : "import_done_n",
                 "n", Strings.FaNum(valid.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)),
                 "f", Path.GetFileName(dialog.FileName), "inv", inv);
-            await Task.FromResult(0).ConfigureAwait(false);
         }
 
         // ---- Scan ----
@@ -1184,13 +1264,32 @@ namespace UnbarWindows.Pages
                 ScanStatusText.Text = Strings.Get("scan_no_server");
                 return;
             }
-            bool ok = await _connection.ScanStartAsync(server, _state.Settings).ConfigureAwait(false);
+            string listKey = CurrentListKey();
+            if (listKey == "custom" || listKey == "import")
+            {
+                string csv = listKey == "custom" ? _state.Settings.CustomResolvers : null;
+                if (listKey == "import" && _state.Settings.SavedPools != null)
+                    _state.Settings.SavedPools.TryGetValue("import", out csv);
+                List<string> valid; int invalid;
+                ResolverText.Parse(csv ?? string.Empty, out valid, out invalid);
+                if (valid.Count == 0)
+                {
+                    ScanStatusText.Text = Strings.Get("scan_empty");
+                    return;
+                }
+            }
+            ScanButton.IsEnabled = false;
+            bool ok;
+            try { ok = await _connection.ScanStartAsync(server, _state.Settings).ConfigureAwait(false); }
+            finally { Dispatcher.Invoke(() => { ScanButton.IsEnabled = true; }); }
             if (!ok)
             {
                 Dispatcher.Invoke(() => { ScanStatusText.Text = Strings.Get("scan_start_fail"); });
                 return;
             }
             _scanRunning = true;
+            _lastScanListKey = listKey;
+            _scanPollFailures = 0;
             _scanPaused = false;
             _scanStarted = true;
             _scanFinished = false;
@@ -1208,12 +1307,13 @@ namespace UnbarWindows.Pages
                 UpdateStepper();
                 _scanTimer.Start();
             });
-            await PollScanOnceAsync().ConfigureAwait(false);
+            try { await PollScanOnceAsync().ConfigureAwait(false); } catch (Exception) { }
         }
 
         private async void ScanStopButton_Click(object sender, RoutedEventArgs e)
         {
-            if (_connection != null) await _connection.ScanStopAsync().ConfigureAwait(false);
+            bool ok = _connection != null && await _connection.ScanStopAsync().ConfigureAwait(true);
+            if (!ok) { Toast.ShowKey("scan_ctrl_fail"); return; }
             StopScanUi(Strings.Get("scan_stopped"));
         }
 
@@ -1222,17 +1322,17 @@ namespace UnbarWindows.Pages
             if (_connection == null) return;
             if (_scanPaused)
             {
-                // See the class comment: these two wrappers do not exist
-                // on ConnectionService at commit 102fee4 yet (HomePage
-                // calls them too). They must be added there, mirroring
-                // ScanStopAsync, for pause/resume to work.
-                await _connection.ScanResumeAsync().ConfigureAwait(false);
+                // ConfigureAwait(true): the label/status updates below
+                // are WPF controls and must resume on the UI thread.
+                if (!await _connection.ScanResumeAsync().ConfigureAwait(true))
+                { Toast.ShowKey("scan_ctrl_fail"); return; }
                 _scanPaused = false;
                 ScanStatusText.Text = Strings.Get("scan_scanning");
             }
             else
             {
-                await _connection.ScanPauseAsync().ConfigureAwait(false);
+                if (!await _connection.ScanPauseAsync().ConfigureAwait(true))
+                { Toast.ShowKey("scan_ctrl_fail"); return; }
                 _scanPaused = true;
                 ScanStatusText.Text = Strings.Get("scan_paused");
             }
@@ -1259,9 +1359,15 @@ namespace UnbarWindows.Pages
             }
             catch (Exception)
             {
+                // Core gone mid-scan: after a few failures say so
+                // instead of showing "scanning" forever.
+                if (++_scanPollFailures >= 3)
+                    Dispatcher.Invoke(() => StopScanUi(Strings.Get("scan_start_fail")));
                 return;
             }
-            Dispatcher.Invoke(() => ApplyScanInfo(scan));
+            _scanPollFailures = 0;
+            try { Dispatcher.Invoke(() => ApplyScanInfo(scan)); }
+            catch (Exception ex) { _state.OnLog("Scan status update failed: " + ex.Message); }
         }
 
         private void ApplyScanInfo(ControlApiClient.ScanInfo scan)
@@ -1312,7 +1418,8 @@ namespace UnbarWindows.Pages
             if (_state.Settings.SavedPools == null) _state.Settings.SavedPools = new Dictionary<string, string>();
             var addrs = new List<string>();
             foreach (ScanRow row in _lastScanRows) addrs.Add(row.Addr);
-            _state.Settings.SavedPools[CurrentListKey()] = string.Join(",", addrs.ToArray());
+            string poolKey = CurrentListKey() == "import" ? "import-saved" : CurrentListKey();
+            _state.Settings.SavedPools[poolKey] = string.Join(",", addrs.ToArray());
             _state.SaveSettings();
             RefreshSavedList();
         }
@@ -1325,6 +1432,10 @@ namespace UnbarWindows.Pages
             ScanPauseButton.Content = _scanPaused ? Strings.Get("scan_resume") : Strings.Get("scan_pause");
             ScanUdpChip.IsEnabled = !_scanRunning;
             ScanUdpTcpChip.IsEnabled = !_scanRunning;
+            ResModeBuiltinChip.IsEnabled = !_scanRunning;
+            ResModeCustomChip.IsEnabled = !_scanRunning;
+            ResModeImportChip.IsEnabled = !_scanRunning;
+            ImportButton.IsEnabled = !_scanRunning;
         }
 
         // Stepper states, derived from live counts (see class comment).
@@ -1392,20 +1503,24 @@ namespace UnbarWindows.Pages
             SavedResolversPanel.Children.Clear();
             List<ScanRow> rows = RowsForCurrentList();
             SavedEmptyText.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-            foreach (ScanRow row in rows)
-            {
-                SavedResolversPanel.Children.Add(BuildResolverRow(row));
-            }
+            int shown = Math.Min(24, rows.Count);
+            for (int i = 0; i < shown; i++)
+                SavedResolversPanel.Children.Add(BuildResolverRow(rows[i]));
             if (_currentSub == "paths") RefreshPathsView();
         }
 
+
         private List<ScanRow> RowsForCurrentList()
         {
-            if (_lastScanRows.Count > 0) return new List<ScanRow>(_lastScanRows);
+            if (_lastScanRows.Count > 0 && _lastScanListKey == CurrentListKey())
+                return new List<ScanRow>(_lastScanRows);
             var rows = new List<ScanRow>();
             string csv;
+            string poolKey = CurrentListKey() == "import" ? "import-saved" : CurrentListKey();
             if (_state.Settings.SavedPools != null &&
-                _state.Settings.SavedPools.TryGetValue(CurrentListKey(), out csv) &&
+                (_state.Settings.SavedPools.TryGetValue(poolKey, out csv) ||
+                 (poolKey == "import-saved" &&
+                  _state.Settings.SavedPools.TryGetValue("import", out csv))) &&
                 !string.IsNullOrWhiteSpace(csv))
             {
                 foreach (string part in csv.Split(','))
@@ -1532,9 +1647,7 @@ namespace UnbarWindows.Pages
         {
             Button button = sender as Button;
             if (button == null || button.Tag == null) return;
-            try { Clipboard.SetText(button.Tag.ToString()); }
-            catch (Exception) { return; }
-            Toast.ShowKey("toast_copied");
+            ClipboardSafe.TryCopy(button.Tag.ToString());
         }
 
         private void ScanCopyAllButton_Click(object sender, RoutedEventArgs e)
@@ -1563,7 +1676,10 @@ namespace UnbarWindows.Pages
             }
             catch (Exception ex)
             {
-                ScanStatusText.Text = "Could not copy: " + ex.Message;
+                // Toast, not ScanStatusText: from the Paths subpage
+                // that status line is hidden and the failure was
+                // invisible.
+                Toast.Show(Strings.F("copy_fail", "e", ex.Message));
             }
         }
 
@@ -1573,35 +1689,109 @@ namespace UnbarWindows.Pages
             PathsListPanel.Children.Clear();
             List<ScanRow> rows = RowsForCurrentList();
             PathsEmptyText.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-            foreach (ScanRow row in rows) PathsListPanel.Children.Add(BuildResolverRow(row));
+            int shown = Math.Min(24, rows.Count);
+            for (int i = 0; i < shown; i++) PathsListPanel.Children.Add(BuildResolverRow(rows[i]));
         }
 
         // ---- (5) Routing & bandwidth ----
 
+        // VPN section: only Kill switch + Local network direct.
+        // Both apply at the next VPN connection (the service is
+        // started with them); while connected that is said
+        // honestly with a toast instead of pretending they apply
+        // live.
+        private void KillSwitchSwitch_Changed(object sender, RoutedEventArgs e)
+        {
+            if (_state == null || _syncingToggles) return;
+            _state.Settings.KillSwitch = KillSwitchSwitch.IsChecked == true;
+            _state.SaveSettings();
+            _state.OnLog(_state.Settings.KillSwitchEnabled
+                ? "Kill switch turned on. It applies on the next VPN connection."
+                : "WARN: kill switch turned off; a VPN failure will not hold traffic blocked. It applies on the next VPN connection.");
+            LanDirectSwitch.IsEnabled = _state.Settings.KillSwitchEnabled;
+            if (_connection != null && _connection.IsConnected)
+                Toast.Show(Strings.Get("vpn_next_connect"));
+        }
+
+        private void LanDirectSwitch_Changed(object sender, RoutedEventArgs e)
+        {
+            if (_state == null || _syncingToggles) return;
+            _state.Settings.LanDirect = LanDirectSwitch.IsChecked == true;
+            _state.SaveSettings();
+            _state.OnLog(_state.Settings.LanDirectEnabled
+                ? "Local network direct turned on. It applies on the next VPN connection."
+                : "Local network direct turned off. It applies on the next VPN connection.");
+            if (_connection != null && _connection.IsConnected)
+                Toast.Show(Strings.Get("vpn_next_connect"));
+        }
+
         private void BypassSwitch_Changed(object sender, RoutedEventArgs e)
         {
-            if (_state == null) return;
+            if (_state == null || _syncingToggles) return;
+            bool previous = _state.Settings.BypassEnabled;
             _state.Settings.BypassEnabled = BypassSwitch.IsChecked == true;
             _state.SaveSettings();
+            if (_connection != null && _connection.IsConnected &&
+                previous != _state.Settings.BypassEnabled)
+                Toast.Show(Strings.Get("routing_next_connect"));
         }
 
         private async void GeoUpdateButton_Click(object sender, RoutedEventArgs e)
         {
             GeoUpdateButton.IsEnabled = false;
             GeoStatusText.Text = Strings.Get("geo_checking");
-            string message = await GeoUpdateHelper.RequestUpdateAsync(_state).ConfigureAwait(false);
-            Dispatcher.Invoke(() =>
+            try
             {
-                GeoStatusText.Text = message;
-                GeoUpdateButton.IsEnabled = true;
-                Refresh();
-            });
+                string message = await GeoUpdateHelper.RequestUpdateAsync(_state).ConfigureAwait(false);
+                Dispatcher.Invoke(() =>
+                {
+                    GeoStatusText.Text = message;
+                    GeoUpdateButton.IsEnabled = true;
+                    Refresh();
+                });
+            }
+            catch (Exception ex)
+            {
+                Dispatcher.Invoke(() =>
+                {
+                    GeoStatusText.Text = ex.Message;
+                    GeoUpdateButton.IsEnabled = true;
+                });
+            }
+        }
+
+        private void BypassBox_TextChanged(object sender, TextChangedEventArgs e)
+        {
+            InlineError.Clear(BypassErrorText);
         }
 
         private void BypassBox_LostFocus(object sender, RoutedEventArgs e)
         {
-            _state.Settings.BypassList = BypassBox.Text ?? string.Empty;
+            if (_state == null) return;
+            string normalized;
+            int count;
+            string errorKey;
+            if (!RoutingSettingsValidator.TryNormalizeBypassList(
+                    BypassBox.Text, out normalized, out count, out errorKey))
+            {
+                // Invalid entries are never saved, echoed or
+                // logged; the text stays for correction and the
+                // saved list keeps applying until it is valid.
+                InlineError.Show(BypassErrorText, Strings.Get("bypass_invalid"));
+                return;
+            }
+            InlineError.Clear(BypassErrorText);
+            string previous = _state.Settings.BypassList ?? string.Empty;
+            _state.Settings.BypassList = normalized;
             _state.SaveSettings();
+            if (!string.Equals(previous, normalized, StringComparison.Ordinal))
+            {
+                BypassBox.Text = normalized;
+                if (_connection != null && _connection.IsConnected)
+                    Toast.Show(Strings.Get("routing_next_connect"));
+                else
+                    Toast.ShowKey("toast_saved");
+            }
         }
 
         private void BandwidthBox_TextChanged(object sender, TextChangedEventArgs e)
@@ -1616,7 +1806,8 @@ namespace UnbarWindows.Pages
             bool down = box == BwDownBox;
             int previous = down ? _state.Settings.BwDown : _state.Settings.BwUp;
             int v;
-            if (!int.TryParse(box.Text, out v) || v < 0)
+            if (!int.TryParse(box.Text, out v) ||
+                !RoutingSettingsValidator.IsValidBandwidth(v))
             {
                 box.Text = previous
                     .ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -1626,10 +1817,25 @@ namespace UnbarWindows.Pages
             InlineError.Clear(BwErrorText);
             if (down) _state.Settings.BwDown = v; else _state.Settings.BwUp = v;
             _state.SaveSettings();
-            if (v != previous) Toast.ShowKey("toast_saved");
+            if (v != previous)
+            {
+                if (_connection != null && _connection.IsConnected)
+                    Toast.Show(Strings.Get("routing_next_connect"));
+                else
+                    Toast.ShowKey("toast_saved");
+            }
         }
 
         // ---- (6) Appearance & system ----
+
+        private string StoredLanguageKey()
+        {
+            string stored = _state != null && _state.Settings != null
+                ? _state.Settings.Language : null;
+            return string.Equals(stored, "en", StringComparison.OrdinalIgnoreCase) ? "en"
+                : string.Equals(stored, "fa", StringComparison.OrdinalIgnoreCase) ? "fa"
+                : "system";
+        }
 
         private void LangChip_Click(object sender, RoutedEventArgs e)
         {
@@ -1637,7 +1843,7 @@ namespace UnbarWindows.Pages
             if (chip == null || chip.Tag == null) return;
             _state.Settings.Language = chip.Tag.ToString();
             _state.SaveSettings();
-            PaintChipGroup(Strings.EffectiveLanguage, LangEnChip, LangFaChip);
+            PaintChipGroup(StoredLanguageKey(), LangSystemChip, LangEnChip, LangFaChip);
         }
 
         private void ThemeChip_Click(object sender, RoutedEventArgs e)
@@ -1659,14 +1865,14 @@ namespace UnbarWindows.Pages
 
         private void SpeedTraySwitch_Changed(object sender, RoutedEventArgs e)
         {
-            if (_state == null) return;
+            if (_state == null || _syncingToggles) return;
             _state.Settings.SpeedTray = SpeedTraySwitch.IsChecked == true;
             _state.SaveSettings();
         }
 
         private void LogsSwitch_Changed(object sender, RoutedEventArgs e)
         {
-            if (_state == null) return;
+            if (_state == null || _syncingToggles) return;
             _state.Settings.LogsEnabled = LogsSwitch.IsChecked == true;
             _state.SaveSettings();
             // Logged after the switch so turning logging on records
@@ -1698,7 +1904,15 @@ namespace UnbarWindows.Pages
 
         private async void UpdateRowButton_Click(object sender, RoutedEventArgs e)
         {
-            await RunUpdateCheckAsync().ConfigureAwait(false);
+            try { await RunUpdateCheckAsync().ConfigureAwait(false); }
+            catch (Exception ex)
+            {
+                Dispatcher.Invoke(() =>
+                {
+                    UpdateRowButton.IsEnabled = true;
+                    UpdateResultText.Text = Strings.F("upd_fail", "e", ex.Message);
+                });
+            }
         }
 
         private async Task RunUpdateCheckAsync()
@@ -1735,7 +1949,7 @@ namespace UnbarWindows.Pages
         {
             if (string.IsNullOrWhiteSpace(_releaseUrl)) return;
             try { Process.Start(_releaseUrl); }
-            catch (Exception ex) { UpdateResultText.Text = "Could not open the release page: " + ex.Message; }
+            catch (Exception) { Toast.ShowKey("link_open_fail"); ClipboardSafe.TryCopy(_releaseUrl, false); }
         }
 
         // ---- Scan result parsing ----

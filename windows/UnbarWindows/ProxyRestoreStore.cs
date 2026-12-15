@@ -66,10 +66,7 @@ namespace UnbarWindows
         {
             get
             {
-                string dir = Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Unbar");
-                Directory.CreateDirectory(dir);
-                return Path.Combine(dir, "proxy-restore.json");
+                return Path.Combine(AppDataPaths.Dir, "proxy-restore.json");
             }
         }
 
