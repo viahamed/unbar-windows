@@ -189,7 +189,9 @@ installer/            Inno Setup script
 
 ## License
 
-[GPL-3.0](LICENSE), same as the main Unbar repository. Bundled
+[GPL-3.0](LICENSE), same as the main Unbar repository. "Unbar" and
+"Break The Barriers" names and logos are trademarks of Break The Barriers.
+Bundled
 third-party components keep their own licenses; see
 [`third_party/NOTICES.md`](https://github.com/viahamed/unbar-windows/blob/v1.0.6/third_party/NOTICES.md).
 
@@ -326,5 +328,6 @@ WireGuard LLC است و بدون تغییر عرضه می‌شود.)
 
 ## لایسنس
 
-[GPL-3.0](LICENSE)، مثل مخزن اصلی آنبار. اجزای شخص ثالث همراه برنامه
+[GPL-3.0](LICENSE)، مثل مخزن اصلی آنبار. نام‌ها و لوگوی «آنبار» و
+«Break The Barriers» علامت تجاری‌اند. اجزای شخص ثالث همراه برنامه
 لایسنس خودشان را دارند؛ ببینید `third_party/NOTICES.md`.
