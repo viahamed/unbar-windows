@@ -71,7 +71,11 @@ type connectConfig struct {
 
 // ControlServer wraps a *Tunnel behind the v1 control API.
 type ControlServer struct {
-	token            []byte
+	token []byte
+	// failover is the shared server-failover policy (failover.go,
+	// the same one Android and iOS use) behind /v1/failover: the UI
+	// feeds it connect events and asks it for verdicts.
+	failover         *FailoverPolicy
 	defaultSocksPort int
 	defaultHTTPPort  int
 
@@ -126,7 +130,7 @@ func NewControlServer(token string) *ControlServer {
 	if token == "" {
 		panic("control: token must not be empty")
 	}
-	return &ControlServer{token: []byte(token), done: make(chan struct{})}
+	return &ControlServer{token: []byte(token), done: make(chan struct{}), failover: NewFailoverPolicy()}
 }
 
 // SetDefaultProxyPorts stores the fallback SOCKS/HTTP ports for this
@@ -283,6 +287,7 @@ func (s *ControlServer) Serve(ln net.Listener) error {
 	mux.HandleFunc("/v1/geo/refresh", s.withAuth(s.handleGeoRefresh))
 	mux.HandleFunc("/v1/geo", s.withAuth(s.handleGeo))
 	mux.HandleFunc("/v1/live-settings", s.withAuth(s.handleLiveSettings))
+	mux.HandleFunc("/v1/failover", s.withAuth(s.handleFailover))
 	mux.HandleFunc("/v1/shutdown", s.withAuth(s.handleShutdown))
 	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	return srv.Serve(ln)
@@ -1050,6 +1055,79 @@ func (s *ControlServer) handleLiveSettings(w http.ResponseWriter, r *http.Reques
 		tun.SetBandwidthLimit(up, down)
 	}
 	writeOK(w)
+}
+
+// --- failover (Auto switch) ---
+
+// failoverRequest drives the core's FailoverPolicy for the UI's Auto
+// switch, exactly as Android's service does (reset on a manual
+// connect, connected, evaluate on stats ticks, connectFailed, next).
+type failoverRequest struct {
+	Action     string          `json:"action"`
+	ServerID   int64           `json:"serverId"`
+	NetworkUp  *bool           `json:"networkUp"`
+	Candidates json.RawMessage `json:"candidates"`
+}
+
+type failoverResponse struct {
+	OK             bool   `json:"ok"`
+	Verdict        string `json:"verdict,omitempty"`
+	Next           int64  `json:"next"`
+	ServerSilentMs int64  `json:"serverSilentMs"`
+}
+
+func (s *ControlServer) handleFailover(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	var req failoverRequest
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxConnectBody))
+	if err := dec.Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+	now := time.Now().UnixMilli()
+	resp := failoverResponse{OK: true, Next: -1}
+	switch req.Action {
+	case "reset":
+		s.failover.Reset(req.ServerID)
+	case "preferred":
+		s.failover.SetPreferred(req.ServerID)
+	case "connected":
+		s.failover.OnConnected(req.ServerID, now)
+	case "networkChanged":
+		s.failover.OnNetworkChanged(now)
+	case "connectFailed":
+		resp.Verdict = s.failover.OnConnectFailed(req.ServerID, now)
+	case "evaluate":
+		tun, _ := s.snapshot()
+		if tun == nil {
+			resp.Verdict = FailoverOK
+			break
+		}
+		var st struct {
+			ServerSilentMs   int64 `json:"serverSilentMs"`
+			ResolverErrAgoMs int64 `json:"resolverErrAgoMs"`
+		}
+		if err := json.Unmarshal([]byte(tun.Stats()), &st); err != nil {
+			writeError(w, http.StatusInternalServerError, "could not read tunnel stats")
+			return
+		}
+		up := req.NetworkUp == nil || *req.NetworkUp
+		resp.ServerSilentMs = st.ServerSilentMs
+		resp.Verdict = s.failover.Evaluate(now, st.ServerSilentMs, st.ResolverErrAgoMs, up)
+	case "next":
+		cands := string(req.Candidates)
+		if strings.TrimSpace(cands) == "" || cands == "null" {
+			cands = "[]"
+		}
+		resp.Next = s.failover.Next(cands, now)
+	default:
+		writeError(w, http.StatusBadRequest, "unknown failover action")
+		return
+	}
+	writeJSON(w, http.StatusOK, resp)
 }
 
 // --- disconnect ---

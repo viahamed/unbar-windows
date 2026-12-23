@@ -154,3 +154,37 @@ func TestControlStatusReportsRawCounters(t *testing.T) {
 		}
 	}
 }
+
+func TestControlFailoverEndpoint(t *testing.T) {
+	_, base, ln := startTestControlServer(t)
+	defer ln.Close()
+	do := func(body map[string]any) map[string]any {
+		t.Helper()
+		code, out := controlDo(t, "POST", base+"/v1/failover", controlTestToken, body)
+		if code != http.StatusOK {
+			t.Fatalf("failover %v: %d (%v)", body["action"], code, out)
+		}
+		return out
+	}
+	do(map[string]any{"action": "reset", "serverId": 1})
+	do(map[string]any{"action": "connected", "serverId": 1})
+	// Disconnected core: evaluate is a no-op verdict.
+	if v := do(map[string]any{"action": "evaluate"})["verdict"]; v != FailoverOK {
+		t.Fatalf("evaluate without tunnel = %v, want ok", v)
+	}
+	out := do(map[string]any{"action": "next", "candidates": []map[string]any{
+		{"id": 1, "healthy": true, "latencyMs": 100, "testedAtMs": 0},
+		{"id": 2, "healthy": true, "latencyMs": 500, "testedAtMs": 0},
+		{"id": 3},
+	}})
+	if out["next"] != float64(2) && out["next"] != float64(3) {
+		t.Fatalf("next = %v, want another server", out["next"])
+	}
+	if v := do(map[string]any{"action": "connectFailed", "serverId": 2})["verdict"]; v != FailoverSwitch {
+		t.Fatalf("connectFailed verdict = %v", v)
+	}
+	code, _ := controlDo(t, "POST", base+"/v1/failover", controlTestToken, map[string]any{"action": "bogus"})
+	if code != http.StatusBadRequest {
+		t.Fatalf("unknown action: %d, want 400", code)
+	}
+}
