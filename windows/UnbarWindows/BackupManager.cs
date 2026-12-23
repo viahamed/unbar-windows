@@ -454,14 +454,9 @@ namespace UnbarWindows
             if (s.SocksPort == s.HttpPort) s.HttpPort = s.SocksPort == 8080 ? 8081 : 8080;
         }
 
-        // Android normalizeMaxAnswer.
         private static int NormalizeMaxAnswer(int value)
         {
-            if (value == 768) return 752;
-            if (value == 1024) return 992;
-            if (value > 1232) return 0;
-            if (value >= 512 && (value - 512) % 48 == 0) return value;
-            return 0;
+            return AnswerSize.Normalize(value);
         }
 
         private static string NormalizeBypass(string raw)

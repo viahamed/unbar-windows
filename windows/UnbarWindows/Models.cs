@@ -264,8 +264,10 @@ namespace UnbarWindows
                     : settings == null ? "auto" : settings.TcpMode,
                 // "auto" (or anything unparsable) becomes 0; the
                 // core normalizes manual values again at connect.
-                MaxAnswer = net != null && net.MaxAnswer >= 0 ? net.MaxAnswer
-                    : settings == null ? 0 : ParseAutoInt(settings.DnsSize),
+                // (Android 1.0.8) The per-network size goes through the
+                // same normalising as the global one.
+                MaxAnswer = net != null && net.MaxAnswer >= 0 ? AnswerSize.Normalize(net.MaxAnswer)
+                    : settings == null ? 0 : AnswerSize.Normalize(ParseAutoInt(settings.DnsSize)),
                 Mtu = settings == null ? 0 : ParseAutoInt(settings.Mtu),
                 SocksPort = settings == null ? 1080 : settings.SocksPort,
                 HttpPort = settings == null ? 8080 : settings.HttpPort,
@@ -330,6 +332,23 @@ namespace UnbarWindows
         {
             int parsed;
             return int.TryParse(value, out parsed) ? parsed : 0;
+        }
+    }
+
+    // Android normalizeMaxAnswer, for the global DNS answer size and the
+    // sizes saved per network alike: 0 = Auto; exact class sizes (512 +
+    // 48k, up to 1232) are kept, legacy 768 / 1024 become 752 / 992,
+    // anything else becomes Auto.
+    public static class AnswerSize
+    {
+        public static int Normalize(int value)
+        {
+            if (value == 0) return 0;
+            if (value == 768) return 752;
+            if (value == 1024) return 992;
+            if (value > 1232) return 0;
+            if (value >= 512 && (value - 512) % 48 == 0) return value;
+            return 0;
         }
     }
 
@@ -678,7 +697,7 @@ namespace UnbarWindows
             {
                 Key = key,
                 TcpMode = tcpMode,
-                MaxAnswer = maxAnswer,
+                MaxAnswer = maxAnswer < 0 ? -1 : AnswerSize.Normalize(maxAnswer),
                 SavedTicks = DateTime.UtcNow.Ticks
             });
             while (s.NetworkSettingsList.Count > MaxNetworks) s.NetworkSettingsList.RemoveAt(0);

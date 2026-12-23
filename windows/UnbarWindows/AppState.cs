@@ -322,6 +322,14 @@ namespace UnbarWindows
             RaiseSelectedServerChanged();
         }
 
+        // (Android 1.0.8) The user's own pick wins: it cancels a
+        // running Fastest round, so the round never overrides it.
+        public void SelectServerManually(int id)
+        {
+            if (Settings != null && Settings.Fastest) CancelFastestSelection();
+            SelectServer(id);
+        }
+
         public bool AddServer(StoredServer server)
         {
             if (server == null) return false;
@@ -363,6 +371,9 @@ namespace UnbarWindows
 
         public bool RemoveServer(int id)
         {
+            // (Android 1.0.8) Deleting a server cancels a running
+            // Fastest round (its results include the deleted server).
+            CancelFastestSelection();
             lock (_lock)
             {
                 Servers.RemoveAll(s => s.Id == id);
@@ -664,11 +675,26 @@ namespace UnbarWindows
                 int proxyPort = connected ? Settings.HttpPort : 0;
                 string proxyUser = connected && Settings.ProxyAuthEnabled ? Settings.ProxyUser : null;
                 string proxyPass = connected && Settings.ProxyAuthEnabled ? Settings.ProxyPassword : null;
-                SubscriptionClient.FetchResult fetched =
-                    await SubscriptionClient.FetchAsync(sub.Url, proxyPort, proxyUser, proxyPass,
-                        route => OnLog("Subscription fetch route: " + route +
-                                       " (host: " + SafeHost(sub.Url) + ")."))
+                // (Android 1.0.8) A link edited while its refresh runs
+                // is fetched again: the old link's servers never land
+                // under the new link.
+                string fetchUrl;
+                lock (_lock) { fetchUrl = sub.Url; }
+                SubscriptionClient.FetchResult fetched;
+                int fetches = 0;
+                while (true)
+                {
+                    string url = fetchUrl;
+                    fetched = await SubscriptionClient.FetchAsync(url, proxyPort, proxyUser, proxyPass,
+                            route => OnLog("Subscription fetch route: " + route +
+                                           " (host: " + SafeHost(url) + ")."))
                         .ConfigureAwait(false);
+                    string current;
+                    lock (_lock) { current = sub.Url; }
+                    if (string.Equals(current, fetchUrl, StringComparison.Ordinal) || ++fetches >= 3) break;
+                    OnLog("Subscription link changed during the refresh; fetching the new link.");
+                    fetchUrl = current;
+                }
 
                 int skipped = fetched.Skipped;
                 List<StoredServer> accepted = new List<StoredServer>();

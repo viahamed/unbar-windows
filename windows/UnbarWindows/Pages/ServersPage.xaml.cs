@@ -142,7 +142,7 @@ namespace UnbarWindows.Pages
             {
                 if (e.Key == Key.Enter || e.Key == Key.Space)
                 {
-                    _state.SelectServer(server.Id);
+                    _state.SelectServerManually(server.Id);
                     e.Handled = true;
                 }
             };
@@ -328,7 +328,7 @@ namespace UnbarWindows.Pages
             }
             if (sender is Border card && card.Tag is StoredServer server)
             {
-                _state.SelectServer(server.Id);
+                _state.SelectServerManually(server.Id);
             }
         }
 
