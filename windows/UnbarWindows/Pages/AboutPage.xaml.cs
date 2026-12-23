@@ -84,6 +84,13 @@ namespace UnbarWindows.Pages
             BtbWrap.Background = dark ? Brushes.White : Brushes.Transparent;
             BtbWrap.Padding = dark ? new Thickness(7, 5, 7, 5) : new Thickness(0);
             BtbImage.Height = dark ? 66 : 76;
+            // Custom colours (Android 1.0.8): the hero band follows
+            // the main colour; Unbar's own keeps its two blues.
+            if (ColorPalette.IsCustom)
+            {
+                HeroBand.Background = (Brush)FindResource("BrandBlue");
+                return;
+            }
             var band = new SolidColorBrush(
                 (Color)ColorConverter.ConvertFromString(dark ? "#26548F" : "#1A5BAA"));
             band.Freeze();

@@ -1,0 +1,143 @@
+using System.Collections.Generic;
+
+namespace UnbarWindows
+{
+    // UI strings added with the Android 1.0.6-1.0.8 parity work (FA/EN):
+    // Network resolver mode, custom colours, backup & restore, the
+    // confirm-before-add dialogs, Auto MTU / answer size lines and the
+    // geo bypass warning. Wording follows the Android strings
+    // (values/strings.xml, values-fa/strings.xml) where Android has the
+    // same text. Same placeholder rules as Strings.cs ({n}, {v}, ...).
+    public static partial class Strings
+    {
+        private static readonly Dictionary<string, string> FaParity = new Dictionary<string, string>
+        {
+            { "res_network", "شبکه (Network)" },
+            { "res_mode_network", "شبکه: فقط DNSهای همین شبکه (وای‌فای یا اترنت)؛ با اسکن بررسی می‌شوند و فقط آن‌هایی که جواب می‌دهند می‌مانند. برای هر شبکه فهرست جدا ذخیره می‌شود." },
+            { "net_mode_dns", "DNSهای این شبکه ({n}):" },
+            { "net_mode_no_dns", "الان هیچ DNS شبکه‌ای در دسترس نیست. اول به وای‌فای یا اترنت وصل شوید." },
+            { "res_list_empty", "فهرست ریزالور این حالت خالی است. اول ریزالورها را وارد کنید یا حالت دیگری را انتخاب کنید." },
+            { "bypass_warning", "سایت‌های ایرانی مستقیم و سریع‌تر باز می‌شوند؛ آی‌پی واقعی شما برایشان دیده می‌شود." },
+            { "mtu_live", "خودکار الآن از {v} استفاده می‌کند." },
+
+            { "colors_label", "رنگ‌ها" },
+            { "colors_unbar", "آنبار" },
+            { "colors_custom", "سفارشی" },
+            { "colors_main", "رنگ اصلی" },
+            { "colors_accent", "رنگ تأکید" },
+            { "colors_low_contrast", "این رنگ روی پس‌زمینه کم‌رنگ دیده می‌شود." },
+            { "colors_reset", "بازگشت به پیش‌فرض" },
+            { "colors_apply", "اعمال" },
+            { "color_hue", "رنگ‌مایه" },
+            { "color_saturation", "اشباع" },
+            { "color_lightness", "روشنی" },
+
+            { "backup_title", "پشتیبان‌گیری" },
+            { "backup_note", "سرورها، اشتراک‌ها، فهرست‌های ریزالور و تنظیمات را در یک فایل ذخیره کنید، یا آن‌ها را از فایل برگردانید. قالب فایل همان آنبار اندروید است. فایل را خصوصی نگه دارید: کلید سرورها و لینک‌های اشتراک در آن است." },
+            { "backup_create", "پشتیبان‌گیری" },
+            { "backup_restore", "بازگردانی" },
+            { "backup_saved", "پشتیبان ذخیره شد (سرورها: {n})" },
+            { "backup_save_failed", "ذخیرهٔ پشتیبان ممکن نشد." },
+            { "backup_invalid_malformed", "این فایل پشتیبان آنبار نیست یا آسیب دیده است." },
+            { "backup_invalid_newer", "این پشتیبان با نسخهٔ جدیدتری از آنبار ساخته شده است. اول برنامه را به‌روز کنید." },
+            { "backup_invalid_too_large", "این فایل برای پشتیبان آنبار بیش از حد بزرگ است (بیش از ۲ مگابایت)." },
+            { "backup_read_failed", "فایل خوانده نشد." },
+            { "backup_restore_t", "بازگردانی پشتیبان؟" },
+            { "backup_from", "پشتیبان {d}" },
+            { "backup_from_version", "پشتیبان {d} · نسخهٔ {v}" },
+            { "backup_count_servers", "سرورها" },
+            { "backup_count_subscriptions", "اشتراک‌ها" },
+            { "backup_count_custom", "فهرست ریزالور سفارشی" },
+            { "backup_count_import", "فهرست ریزالور واردشده" },
+            { "backup_restore_body", "تنظیمات فعلی با تنظیمات این پشتیبان جایگزین می‌شوند. سرورها و اشتراک‌ها اضافه می‌شوند و آن‌هایی که از قبل دارید نادیده گرفته می‌شوند." },
+            { "backup_restore_reconnect_note", "بعضی تنظیمات بعد از اتصال دوباره اعمال می‌شوند." },
+            { "backup_restored", "بازگردانی شد · سرورها: {a} اضافه، {s} رد شد · اشتراک‌ها: {u} اضافه" },
+            { "backup_restored_reconnect", "برای اعمال همهٔ تنظیمات دوباره وصل شوید." },
+            { "backup_restore_failed", "بازگردانی کامل نشد." },
+
+            { "import_confirm_add", "افزودن سرور" },
+            { "import_confirm_res_change", "این لینک ریزالورهای شما را هم به فهرستی که دارد تغییر می‌دهد." },
+            { "import_confirm_res_same", "تنظیمات ریزالور شما تغییر نمی‌کند." },
+            { "import_confirm_selected", "سرور اضافه و انتخاب می‌شود تا برای اتصال یا اسکن آماده باشد. خودش وصل نمی‌شود." },
+            { "import_error_t", "سرور اضافه نشد" },
+            { "import_dup", "سروری با همین zone و کلید از قبل هست." },
+            { "sub_confirm_t", "این اشتراک اضافه شود؟" },
+            { "sub_confirm_b", "سرورهای این اشتراک را بررسی کنید؛ فقط بعد از تأیید شما چیزی ذخیره می‌شود." },
+            { "sub_confirm_add", "افزودن اشتراک" },
+            { "sub_confirm_link", "لینک: {h}" },
+            { "sub_confirm_count_1", "{n} سرور" },
+            { "sub_confirm_count_n", "{n} سرور" },
+            { "sub_confirm_skipped_1", "{n} مورد رد شد (نامعتبر یا تکراری)." },
+            { "sub_confirm_skipped_n", "{n} مورد رد شد (نامعتبر یا تکراری)." },
+            { "sub_confirm_selected", "سرورها اضافه می‌شوند و اولی انتخاب می‌شود تا برای اتصال یا اسکن آماده باشد. خودش وصل نمی‌شود." },
+            { "sub_none_usable", "این اشتراک سرور قابل استفاده‌ای ندارد (نامعتبر یا همه تکراری)." },
+            { "sub_added_1", "اشتراک اضافه شد: {n} سرور" },
+            { "sub_added_n", "اشتراک اضافه شد: {n} سرور" },
+        };
+
+        private static readonly Dictionary<string, string> EnParity = new Dictionary<string, string>
+        {
+            { "res_network", "Network" },
+            { "res_mode_network", "Network: only this network's DNS (Wi-Fi or Ethernet). They are scanned, and only the ones that answer are kept, with a saved list per network." },
+            { "net_mode_dns", "This network's DNS ({n}):" },
+            { "net_mode_no_dns", "No network DNS available right now. Connect to Wi-Fi or Ethernet first." },
+            { "res_list_empty", "This mode's resolver list is empty. Add resolvers first, or pick another mode." },
+            { "bypass_warning", "Iranian sites open directly and faster; they can see your real IP." },
+            { "mtu_live", "Auto is using {v} now." },
+
+            { "colors_label", "Colors" },
+            { "colors_unbar", "Unbar" },
+            { "colors_custom", "Custom" },
+            { "colors_main", "Main color" },
+            { "colors_accent", "Accent color" },
+            { "colors_low_contrast", "This color is hard to see on the background." },
+            { "colors_reset", "Reset to default" },
+            { "colors_apply", "Apply" },
+            { "color_hue", "Hue" },
+            { "color_saturation", "Saturation" },
+            { "color_lightness", "Lightness" },
+
+            { "backup_title", "Backup" },
+            { "backup_note", "Save your servers, subscriptions, resolver lists and settings to a file, or bring them back from one. The file uses the same format as Unbar for Android. Keep it private: it holds your server keys and subscription links." },
+            { "backup_create", "Back up" },
+            { "backup_restore", "Restore" },
+            { "backup_saved", "Backup saved (servers: {n})" },
+            { "backup_save_failed", "Could not save the backup." },
+            { "backup_invalid_malformed", "This file is not an Unbar backup, or it is damaged." },
+            { "backup_invalid_newer", "This backup was made by a newer version of Unbar. Update the app first." },
+            { "backup_invalid_too_large", "This file is too large for an Unbar backup (over 2 MB)." },
+            { "backup_read_failed", "Could not read the file." },
+            { "backup_restore_t", "Restore backup?" },
+            { "backup_from", "Backup of {d}" },
+            { "backup_from_version", "Backup of {d} · version {v}" },
+            { "backup_count_servers", "Servers" },
+            { "backup_count_subscriptions", "Subscriptions" },
+            { "backup_count_custom", "Custom resolver list" },
+            { "backup_count_import", "Imported resolver list" },
+            { "backup_restore_body", "Your current settings will be replaced by the ones in this backup. Servers and subscriptions are added; ones you already have are skipped." },
+            { "backup_restore_reconnect_note", "Some settings apply after you reconnect." },
+            { "backup_restored", "Restored · Servers: {a} added, {s} skipped · Subscriptions: {u} added" },
+            { "backup_restored_reconnect", "Reconnect to apply every setting." },
+            { "backup_restore_failed", "The restore did not finish." },
+
+            { "import_confirm_add", "Add server" },
+            { "import_confirm_res_change", "This link also changes your resolvers to the list it carries." },
+            { "import_confirm_res_same", "Your resolver settings will not change." },
+            { "import_confirm_selected", "The server will be added and selected, ready to connect or scan. It does not connect by itself." },
+            { "import_error_t", "Couldn't add server" },
+            { "import_dup", "A server with this zone and key already exists." },
+            { "sub_confirm_t", "Add this subscription?" },
+            { "sub_confirm_b", "Check the servers this subscription carries; nothing is saved until you confirm." },
+            { "sub_confirm_add", "Add subscription" },
+            { "sub_confirm_link", "Link: {h}" },
+            { "sub_confirm_count_1", "{n} server" },
+            { "sub_confirm_count_n", "{n} servers" },
+            { "sub_confirm_skipped_1", "{n} entry skipped (invalid or already added)." },
+            { "sub_confirm_skipped_n", "{n} entries skipped (invalid or already added)." },
+            { "sub_confirm_selected", "The servers will be added and the first one selected, ready to connect or scan. It does not connect by itself." },
+            { "sub_none_usable", "This subscription has no usable servers (invalid, or all already added)." },
+            { "sub_added_1", "Subscription added: {n} server" },
+            { "sub_added_n", "Subscription added: {n} servers" },
+        };
+    }
+}

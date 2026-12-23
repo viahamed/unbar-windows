@@ -31,8 +31,8 @@
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <Border Grid.Column="0" Width="24" Height="24" CornerRadius="12" Background="{StaticResource BrandBlue}" VerticalAlignment="Top">
-                                <TextBlock Text="1" Foreground="White" FontWeight="Bold" FontSize="{StaticResource Type13}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            <Border Grid.Column="0" Width="24" Height="24" CornerRadius="12" Background="{DynamicResource BrandBlue}" VerticalAlignment="Top">
+                                <TextBlock Text="1" Foreground="{DynamicResource OnBrandBlue}" FontWeight="Bold" FontSize="{StaticResource Type13}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Border>
                             <StackPanel Grid.Column="1" Margin="4,0,8,0">
                                 <TextBlock x:Name="Step1Title" Text="Add your server" FontSize="{StaticResource Type13}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
@@ -48,8 +48,8 @@
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <Border Grid.Column="0" Width="24" Height="24" CornerRadius="12" Background="{StaticResource BrandBlue}" VerticalAlignment="Top">
-                                <TextBlock Text="2" Foreground="White" FontWeight="Bold" FontSize="{StaticResource Type13}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            <Border Grid.Column="0" Width="24" Height="24" CornerRadius="12" Background="{DynamicResource BrandBlue}" VerticalAlignment="Top">
+                                <TextBlock Text="2" Foreground="{DynamicResource OnBrandBlue}" FontWeight="Bold" FontSize="{StaticResource Type13}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Border>
                             <StackPanel Grid.Column="1" Margin="4,0,8,0">
                                 <TextBlock x:Name="Step2Title" Text="Connect" FontSize="{StaticResource Type13}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
@@ -65,8 +65,8 @@
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <Border Grid.Column="0" Width="24" Height="24" CornerRadius="12" Background="{StaticResource BrandBlue}" VerticalAlignment="Top">
-                                <TextBlock Text="3" Foreground="White" FontWeight="Bold" FontSize="{StaticResource Type13}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            <Border Grid.Column="0" Width="24" Height="24" CornerRadius="12" Background="{DynamicResource BrandBlue}" VerticalAlignment="Top">
+                                <TextBlock Text="3" Foreground="{DynamicResource OnBrandBlue}" FontWeight="Bold" FontSize="{StaticResource Type13}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Border>
                             <StackPanel Grid.Column="1" Margin="4,0,8,0">
                                 <TextBlock x:Name="Step3Title" Text="Set the proxy in your apps" FontSize="{StaticResource Type13}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />

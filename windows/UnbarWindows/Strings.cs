@@ -26,7 +26,7 @@ namespace UnbarWindows
     // any other user data are NEVER translated — only UI labels go
     // through here. The status-tag labels are NOT here: they live in
     // DisplayStatusLabels and are passed Strings.IsPersian, unchanged.
-    public static class Strings
+    public static partial class Strings
     {
         private static readonly Dictionary<string, string> Fa = new Dictionary<string, string>
         {
@@ -86,7 +86,7 @@ namespace UnbarWindows
             { "applies_tcp", "حالت TCP روی {v} گذاشته شد. از اتصال بعدی اعمال می‌شود." },
             { "auto_select", "انتخاب خودکار" },
             { "autoswitch", "تعویض خودکار" },
-            { "autoswitch_sub", "روشن به‌صورت پیش‌فرض؛ اگر سرور حدود ۴۵ ثانیه جواب امضاشده ندهد، دوباره وصل می‌شود یا به سرور سالم دیگری می‌رود. به دو سرور یا بیشتر نیاز دارد." },
+            { "autoswitch_sub", "خاموش به‌صورت پیش‌فرض و مستقل از «سریع‌ترین»؛ اگر سرور حدود ۴۵ ثانیه جواب امضاشده ندهد، دوباره وصل می‌شود یا به سرور ذخیره‌شدهٔ دیگری می‌رود. به دو سرور یا بیشتر نیاز دارد." },
             { "back", "بازگشت" },
             { "cancel", "لغو" },
             { "clear", "پاک کردن" },
@@ -150,12 +150,12 @@ namespace UnbarWindows
             { "f_bypass", "عبور مستقیم ایران (سایت‌ها و IPهای ایران)" },
             { "f_bypass_list", "فهرست عبور سفارشی" },
             { "f_bypass_list_sub", "دامنه یا IP، هر کدام در یک خط؛ این‌ها همیشه مستقیم می‌روند." },
-            { "f_bypass_sub", "به‌طور پیش‌فرض خاموش است. وقتی روشن باشد، دامنه‌های ‎.ir‎، بازه‌های IP ایران و فهرست بزرگی از سایت‌های ایرانی بیرون از ‎.ir‎ مستقیم وصل می‌شوند و IP واقعی شما برایشان دیده می‌شود." },
-            { "f_bypass_note", "به‌طور پیش‌فرض خاموش است. وقتی روشن باشد، دامنه‌های .ir، بازه‌های IP ایران و فهرست بزرگی از سایت‌های ایرانی خارج از .ir مستقیم وصل می‌شوند و IP واقعی شما برای آن‌ها دیده می‌شود. اگر اتصال مستقیم در ۵ ثانیه ناموفق باشد، به تونل برمی‌گردد." },
+            { "f_bypass_sub", "در نصب تازه به‌طور پیش‌فرض روشن است. وقتی روشن باشد، دامنه‌های ‎.ir‎، بازه‌های IP ایران و فهرست بزرگی از سایت‌های ایرانی بیرون از ‎.ir‎ مستقیم وصل می‌شوند و IP واقعی شما برایشان دیده می‌شود." },
+            { "f_bypass_note", "در نصب تازه به‌طور پیش‌فرض روشن است. وقتی روشن باشد، دامنه‌های .ir، بازه‌های IP ایران و فهرست بزرگی از سایت‌های ایرانی خارج از .ir مستقیم وصل می‌شوند و IP واقعی شما برای آن‌ها دیده می‌شود. اگر اتصال مستقیم در ۵ ثانیه ناموفق باشد، به تونل برمی‌گردد." },
             { "f_custom_list", "فهرست دلخواه ریزالورها" },
             { "f_dns_size", "اندازهٔ جواب DNS" },
-            { "f_dns_note", "«خودکار» به تونل اجازه می‌دهد بزرگ‌ترین اندازهٔ جوابی را که می‌رسد پیدا کند." },
-            { "auto_value", "خودکار اکنون از {v} بایت استفاده می‌کند." },
+            { "f_dns_note", "خودکار بهترین اندازه را پیدا می‌کند. ۵۱۲ برای شبکهٔ پرخطا و ۱۲۳۲ برای شبکهٔ خوب است." },
+            { "auto_value", "خودکار الآن از {v} بایت استفاده می‌کند." },
             { "auto_pending", "پس از اتصال اندازه‌گیری می‌شود." },
             { "f_history", "سابقهٔ اتصال" },
             { "f_history_sub", "نشست‌های قبلی روی همین دستگاه" },
@@ -171,7 +171,7 @@ namespace UnbarWindows
             { "f_lan_no_address", "آی‌پی شبکهٔ محلی پیدا نشد؛ اتصال وای‌فای یا کابل شبکه را بررسی کنید." },
             { "f_lang", "زبان" },
             { "f_logs", "لاگ‌های عیب‌یابی" },
-            { "f_logs_sub", "به‌طور پیش‌فرض روشن است و اندازه‌اش محدود می‌ماند. لاگ‌ها فقط روی همین دستگاه می‌مانند و هیچ‌وقت آپلود نمی‌شوند؛ رمز، لینک اشتراک و مقصدهای ترافیک در آن‌ها ثبت نمی‌شود." },
+            { "f_logs_sub", "به‌طور پیش‌فرض خاموش است و اندازه‌اش محدود می‌ماند. لاگ‌ها فقط روی همین دستگاه می‌مانند و هیچ‌وقت آپلود نمی‌شوند؛ رمز، لینک اشتراک و مقصدهای ترافیک در آن‌ها ثبت نمی‌شود." },
             { "f_mtu", "MTU تونل" },
             { "f_mtu_note", "MTU بزرگ‌ترین بسته‌ای است که تونل می‌فرستد. اگر جواب‌های بزرگ مدام ناموفق‌اند، آن را کمتر کنید." },
             { "f_pass", "رمز پروکسی" },
@@ -196,8 +196,8 @@ namespace UnbarWindows
             { "f_update_sub", "فقط بررسی می‌کند و لینک دانلود می‌دهد؛ به‌روزرسانی خودکار ندارد. نسخهٔ فعلی {v} است" },
             { "f_user", "نام کاربری پروکسی" },
             { "fastest", "سریع‌ترین" },
-            { "fastest_sub", "در هر اتصال، سرورها سنجیده می‌شوند و سریع‌ترین به کار می‌رود." },
-            { "fp_fp", "اثر انگشت کلید" },
+            { "fastest_sub", "خاموش به‌صورت پیش‌فرض؛ در هر اتصال، سرورها سنجیده می‌شوند و سریع‌ترین انتخاب می‌شود." },
+            { "fp_fp", "اثر انگشت کلید (SHA-256)" },
             { "fp_name", "نام" },
             { "fp_preview", "چک‌سام پیش‌نمایش" },
             { "fp_zone", "Zone" },
@@ -207,7 +207,7 @@ namespace UnbarWindows
             { "geo_latest", "همین نسخهٔ {v} تازه‌ترین است." },
             { "geo_no_folder", "هسته پوشه‌ای برای فایل‌های جغرافیایی ندارد، پس چیزی برای به‌روزرسانی نیست." },
             { "geo_note", "فهرست‌ها داخل برنامه نیستند تا برنامه کوچک بماند: پس از اولین اتصال از راه تونل دانلود می‌شوند و فقط با همین دکمه به‌روز می‌شوند." },
-            { "f_geo_note", "فهرست‌ها داخل برنامه نیستند تا برنامه کوچک بماند: بعد از اولین اتصال از راه تونل دانلود می‌شوند و فقط با همین دکمه به‌روز می‌شوند." },
+            { "f_geo_note", "فهرست‌ها داخل برنامه نیستند تا برنامه کوچک بماند: با اتصال از راه تونل دانلود می‌شوند، روزی یک بار خودشان تازه می‌شوند و با همین دکمه هم به‌روز می‌شوند." },
             { "geo_update_btn", "به‌روزرسانی فایل‌های جغرافیایی" },
             { "geo_updated", "آخرین به‌روزرسانی" },
             { "geo_updated_new", "فایل‌های جغرافیایی به نسخهٔ {v} به‌روز شدند ({ranges} بازه، {domains} دامنه)." },
@@ -237,7 +237,7 @@ namespace UnbarWindows
             { "http_hint", "با همان نام کاربری و رمز SOCKS کار می‌کند؛ برای برنامه‌هایی که پروکسی HTTP می‌گیرند." },
             { "http_title", "پروکسی HTTP" },
             { "import_config", "ورودی تنظیمات" },
-            { "import_confirm_b", "مشخصات را بررسی کنید؛ سرور فقط بعد از تأیید شما اضافه می‌شود و هرگز خودکار فعال نمی‌شود." },
+            { "import_confirm_b", "مشخصات را بررسی کنید؛ سرور فقط بعد از تأیید شما اضافه می‌شود." },
             { "import_confirm_t", "این سرور اضافه شود؟" },
             { "import_err", "ورودی معتبر نیست؛ یک لینک unbar://‎ یا کانفیگ JSON با فیلدهای zone و pubkey (کلید عمومی Base64) بچسبانید." },
             { "import_done_1", "تعداد {n} ریزالور از {f} وارد شد{inv}." },
@@ -584,7 +584,7 @@ namespace UnbarWindows
             { "bypass_title", "Bypass" },
             { "auto_select", "Auto-select" },
             { "autoswitch", "Auto-switch" },
-            { "autoswitch_sub", "On by default; if the connected server sends no signed answer for about 45 seconds, Unbar reconnects or moves to another healthy server. Needs two or more servers." },
+            { "autoswitch_sub", "Off by default and independent of Fastest; if the connected server sends no signed answer for about 45 seconds, Unbar reconnects it or moves to another saved server. Needs two or more servers." },
             { "back", "Back" },
             { "cancel", "Cancel" },
             { "clear", "Clear" },
@@ -648,12 +648,12 @@ namespace UnbarWindows
             { "f_bypass", "Iran geo bypass (Iranian sites & IPs)" },
             { "f_bypass_list", "Custom bypass list" },
             { "f_bypass_list_sub", "One domain or IP per line; these always go direct." },
-            { "f_bypass_sub", "Off by default. When on, .ir domains, Iranian IP ranges and a large list of Iranian sites outside .ir connect directly and your real IP is visible to them." },
-            { "f_bypass_note", "Off by default. When on, .ir domains, Iranian IP ranges and a large list of Iranian sites outside .ir connect directly and your real IP is visible to them. If the direct connection fails within 5 seconds, it falls back to the tunnel." },
+            { "f_bypass_sub", "On by default on a new install. When on, .ir domains, Iranian IP ranges and a large list of Iranian sites outside .ir connect directly and your real IP is visible to them." },
+            { "f_bypass_note", "On by default on a new install. When on, .ir domains, Iranian IP ranges and a large list of Iranian sites outside .ir connect directly and your real IP is visible to them. If the direct connection fails within 5 seconds, it falls back to the tunnel." },
             { "f_custom_list", "Custom resolver list" },
             { "f_dns_size", "DNS answer size" },
-            { "f_dns_note", "Auto lets the tunnel find the largest answer size that gets through." },
-            { "auto_value", "Auto is using {v} bytes right now." },
+            { "f_dns_note", "Auto finds the best size. Use 512 on a lossy network and 1232 on a good one." },
+            { "auto_value", "Auto is using {v} bytes now." },
             { "auto_pending", "Measured after connecting." },
             { "f_history", "Connection history" },
             { "f_history_sub", "Previous sessions on this device" },
@@ -669,7 +669,7 @@ namespace UnbarWindows
             { "f_lan_no_address", "No local-network IP found; check the Wi-Fi or Ethernet connection." },
             { "f_lang", "Language" },
             { "f_logs", "Diagnostic logs" },
-            { "f_logs_sub", "On by default and size-bounded. Logs stay only on this device and are never uploaded; passwords, subscription links, and traffic destinations are not recorded in them." },
+            { "f_logs_sub", "Off by default and size-bounded. Logs stay only on this device and are never uploaded; passwords, subscription links, and traffic destinations are not recorded in them." },
             { "f_mtu", "Tunnel MTU" },
             { "f_mtu_note", "MTU is the largest packet the tunnel sends. Lower it if large answers keep failing." },
             { "f_pass", "Proxy password" },
@@ -694,8 +694,8 @@ namespace UnbarWindows
             { "f_update_sub", "Check-only, with a download link; there is no automatic update. Current version is {v}" },
             { "f_user", "Proxy username" },
             { "fastest", "Fastest" },
-            { "fastest_sub", "On every connect, your servers are tested and the fastest one is used." },
-            { "fp_fp", "Key fingerprint" },
+            { "fastest_sub", "Off by default; on every connect, your servers are tested and the fastest one is selected." },
+            { "fp_fp", "Key fingerprint (SHA-256)" },
             { "fp_name", "Name" },
             { "fp_preview", "Preview checksum" },
             { "fp_zone", "Zone" },
@@ -705,7 +705,7 @@ namespace UnbarWindows
             { "geo_latest", "Already the latest version ({v})." },
             { "geo_no_folder", "The core has no geo folder set, so there is nothing to update." },
             { "geo_note", "The lists are not bundled, so the app stays small: they download through the tunnel after the first connect, and update only with this button." },
-            { "f_geo_note", "The lists are not bundled, so the app stays small: they download through the tunnel after the first connect, and update only with this button." },
+            { "f_geo_note", "The lists are not bundled, so the app stays small: they download through the tunnel when you connect, refresh by themselves once a day, and update with this button too." },
             { "geo_update_btn", "Update geo files" },
             { "geo_updated", "Last updated" },
             { "geo_updated_new", "Geo files updated to {v} ({ranges} ranges, {domains} domains)." },
@@ -735,7 +735,7 @@ namespace UnbarWindows
             { "http_hint", "It uses the same username and password as SOCKS; for apps that take an HTTP proxy." },
             { "http_title", "HTTP proxy" },
             { "import_config", "Import config" },
-            { "import_confirm_b", "Check the details; the server is added only after you confirm, and it is never activated automatically." },
+            { "import_confirm_b", "Check the details; the server is added only after you confirm." },
             { "import_confirm_t", "Add this server?" },
             { "import_err", "Invalid input — paste an unbar:// link or a JSON config with zone and pubkey fields (Base64 public key)." },
             { "import_done_1", "Imported {n} resolver from {f}{inv}." },
@@ -1089,9 +1089,9 @@ namespace UnbarWindows
         {
             if (string.IsNullOrEmpty(key)) return string.Empty;
             string value;
-            if (IsPersian && Fa.TryGetValue(key, out value)) return value;
-            if (En.TryGetValue(key, out value)) return value;
-            if (Fa.TryGetValue(key, out value)) return value;
+            if (IsPersian && (Fa.TryGetValue(key, out value) || FaParity.TryGetValue(key, out value))) return value;
+            if (En.TryGetValue(key, out value) || EnParity.TryGetValue(key, out value)) return value;
+            if (Fa.TryGetValue(key, out value) || FaParity.TryGetValue(key, out value)) return value;
             return key;
         }
 

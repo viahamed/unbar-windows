@@ -64,19 +64,19 @@ namespace UnbarWindows.Pages
                     "Download and upload — the live speed through the tunnel right now.",
                     "Latency — the round-trip time to your server through the tunnel. Lower is better; under 200 ms feels fast.",
                     "Active resolvers — how many resolvers are currently carrying traffic. Ones that die are replaced automatically, so there is no need to scan again.",
-                    "Connection quality — five bars built from path health, latency and loss; more lit bars mean a better connection. While disconnected, connecting or authenticating, the card shows “—” like the other cards, and the bars appear only once the proxy is ready.",
-                    "Session total — how much data this session has carried, up and down together. It keeps counting across reconnects.",
+                    "Connection quality — five bars built from path health, latency and loss; more lit bars mean a better connection. A DNS tunnel's normal latency of about 300 ms costs no bars, and a server that sends no signed answer for 10 seconds drops to one bar. While disconnected, connecting or authenticating, the card shows “—” like the other cards, and the bars appear only once the proxy is ready.",
+                    "Session total — how much data this session has carried, up and down together. Like your data plan, it counts every DNS byte on the network — queries, answers, empty polls, resends and headers — not only the data inside them, so it is larger than the speeds add up to.",
                     "Connection time — how long the current session has been up. It restarts on every reconnect.",
                     "Streams — how many streams the tunnel is carrying now. More streams usually means more apps or downloads are active.",
-                    "Usage today and this month — how much data the tunnel has carried today and in this month. The today counter resets at midnight.",
+                    "Usage today and this month — every DNS byte the tunnel carried today and in this month, counted the same way as the session total and kept on this device. The today counter resets at midnight.",
                 } },
             new Topic { Id = "add", Title = "Adding a server",
                 Body = new[]
                 {
                     "Unbar ships with no pre-configured server. To connect, you need your own server — the one you installed with unbar-server on your VPS.",
                     "On the Servers page, press Add. A window opens with two modes: Import config and Subscription, and each mode has its own field and Paste button. There is no QR scanning for adding servers in the Windows edition.",
-                    "Import config accepts an unbar:// link or a JSON config. Before anything is saved, a confirmation shows the server name, zone and the SHA-256 fingerprint of its key; check them, then confirm. The server is added but never activated automatically — selecting it is always up to you.",
-                    "Subscription takes an HTTPS subscription link. You can add several subscriptions, and each one keeps its own servers. Adding the same link again refreshes the existing subscription instead of creating a duplicate.",
+                    "Import config accepts an unbar:// link or a JSON config. Before anything is saved, “Add this server?” shows the server name, its zone and the key fingerprint (the first 16 characters of the SHA-256 of the key, the same on Android); check them, then confirm. The server is added and selected, ready to connect or scan; it never connects by itself. If the link carries resolvers, they become your Custom list, and the window says so.",
+                    "Subscription takes an HTTPS subscription link. A new link is fetched first and nothing is saved: “Add this subscription?” shows the link's host and every server it carries with its zone and key fingerprint; only Add saves the subscription and its servers, and the first one is selected. You can add several subscriptions, and each one keeps its own servers. Adding the same link again refreshes the existing subscription instead of creating a duplicate.",
                     "Tip: keep the tunnel domain (zone) short — every DNS query carries the zone name, so a shorter name leaves more room for data in each query.",
                     "A server whose zone and public key already exist in your list is rejected as a duplicate, so the same server never appears twice.",
                 } },
@@ -84,7 +84,7 @@ namespace UnbarWindows.Pages
                 Body = new[]
                 {
                     "Each server card shows the name, country code tag, zone, the latest latency test and a health state, plus a Subscription badge for servers that came from a subscription. Click a card to select that server for the next connection.",
-                    "Test on a card measures that server through a trial tunnel, and Test all at the top measures every server. Fastest (off by default) tests your servers on every connect and uses the fastest one; turning it on also picks the fastest once, right away. Auto-switch (on by default) moves to the fastest other healthy server when the connected server sends no signed answer for about 45 seconds; it needs two or more servers, and a failed server rests for a while.",
+                    "Test on a card measures that server through a trial tunnel, and Test all at the top measures every server. Fastest and Auto switch are independent and both off until you turn them on. Fastest tests your servers on every connect and selects the fastest one; turning it on also picks the fastest once, right away. Auto switch watches the connected server: when it sends no signed answer for about 45 seconds, Unbar reconnects it or moves to another saved server (your own first, then healthy ones by latency), and a connect that fails moves on to the next server. It needs two or more servers, a failed server rests for a while, and your selected server never changes by itself.",
                     "Edit changes a server's name, zone and public key, with the same validation as adding. Export gives the config as an unbar:// link to copy and import elsewhere; the local proxy password never appears in it, and there is no QR export. Delete removes the server for good, after a confirmation, and cannot be undone.",
                     "Subscriptions are listed above the server cards, each with its last update time, server count, Refresh, Edit and Delete. Refreshing replaces only that subscription's own servers; servers you added by hand and other subscriptions are untouched. Editing a subscription opens the Add window directly in Subscription mode, and changing it to another subscription's link is rejected.",
                     "“Auto-update when the app opens” refreshes all subscriptions when Unbar starts. Refresh works while connected too: the list is fetched through the tunnel first and directly only if that fails; while disconnected it is fetched directly over HTTPS. Only HTTPS links are accepted.",
@@ -137,35 +137,36 @@ namespace UnbarWindows.Pages
                 Body = new[]
                 {
                     "TCP mode adds a TCP/53 path for every resolver next to UDP. It helps when UDP is throttled or blocked, but uses more resources. When it is off, TCP is used only where UDP never answers. It applies on the next connect.",
-                    "DNS answer size is the maximum size of each DNS answer; Auto is the default and probes for the best value. While Auto is selected, a line under the chips shows the measured value in bytes — after connecting, or a note that it is measured after connecting. The manual choices 512, 752 and 992 cap it lower. Change it only if you have a problem; a change applies on the next connect.",
-                    "Tunnel MTU is the size of each tunnel packet. Auto measures your network interface and shows the value it set under the chips, even while disconnected; it is best for most networks. Manual choices are 1280, 1400 and 1500.",
+                    "DNS answer size is the maximum size of each DNS answer. Auto, the default, starts at 512 and stays at the largest size that gets through; while connected a line under the chips shows the size Auto uses now. 512 suits a lossy network and 1232 a good one: manual 1232 starts at the top size and steps down only if large answers are dropped. A size saved by the Network test shows as its own chip. A change applies on the next connect.",
+                    "Tunnel MTU is the size of each tunnel packet. Auto measures your network interface and, while connected, shows the value in use under the chips; it is best for most networks. Manual choices are 1280, 1400 and 1500.",
                     "The Network test lives in this section too; it suggests the best TCP mode and answer size for your current network. Answers to DNS lookups are cached, so if the tunnel drops for a moment, recently resolved names still answer and apps keep working.",
                 } },
             new Topic { Id = "set-res", Title = "Settings: resolvers",
                 Body = new[]
                 {
-                    "Resolvers are the DNS servers the tunnel uses. Built-in uses the built-in list; Custom uses only the resolvers you entered yourself; Import uses only the list loaded from a .txt file of single IPs and ranges such as 0.0.0.0/24, cleaned and sorted automatically.",
-                    "Each list — Built-in, Custom and Import — keeps its own verified pool for each network, so switching lists never mixes their saved resolvers. The saved list shows each verified resolver with its transport tag (UDP, TCP or UDP·TCP) and response time.",
+                    "Resolvers are the DNS servers the tunnel uses. Built-in uses the built-in list; Custom uses only the resolvers you entered yourself; Import uses only the list loaded from a .txt file of single IPs and ranges such as 0.0.0.0/24, cleaned and sorted automatically. Network uses only the DNS servers of the network you are on (Wi-Fi or Ethernet), scans them and keeps the ones that answer, with a saved list per network; the other modes no longer add your network's DNS. If the network has no DNS, Network mode says so and does not connect or scan.",
+                    "Each list — Built-in, Custom, Import and Network — keeps its own verified pool (Network one per network, up to 16), so switching lists never mixes their saved resolvers. The saved list shows each verified resolver with its transport tag (UDP, TCP or UDP·TCP) and response time.",
                     "The Scan button in this section runs the same three-stage scan as the Home card, with the same UDP or UDP + TCP choice. Tap any saved resolver to copy it in full IP:53 form, or use “Copy all” for the whole list.",
                 } },
             new Topic { Id = "set-routing", Title = "Settings: routing & bandwidth",
                 Body = new[]
                 {
-                    "Iran geo bypass (Iranian sites & IPs) is off by default. It connects Iranian domains and IPs, and Iranian sites outside .ir, directly without the tunnel, so domestic sites open faster. If a direct connection fails within 5 seconds, it falls back to the tunnel. Your real IP is visible to those sites, so leave it off if that matters to you.",
+                    "Iran geo bypass (Iranian sites & IPs) is on by default on a new install, like on Android (an install that existed before this change keeps it off until you turn it on); while it is on, an orange warning reminds you that those sites see your real IP. It connects Iranian domains and IPs, and Iranian sites outside .ir, directly without the tunnel, so domestic sites open faster. If a direct connection fails within 5 seconds, it falls back to the tunnel. Your real IP is visible to those sites, so turn it off if that matters to you.",
                     "The geo lists are not bundled: they download through the tunnel after the first connect, and this section shows their version and last update, with a button to update them. The geo details page shows the list version, counts and update state.",
                     "The custom bypass list holds domains or IPs you want to keep out of the tunnel, one per line. These always go direct, and your real IP is visible to them.",
-                    "The bandwidth limit caps the tunnel's upload and download speed in KB/s. Zero means no limit.",
+                    "The bandwidth limit caps the tunnel's upload and download speed in KB/s. Zero means no limit. The geo bypass, the bypass list and the limits apply at once, even while connected.",
                 } },
             new Topic { Id = "set-system", Title = "Settings: appearance, logs & history",
                 Body = new[]
                 {
-                    "Language follows Windows by default — Persian if Windows is Persian, otherwise English — and can be changed here any time; the whole interface, including this guide, follows. The theme has three options: System, Light and Dark, and applies immediately.",
+                    "Language follows Windows by default — Persian if Windows is Persian, otherwise English — and can be changed here any time; the whole interface, including this guide, follows. The theme has three options: System, Light and Dark, and applies immediately. Colors: Unbar keeps the blue and orange; Custom lets you pick your own main and accent colour, used in both themes, with text on buttons turning white or dark by itself and a warning when a colour is hard to read. Reset to default brings the brand colours back.",
                     "“Show speed in the taskbar” does not change the tray icon, which stays the same Ub. While it is on and you are connected, hovering the tray icon shows a tooltip with the state and the live download and upload speeds, updated every second.",
-                    "Diagnostic logs are on by default and size-bounded, so the log file never grows without limit. Every line has a time and a level — INFO, WARN or ERROR — and covers app and core start and stop, connection state changes, scans, subscription refreshes, server tests, system proxy changes and errors. Passwords, tokens, subscription links, server configs and traffic destinations are never recorded.",
+                    "Diagnostic logs are off by default and size-bounded, so the log file never grows without limit. Every line has a time and a level — INFO, WARN or ERROR — and covers app and core start and stop, connection state changes, scans, subscription refreshes, server tests, system proxy changes and errors. Passwords, tokens, subscription links, server configs and traffic destinations are never recorded.",
                     "The Logs page shows the live log and survives restarts. Copy puts it on the clipboard, Export saves it to a text file, and Clear asks for confirmation first, with No as the safe default. Send the exported file to support when asked; it contains no secrets.",
                     "Path troubleshooting shows the resolver paths the tunnel uses, with their state, transport and response time, and “Copy for support” puts the whole report on the clipboard.",
                     "Connection history lists previous sessions on this device with server name, time, duration and data used, keeping the latest sessions. Deleting the history asks for confirmation first, with No as the safe default.",
                     "Check for a new version only checks and shows a download link when one exists; the app never updates itself automatically.",
+                    "Backup saves your servers, subscription links, the Custom and Imported resolver lists, the bypass list and your settings to one file you choose, in the same format as Unbar for Android, so it moves between the two. Keep the file private: it holds your server keys and subscription links. Restore first shows what the file holds; your settings are replaced by the backup's, servers and subscriptions are added, and ones you already have are skipped. Not in the file: the proxy password, the resolvers a scan found (scan again after a restore) and settings saved for one network.",
                 } },
             new Topic { Id = "nettest", Title = "Network test",
                 Body = new[]
@@ -178,8 +179,8 @@ namespace UnbarWindows.Pages
             new Topic { Id = "geo", Title = "Iran geo bypass & the geo files",
                 Body = new[]
                 {
-                    "The Iran geo bypass connects Iranian sites and IPs directly, including a large list of Iranian sites outside .ir. It is off by default, and your real IP is visible to the sites that go direct.",
-                    "The lists are not bundled, so the app stays small: they download once through the tunnel after the first connect, and after that only when you press “Update geo files”. Settings → Routing and the geo details page show the lists' version, counts and last update, and a download error is shown as a short, clear message.",
+                    "The Iran geo bypass connects Iranian sites and IPs directly, including a large list of Iranian sites outside .ir. It is on by default on a new install, and your real IP is visible to the sites that go direct.",
+                    "The lists are not bundled, so the app stays small: they download through the tunnel after you connect with the bypass on, refresh by themselves when they are a day old (with a pause after a failed try), and you can update them any time with “Update geo files”. Settings → Routing and the geo details page show the lists' version, counts and last update, and a download error is shown as a short, clear message.",
                     "While you are connected, the update check and the geo downloads go through the tunnel and are not retried outside it if they fail.",
                 } },
             new Topic { Id = "tray", Title = "Tray icon, closing & exiting",
@@ -215,7 +216,7 @@ namespace UnbarWindows.Pages
                     "The Windows edition is proxy-only: there is no VPN mode and no kill switch. Only apps where the proxy is set, or that follow the system proxy, go through the tunnel; other traffic connects directly. The status tag says “Proxy ready” for exactly this reason and never claims you are protected.",
                     "The proxy username and password are generated randomly on this machine, stored with DPAPI, and never appear in config exports or logs. They reach Telegram only through the local link after your confirmation, and the phone QR shows them only inside that confirmation window while LAN is on.",
                     "LAN is off by default. With LAN on and authentication off, anyone on your local network can use the proxy without a password; the app warns about this state in Settings and on Home.",
-                    "Iran geo bypass and the custom bypass list send those sites direct, and your real IP is visible to them. Both are off or empty by default.",
+                    "Iran geo bypass and the custom bypass list send those sites direct, and your real IP is visible to them. The geo bypass is on by default on a new install and the bypass list starts empty.",
                     "Logs stay on this device, are size-bounded, and are never uploaded. Subscription links, server configs, passwords and traffic destinations are not recorded in them.",
                 } },
             new Topic { Id = "keys", Title = "Keyboard shortcuts", Body = null, Keys = new[]
@@ -256,19 +257,19 @@ namespace UnbarWindows.Pages
                     "دانلود و آپلود — سرعت زندهٔ تونل در همین لحظه است.",
                     "تأخیر — زمان رفت‌وبرگشت تا سرور از داخل تونل است. کمتر بهتر است؛ زیر ۲۰۰ میلی‌ثانیه سریع حس می‌شود.",
                     "ریزالورهای فعال — چند ریزالور در حال حاضر ترافیک را حمل می‌کنند. خراب‌ها خودکار جایگزین می‌شوند و نیازی به اسکن دوباره نیست.",
-                    "کیفیت اتصال — پنج نوار بر اساس سلامت مسیرها، تأخیر و لاس است؛ نوار روشن بیشتر یعنی اتصال بهتر. وقتی قطع هستید یا در حال اتصال و احراز هویت، کارت مثل بقیهٔ کارت‌ها «—» نشان می‌دهد و نوارها فقط وقتی پراکسی آماده شد دیده می‌شوند.",
-                    "مجموع نشست — این نشست چقدر داده جابه‌جا کرده است، ارسال و دریافت با هم. با قطع و وصل دوباره صفر نمی‌شود.",
+                    "کیفیت اتصال — پنج نوار بر اساس سلامت مسیرها، تأخیر و لاس است؛ نوار روشن بیشتر یعنی اتصال بهتر. تأخیر عادی تونل DNS (حدود ۳۰۰ میلی‌ثانیه) نواری کم نمی‌کند و سروری که ۱۰ ثانیه جواب امضاشده نفرستد به یک نوار می‌رسد. وقتی قطع هستید یا در حال اتصال و احراز هویت، کارت مثل بقیهٔ کارت‌ها «—» نشان می‌دهد و نوارها فقط وقتی پراکسی آماده شد دیده می‌شوند.",
+                    "مجموع نشست — این نشست چقدر داده جابه‌جا کرده است، ارسال و دریافت با هم. مثل بستهٔ اینترنت شما، هر بایت DNS روی شبکه را می‌شمارد — کوئری‌ها، جواب‌ها، نظرسنجی‌های خالی، ارسال‌های دوباره و سرآیندها — نه فقط دادهٔ داخل آن‌ها را؛ برای همین از جمع سرعت‌ها بیشتر است.",
                     "زمان اتصال — نشست فعلی چقدر وصل بوده است. با هر بار وصل شدن دوباره از اول شروع می‌شود.",
                     "استریم‌ها — تونل در حال حاضر چند استریم را حمل می‌کند. استریم بیشتر معمولاً یعنی برنامه یا دانلود فعال بیشتر.",
-                    "مصرف امروز و این ماه — تونل امروز و در این ماه چقدر داده جابه‌جا کرده است. شمارندهٔ امروز نیمه‌شب صفر می‌شود.",
+                    "مصرف امروز و این ماه — همهٔ بایت‌های DNS که تونل امروز و در این ماه جابه‌جا کرده، به همان شیوهٔ مجموع نشست، روی همین دستگاه نگه داشته می‌شود. شمارندهٔ امروز نیمه‌شب صفر می‌شود.",
                 } },
             new Topic { Id = "add", Title = "افزودن سرور",
                 Body = new[]
                 {
                     "آنبار هیچ سرور آماده‌ای ندارد. برای اتصال باید سرور خودتان را داشته باشید؛ همان سروری که با unbar-server روی سرور مجازی‌تان نصب کرده‌اید.",
                     "در صفحهٔ «سرورها» دکمهٔ «افزودن» را بزنید. پنجره‌ای با دو حالت باز می‌شود: «ورودی تنظیمات» و «اشتراک» و هر حالت فیلد و دکمهٔ «چسباندن» خودش را دارد. در نسخهٔ ویندوز برای افزودن سرور اسکن QR وجود ندارد.",
-                    "«ورودی تنظیمات» لینک unbar://‎ یا کانفیگ JSON می‌گیرد. پیش از ذخیرهٔ هر چیز، پنجرهٔ تأیید نام سرور، زون و اثر انگشت SHA-256 کلیدش را نشان می‌دهد؛ آن‌ها را بررسی کنید و بعد تأیید کنید. سرور اضافه می‌شود ولی هرگز خودکار فعال نمی‌شود؛ انتخابش همیشه با شماست.",
-                    "«اشتراک» لینک اشتراک HTTPS می‌گیرد. می‌توانید چند اشتراک اضافه کنید و هر کدام سرورهای خودش را نگه می‌دارد. افزودن دوبارهٔ همان لینک، اشتراک موجود را تازه می‌کند و نسخهٔ تکراری نمی‌سازد.",
+                    "«ورودی تنظیمات» لینک unbar://‎ یا کانفیگ JSON می‌گیرد. پیش از ذخیرهٔ هر چیز، «این سرور اضافه شود؟» نام سرور، زون و اثر انگشت کلیدش (۱۶ نویسهٔ اول SHA-256 کلید، همان که در اندروید می‌بینید) را نشان می‌دهد؛ آن‌ها را بررسی کنید و بعد تأیید کنید. سرور اضافه و انتخاب می‌شود تا برای اتصال یا اسکن آماده باشد؛ خودش وصل نمی‌شود. اگر لینک ریزالور داشته باشد، فهرست سفارشی شما همان می‌شود و پنجره این را می‌گوید.",
+                    "«اشتراک» لینک اشتراک HTTPS می‌گیرد. لینک تازه اول گرفته می‌شود و چیزی ذخیره نمی‌شود: «این اشتراک اضافه شود؟» میزبان لینک و همهٔ سرورهایش را با زون و اثر انگشت کلید نشان می‌دهد و فقط «افزودن اشتراک» آن را با سرورهایش ذخیره می‌کند و اولین سرور انتخاب می‌شود. می‌توانید چند اشتراک اضافه کنید و هر کدام سرورهای خودش را نگه می‌دارد. افزودن دوبارهٔ همان لینک، اشتراک موجود را تازه می‌کند و نسخهٔ تکراری نمی‌سازد.",
                     "نکته: دامنهٔ تونل (زون) را کوتاه بگیرید؛ هر کوئری DNS نام زون را با خودش می‌برد، پس نام کوتاه‌تر یعنی جای بیشتر برای داده در هر کوئری.",
                     "سروری که زون و کلید عمومی‌اش از قبل در فهرست شما باشد به‌عنوان تکراری رد می‌شود تا یک سرور دوبار نیاید.",
                 } },
@@ -276,7 +277,7 @@ namespace UnbarWindows.Pages
                 Body = new[]
                 {
                     "روی کارت هر سرور نام، برچسب کد کشور، زون، تأخیر آخرین تست و وضعیت سلامتش دیده می‌شود و اگر از اشتراک آمده باشد برچسب «اشتراک» دارد. روی کارت بزنید تا همان سرور برای اتصال بعدی انتخاب شود.",
-                    "«تست» روی هر کارت همان سرور را از راه یک تونل آزمایشی می‌سنجد و «تست همه» بالای صفحه همهٔ سرورها را می‌سنجد. «سریع‌ترین» (پیش‌فرض خاموش) در هر اتصال سرورها را می‌سنجد و سریع‌ترین را به کار می‌برد؛ روشن‌کردنش همان لحظه هم یک بار سریع‌ترین را انتخاب می‌کند. «تعویض خودکار» (پیش‌فرض روشن) اگر سرور متصل حدود ۴۵ ثانیه هیچ جواب امضاشده‌ای نفرستد، به سریع‌ترین سرور سالم دیگر می‌رود؛ به دو سرور یا بیشتر نیاز دارد و سرور ازکارافتاده مدتی کنار گذاشته می‌شود.",
+                    "«تست» روی هر کارت همان سرور را از راه یک تونل آزمایشی می‌سنجد و «تست همه» بالای صفحه همهٔ سرورها را می‌سنجد. «سریع‌ترین» و «تعویض خودکار» مستقل از هم هستند و هر دو تا وقتی خودتان روشنشان نکنید خاموش‌اند. «سریع‌ترین» در هر اتصال سرورها را می‌سنجد و سریع‌ترین را انتخاب می‌کند؛ روشن‌کردنش همان لحظه هم یک بار سریع‌ترین را انتخاب می‌کند. «تعویض خودکار» سرور متصل را زیر نظر دارد: اگر حدود ۴۵ ثانیه جواب امضاشده نفرستد، آنبار دوباره به آن وصل می‌شود یا به سرور ذخیره‌شدهٔ دیگری می‌رود (اول سرور خودتان، بعد سرورهای سالم به ترتیب تأخیر) و اتصالی که ناموفق باشد به سرور بعدی می‌رود. به دو سرور یا بیشتر نیاز دارد، سرور ازکارافتاده مدتی کنار گذاشته می‌شود و سرور انتخابی شما خودبه‌خود عوض نمی‌شود.",
                     "«ویرایش» نام، زون و کلید عمومی سرور را با همان بررسی‌های افزودن تغییر می‌دهد. «خروجی» کانفیگ را به‌صورت لینک unbar://‎ می‌دهد تا کپی کنید و جای دیگری وارد کنید؛ رمز پراکسی محلی هرگز در خروجی نمی‌آید و خروجی QR هم وجود ندارد. «حذف» بعد از تأیید، سرور را برای همیشه پاک می‌کند و قابل برگشت نیست.",
                     "اشتراک‌ها بالای کارت‌های سرور فهرست می‌شوند و هر کدام زمان آخرین به‌روزرسانی، تعداد سرورها، «تازه‌سازی»، «ویرایش» و «حذف» خودش را دارد. تازه‌سازی فقط سرورهای همان اشتراک را جایگزین می‌کند؛ سرورهای دستی و اشتراک‌های دیگر دست نمی‌خورند. ویرایش اشتراک، پنجرهٔ افزودن را مستقیم در حالت «اشتراک» باز می‌کند و تغییر لینک به لینک اشتراک دیگر رد می‌شود.",
                     "«به‌روزرسانی خودکار هنگام باز شدن برنامه» هنگام شروع آنبار همهٔ اشتراک‌ها را تازه می‌کند. تازه‌سازی هنگام اتصال هم کار می‌کند: فهرست اول از راه تونل گرفته می‌شود و فقط اگر نشد مستقیم؛ وقتی قطع هستید، مستقیم از راه HTTPS گرفته می‌شود. فقط لینک‌های HTTPS پذیرفته می‌شوند.",
@@ -329,35 +330,36 @@ namespace UnbarWindows.Pages
                 Body = new[]
                 {
                     "«حالت TCP» برای هر ریزالور، کنار UDP یک مسیر TCP/53 هم اضافه می‌کند. وقتی UDP محدود یا مسدود است کمک می‌کند، ولی منابع بیشتری مصرف می‌کند. در حالت خاموش، TCP فقط جایی به کار می‌رود که UDP هیچ‌وقت جواب ندهد. از اتصال بعدی اعمال می‌شود.",
-                    "«اندازهٔ پاسخ DNS» حداکثر حجم هر پاسخ DNS است؛ پیش‌فرض «خودکار» است و بهترین مقدار را امتحان می‌کند. وقتی «خودکار» انتخاب شده، زیر چیپ‌ها مقدار اندازه‌گیری‌شده به بایت نوشته می‌شود — بعد از اتصال، یا یادداشتی که می‌گوید بعد از اتصال اندازه‌گیری می‌شود. گزینه‌های دستی ۵۱۲، ۷۵۲ و ۹۹۲ سقف را پایین‌تر می‌گذارند. فقط در صورت مشکل آن را تغییر دهید؛ تغییر از اتصال بعدی اعمال می‌شود.",
-                    "«MTU تونل» اندازهٔ هر بستهٔ تونل است. «خودکار» کارت شبکه را اندازه می‌گیرد و مقداری را که تنظیم کرده زیر چیپ‌ها نشان می‌دهد، حتی وقتی قطع هستید؛ برای بیشتر شبکه‌ها بهترین است. گزینه‌های دستی ۱۲۸۰، ۱۴۰۰ و ۱۵۰۰ هستند.",
+                    "«اندازهٔ پاسخ DNS» حداکثر حجم هر پاسخ DNS است. «خودکار» (پیش‌فرض) از ۵۱۲ شروع می‌کند و روی بزرگ‌ترین اندازه‌ای که عبور می‌کند می‌ماند؛ وقتی وصل هستید، زیر چیپ‌ها اندازه‌ای که خودکار الآن به کار می‌برد نوشته می‌شود. ۵۱۲ برای شبکهٔ پرخطا و ۱۲۳۲ برای شبکهٔ خوب است: ۱۲۳۲ دستی از بزرگ‌ترین اندازه شروع می‌کند و فقط اگر جواب‌های بزرگ گم شوند پایین می‌آید. اندازه‌ای که تست شبکه ذخیره کرده چیپ جداگانهٔ خودش را دارد. تغییر از اتصال بعدی اعمال می‌شود.",
+                    "«MTU تونل» اندازهٔ هر بستهٔ تونل است. «خودکار» کارت شبکه را اندازه می‌گیرد و وقتی وصل هستید مقدار در حال استفاده را زیر چیپ‌ها نشان می‌دهد؛ برای بیشتر شبکه‌ها بهترین است. گزینه‌های دستی ۱۲۸۰، ۱۴۰۰ و ۱۵۰۰ هستند.",
                     "«تست شبکه» هم در همین بخش است و برای شبکهٔ فعلی‌تان بهترین حالت TCP و اندازهٔ جواب را پیشنهاد می‌دهد. پاسخ‌های جستجوی DNS در حافظه نگه داشته می‌شوند؛ اگر تونل لحظه‌ای قطع شود، نام‌هایی که تازه پیدا شده‌اند همچنان جواب می‌گیرند تا برنامه‌ها از کار نیفتند.",
                 } },
             new Topic { Id = "set-res", Title = "تنظیمات: ریزالورها",
                 Body = new[]
                 {
-                    "ریزالورها سرورهای DNS هستند که تونل از آن‌ها استفاده می‌کند. حالت «داخلی» از فهرست داخلی استفاده می‌کند؛ در حالت «سفارشی» فقط ریزالورهایی که خودتان وارد کرده‌اید به کار می‌روند؛ حالت «وارد کردن» فقط از فهرستی استفاده می‌کند که از یک فایل ‎.txt‎ بارگذاری شده است، با آی‌پی تکی و رنج‌هایی مثل ‎0.0.0.0/24‎ که خودکار تمیز و مرتب می‌شوند.",
-                    "هر فهرست — داخلی، سفارشی و واردشده — مجموعهٔ تأییدشدهٔ خودش را برای هر شبکه نگه می‌دارد، پس عوض‌کردن فهرست، ریزالورهای ذخیره‌شدهٔ آن‌ها را با هم قاطی نمی‌کند. فهرست ذخیره‌شده هر ریزالور تأییدشده را با برچسب انتقالش (UDP، TCP یا UDP·TCP) و زمان پاسخ نشان می‌دهد.",
+                    "ریزالورها سرورهای DNS هستند که تونل از آن‌ها استفاده می‌کند. حالت «داخلی» از فهرست داخلی استفاده می‌کند؛ در حالت «سفارشی» فقط ریزالورهایی که خودتان وارد کرده‌اید به کار می‌روند؛ حالت «وارد کردن» فقط از فهرستی استفاده می‌کند که از یک فایل ‎.txt‎ بارگذاری شده است، با آی‌پی تکی و رنج‌هایی مثل ‎0.0.0.0/24‎ که خودکار تمیز و مرتب می‌شوند. حالت «شبکه» فقط از DNSهای همان شبکه‌ای که به آن وصل هستید (وای‌فای یا اترنت) استفاده می‌کند، آن‌ها را اسکن می‌کند و فقط آن‌هایی را که جواب می‌دهند نگه می‌دارد، با فهرست ذخیره‌شدهٔ جدا برای هر شبکه؛ حالت‌های دیگر دیگر DNS شبکه را اضافه نمی‌کنند. اگر شبکه DNS نداشته باشد، حالت «شبکه» همین را می‌گوید و وصل یا اسکن نمی‌کند.",
+                    "هر فهرست — داخلی، سفارشی، واردشده و شبکه — مجموعهٔ تأییدشدهٔ خودش را نگه می‌دارد (شبکه برای هر شبکه جدا، تا ۱۶ شبکه)، پس عوض‌کردن فهرست، ریزالورهای ذخیره‌شدهٔ آن‌ها را با هم قاطی نمی‌کند. فهرست ذخیره‌شده هر ریزالور تأییدشده را با برچسب انتقالش (UDP، TCP یا UDP·TCP) و زمان پاسخ نشان می‌دهد.",
                     "دکمهٔ اسکن این بخش همان اسکن سه‌مرحله‌ای کارت خانه را با همان انتخاب UDP یا UDP + TCP اجرا می‌کند. روی هر ریزالور ذخیره‌شده بزنید تا به‌صورت کامل (IP:53) کپی شود و «کپی همه» کل فهرست را کپی می‌کند.",
                 } },
             new Topic { Id = "set-routing", Title = "تنظیمات: مسیریابی و پهنای باند",
                 Body = new[]
                 {
-                    "«عبور مستقیم ایران (سایت‌ها و IPهای ایران)» پیش‌فرض خاموش است. دامنه‌ها و IPهای ایرانی و سایت‌های ایرانی بیرون از ‎.ir‎ را مستقیم وصل می‌کند و از تونل رد نمی‌کند تا سایت‌های داخلی سریع‌تر باز شوند. اگر اتصال مستقیم در ۵ ثانیه جواب ندهد، به تونل برمی‌گردد. IP واقعی شما برای آن سایت‌ها دیده می‌شود، پس اگر این برایتان مهم است خاموش نگهش دارید.",
+                    "«عبور مستقیم ایران (سایت‌ها و IPهای ایران)» در نصب تازه، مثل اندروید، پیش‌فرض روشن است (نصبی که پیش از این تغییر وجود داشت تا وقتی خودتان روشنش نکنید خاموش می‌ماند) و وقتی روشن باشد، یک هشدار نارنجی یادآوری می‌کند که آن سایت‌ها IP واقعی شما را می‌بینند. دامنه‌ها و IPهای ایرانی و سایت‌های ایرانی بیرون از ‎.ir‎ را مستقیم وصل می‌کند و از تونل رد نمی‌کند تا سایت‌های داخلی سریع‌تر باز شوند. اگر اتصال مستقیم در ۵ ثانیه جواب ندهد، به تونل برمی‌گردد. IP واقعی شما برای آن سایت‌ها دیده می‌شود، پس اگر این برایتان مهم است خاموشش کنید.",
                     "فهرست‌های جغرافیایی همراه برنامه نیستند: بعد از اولین اتصال از راه تونل دانلود می‌شوند و این بخش نسخه و آخرین به‌روزرسانی‌شان را با دکمهٔ به‌روزرسانی نشان می‌دهد. صفحهٔ جزئیات عبور جغرافیایی نسخهٔ فهرست‌ها، شمارش‌ها و وضعیت به‌روزرسانی را نشان می‌دهد.",
                     "«فهرست عبور سفارشی» دامنه‌ها یا IPهایی را نگه می‌دارد که می‌خواهید از تونل رد نشوند؛ هر کدام در یک خط. این‌ها همیشه مستقیم وصل می‌شوند و IP واقعی شما برایشان دیده می‌شود.",
-                    "«محدودیت پهنای باند» حداکثر سرعت آپلود و دانلود تونل را بر حسب KB/s محدود می‌کند. صفر یعنی بدون محدودیت.",
+                    "«محدودیت پهنای باند» حداکثر سرعت آپلود و دانلود تونل را بر حسب KB/s محدود می‌کند. صفر یعنی بدون محدودیت. عبور مستقیم، فهرست عبور و محدودیت‌ها همان لحظه اعمال می‌شوند، حتی وقتی وصل هستید.",
                 } },
             new Topic { Id = "set-system", Title = "تنظیمات: ظاهر، لاگ‌ها و سابقه",
                 Body = new[]
                 {
-                    "زبان پیش‌فرض از ویندوز پیروی می‌کند — اگر ویندوز فارسی باشد فارسی، وگرنه انگلیسی — و هر وقت خواستید از همین‌جا عوض می‌شود؛ کل رابط، از جمله همین راهنما، با آن عوض می‌شود. پوسته سه حالت دارد: سیستم، روشن و تیره و بلافاصله اعمال می‌شود.",
+                    "زبان پیش‌فرض از ویندوز پیروی می‌کند — اگر ویندوز فارسی باشد فارسی، وگرنه انگلیسی — و هر وقت خواستید از همین‌جا عوض می‌شود؛ کل رابط، از جمله همین راهنما، با آن عوض می‌شود. پوسته سه حالت دارد: سیستم، روشن و تیره و بلافاصله اعمال می‌شود. «رنگ‌ها»: «آنبار» همان آبی و نارنجی را نگه می‌دارد و «سفارشی» اجازه می‌دهد رنگ اصلی و رنگ تأکید خودتان را انتخاب کنید که در هر دو پوسته به کار می‌رود؛ متن روی دکمه‌ها خودش سفید یا تیره می‌شود و اگر رنگی کم‌رنگ دیده شود هشدار می‌آید. «بازگشت به پیش‌فرض» رنگ‌های آنبار را برمی‌گرداند.",
                     "«نمایش سرعت در نوار وظیفه» آیکن سینی را عوض نمی‌کند و همان Ub می‌ماند. وقتی روشن است و وصل هستید، با نگه‌داشتن نشانگر روی آیکن سینی، تول‌تیپ وضعیت و سرعت زندهٔ دانلود و آپلود را نشان می‌دهد و هر ثانیه به‌روز می‌شود.",
-                    "لاگ‌های عیب‌یابی پیش‌فرض روشن‌اند و اندازه‌شان محدود می‌ماند تا فایل لاگ بی‌نهایت بزرگ نشود. هر خط زمان و سطح دارد — INFO و WARN و ERROR — و شروع و توقف برنامه و هسته، تغییر وضعیت‌های اتصال، اسکن‌ها، تازه‌سازی اشتراک، تست سرورها، تغییر پراکسی سیستمی و خطاها را پوشش می‌دهد. رمز، توکن، لینک اشتراک، کانفیگ سرور و مقصدهای ترافیک هرگز ثبت نمی‌شوند.",
+                    "لاگ‌های عیب‌یابی پیش‌فرض خاموش‌اند و اندازه‌شان محدود می‌ماند تا فایل لاگ بی‌نهایت بزرگ نشود. هر خط زمان و سطح دارد — INFO و WARN و ERROR — و شروع و توقف برنامه و هسته، تغییر وضعیت‌های اتصال، اسکن‌ها، تازه‌سازی اشتراک، تست سرورها، تغییر پراکسی سیستمی و خطاها را پوشش می‌دهد. رمز، توکن، لینک اشتراک، کانفیگ سرور و مقصدهای ترافیک هرگز ثبت نمی‌شوند.",
                     "صفحهٔ لاگ، لاگ زنده را نشان می‌دهد و بعد از راه‌اندازی دوباره هم می‌ماند. «کپی» آن را در کلیپ‌بورد می‌گذارد، «خروجی گرفتن» در فایل متنی ذخیره‌اش می‌کند و «پاک کردن» اول تأیید می‌گیرد و پیش‌فرض امن «خیر» است. وقتی پشتیبانی خواست، فایل خروجی را بفرستید؛ هیچ رازی در آن نیست.",
                     "«عیب‌یابی مسیرها» مسیرهای ریزالوری را که تونل استفاده می‌کند با وضعیت، نوع انتقال و زمان پاسخ نشان می‌دهد و «کپی برای پشتیبانی» کل گزارش را در کلیپ‌بورد می‌گذارد.",
                     "«سابقهٔ اتصال» نشست‌های قبلی روی همین دستگاه را با نام سرور، زمان، مدت و حجم مصرفی فهرست می‌کند و تازه‌ترین نشست‌ها را نگه می‌دارد. حذف سابقه اول تأیید می‌گیرد و پیش‌فرض امن «خیر» است.",
                     "«بررسی نسخهٔ جدید» فقط بررسی می‌کند و اگر نسخه‌ای باشد لینک دانلود می‌دهد؛ برنامه خودش را خودکار به‌روز نمی‌کند.",
+                    "«پشتیبان‌گیری» سرورها، لینک‌های اشتراک، فهرست‌های ریزالور سفارشی و واردشده، فهرست عبور و تنظیمات را در یک فایل دلخواه ذخیره می‌کند، با همان قالب آنبار اندروید، پس بین این دو جابه‌جا می‌شود. فایل را خصوصی نگه دارید، چون کلید سرورها و لینک‌های اشتراک در آن است. «بازگردانی» اول نشان می‌دهد چه چیزهایی در فایل است؛ تنظیمات فعلی با تنظیمات پشتیبان جایگزین می‌شوند، سرورها و اشتراک‌ها اضافه می‌شوند و آن‌هایی که از قبل دارید نادیده گرفته می‌شوند. در فایل نیست: رمز پراکسی، ریزالورهایی که اسکن پیدا کرده (بعد از بازگردانی دوباره اسکن کنید) و تنظیماتی که برای یک شبکهٔ خاص ذخیره شده‌اند.",
                 } },
             new Topic { Id = "nettest", Title = "تست شبکه",
                 Body = new[]
@@ -370,8 +372,8 @@ namespace UnbarWindows.Pages
             new Topic { Id = "geo", Title = "عبور مستقیم ایران و فایل‌های جغرافیایی",
                 Body = new[]
                 {
-                    "عبور مستقیم ایران سایت‌ها و IPهای ایرانی را مستقیم وصل می‌کند، از جمله فهرست بزرگی از سایت‌های ایرانی بیرون از ‎.ir‎. پیش‌فرض خاموش است و IP واقعی شما برای سایت‌هایی که مستقیم می‌روند دیده می‌شود.",
-                    "این فهرست‌ها داخل برنامه نیستند تا برنامه کوچک بماند: پس از اولین اتصال، یک بار از داخل تونل دانلود می‌شوند و بعد فقط وقتی دکمهٔ «به‌روزرسانی فایل‌های جغرافیایی» را بزنید. تنظیمات ← مسیریابی و صفحهٔ جزئیات عبور جغرافیایی نسخهٔ فهرست‌ها، شمارش‌ها و تاریخ آخرین به‌روزرسانی را نشان می‌دهند و خطای دانلود با پیامی کوتاه و روشن نمایش داده می‌شود.",
+                    "عبور مستقیم ایران سایت‌ها و IPهای ایرانی را مستقیم وصل می‌کند، از جمله فهرست بزرگی از سایت‌های ایرانی بیرون از ‎.ir‎. در نصب تازه پیش‌فرض روشن است و IP واقعی شما برای سایت‌هایی که مستقیم می‌روند دیده می‌شود.",
+                    "این فهرست‌ها داخل برنامه نیستند تا برنامه کوچک بماند: وقتی با عبور مستقیم روشن وصل شوید از داخل تونل دانلود می‌شوند، وقتی یک روز از عمرشان بگذرد خودشان تازه می‌شوند (بعد از تلاش ناموفق با کمی مکث) و هر وقت خواستید با «به‌روزرسانی فایل‌های جغرافیایی» به‌روزشان کنید. تنظیمات ← مسیریابی و صفحهٔ جزئیات عبور جغرافیایی نسخهٔ فهرست‌ها، شمارش‌ها و تاریخ آخرین به‌روزرسانی را نشان می‌دهند و خطای دانلود با پیامی کوتاه و روشن نمایش داده می‌شود.",
                     "وقتی وصل هستید، بررسی به‌روزرسانی و دانلود فهرست‌ها از داخل تونل انجام می‌شوند و اگر ناموفق شوند، بیرون از تونل دوباره امتحان نمی‌شوند.",
                 } },
             new Topic { Id = "tray", Title = "آیکن سینی، بستن و خروج",
@@ -407,7 +409,7 @@ namespace UnbarWindows.Pages
                     "نسخهٔ ویندوز فقط پراکسی است: حالت VPN و kill switch ندارد. فقط برنامه‌هایی که پراکسی در آن‌ها تنظیم شده یا از پراکسی سیستمی پیروی می‌کنند از تونل می‌گذرند؛ بقیهٔ ترافیک مستقیم وصل می‌شود. برچسب وضعیت دقیقاً به همین دلیل «پراکسی آماده» می‌گوید و هیچ‌وقت ادعا نمی‌کند محافظت شده‌اید.",
                     "نام کاربری و رمز پراکسی روی همین دستگاه به‌صورت تصادفی ساخته می‌شوند، با DPAPI نگه داشته می‌شوند و هرگز در خروجی تنظیمات یا لاگ نمی‌آیند. فقط از راه لینک محلی و بعد از تأیید شما به تلگرام می‌رسند و QR گوشی هم آن‌ها را فقط داخل همان پنجرهٔ تأیید و وقتی LAN روشن است نشان می‌دهد.",
                     "LAN پیش‌فرض خاموش است. با LAN روشن و احراز هویت خاموش، هر کسی در شبکهٔ محلی شما بدون رمز می‌تواند از پراکسی استفاده کند؛ برنامه در تنظیمات و خانه دربارهٔ این حالت هشدار می‌دهد.",
-                    "عبور مستقیم ایران و فهرست عبور سفارشی آن سایت‌ها را مستقیم می‌فرستند و IP واقعی شما برایشان دیده می‌شود. هر دو پیش‌فرض خاموش یا خالی‌اند.",
+                    "عبور مستقیم ایران و فهرست عبور سفارشی آن سایت‌ها را مستقیم می‌فرستند و IP واقعی شما برایشان دیده می‌شود. عبور مستقیم ایران در نصب تازه پیش‌فرض روشن است و فهرست عبور سفارشی خالی شروع می‌شود.",
                     "لاگ‌ها روی همین دستگاه می‌مانند، اندازه‌شان محدود است و هیچ‌وقت آپلود نمی‌شوند. لینک اشتراک، کانفیگ سرور، رمز و مقصدهای ترافیک در آن‌ها ثبت نمی‌شود.",
                 } },
             new Topic { Id = "keys", Title = "میانبرهای صفحه‌کلید", Body = null, Keys = new[]
