@@ -12,6 +12,9 @@ namespace UnbarWindows
     {
         private static readonly Dictionary<string, string> FaParity = new Dictionary<string, string>
         {
+            { "res_clear", "پاک کردن" },
+            { "import_view_list", "نمایش لیست" },
+            { "import_hide_list", "بستن لیست" },
             { "scan_running_over", "در حال اسکن روی {v}…" },
             { "saved_box_title", "ریزالورهای سالم ذخیره‌شده" },
             { "copy_all_n", "کپی همهٔ {n}" },
@@ -83,6 +86,9 @@ namespace UnbarWindows
 
         private static readonly Dictionary<string, string> EnParity = new Dictionary<string, string>
         {
+            { "res_clear", "Clear" },
+            { "import_view_list", "View list" },
+            { "import_hide_list", "Hide list" },
             { "scan_running_over", "Scanning over {v}…" },
             { "saved_box_title", "Saved working resolvers" },
             { "copy_all_n", "Copy all {n}" },

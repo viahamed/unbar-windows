@@ -250,6 +250,9 @@ namespace UnbarWindows.Pages
             CustomListLabel.Text = Strings.Get("f_custom_list");
             CustomHintText.Text = Strings.Get("res_custom_hint");
             ImportButton.Content = Strings.Get("f_import_btn");
+            CustomClearButton.Content = Strings.Get("res_clear");
+            ImportClearButton.Content = Strings.Get("res_clear");
+            ImportViewButton.Content = Strings.Get(ImportListBox.Visibility == Visibility.Visible ? "import_hide_list" : "import_view_list");
             ScanOverLabel.Text = Strings.Get("f_scan_over");
             ScanOverNoteText.Text = Strings.Get("scan_over_note");
             ResRememberText.Text = Strings.Get("res_remember");
@@ -711,6 +714,8 @@ namespace UnbarWindows.Pages
             if (mode == "import")
             {
                 List<string> imported = ResolverLists.Parse(_state.Settings.ImportedResolvers);
+                ImportActionsPanel.Visibility = imported.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+                if (imported.Count == 0) ImportListBox.Visibility = Visibility.Collapsed;
                 if (imported.Count > 0 && string.IsNullOrEmpty(ImportStatusText.Text))
                 {
                     ImportStatusText.Text = Strings.F(imported.Count == 1 ? "import_done_1" : "import_done_n",
@@ -1300,6 +1305,49 @@ namespace UnbarWindows.Pages
                 "f", Path.GetFileName(dialog.FileName), "inv", inv);
         }
 
+        // ---- Custom / Import: Clear and View list (Android 1.0.8) ----
+
+        private void CustomClearButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (_state == null || ScanBusy) return;
+            _state.Settings.CustomResolvers = string.Empty;
+            CustomBox.Text = string.Empty;
+            if (_state.Scans != null) _state.Scans.ForgetMode("custom");
+            else ResolverLists.ClearModePools(_state.Settings, "custom");
+            _state.SaveSettings();
+            UpdateCustomCheck();
+            RenderScan();
+        }
+
+        private void ImportClearButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (_state == null || ScanBusy) return;
+            _state.Settings.ImportedResolvers = string.Empty;
+            _state.Settings.ImportFileName = string.Empty;
+            _state.Settings.ImportedAtTicks = 0;
+            ImportStatusText.Text = string.Empty;
+            ImportListBox.Text = string.Empty;
+            ImportListBox.Visibility = Visibility.Collapsed;
+            if (_state.Scans != null) _state.Scans.ForgetMode("import");
+            else ResolverLists.ClearModePools(_state.Settings, "import");
+            _state.SaveSettings();
+            UpdateResolverModePanels();
+            RenderScan();
+        }
+
+        private void ImportViewButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (_state == null) return;
+            bool show = ImportListBox.Visibility != Visibility.Visible;
+            if (show)
+            {
+                List<string> list = ResolverLists.Parse(_state.Settings.ImportedResolvers);
+                ImportListBox.Text = string.Join(Environment.NewLine, list.ToArray());
+            }
+            ImportListBox.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+            ImportViewButton.Content = Strings.Get(show ? "import_hide_list" : "import_view_list");
+        }
+
         // ---- Scan ----
 
         // One Scan / Stop button (Android 1.0.8-beta2, no Pause).
@@ -1371,6 +1419,8 @@ namespace UnbarWindows.Pages
             ResModeImportChip.IsEnabled = !busy;
             ResModeNetworkChip.IsEnabled = !busy;
             ImportButton.IsEnabled = !busy;
+            CustomClearButton.IsEnabled = !busy;
+            ImportClearButton.IsEnabled = !busy;
 
             CompletedScan done = runningHere ? null : tracker.CompletedFor(key);
             System.Globalization.CultureInfo inv = System.Globalization.CultureInfo.InvariantCulture;

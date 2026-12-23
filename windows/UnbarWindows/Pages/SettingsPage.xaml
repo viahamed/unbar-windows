@@ -181,7 +181,15 @@
                         <StackPanel x:Name="CustomListPanel" Visibility="Collapsed" Margin="0,12,0,0">
                             <TextBlock x:Name="CustomListLabel" Text="Custom resolver list" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,4" />
                             <TextBox x:Name="CustomBox" Height="104" Padding="12,10" FontSize="{StaticResource Type12}" FlowDirection="LeftToRight" VerticalContentAlignment="Top" FontFamily="Consolas, ui-monospace, monospace" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" TextChanged="CustomBox_TextChanged" LostFocus="CustomBox_LostFocus" />
-                            <TextBlock x:Name="CustomCheckText" Text="" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                            <Grid Margin="0,4,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="CustomCheckText" Grid.Column="0" Text="" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                <!-- (Android 1.0.8) Clear empties the list and deletes its saved resolvers. -->
+                                <Button x:Name="CustomClearButton" Grid.Column="1" Content="Clear" Style="{StaticResource OutlineButton}" Padding="10,2" MinHeight="28" FontSize="{StaticResource Type12}" Margin="8,0,0,0" Click="CustomClearButton_Click" />
+                            </Grid>
                             <TextBlock x:Name="CustomHintText" Text="One address per line, or comma-separated. Each entry is an IP, optionally with :port (default 53). Invalid entries are dropped on save." FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
                         </StackPanel>
                         <!-- Network mode (Android 1.0.7): only this network's own
@@ -195,6 +203,14 @@
                         <StackPanel x:Name="ImportPanel" Visibility="Collapsed" Margin="0,12,0,0">
                             <Button x:Name="ImportButton" Content="Choose a resolvers.txt file…" Style="{StaticResource OutlineButton}" HorizontalAlignment="Left" Click="ImportButton_Click" />
                             <TextBlock x:Name="ImportStatusText" Text="" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                            <!-- (Android 1.0.8) View list shows the imported list as it
+                                 will be scanned, one per line; Clear empties it and
+                                 deletes its saved resolvers. -->
+                            <StackPanel x:Name="ImportActionsPanel" Orientation="Horizontal" Margin="0,6,0,0">
+                                <Button x:Name="ImportViewButton" Content="View list" Style="{StaticResource OutlineButton}" Padding="10,2" MinHeight="28" FontSize="{StaticResource Type12}" Click="ImportViewButton_Click" />
+                                <Button x:Name="ImportClearButton" Content="Clear" Style="{StaticResource OutlineButton}" Padding="10,2" MinHeight="28" FontSize="{StaticResource Type12}" Margin="8,0,0,0" Click="ImportClearButton_Click" />
+                            </StackPanel>
+                            <TextBox x:Name="ImportListBox" Visibility="Collapsed" IsReadOnly="True" MaxHeight="180" Margin="0,6,0,0" Padding="12,8" FontSize="{StaticResource Type12}" FlowDirection="LeftToRight" FontFamily="Consolas, ui-monospace, monospace" TextWrapping="NoWrap" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" />
                         </StackPanel>
                         <!-- (Android 1.0.8-beta2) One row: the Scan button (Stop while
                              this tab's scan runs; no Pause) and the UDP / UDP + TCP
