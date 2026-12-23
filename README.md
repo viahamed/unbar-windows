@@ -142,6 +142,28 @@ fall back to TCP where they support it.
   connection running in the tray.
 - Update check (check-only; nothing is downloaded automatically).
 
+## On `main` after 1.0.6 (not released yet)
+
+The `main` branch carries the 1.0.6 release above plus work that brings
+the Windows app to Android 1.0.8 parity. It is not in a published
+installer yet; build it from source or from a CI artifact to try it.
+
+- Connect uses the resolver settings (Built-in / Custom / Import, and a
+  new **Network** mode that uses only the current network's DNS) in VPN
+  and Proxy mode alike, and hands the saved resolver pools to the core.
+- Geo bypass, the custom bypass list, bandwidth caps and diagnostic
+  logging apply **live**, without reconnecting.
+- **Fastest** and **Auto switch** are independent and both off on a new
+  install (existing settings keep their values); with Auto switch on, a
+  connect that fails also moves on to the next saved server.
+- Iran geo bypass is **on by default on a new install**, like Android;
+  an existing install keeps it off until you turn it on. Diagnostic logs
+  are off by default.
+- Android-format **backup and restore**, "Add this server / subscription?"
+  confirmation with key fingerprints, **custom colours**, DNS answer size
+  Auto / 512 / 1232, Auto MTU, usage counted from every DNS byte, and a
+  three-step scan progress on Home.
+
 ## Build from source
 
 Go core and VPN service (sidecars):
@@ -325,6 +347,28 @@ WireGuard LLC است و بدون تغییر عرضه می‌شود.)
 - آیکون تری با نمایش سرعت هنگام نگه‌داشتن نشانگر؛ بستن پنجره اتصال را
   در تری نگه می‌دارد.
 - بررسی به‌روزرسانی (فقط بررسی؛ چیزی خودکار دانلود نمی‌شود).
+
+## روی `main` بعد از ۱.۰.۶ (هنوز منتشر نشده)
+
+شاخهٔ `main` همان نسخهٔ ۱.۰.۶ بالا را دارد و کارهایی را که برنامهٔ
+ویندوز را هم‌پای اندروید ۱.۰.۸ می‌کند. این تغییرها هنوز در نصب‌کنندهٔ
+منتشرشده نیستند؛ برای امتحان از سورس یا خروجی CI بسازید.
+
+- اتصال، در هر دو حالت VPN و پراکسی، از تنظیمات ریزالور استفاده می‌کند
+  (داخلی / سفارشی / واردشده و حالت تازهٔ **شبکه** که فقط DNSهای شبکهٔ
+  فعلی را به کار می‌برد) و مجموعه‌های ذخیره‌شده را به هسته می‌دهد.
+- عبور جغرافیایی، فهرست عبور سفارشی، سقف پهنای باند و لاگ عیب‌یابی
+  **بدون اتصال دوباره** اعمال می‌شوند.
+- **سریع‌ترین** و **تعویض خودکار** مستقل‌اند و در نصب تازه هر دو
+  خاموش‌اند (تنظیمات موجود حفظ می‌شوند)؛ با تعویض خودکار، اتصالی که
+  ناموفق باشد هم به سرور ذخیره‌شدهٔ بعدی می‌رود.
+- عبور مستقیم ایران مثل اندروید **در نصب تازه پیش‌فرض روشن** است؛ نصب
+  موجود تا وقتی خودتان روشنش نکنید خاموش می‌ماند. لاگ عیب‌یابی پیش‌فرض
+  خاموش است.
+- **پشتیبان‌گیری و بازیابی** با قالب اندروید، تأیید «این سرور / اشتراک
+  اضافه شود؟» با اثر انگشت کلید، **رنگ‌های سفارشی**، اندازهٔ پاسخ DNS
+  خودکار / ۵۱۲ / ۱۲۳۲، MTU خودکار، شمارش مصرف از همهٔ بایت‌های DNS و
+  پیشرفت سه‌مرحله‌ای اسکن در خانه.
 
 ## لایسنس
 

@@ -27,7 +27,11 @@ namespace UnbarWindows
         private const int ReadyTimeoutMs = 10000;
 
         // Job Object: kill the child when the job (our process) closes.
-        private const uint JobObjectBasicLimitInformationClass = 2;
+        // KILL_ON_JOB_CLOSE requires the EXTENDED limit information
+        // class; passing it with the basic class fails with
+        // ERROR_INVALID_PARAMETER (87) and the job silently never
+        // applies (seen in the beta3 field log on every start).
+        private const uint JobObjectExtendedLimitInformationClass = 9;
         private const uint JobObjectLimitKillOnJobClose = 0x2000;
 
         [StructLayout(LayoutKind.Sequential)]
@@ -44,13 +48,35 @@ namespace UnbarWindows
             public uint SchedulingClass;
         }
 
+        [StructLayout(LayoutKind.Sequential)]
+        private struct IoCounters
+        {
+            public ulong ReadOperationCount;
+            public ulong WriteOperationCount;
+            public ulong OtherOperationCount;
+            public ulong ReadTransferCount;
+            public ulong WriteTransferCount;
+            public ulong OtherTransferCount;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct JobObjectExtendedLimitInformation
+        {
+            public JobObjectBasicLimitInformation BasicLimitInformation;
+            public IoCounters IoInfo;
+            public UIntPtr ProcessMemoryLimit;
+            public UIntPtr JobMemoryLimit;
+            public UIntPtr PeakProcessMemoryUsed;
+            public UIntPtr PeakJobMemoryUsed;
+        }
+
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         private static extern IntPtr CreateJobObject(IntPtr lpJobAttributes, string lpName);
 
         [DllImport("kernel32.dll", SetLastError = true)]
         private static extern bool SetInformationJobObject(
             IntPtr hJob, uint jobObjectInformationClass,
-            ref JobObjectBasicLimitInformation lpJobObjectInformation, uint cbJobObjectInformationLength);
+            ref JobObjectExtendedLimitInformation lpJobObjectInformation, uint cbJobObjectInformationLength);
 
         [DllImport("kernel32.dll", SetLastError = true)]
         private static extern bool AssignProcessToJobObject(IntPtr hJob, IntPtr hProcess);
@@ -147,6 +173,21 @@ namespace UnbarWindows
             return null;
         }
 
+        // The service contract's coreArch value for the core exe
+        // FindCoreExe actually selected (which may be an emulation
+        // fallback, e.g. the amd64 core on ARM64 Windows): the VPN
+        // service must match the core that is really running, not
+        // the machine's native architecture.
+        public static string ArchForExe(string coreExePath)
+        {
+            string name = string.IsNullOrEmpty(coreExePath)
+                ? string.Empty
+                : Path.GetFileName(coreExePath).ToLowerInvariant();
+            if (name.IndexOf("arm64", StringComparison.Ordinal) >= 0) return "arm64";
+            if (name.IndexOf("386", StringComparison.Ordinal) >= 0) return "386";
+            return "amd64";
+        }
+
         private static ushort NativeProcessorArchitecture()
         {
             try
@@ -229,7 +270,7 @@ namespace UnbarWindows
             process.ErrorDataReceived += (sender, e) =>
             {
                 if (e.Data == null) return;
-                stderrLines.AppendLine(e.Data);
+                lock (stderrLines) { stderrLines.AppendLine(e.Data); }
                 if (LogLine != null) LogLine(this, "[core:err] " + e.Data);
             };
 
@@ -252,12 +293,15 @@ namespace UnbarWindows
                 job = CreateJobObject(IntPtr.Zero, null);
                 if (job != IntPtr.Zero)
                 {
-                    var limits = new JobObjectBasicLimitInformation
+                    var limits = new JobObjectExtendedLimitInformation
                     {
-                        LimitFlags = JobObjectLimitKillOnJobClose
+                        BasicLimitInformation = new JobObjectBasicLimitInformation
+                        {
+                            LimitFlags = JobObjectLimitKillOnJobClose
+                        }
                     };
-                    uint size = (uint)Marshal.SizeOf(typeof(JobObjectBasicLimitInformation));
-                    if (SetInformationJobObject(job, JobObjectBasicLimitInformationClass, ref limits, size))
+                    uint size = (uint)Marshal.SizeOf(typeof(JobObjectExtendedLimitInformation));
+                    if (SetInformationJobObject(job, JobObjectExtendedLimitInformationClass, ref limits, size))
                     {
                         if (!AssignProcessToJobObject(job, process.Handle))
                         {
@@ -311,7 +355,9 @@ namespace UnbarWindows
                     if (completed != ready.Task || !ready.Task.IsCompleted)
                     {
                         Kill();
-                        throw new TimeoutException("unbar-core.exe did not print a READY line within 10 s. Stderr so far:\n" + stderrLines.ToString());
+                        string stderrSnapshot;
+                        lock (stderrLines) { stderrSnapshot = stderrLines.ToString(); }
+                        throw new TimeoutException("unbar-core.exe did not print a READY line within 10 s. Stderr so far:\n" + stderrSnapshot);
                     }
                     ControlPort = await ready.Task.ConfigureAwait(false);
                     return ControlPort;

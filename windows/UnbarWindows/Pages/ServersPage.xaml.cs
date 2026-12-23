@@ -1,6 +1,7 @@
 using System;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -13,11 +14,13 @@ namespace UnbarWindows.Pages
     // Auto-switch switches side by side (1.0.5), subscription card,
     // server cards (select dot, country code, name, subscription badge,
     // latency pill or "Untested", zone, health, Test / Edit / Export /
-    // Delete). Clicking a card selects it. Selecting Fastest measures
-    // untested servers first, then really picks the fastest measured
-    // one (AppState.TestAllLatenciesAsync + PickFastest) — never random.
-    // Auto-switch is a stored setting only: the core fails over at
-    // ~45 s; the UI does not switch servers itself.
+    // Delete). Clicking a card selects it. Fastest tests every
+    // server on every manual connect and picks the fastest
+    // reachable one; turning it on also picks once, right away,
+    // and turning it off mid-round cancels the pick. Auto-switch
+    // moves the session at ~45 s of silence through the core's
+    // failover policy; turning it off cancels a pending move.
+    // Both live in AppState; this page only flips the toggles.
     public partial class ServersPage : UserControl, IPageRefreshable
     {
         private AppState _state;
@@ -101,6 +104,7 @@ namespace UnbarWindows.Pages
             RefreshSubscriptionSection();
 
             EmptyState.Visibility = servers.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            TestAllButton.IsEnabled = servers.Count > 0 && !_testing;
             RebuildServerList(servers);
         }
 
@@ -132,6 +136,16 @@ namespace UnbarWindows.Pages
                 Tag = server
             };
             card.MouseLeftButtonUp += ServerCard_Click;
+            card.Focusable = true;
+            AutomationProperties.SetName(card, server.Name);
+            card.KeyDown += (sender, e) =>
+            {
+                if (e.Key == Key.Enter || e.Key == Key.Space)
+                {
+                    _state.SelectServer(server.Id);
+                    e.Handled = true;
+                }
+            };
 
             var body = new StackPanel();
 
@@ -287,7 +301,8 @@ namespace UnbarWindows.Pages
             {
                 Content = content,
                 Style = (Style)FindResource("OutlineButton"),
-                Tag = serverId
+                Tag = serverId,
+                IsEnabled = !_testing
             };
             A11y.Label(button, accessibleName);
             button.Click += handler;
@@ -319,20 +334,32 @@ namespace UnbarWindows.Pages
 
         // ---- Toolbar ----
 
-        // Add stays in its place and opens one window with both
-        // modes (Import config / Subscription, each with Paste; no
-        // QR in the add flow). Config parses inside the dialog and
-        // then runs the fingerprint confirm; Subscription fetches
-        // and stores inside the dialog.
+        // Add stays in its place and opens one window with three
+        // modes (Import config / Subscription / Manual server; no
+        // QR in the add flow). Config and Manual parse inside the
+        // dialog and then run the fingerprint confirm;
+        // Subscription fetches and stores inside the dialog.
         private void AddButton_Click(object sender, RoutedEventArgs e)
         {
             var dialog = new AddDialog { Owner = Window.GetWindow(this) };
             bool? result = dialog.ShowDialog();
-            if (result == true && dialog.ResultChoice == AddDialog.Choice.Config
-                && dialog.ParsedConfig != null)
+            if (result == true &&
+                (dialog.ResultChoice == AddDialog.Choice.Config ||
+                 dialog.ResultChoice == AddDialog.Choice.Manual) &&
+                dialog.ParsedConfig != null)
             {
-                var confirm = new ImportConfirmDialog(dialog.ParsedConfig) { Owner = Window.GetWindow(this) };
-                confirm.ShowDialog();
+                // Duplicate guard on normalized zone + canonical
+                // key for both import and manual adds.
+                if (ServerValidation.IsDuplicate(_state.Servers,
+                        dialog.ParsedConfig.Zone, dialog.ParsedConfig.Pubkey))
+                {
+                    Toast.Show(Strings.Get("edit_duplicate"));
+                }
+                else
+                {
+                    var confirm = new ImportConfirmDialog(dialog.ParsedConfig) { Owner = Window.GetWindow(this) };
+                    confirm.ShowDialog();
+                }
             }
             else if (result == true && dialog.ResultChoice == AddDialog.Choice.SubscriptionPending
                 && dialog.PendingSubscription != null)
@@ -354,18 +381,24 @@ namespace UnbarWindows.Pages
 
         private async void TestAllButton_Click(object sender, RoutedEventArgs e)
         {
-            if (_testing || _state.ServersSnapshot().Count == 0) return;
+            if (_testing) return;
+            if (_state.ServersSnapshot().Count == 0)
+            {
+                Toast.ShowKey("toast_no_server");
+                return;
+            }
             _testing = true;
             TestAllButton.IsEnabled = false;
             StatusText.Text = Strings.Get("test_all_running");
+            Refresh();
+            bool failed = false;
             try
             {
                 await _state.TestAllLatenciesAsync().ConfigureAwait(false);
             }
             catch (Exception ex)
             {
-                // Observed here: a failed test run must never surface
-                // as a background-error dialog.
+                failed = true;
                 _state.OnLog("ERROR: test all failed: " + ex.Message);
             }
             finally
@@ -374,8 +407,8 @@ namespace UnbarWindows.Pages
                 {
                     _testing = false;
                     TestAllButton.IsEnabled = true;
-                    StatusText.Text = Strings.Get("test_all_done");
-                    Toast.ShowKey("test_all_done");
+                    StatusText.Text = Strings.Get(failed ? "test_all_fail" : "test_all_done");
+                    if (!failed) Toast.ShowKey("test_all_done");
                     Refresh();
                 });
             }
@@ -390,7 +423,17 @@ namespace UnbarWindows.Pages
             _state.SaveSettings();
             if (_state.Settings.Fastest)
             {
-                _ = RunFastestAsync();
+                if (_state.ServersSnapshot().Count == 0)
+                    StatusText.Text = Strings.Get("fastest_no_server");
+                else
+                    _ = RunFastestAsync();
+            }
+            else
+            {
+                // Off cancels a running round: no pick, and the
+                // user's selection stays exactly as it was.
+                _state.CancelFastestSelection();
+                StatusText.Text = Strings.Get("fastest_cancelled");
             }
         }
 
@@ -399,15 +442,21 @@ namespace UnbarWindows.Pages
             if (_state == null || _syncing) return;
             _state.Settings.AutoSwitch = AutoSwitchCheck.IsChecked == true;
             _state.SaveSettings();
+            // On arms it for the live session; off cancels any
+            // pending move without touching the selection.
+            if (_state.Settings.AutoSwitch) _state.ArmAutoSwitch();
+            else _state.CancelAutoSwitch();
         }
 
-        // Fastest: measure every server, then pick the fastest measured
-        // one. Untested servers are measured first — the pick is never
-        // made on stale or random values.
+        // Fastest switch-on round: AppState measures every server
+        // fresh and selects the fastest reachable one. Turning the
+        // toggle off mid-round cancels it (best stays null and the
+        // selection is unchanged).
         private async Task RunFastestAsync()
         {
             if (_testing || _state.ServersSnapshot().Count == 0) return;
             _testing = true;
+            Dispatcher.Invoke(Refresh);
             StoredServer best = null;
             try
             {
@@ -416,8 +465,8 @@ namespace UnbarWindows.Pages
                     TestAllButton.IsEnabled = false;
                     StatusText.Text = Strings.Get("fastest_measuring");
                 });
-                await _state.TestAllLatenciesAsync().ConfigureAwait(false);
-                best = _state.PickFastest();
+                best = await _state.MeasureAndPickFastestAsync()
+                    .ConfigureAwait(false);
             }
             catch (Exception ex)
             {
@@ -434,8 +483,11 @@ namespace UnbarWindows.Pages
                     TestAllButton.IsEnabled = true;
                     if (best != null)
                     {
-                        _state.SelectServer(best.Id);
                         StatusText.Text = Strings.F("fastest_picked", "name", best.Name, "ms", Strings.FaNum(best.LatencyMs.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+                    }
+                    else if (!_state.Settings.Fastest)
+                    {
+                        StatusText.Text = Strings.Get("fastest_cancelled");
                     }
                     else
                     {
@@ -551,10 +603,14 @@ namespace UnbarWindows.Pages
                 Strings.Get("a11y_sub_refresh"));
             refresh.IsEnabled = !updating;
             actions.Children.Add(refresh);
-            actions.Children.Add(MakeActionButton(Strings.Get("edit"), sub.Id, SubEditButton_Click,
-                Strings.Get("a11y_sub_edit")));
-            actions.Children.Add(MakeActionButton(Strings.Get("delete"), sub.Id, SubDeleteButton_Click,
-                Strings.Get("a11y_sub_delete")));
+            Button subEdit = MakeActionButton(Strings.Get("edit"), sub.Id, SubEditButton_Click,
+                Strings.Get("a11y_sub_edit"));
+            subEdit.IsEnabled = !updating;
+            actions.Children.Add(subEdit);
+            Button subDelete = MakeActionButton(Strings.Get("delete"), sub.Id, SubDeleteButton_Click,
+                Strings.Get("a11y_sub_delete"));
+            subDelete.IsEnabled = !updating;
+            actions.Children.Add(subDelete);
             body.Children.Add(actions);
 
             card.Child = body;
@@ -611,7 +667,7 @@ namespace UnbarWindows.Pages
         {
             if (!(sender is Button button) || !(button.Tag is int id)) return;
             StoredSubscription sub = FindSubscription(id);
-            if (sub == null) return;
+            if (sub == null || _state.IsSubscriptionUpdating(id)) return;
             var dialog = new AddDialog(sub) { Owner = Window.GetWindow(this) };
             dialog.ShowDialog();
             Refresh();
@@ -621,7 +677,7 @@ namespace UnbarWindows.Pages
         {
             if (!(sender is Button button) || !(button.Tag is int id)) return;
             StoredSubscription sub = FindSubscription(id);
-            if (sub == null) return;
+            if (sub == null || _state.IsSubscriptionUpdating(id)) return;
             // Destructive: No is the Enter default; YesNoCancel
             // (not YesNo) so Esc also cancels.
             var confirm = MessageBox.Show(
@@ -632,16 +688,28 @@ namespace UnbarWindows.Pages
                 MessageBoxResult.No);
             if (confirm != MessageBoxResult.Yes) return;
 
-            // Never remove the connected server under a live tunnel.
-            var connection = _state.Connection;
-            if (connection != null && connection.IsConnected
-                && connection.CurrentServer != null
-                && connection.CurrentServer.SubscriptionId == id)
+            try
             {
-                await connection.DisconnectAsync().ConfigureAwait(true);
+                var connection = _state.Connection;
+                if (connection != null && connection.IsBusy)
+                {
+                    Toast.ShowKey("server_busy");
+                    return;
+                }
+                if (connection != null && connection.IsConnected
+                    && connection.CurrentServer != null
+                    && connection.CurrentServer.SubscriptionId == id)
+                {
+                    await _state.DisconnectAsync().ConfigureAwait(true);
+                }
+                _subMessage = null;
+                _state.DeleteSubscription(id);
             }
-            _subMessage = null;
-            _state.DeleteSubscription(id);
+            catch (Exception ex)
+            {
+                _state.OnLog("ERROR: subscription delete failed: " + ex.Message);
+                Toast.Show(Strings.F("save_fail", "e", ex.Message));
+            }
             Refresh();
         }
 
@@ -651,6 +719,7 @@ namespace UnbarWindows.Pages
         {
             if (sender is Button button && button.Tag is int id)
             {
+                if (_testing) return;
                 StoredServer server = FindServer(id);
                 if (server == null) return;
                 button.IsEnabled = false;
@@ -681,9 +750,16 @@ namespace UnbarWindows.Pages
             if (sender is Button button && button.Tag is int id)
             {
                 StoredServer server = FindServer(id);
-                if (server == null) return;
+                if (server == null || _testing) return;
+                if (_state.Connection != null && _state.Connection.IsConnected &&
+                    _state.Connection.CurrentServer != null &&
+                    _state.Connection.CurrentServer.Id == id)
+                    Toast.ShowKey("edit_connected_note");
+                else if (server.IsSubscription)
+                    Toast.ShowKey("sub_server_note");
                 var dialog = new ImportDialog(server) { Owner = Window.GetWindow(this) };
                 dialog.ShowDialog();
+                Refresh();
             }
         }
 
@@ -703,9 +779,15 @@ namespace UnbarWindows.Pages
             if (sender is Button button && button.Tag is int id)
             {
                 StoredServer server = FindServer(id);
-                if (server == null) return;
+                if (server == null || _testing) return;
+                if (_state.Connection != null && _state.Connection.IsBusy)
+                {
+                    Toast.ShowKey("server_busy");
+                    return;
+                }
                 var dialog = new DeleteConfirmDialog(server) { Owner = Window.GetWindow(this) };
                 dialog.ShowDialog();
+                Refresh();
             }
         }
     }

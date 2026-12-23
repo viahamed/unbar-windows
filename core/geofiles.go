@@ -397,7 +397,7 @@ func (t *Tunnel) downloadGeo(dir string, auto bool, stateAtStart string) (bool, 
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
 		go t.abortGeoDirectOnConnect(ctx, cancel)
-		viaTunnel, d, meta, err := t.fetchAndWriteGeo(dir, false, ctx, &http.Client{Timeout: geoDirectTimeout})
+		viaTunnel, d, meta, err := t.fetchAndWriteGeo(dir, false, ctx, &http.Client{Timeout: geoDirectTimeout, Transport: &http.Transport{DialContext: physicalDialContext}})
 		if err != nil {
 			if s, _ := t.state.Load().(string); s != "stopped" {
 				err = geoErrWith(geoErrUnknown, errors.New(

@@ -5,7 +5,8 @@ package core
 // The policy decides, from the tunnel's own liveness signals, when the
 // server the app is connected to has stopped answering and which saved
 // server to try next. It lives in the Go core so Android and iOS share one
-// tested implementation; the apps only feed it events and act on its
+// tested implementation; the apps (Android, iOS and the Windows UI through
+// the local control API) only feed it events and act on its
 // verdicts (reconnect the same server, or switch to the server it picks).
 //
 // Signals (from Tunnel.Stats(), see livenessMs):
@@ -211,6 +212,12 @@ func (f *FailoverPolicy) Next(candidatesJSON string, nowMs int64) int64 {
 	if err := json.Unmarshal([]byte(candidatesJSON), &cands); err != nil {
 		return -1
 	}
+	return f.NextCandidates(cands, nowMs)
+}
+
+// NextCandidates is Next for callers that already hold the candidate
+// list (the Windows control API decodes it from the request body).
+func (f *FailoverPolicy) NextCandidates(cands []failoverCandidate, nowMs int64) int64 {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	type ranked struct {

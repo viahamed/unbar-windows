@@ -81,6 +81,9 @@ namespace UnbarWindows
             [DataMember(Name = "uptimeMs")] public long UptimeMs { get; set; }
             [DataMember(Name = "established")] public bool Established { get; set; }
             [DataMember(Name = "serverSilentMs")] public long ServerSilentMs { get; set; }
+            // How long ago a resolver last returned an error answer
+            // (-1: none): Auto-switch's server-side evidence.
+            [DataMember(Name = "resolverErrAgoMs")] public long ResolverErrAgoMs { get; set; }
             [DataMember(Name = "serverEverAuth")] public bool ServerEverAuth { get; set; }
             [DataMember(Name = "rttMs")] public long RttMs { get; set; }
             [DataMember(Name = "healthyResolvers")] public int HealthyResolvers { get; set; }
@@ -102,6 +105,69 @@ namespace UnbarWindows
             // measured Auto value while disconnected).
             [DataMember(Name = "effectiveMaxAnswer")] public int EffectiveMaxAnswer { get; set; }
             [DataMember(Name = "effectiveMtu")] public int EffectiveMtu { get; set; }
+            // 1.0.6 routing echo: what the core actually applied
+            // at connect, in both modes. Mode is "proxy" | "vpn"
+            // (empty before the first connect); VpnSocksPort is
+            // the internal bridge port in VPN mode, else 0.
+            [DataMember(Name = "mode")] public string Mode { get; set; }
+            [DataMember(Name = "geoBypass")] public bool GeoBypass { get; set; }
+            [DataMember(Name = "bypassCount")] public int BypassCount { get; set; }
+            [DataMember(Name = "bwDownKBps")] public int BwDownKBps { get; set; }
+            [DataMember(Name = "bwUpKBps")] public int BwUpKBps { get; set; }
+            [DataMember(Name = "vpnSocksPort")] public int VpnSocksPort { get; set; }
+            [DataMember(Name = "lan")] public bool Lan { get; set; }
+            [DataMember(Name = "bindHost")] public string BindHost { get; set; }
+            [DataMember(Name = "auth")] public bool Auth { get; set; }
+        }
+
+        // POST /v1/connect response: {ok, mode, vpnSocksPort}.
+        // VpnSocksPort is the ephemeral loopback port of the
+        // internal SOCKS bridge in VPN mode (0 in Proxy mode);
+        // the VPN service is started with it only after this
+        // response arrives.
+        [DataContract]
+        public sealed class ConnectResult
+        {
+            [DataMember(Name = "ok")] public bool Ok { get; set; }
+            [DataMember(Name = "mode")] public string Mode { get; set; }
+            [DataMember(Name = "vpnSocksPort")] public int VpnSocksPort { get; set; }
+        }
+
+        // POST /v1/failover: drives the core's shared Auto-switch
+        // policy (the same FailoverPolicy Android/iOS use). The UI
+        // records events and acts on verdicts; candidates carry
+        // only the id and last test result, never zone or key.
+        [DataContract]
+        public sealed class FailoverCandidate
+        {
+            [DataMember(Name = "id")] public long Id { get; set; }
+            [DataMember(Name = "healthy")] public bool? Healthy { get; set; }
+            [DataMember(Name = "latencyMs")] public long? LatencyMs { get; set; }
+            [DataMember(Name = "testedAtMs")] public long TestedAtMs { get; set; }
+        }
+
+        [DataContract]
+        public sealed class FailoverRequest
+        {
+            [DataMember(Name = "action")] public string Action { get; set; }
+            [DataMember(Name = "serverId")] public long ServerId { get; set; }
+            [DataMember(Name = "serverSilentMs")] public long ServerSilentMs { get; set; }
+            [DataMember(Name = "resolverErrAgoMs")] public long ResolverErrAgoMs { get; set; }
+            [DataMember(Name = "networkUp")] public bool NetworkUp { get; set; }
+            [DataMember(Name = "candidates")] public List<FailoverCandidate> Candidates { get; set; }
+        }
+
+        [DataContract]
+        public sealed class FailoverResult
+        {
+            [DataMember(Name = "ok")] public bool Ok { get; set; }
+            // "ok" | "reconnect" | "switch" (core Failover* verdicts).
+            [DataMember(Name = "verdict")] public string Verdict { get; set; }
+            // Server to switch to when Verdict is "switch"; -1 when
+            // no candidate is left (reconnect the current server).
+            [DataMember(Name = "nextId")] public long NextId { get; set; }
+            // The silence evaluate judged (for the log line).
+            [DataMember(Name = "serverSilentMs")] public long ServerSilentMs { get; set; }
         }
 
         [DataContract]
@@ -168,14 +234,28 @@ namespace UnbarWindows
             // authentication (the stored credentials are kept, only
             // the requirement is lifted). Always sent explicitly.
             [DataMember(Name = "auth")] public bool Auth { get; set; }
-            // Session options (Android 1.0.8 parity, see
-            // control-api.md): geo bypass, own bypass list,
-            // bandwidth caps in bytes/s, diagnostic logging, and the
-            // resolver pool lists for the core.
+            // Mode: "proxy" | "vpn" (1.0.6). In VPN mode the
+            // user SOCKS/HTTP proxies and LAN stay off; instead
+            // the core starts an internal SOCKS bridge on an
+            // ephemeral loopback port, authenticated with the
+            // fresh per-session VpnSocksUser/VpnSocksPass, and
+            // pins its physical sockets to
+            // PhysicalInterfaceIndex (from the VPN service
+            // prepare step) so resolver/direct traffic cannot
+            // loop into Wintun. GeoBypass / BypassList /
+            // bandwidth caps apply identically in both modes.
+            [DataMember(Name = "mode")] public string Mode { get; set; }
+            [DataMember(Name = "vpnSocksUser")] public string VpnSocksUser { get; set; }
+            [DataMember(Name = "vpnSocksPass")] public string VpnSocksPass { get; set; }
+            [DataMember(Name = "physicalInterfaceIndex")] public int PhysicalInterfaceIndex { get; set; }
             [DataMember(Name = "geoBypass")] public bool GeoBypass { get; set; }
-            [DataMember(Name = "bypassDomains")] public string BypassDomains { get; set; }
-            [DataMember(Name = "uploadLimitBps")] public long UploadLimitBps { get; set; }
-            [DataMember(Name = "downloadLimitBps")] public long DownloadLimitBps { get; set; }
+            [DataMember(Name = "bypassList")] public string BypassList { get; set; }
+            [DataMember(Name = "bwDownKBps")] public int BwDownKBps { get; set; }
+            [DataMember(Name = "bwUpKBps")] public int BwUpKBps { get; set; }
+            // Session options (Android 1.0.8 parity, see
+            // control-api.md): diagnostic logging, the resolver pool
+            // lists for the core and the background probe's scan
+            // transport.
             [DataMember(Name = "diagnosticLogs")] public bool DiagnosticLogs { get; set; }
             [DataMember(Name = "discoveryCandidates")] public string DiscoveryCandidates { get; set; }
             [DataMember(Name = "userCandidates")] public string UserCandidates { get; set; }
@@ -372,12 +452,33 @@ namespace UnbarWindows
             }
         }
 
-        public async Task ConnectAsync(ConnectRequest request)
+        public async Task<ConnectResult> ConnectAsync(ConnectRequest request)
         {
             using (var content = new StringContent(WriteJson(request), Encoding.UTF8, "application/json"))
             using (HttpResponseMessage response = await _http.PostAsync("v1/connect", content).ConfigureAwait(false))
             {
-                if (!response.IsSuccessStatusCode) throw new InvalidOperationException(await ReadErrorAsync(response).ConfigureAwait(false));
+                string body = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
+                if (!response.IsSuccessStatusCode)
+                {
+                    string error = null;
+                    try
+                    {
+                        ApiError err = ReadJson<ApiError>(body);
+                        if (!string.IsNullOrWhiteSpace(err.Error)) error = err.Error;
+                    }
+                    catch (Exception) { }
+                    throw new InvalidOperationException(error ??
+                        "HTTP " + ((int)response.StatusCode).ToString(
+                            System.Globalization.CultureInfo.InvariantCulture));
+                }
+                ConnectResult result = null;
+                try { result = ReadJson<ConnectResult>(body); }
+                catch (Exception) { }
+                // An older core answered a bare {ok:true}; treat a
+                // missing/unparseable body as Proxy mode with no
+                // internal port. VPN callers validate the port
+                // and fail closed when it is absent.
+                return result ?? new ConnectResult { Ok = true, Mode = "proxy" };
             }
         }
 
@@ -390,40 +491,23 @@ namespace UnbarWindows
             }
         }
 
-        // POST /v1/failover: the core's shared failover policy (Auto
-        // switch). Candidates is a JSON array string (only for "next").
-        [DataContract]
-        public sealed class FailoverResult
-        {
-            [DataMember(Name = "ok")] public bool Ok { get; set; }
-            [DataMember(Name = "verdict")] public string Verdict { get; set; }
-            [DataMember(Name = "next")] public long Next { get; set; }
-            [DataMember(Name = "serverSilentMs")] public long ServerSilentMs { get; set; }
-        }
-
-        public async Task<FailoverResult> FailoverAsync(string action, long serverId, bool? networkUp, string candidatesJson)
-        {
-            var sb = new StringBuilder();
-            sb.Append("{\"action\":\"").Append(action).Append("\",\"serverId\":")
-              .Append(serverId.ToString(System.Globalization.CultureInfo.InvariantCulture));
-            if (networkUp.HasValue) sb.Append(",\"networkUp\":").Append(networkUp.Value ? "true" : "false");
-            if (!string.IsNullOrEmpty(candidatesJson)) sb.Append(",\"candidates\":").Append(candidatesJson);
-            sb.Append('}');
-            using (var content = new StringContent(sb.ToString(), Encoding.UTF8, "application/json"))
-            using (HttpResponseMessage response = await _http.PostAsync("v1/failover", content).ConfigureAwait(false))
-            {
-                string body = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
-                if (!response.IsSuccessStatusCode) throw new InvalidOperationException(await ReadErrorAsync(response).ConfigureAwait(false));
-                return ReadJson<FailoverResult>(body);
-            }
-        }
-
         public async Task DisconnectAsync()
         {
             using (var content = new StringContent("{}", Encoding.UTF8, "application/json"))
             using (HttpResponseMessage response = await _http.PostAsync("v1/disconnect", content).ConfigureAwait(false))
             {
                 if (!response.IsSuccessStatusCode) throw new InvalidOperationException(await ReadErrorAsync(response).ConfigureAwait(false));
+            }
+        }
+
+        public async Task<FailoverResult> FailoverAsync(FailoverRequest request)
+        {
+            using (var content = new StringContent(WriteJson(request), Encoding.UTF8, "application/json"))
+            using (HttpResponseMessage response = await _http.PostAsync("v1/failover", content).ConfigureAwait(false))
+            {
+                string body = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
+                if (!response.IsSuccessStatusCode) throw new InvalidOperationException(await ReadErrorAsync(response).ConfigureAwait(false));
+                return ReadJson<FailoverResult>(body);
             }
         }
 

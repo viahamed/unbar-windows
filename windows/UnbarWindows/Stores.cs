@@ -17,8 +17,27 @@ namespace UnbarWindows
         {
             get
             {
-                string dir = Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Unbar");
+                string roaming = Environment.GetFolderPath(
+                    Environment.SpecialFolder.ApplicationData);
+                if (string.IsNullOrEmpty(roaming))
+                {
+                    // Broken profile: GetFolderPath can return empty,
+                    // which made every path relative to the working
+                    // directory (Program Files for an all-users
+                    // install) and every write fail silently. Fall
+                    // back to the profile folder, then LocalAppData,
+                    // then temp, so settings and the log always have
+                    // a real, writable home.
+                    string profile = Environment.GetFolderPath(
+                        Environment.SpecialFolder.UserProfile);
+                    roaming = !string.IsNullOrEmpty(profile)
+                        ? Path.Combine(profile, "AppData", "Roaming")
+                        : Environment.GetFolderPath(
+                            Environment.SpecialFolder.LocalApplicationData);
+                    if (string.IsNullOrEmpty(roaming))
+                        roaming = Path.GetTempPath();
+                }
+                string dir = Path.Combine(roaming, "Unbar");
                 try { Directory.CreateDirectory(dir); }
                 catch (Exception)
                 {
@@ -61,19 +80,34 @@ namespace UnbarWindows
             }
         }
 
+        // One lock for every save: a UI toggle and a background
+        // refresh saving at the same moment used to share one
+        // .tmp file and one of them failed (and was silently lost).
+        private static readonly object SaveLock = new object();
+
         public static void Save<T>(string path, T value)
         {
-            var serializer = new DataContractJsonSerializer(typeof(T));
-            string tmp = path + ".tmp";
-            using (var stream = new MemoryStream())
+            lock (SaveLock)
             {
-                serializer.WriteObject(stream, value);
-                File.WriteAllText(tmp, Encoding.UTF8.GetString(stream.ToArray()), Encoding.UTF8);
+                var serializer = new DataContractJsonSerializer(typeof(T));
+                string tmp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                try
+                {
+                    using (var stream = new MemoryStream())
+                    {
+                        serializer.WriteObject(stream, value);
+                        File.WriteAllText(tmp, Encoding.UTF8.GetString(stream.ToArray()), Encoding.UTF8);
+                    }
+                    // Atomic-ish replace: the .tmp is fully written
+                    // before it becomes the live file, so a crash
+                    // mid-save cannot corrupt it.
+                    File.Copy(tmp, path, true);
+                }
+                finally
+                {
+                    try { if (File.Exists(tmp)) File.Delete(tmp); } catch (Exception) { }
+                }
             }
-            // Atomic-ish replace: the .tmp is fully written before it
-            // becomes the live file, so a crash mid-save cannot corrupt it.
-            File.Copy(tmp, path, true);
-            File.Delete(tmp);
         }
     }
 
@@ -165,8 +199,8 @@ namespace UnbarWindows
         //
         // Version 2 (Android 1.0.6-1.0.8 parity):
         //  - Auto switch is off until the user turns it on (Android
-        //    1.0.6). On Windows it never ran before this version, so a
-        //    stored "on" was only the old default.
+        //    1.0.6). Before Windows 1.0.6 it never ran, so a stored
+        //    "on" was only the old default; a 1.0.6 file keeps its own.
         //  - Diagnostic logs are off by default (Android 1.0.4); they
         //    now also make the core keep dial destinations.
         //  - The imported resolver list moves out of the scan pools
@@ -201,7 +235,13 @@ namespace UnbarWindows
             }
             if (s.SettingsVersion < 2)
             {
-                s.AutoSwitch = false;
+                // A file written by Windows 1.0.6 carries connectionMode
+                // (the constructor does not run on load, so older files
+                // read null). 1.0.6 ran Auto switch for real, so its
+                // stored value is the user's and is kept; before 1.0.6
+                // a stored "on" was only the old default.
+                bool from106 = s.ConnectionMode != null;
+                if (!from106) s.AutoSwitch = false;
                 s.LogsEnabled = false;
                 string imported;
                 if (string.IsNullOrEmpty(s.ImportedResolvers) &&
@@ -209,6 +249,22 @@ namespace UnbarWindows
                     !string.IsNullOrWhiteSpace(imported))
                 {
                     s.ImportedResolvers = imported;
+                }
+                // 1.0.6 kept the Import list's scan pool apart under
+                // "import-saved" ("import" held the imported list
+                // itself): that pool becomes the Import pool.
+                string importPool;
+                if (s.SavedPools.TryGetValue("import-saved", out importPool))
+                {
+                    if (string.IsNullOrWhiteSpace(importPool)) s.SavedPools.Remove("import");
+                    else s.SavedPools["import"] = importPool;
+                    s.SavedPools.Remove("import-saved");
+                }
+                else if (from106)
+                {
+                    // 1.0.6 with no saved Import pool: "import" was
+                    // only the imported list, not a pool.
+                    s.SavedPools.Remove("import");
                 }
             }
             if (s.SettingsVersion < AppSettings.CurrentSettingsVersion)

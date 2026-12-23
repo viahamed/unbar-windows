@@ -22,6 +22,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"runtime"
 	"strings"
@@ -31,7 +32,7 @@ import (
 
 const (
 	controlAPIVersion  = 1
-	controlCoreVersion = "1.0.5"
+	controlCoreVersion = "1.0.6"
 	controlSoarVersion = "v0.2.6"
 	// controlToolchain is the Go toolchain the sidecar is built with.
 	// It is a fixed string (not runtime.Version) because the UI shows
@@ -63,10 +64,20 @@ type connectConfig struct {
 	// Auth is whether this connection requires the shared proxy
 	// username/password; false means the proxies run without
 	// authentication (the stored credentials are untouched).
-	Lan         bool
-	BindHost    string
-	Auth        bool
-	ConnectedAt time.Time
+	Lan      bool
+	BindHost string
+	Auth     bool
+	// Mode is "proxy" or "vpn" (1.0.6). GeoBypass/BypassCount/
+	// BwDownKBps/BwUpKBps echo what was actually applied to the
+	// Tunnel, so the UI can prove the settings reached the core.
+	// VpnSocksPort is the internal bridge SOCKS port (VPN only).
+	Mode         string
+	GeoBypass    bool
+	BypassCount  int
+	BwDownKBps   int
+	BwUpKBps     int
+	VpnSocksPort int
+	ConnectedAt  time.Time
 }
 
 // ControlServer wraps a *Tunnel behind the v1 control API.
@@ -74,7 +85,9 @@ type ControlServer struct {
 	token []byte
 	// failover is the shared server-failover policy (failover.go,
 	// the same one Android and iOS use) behind /v1/failover: the UI
-	// feeds it connect events and asks it for verdicts.
+	// feeds it connect events and asks it for verdicts. It lives
+	// for the whole sidecar run: a manual connect resets it, so its
+	// history never outlives the user's own choice.
 	failover         *FailoverPolicy
 	defaultSocksPort int
 	defaultHTTPPort  int
@@ -414,6 +427,7 @@ type statsSnapshot struct {
 	ServerCountry       string `json:"serverCountry"`
 	Established         bool   `json:"established"`
 	ServerSilentMs      int64  `json:"serverSilentMs"`
+	ResolverErrAgoMs    int64  `json:"resolverErrAgoMs"`
 	ServerEverAuth      bool   `json:"serverEverAuth"`
 	RTTMs               int64  `json:"rttMs"`
 	HealthyResolvers    int    `json:"healthyResolvers"`
@@ -480,9 +494,16 @@ type statusResponse struct {
 	Lan              bool   `json:"lan"`
 	BindHost         string `json:"bindHost"`
 	Auth             bool   `json:"auth"`
+	Mode             string `json:"mode"`
+	GeoBypass        bool   `json:"geoBypass"`
+	BypassCount      int    `json:"bypassCount"`
+	BwDownKBps       int    `json:"bwDownKBps"`
+	BwUpKBps         int    `json:"bwUpKBps"`
+	VpnSocksPort     int    `json:"vpnSocksPort"`
 	UptimeMs         int64  `json:"uptimeMs"`
 	Established      bool   `json:"established"`
 	ServerSilentMs   int64  `json:"serverSilentMs"`
+	ResolverErrAgoMs int64  `json:"resolverErrAgoMs"`
 	ServerEverAuth   bool   `json:"serverEverAuth"`
 	RTTMs            int64  `json:"rttMs"`
 	HealthyResolvers int    `json:"healthyResolvers"`
@@ -514,20 +535,27 @@ func (s *ControlServer) handleStatus(w http.ResponseWriter, r *http.Request) {
 	}
 	tun, cfg := s.snapshot()
 	resp := statusResponse{
-		Connected:      tun != nil,
-		State:          "disconnected",
-		ServerName:     cfg.Name,
-		Zone:           cfg.Zone,
-		Country:        cfg.Country,
-		SocksOn:        cfg.SocksOn,
-		HTTPOn:         cfg.HTTPOn,
-		SocksPort:      cfg.SocksPort,
-		HTTPPort:       cfg.HTTPPort,
-		Lan:            cfg.Lan,
-		BindHost:       cfg.BindHost,
-		Auth:           cfg.Auth,
-		ServerSilentMs: -1,
-		EffectiveMtu:   measuredAutoMTU(),
+		Connected:        tun != nil,
+		State:            "disconnected",
+		ServerName:       cfg.Name,
+		Zone:             cfg.Zone,
+		Country:          cfg.Country,
+		SocksOn:          cfg.SocksOn,
+		HTTPOn:           cfg.HTTPOn,
+		SocksPort:        cfg.SocksPort,
+		HTTPPort:         cfg.HTTPPort,
+		Lan:              cfg.Lan,
+		BindHost:         cfg.BindHost,
+		Auth:             cfg.Auth,
+		Mode:             cfg.Mode,
+		GeoBypass:        cfg.GeoBypass,
+		BypassCount:      cfg.BypassCount,
+		BwDownKBps:       cfg.BwDownKBps,
+		BwUpKBps:         cfg.BwUpKBps,
+		VpnSocksPort:     cfg.VpnSocksPort,
+		ServerSilentMs:   -1,
+		ResolverErrAgoMs: -1,
+		EffectiveMtu:     measuredAutoMTU(),
 	}
 	if tun == nil {
 		writeJSON(w, http.StatusOK, resp)
@@ -543,6 +571,7 @@ func (s *ControlServer) handleStatus(w http.ResponseWriter, r *http.Request) {
 	resp.ServerCountry = snap.ServerCountry
 	resp.Established = snap.Established
 	resp.ServerSilentMs = snap.ServerSilentMs
+	resp.ResolverErrAgoMs = snap.ResolverErrAgoMs
 	resp.ServerEverAuth = snap.ServerEverAuth
 	resp.RTTMs = snap.RTTMs
 	resp.HealthyResolvers = snap.HealthyResolvers
@@ -561,6 +590,117 @@ func (s *ControlServer) handleStatus(w http.ResponseWriter, r *http.Request) {
 	if !cfg.ConnectedAt.IsZero() {
 		resp.UptimeMs = time.Since(cfg.ConnectedAt).Milliseconds()
 	}
+	writeJSON(w, http.StatusOK, resp)
+}
+
+// --- failover (Auto-switch) ---
+
+// failoverRequest drives the shared FailoverPolicy. The UI owns the
+// connection itself; this endpoint only records events and returns
+// verdicts, exactly like the Android/iOS bridges. Candidate entries
+// carry no zone or key: only the id and the last test result.
+//
+// evaluate takes the liveness signals from the request (the UI's
+// /v1/status poll, 1.0.6) or, when serverSilentMs is absent, reads
+// them from the live tunnel itself (1.0.8 parity); with neither the
+// verdict is ok. networkUp defaults to true when absent. "next" asks
+// for the policy's pick from candidates without an event.
+type failoverRequest struct {
+	Action           string              `json:"action"`
+	ServerID         int64               `json:"serverId"`
+	ServerSilentMs   *int64              `json:"serverSilentMs"`
+	ResolverErrAgoMs *int64              `json:"resolverErrAgoMs"`
+	NetworkUp        *bool               `json:"networkUp"`
+	Candidates       []failoverCandidate `json:"candidates"`
+}
+
+// failoverResponse: nextId is the policy's pick (-1 = none); next
+// carries the same value for 1.0.8-parity clients; serverSilentMs
+// echoes the signal evaluate judged.
+type failoverResponse struct {
+	OK             bool   `json:"ok"`
+	Verdict        string `json:"verdict"`
+	NextID         int64  `json:"nextId"`
+	Next           int64  `json:"next"`
+	ServerSilentMs int64  `json:"serverSilentMs"`
+}
+
+// maxFailoverCandidates bounds the candidate list; a subscription
+// with more saved servers than this is not a real configuration.
+const maxFailoverCandidates = 1000
+
+func (s *ControlServer) handleFailover(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	var req failoverRequest
+	dec := json.NewDecoder(io.LimitReader(r.Body, maxConnectBody))
+	if err := dec.Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "bad request")
+		return
+	}
+	if len(req.Candidates) > maxFailoverCandidates {
+		writeError(w, http.StatusBadRequest, "too many candidates")
+		return
+	}
+	seen := make(map[int64]bool, len(req.Candidates))
+	for _, c := range req.Candidates {
+		if c.ID <= 0 || seen[c.ID] {
+			writeError(w, http.StatusBadRequest, "bad candidate")
+			return
+		}
+		seen[c.ID] = true
+	}
+	now := time.Now().UnixMilli()
+	resp := failoverResponse{OK: true, Verdict: FailoverOK, NextID: -1}
+	switch req.Action {
+	case "reset":
+		s.failover.Reset(req.ServerID)
+	case "preferred":
+		s.failover.SetPreferred(req.ServerID)
+	case "connected":
+		s.failover.OnConnected(req.ServerID, now)
+	case "networkChanged":
+		s.failover.OnNetworkChanged(now)
+	case "evaluate":
+		up := req.NetworkUp == nil || *req.NetworkUp
+		var silent, resErr int64
+		if req.ServerSilentMs != nil {
+			silent = *req.ServerSilentMs
+			if req.ResolverErrAgoMs != nil {
+				resErr = *req.ResolverErrAgoMs
+			}
+		} else {
+			tun, _ := s.snapshot()
+			if tun == nil {
+				break
+			}
+			var st struct {
+				ServerSilentMs   int64 `json:"serverSilentMs"`
+				ResolverErrAgoMs int64 `json:"resolverErrAgoMs"`
+			}
+			if err := json.Unmarshal([]byte(tun.Stats()), &st); err != nil {
+				writeError(w, http.StatusInternalServerError, "could not read tunnel stats")
+				return
+			}
+			silent, resErr = st.ServerSilentMs, st.ResolverErrAgoMs
+		}
+		resp.ServerSilentMs = silent
+		resp.Verdict = s.failover.Evaluate(now, silent, resErr, up)
+		if resp.Verdict == FailoverSwitch {
+			resp.NextID = s.failover.NextCandidates(req.Candidates, now)
+		}
+	case "connectFailed":
+		resp.Verdict = s.failover.OnConnectFailed(req.ServerID, now)
+		resp.NextID = s.failover.NextCandidates(req.Candidates, now)
+	case "next":
+		resp.NextID = s.failover.NextCandidates(req.Candidates, now)
+	default:
+		writeError(w, http.StatusBadRequest, "unknown action")
+		return
+	}
+	resp.Next = resp.NextID
 	writeJSON(w, http.StatusOK, resp)
 }
 
@@ -665,6 +805,34 @@ type connectRequest struct {
 	// ScanOver is the scan transport the background pool probe uses
 	// ("udp" | "udptcp"), like Android's setScanTransport at connect.
 	ScanOver string `json:"scanOver"`
+
+	// Mode is "proxy" (default/absent) or "vpn" (1.0.6). In VPN
+	// mode the user SOCKS/HTTP proxies and LAN stay off; instead
+	// the core starts a dedicated internal SOCKS5 server on an
+	// ephemeral loopback port for the VPN service's hev bridge,
+	// authenticated with VpnSocksUser/VpnSocksPass (fresh random
+	// per-session credentials generated by the UI, never stored),
+	// and pins its own physical sockets to
+	// PhysicalInterfaceIndex so resolver/direct traffic cannot
+	// loop into Wintun. The connect response carries the internal
+	// port as vpnSocksPort.
+	Mode                   string `json:"mode"`
+	VpnSocksUser           string `json:"vpnSocksUser"`
+	VpnSocksPass           string `json:"vpnSocksPass"`
+	PhysicalInterfaceIndex int    `json:"physicalInterfaceIndex"`
+	// GeoBypass (above) turns on Iran geo bypass
+	// (destination-based split; identical in VPN and Proxy
+	// modes). BypassList is the custom direct list (one entry
+	// per line, or comma separated; domains, IPs and CIDRs).
+	// BwDownKBps/BwUpKBps
+	// cap tunnel speed in KB/s (0 = unlimited; direct bypass
+	// traffic is not capped, like Android). These are the 1.0.6
+	// field names; the 1.0.8-parity names above (bypassDomains,
+	// uploadLimitBps/downloadLimitBps) are accepted too and win
+	// when both are set (see effectiveBypassList/effectiveBandwidth).
+	BypassList string `json:"bypassList"`
+	BwDownKBps int    `json:"bwDownKBps"`
+	BwUpKBps   int    `json:"bwUpKBps"`
 }
 
 // liveSettingsRequest is the /v1/live-settings body: the options a
@@ -703,6 +871,48 @@ func nonNegative(n int64) int64 {
 		return 0
 	}
 	return n
+}
+
+// effectiveBypassList merges the 1.0.6 bypassList (validated:
+// domains, IPs, CIDRs) and the parity bypassDomains (normalized)
+// into the CSV Tunnel.SetBypassDomains takes. Both may be set; the
+// union is applied, duplicates dropped.
+func effectiveBypassList(req *connectRequest) string {
+	seen := map[string]bool{}
+	var out []string
+	add := func(e string) {
+		e = strings.TrimSpace(e)
+		k := strings.ToLower(e)
+		if e == "" || seen[k] {
+			return
+		}
+		seen[k] = true
+		out = append(out, e)
+	}
+	for _, e := range splitBypassList(req.BypassList) {
+		add(e)
+	}
+	if req.BypassDomains != "" {
+		for _, e := range strings.Split(normalizeBypassDomains(req.BypassDomains), ",") {
+			add(e)
+		}
+	}
+	return strings.Join(out, ",")
+}
+
+// effectiveBandwidth returns the (up, down) caps in bytes/second: the
+// parity byte fields win when non-zero, otherwise the 1.0.6 KB/s
+// fields (x1024).
+func effectiveBandwidth(req *connectRequest) (up, down int64) {
+	up = nonNegative(req.UploadLimitBps)
+	if up == 0 {
+		up = int64(req.BwUpKBps) * 1024
+	}
+	down = nonNegative(req.DownloadLimitBps)
+	if down == 0 {
+		down = int64(req.BwDownKBps) * 1024
+	}
+	return up, down
 }
 
 // validateConnect checks the request body. It returns a fixed error
@@ -747,12 +957,59 @@ func validateConnect(req *connectRequest) error {
 	// the flag (or enables auth) without credentials is refused
 	// (fail closed): an open LAN proxy must never start by
 	// accident, only by an explicit decision.
-	if req.Lan && req.ProxyUser == "" && (req.Auth == nil || *req.Auth) {
+	if strings.ToLower(strings.TrimSpace(req.Mode)) != "vpn" && req.Lan && req.ProxyUser == "" && (req.Auth == nil || *req.Auth) {
 		return errors.New("LAN mode requires proxy credentials")
+	}
+	switch strings.ToLower(strings.TrimSpace(req.Mode)) {
+	case "", "proxy":
+	case "vpn":
+		if req.VpnSocksUser == "" || req.VpnSocksPass == "" {
+			return errors.New("VPN mode requires internal SOCKS credentials")
+		}
+		if len(req.VpnSocksUser) > 255 || len(req.VpnSocksPass) > 255 {
+			return errors.New("internal SOCKS credentials are too long")
+		}
+		if req.PhysicalInterfaceIndex <= 0 {
+			return errors.New("VPN mode requires the physical interface index")
+		}
+	default:
+		return errors.New("mode must be proxy or vpn")
+	}
+	if req.BwDownKBps < 0 || req.BwUpKBps < 0 || req.BwDownKBps > 10000000 || req.BwUpKBps > 10000000 {
+		return errors.New("bandwidth limit out of range")
+	}
+	if err := validateBypassList(req.BypassList); err != nil {
+		return err
 	}
 	for _, p := range []int{req.SocksPort, req.HTTPPort} {
 		if p < 0 || p > 65535 {
 			return errors.New("port out of range")
+		}
+	}
+	return nil
+}
+
+// validateBypassList checks the custom bypass list at the connect
+// boundary: at most 512 entries, each a domain (with a dot), an IP,
+// or a CIDR. The error never echoes an entry (destinations are
+// private).
+func validateBypassList(list string) error {
+	entries := splitBypassList(list)
+	if len(entries) > 512 {
+		return errors.New("bypass list has too many entries")
+	}
+	for _, e := range entries {
+		if len(e) > 253 {
+			return errors.New("bypass list entry is too long")
+		}
+		if _, err := netip.ParsePrefix(e); err == nil {
+			continue
+		}
+		if _, err := netip.ParseAddr(e); err == nil {
+			continue
+		}
+		if !isPlainHostname(e) {
+			return errors.New("bypass list entries must be domains, IPs or CIDRs")
 		}
 	}
 	return nil
@@ -906,6 +1163,16 @@ func (s *ControlServer) handleConnect(w http.ResponseWriter, r *http.Request) {
 	if name == "" {
 		name = req.Zone
 	}
+	connMode := strings.ToLower(strings.TrimSpace(req.Mode))
+	if connMode == "" {
+		connMode = "proxy"
+	}
+	vpn := connMode == "vpn"
+	// Routing + bandwidth, merged from the 1.0.6 and 1.0.8-parity
+	// field names (identical in VPN and Proxy modes).
+	geoOn := req.GeoBypass != nil && *req.GeoBypass
+	bypassCSV := effectiveBypassList(&req)
+	upBps, downBps := effectiveBandwidth(&req)
 
 	tun := NewTunnel()
 	// The geo lists live in the run's geo folder (SetGeoDir, from
@@ -930,6 +1197,21 @@ func (s *ControlServer) handleConnect(w http.ResponseWriter, r *http.Request) {
 	tun.SetDiscoveryCandidates(req.DiscoveryCandidates)
 	tun.SetUserCandidates(req.UserCandidates)
 	tun.SetDiagnosticLogging(req.DiagnosticLogs != nil && *req.DiagnosticLogs)
+	// Routing settings (1.0.6): geo bypass, the custom bypass list
+	// and the bandwidth caps are connect-time settings, applied
+	// before Start so the limiter and bypass state are in place
+	// for the first dial. Identical in VPN and Proxy modes.
+	// Bandwidth is bytes/s (uploadLimitBps/downloadLimitBps) or
+	// KB/s (bwUpKBps/bwDownKBps, x1024); see effectiveBandwidth.
+	tun.SetGeoBypass(geoOn)
+	tun.SetBypassDomains(bypassCSV)
+	tun.SetBandwidthLimit(upBps, downBps)
+	if vpn {
+		// Pin the core's own physical sockets to the real uplink
+		// before Start, so resolver traffic can never loop into
+		// Wintun once the service installs the default routes.
+		tun.SetPhysicalInterfaceIndex(req.PhysicalInterfaceIndex)
+	}
 	if err := tun.Start(req.Zone, req.Pubkey, resolversCSV, discovery, req.Country, tcpMode); err != nil {
 		_ = tun.Stop()
 		writeError(w, http.StatusInternalServerError, s.sanitizeError(err, req.Zone, req.Pubkey, req.ProxyUser, req.ProxyPass))
@@ -940,9 +1222,11 @@ func (s *ControlServer) handleConnect(w http.ResponseWriter, r *http.Request) {
 	if strings.TrimSpace(req.ProbeResolvers) != "" {
 		tun.SetHealthyProbeResolvers(req.ProbeResolvers)
 	}
-	tun.SetGeoBypass(req.GeoBypass != nil && *req.GeoBypass)
-	tun.SetBypassDomains(normalizeBypassDomains(req.BypassDomains))
-	tun.SetBandwidthLimit(nonNegative(req.UploadLimitBps), nonNegative(req.DownloadLimitBps))
+	// (Re-applied after Start, as Android does, so the limiter is
+	// wired to the started tunnel's stop signal.)
+	tun.SetGeoBypass(geoOn)
+	tun.SetBypassDomains(bypassCSV)
+	tun.SetBandwidthLimit(upBps, downBps)
 	// Tunnel is up; now the proxies, in order. Any failure discards
 	// everything already started. LAN mode binds all interfaces
 	// (host "") so other devices on the local network can use the
@@ -961,14 +1245,27 @@ func (s *ControlServer) handleConnect(w http.ResponseWriter, r *http.Request) {
 		bindHost = ""
 		bindDisplay = "0.0.0.0"
 	}
-	if socksPort != 0 {
+	vpnSocksPort := 0
+	if vpn {
+		// VPN mode: no user SOCKS/HTTP proxy, no LAN, no system
+		// proxy — only the dedicated internal SOCKS for hev.
+		port, err := tun.StartInternalSocks(req.VpnSocksUser, req.VpnSocksPass)
+		if err != nil {
+			_ = tun.Stop()
+			writeError(w, http.StatusInternalServerError, s.sanitizeError(err, req.Zone, req.Pubkey, req.VpnSocksUser, req.VpnSocksPass))
+			return
+		}
+		vpnSocksPort = port
+		socksPort, httpPort = 0, 0
+	}
+	if !vpn && socksPort != 0 {
 		if err := tun.StartSocksOn(bindHost, socksPort, req.ProxyUser, req.ProxyPass, req.Lan, auth); err != nil {
 			_ = tun.Stop()
 			writeError(w, http.StatusInternalServerError, s.sanitizeError(err, req.Zone, req.Pubkey, req.ProxyUser, req.ProxyPass))
 			return
 		}
 	}
-	if httpPort != 0 {
+	if !vpn && httpPort != 0 {
 		if err := tun.StartHTTPProxyOn(bindHost, httpPort, req.ProxyUser, req.ProxyPass, req.Lan, auth); err != nil {
 			_ = tun.Stop()
 			writeError(w, http.StatusInternalServerError, s.sanitizeError(err, req.Zone, req.Pubkey, req.ProxyUser, req.ProxyPass))
@@ -989,20 +1286,28 @@ func (s *ControlServer) handleConnect(w http.ResponseWriter, r *http.Request) {
 	}
 	s.tun = tun
 	s.cfg = connectConfig{
-		Name:        name,
-		Zone:        req.Zone,
-		Country:     req.Country,
-		SocksPort:   socksPort,
-		HTTPPort:    httpPort,
-		SocksOn:     socksPort != 0,
-		HTTPOn:      httpPort != 0,
-		Lan:         req.Lan,
-		BindHost:    bindDisplay,
-		Auth:        auth,
-		ConnectedAt: time.Now(),
+		Name:         name,
+		Zone:         req.Zone,
+		Country:      req.Country,
+		SocksPort:    socksPort,
+		HTTPPort:     httpPort,
+		SocksOn:      socksPort != 0,
+		HTTPOn:       httpPort != 0,
+		Lan:          req.Lan && !vpn,
+		BindHost:     bindDisplay,
+		Auth:         auth,
+		Mode:         connMode,
+		GeoBypass:    geoOn,
+		BypassCount:  len(splitBypassList(bypassCSV)),
+		BwDownKBps:   int(downBps / 1024),
+		BwUpKBps:     int(upBps / 1024),
+		VpnSocksPort: vpnSocksPort,
+		ConnectedAt:  time.Now(),
 	}
 	s.mu.Unlock()
-	writeOK(w)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok": true, "mode": connMode, "vpnSocksPort": vpnSocksPort,
+	})
 }
 
 // --- live settings ---
@@ -1055,79 +1360,6 @@ func (s *ControlServer) handleLiveSettings(w http.ResponseWriter, r *http.Reques
 		tun.SetBandwidthLimit(up, down)
 	}
 	writeOK(w)
-}
-
-// --- failover (Auto switch) ---
-
-// failoverRequest drives the core's FailoverPolicy for the UI's Auto
-// switch, exactly as Android's service does (reset on a manual
-// connect, connected, evaluate on stats ticks, connectFailed, next).
-type failoverRequest struct {
-	Action     string          `json:"action"`
-	ServerID   int64           `json:"serverId"`
-	NetworkUp  *bool           `json:"networkUp"`
-	Candidates json.RawMessage `json:"candidates"`
-}
-
-type failoverResponse struct {
-	OK             bool   `json:"ok"`
-	Verdict        string `json:"verdict,omitempty"`
-	Next           int64  `json:"next"`
-	ServerSilentMs int64  `json:"serverSilentMs"`
-}
-
-func (s *ControlServer) handleFailover(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
-		return
-	}
-	var req failoverRequest
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxConnectBody))
-	if err := dec.Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request body")
-		return
-	}
-	now := time.Now().UnixMilli()
-	resp := failoverResponse{OK: true, Next: -1}
-	switch req.Action {
-	case "reset":
-		s.failover.Reset(req.ServerID)
-	case "preferred":
-		s.failover.SetPreferred(req.ServerID)
-	case "connected":
-		s.failover.OnConnected(req.ServerID, now)
-	case "networkChanged":
-		s.failover.OnNetworkChanged(now)
-	case "connectFailed":
-		resp.Verdict = s.failover.OnConnectFailed(req.ServerID, now)
-	case "evaluate":
-		tun, _ := s.snapshot()
-		if tun == nil {
-			resp.Verdict = FailoverOK
-			break
-		}
-		var st struct {
-			ServerSilentMs   int64 `json:"serverSilentMs"`
-			ResolverErrAgoMs int64 `json:"resolverErrAgoMs"`
-		}
-		if err := json.Unmarshal([]byte(tun.Stats()), &st); err != nil {
-			writeError(w, http.StatusInternalServerError, "could not read tunnel stats")
-			return
-		}
-		up := req.NetworkUp == nil || *req.NetworkUp
-		resp.ServerSilentMs = st.ServerSilentMs
-		resp.Verdict = s.failover.Evaluate(now, st.ServerSilentMs, st.ResolverErrAgoMs, up)
-	case "next":
-		cands := string(req.Candidates)
-		if strings.TrimSpace(cands) == "" || cands == "null" {
-			cands = "[]"
-		}
-		resp.Next = s.failover.Next(cands, now)
-	default:
-		writeError(w, http.StatusBadRequest, "unknown failover action")
-		return
-	}
-	writeJSON(w, http.StatusOK, resp)
 }
 
 // --- disconnect ---

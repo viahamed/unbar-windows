@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
-using System.Drawing;
+using System.IO;
+using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
@@ -8,14 +9,16 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
+using System.Windows.Input;
 using System.Windows.Threading;
 using Forms = System.Windows.Forms;
 using UnbarWindows.Pages;
 
 namespace UnbarWindows
 {
-    // Application shell: a 208px sidebar (Home / Servers / Settings /
-    // Guide / About, per the preview Space) + a ContentControl that hosts
+    // Application shell: a 280px sidebar (logo, Android-style
+    // connection-mode selector, Home / Servers / Settings / Guide /
+    // About) + a ContentControl that hosts
     // one page at a time. The shell owns the tray icon, close-to-tray,
     // and the core lifecycle (via AppState.Connection); the pages own
     // their own content and talk to AppState / ConnectionService.
@@ -40,9 +43,25 @@ namespace UnbarWindows
         // (wire-counter delta per poll), the same instant speed
         // the Home cards show.
         private Forms.ContextMenuStrip _trayMenu;
+        // Embedded Inter (English/Latin) and Vazirmatn (Persian)
+        // Medium faces for the WinForms tray menu, which cannot
+        // inherit the WPF AppFontFamily composite. WinForms/GDI+
+        // takes one family per menu, so ApplyTrayFont picks Inter
+        // for the English UI and Vazirmatn for the Persian UI.
+        // The collection, fonts and unmanaged buffers stay alive
+        // for the menu's whole life and are released on tray Exit;
+        // GDI+ may reference the buffers.
+        private System.Drawing.Text.PrivateFontCollection _trayFonts;
+        private System.Drawing.Font _trayFontInter;
+        private System.Drawing.Font _trayFontVazirmatn;
+        private readonly System.Collections.Generic.List<IntPtr> _trayFontBuffers =
+            new System.Collections.Generic.List<IntPtr>();
         private Forms.ToolStripMenuItem _trayShowItem;
         private Forms.ToolStripMenuItem _trayConnectItem;
         private Forms.ToolStripMenuItem _trayDisconnectItem;
+        private Forms.ToolStripMenuItem _trayModeItem;
+        private Forms.ToolStripMenuItem _trayModeVpnItem;
+        private Forms.ToolStripMenuItem _trayModeProxyItem;
         private Forms.ToolStripMenuItem _traySettingsItem;
         private Forms.ToolStripMenuItem _trayGuideItem;
         private Forms.ToolStripMenuItem _trayExitItem;
@@ -73,6 +92,11 @@ namespace UnbarWindows
             _pages["about"] = () => new AboutPage();
 
             _toastTimer.Tick += OnToastTimerTick;
+            // Guide promises F1 opens help; make it real.
+            PreviewKeyDown += (sender, e) =>
+            {
+                if (e.Key == Key.F1) { ShowPage("help"); e.Handled = true; }
+            };
             Loaded += OnLoaded;
             Closing += OnClosing;
             IsVisibleChanged += OnVisibleChanged;
@@ -102,8 +126,35 @@ namespace UnbarWindows
                 UpdateTrayIcon();
             });
             AppState.Current.Connection.StatusUpdated += (s, status) => OnTrayStatus(status);
-            AppState.Current.Connection.DisplayStatusChanged += (s, args) => UpdateTrayIcon();
-            AppState.Current.Connection.ConnectionChanged += (s, args) => UpdateTrayIcon();
+            AppState.Current.Connection.DisplayStatusChanged += (s, args) =>
+            {
+                UpdateTrayIcon();
+                PaintModeSelector();
+            };
+            AppState.Current.Connection.ConnectionChanged += (s, args) =>
+            {
+                UpdateTrayIcon();
+                PaintModeSelector();
+            };
+            AppState.Current.Connection.VpnStateChanged += (s, args) =>
+                Dispatcher.Invoke(() =>
+                {
+                    PaintModeSelector();
+                    UpdateTrayIcon();
+                });
+            AppState.Current.Connection.UserMessageKey += (s, key) =>
+                Dispatcher.Invoke(() => ShowToast(Strings.Get(key)));
+            AppState.Current.Connection.SystemProxyPreferenceChanged += (s, value) =>
+                Dispatcher.Invoke(() =>
+                {
+                    if (AppState.Current.Settings.SystemProxy != value)
+                    {
+                        AppState.Current.Settings.SystemProxy = value;
+                        AppState.Current.SaveSettings();
+                    }
+                });
+            AppState.Current.Connection.SystemProxyPreference =
+                AppState.Current.Settings.SystemProxy;
             UpdateTrayIcon();
             ThemeManager.ThemeChanged += (s, args) => Dispatcher.Invoke(() =>
             {
@@ -121,17 +172,41 @@ namespace UnbarWindows
             AppState.Current.OnLog("App started: Unbar for Windows " + UpdateChecker.CurrentVersion +
                 " on " + Environment.OSVersion.VersionString +
                 (Environment.Is64BitProcess ? " (64-bit)" : " (32-bit)") +
-                " — proxy-only (SOCKS + HTTP).");
+                ", connection mode: " +
+                ConnectionModes.ToWire(AppState.Current.Settings.EffectiveConnectionMode) + ".");
+            PaintModeSelector();
             ShowPage("home");
             _ = EnsureCoreInBackgroundAsync();
+            // Discover a kill-switch hold left by a previous run
+            // (crash, service restart) so the blocked state and
+            // its release/retry path show immediately.
+            _ = RefreshVpnStateSafelyAsync();
         }
 
         private async Task EnsureCoreInBackgroundAsync()
         {
-            // Start the core early (no secrets involved) so the first
-            // Connect is fast; a failure is only logged, not fatal —
-            // Connect retries EnsureCore.
-            await AppState.Current.Connection.EnsureCoreAsync().ConfigureAwait(false);
+            try
+            {
+                await AppState.Current.Connection.EnsureCoreAsync().ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                AppState.Current.OnLog("Core start failed: " + ex.Message);
+            }
+        }
+
+        private async Task RefreshVpnStateSafelyAsync()
+        {
+            try
+            {
+                await AppState.Current.Connection.RefreshVpnServiceStateAsync()
+                    .ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                AppState.Current.OnLog("VPN service state check failed: " + ex.Message);
+            }
+            Dispatcher.Invoke(PaintModeSelector);
         }
 
         // Shell language: the window direction (RTL in Persian),
@@ -152,9 +227,26 @@ namespace UnbarWindows
             SetNavLabel(NavSettings, NavSettingsLabel, Strings.Get("nav_settings"));
             SetNavLabel(NavHelp, NavHelpLabel, Strings.Get("nav_help"));
             SetNavLabel(NavAbout, NavAboutLabel, Strings.Get("nav_about"));
+            ConnectionModeLabel.Text = Strings.Get("connection_mode");
+            ModeVpnButton.Content = Strings.Get("mode_vpn");
+            ModeProxyButton.Content = Strings.Get("mode_proxy");
+            AutomationProperties.SetName(ModeVpnButton,
+                Strings.Get("connection_mode") + ": " + Strings.Get("mode_vpn"));
+            AutomationProperties.SetName(ModeProxyButton,
+                Strings.Get("connection_mode") + ": " + Strings.Get("mode_proxy"));
+            HoldTitleText.Text = Strings.Get("vpn_hold_title");
+            HoldBodyText.Text = Strings.Get("vpn_hold_body");
+            HoldRetryButton.Content = Strings.Get("vpn_retry");
+            HoldReleaseButton.Content = Strings.Get("vpn_release");
+            PaintModeSelector();
             if (_trayShowItem != null) _trayShowItem.Text = Strings.Get("tray_show");
             if (_trayConnectItem != null) _trayConnectItem.Text = Strings.Get("tray_connect");
             if (_trayDisconnectItem != null) _trayDisconnectItem.Text = Strings.Get("tray_disconnect");
+            if (_trayModeItem != null) _trayModeItem.Text = Strings.Get("connection_mode");
+            if (_trayModeVpnItem != null) _trayModeVpnItem.Text = Strings.Get("mode_vpn");
+            if (_trayModeProxyItem != null) _trayModeProxyItem.Text = Strings.Get("mode_proxy");
+            RefreshTrayModeItems();
+            ApplyTrayFont();
             if (_traySettingsItem != null) _traySettingsItem.Text = Strings.Get("nav_settings");
             if (_trayGuideItem != null) _trayGuideItem.Text = Strings.Get("nav_help");
             if (_trayExitItem != null) _trayExitItem.Text = Strings.Get("tray_exit");
@@ -178,6 +270,178 @@ namespace UnbarWindows
             if (_trayMenu == null) return;
             _trayMenu.BackColor = System.Drawing.Color.FromArgb(ThemeManager.Surface.A, ThemeManager.Surface.R, ThemeManager.Surface.G, ThemeManager.Surface.B);
             _trayMenu.ForeColor = System.Drawing.Color.FromArgb(ThemeManager.Text.A, ThemeManager.Text.R, ThemeManager.Text.G, ThemeManager.Text.B);
+        }
+
+        // ---- Connection-mode selector + kill-switch hold panel ----
+
+        // Paints the Android classic selector from the saved mode:
+        // selected VPN solid blue / selected Proxy solid orange,
+        // white text; unselected transparent with muted text.
+        // Disabled while connecting/switching. The hold panel is
+        // visible on every screen while the kill switch is
+        // holding traffic blocked, with explicit retry/release —
+        // the hold is never released silently.
+        private void PaintModeSelector()
+        {
+            if (ModeVpnButton == null) return;
+            var state = AppState.Current;
+            ConnectionMode mode = state != null && state.Settings != null
+                ? state.Settings.EffectiveConnectionMode
+                : ConnectionMode.Proxy;
+            var connection = state != null ? state.Connection : null;
+            bool busy = connection != null && connection.IsBusy;
+            PaintModeSegment(ModeVpnButton, mode == ConnectionMode.Vpn, "BrandBlue");
+            PaintModeSegment(ModeProxyButton, mode == ConnectionMode.Proxy, "BrandOrange");
+            bool vpnKnownUnavailable = connection != null &&
+                connection.VpnServiceAvailable == false;
+            ModeVpnButton.IsEnabled = !busy && !vpnKnownUnavailable;
+            ModeProxyButton.IsEnabled = !busy;
+            bool holding = connection != null && connection.KillSwitchHolding;
+            HoldPanel.Visibility = holding ? Visibility.Visible : Visibility.Collapsed;
+            // Retry only makes sense when not already connected
+            // (e.g. Proxy up with a leftover hold: only Release).
+            HoldRetryButton.IsEnabled = !busy &&
+                !(connection != null && connection.IsConnected);
+            HoldReleaseButton.IsEnabled = !busy;
+            bool unavailable = mode == ConnectionMode.Vpn && connection != null &&
+                connection.VpnServiceAvailable == false && !holding;
+            ModeNoteText.Text = unavailable ? Strings.Get("vpn_unavailable") : string.Empty;
+            ModeNoteText.Visibility = unavailable ? Visibility.Visible : Visibility.Collapsed;
+            // The tray submenu mirrors the same saved mode, busy
+            // state and known VPN unavailability.
+            RefreshTrayModeItems();
+        }
+
+        // Tray "Connection mode" submenu state: a checkmark on the
+        // saved mode (the same mode the sidebar selector shows),
+        // both entries disabled while connecting / disconnecting /
+        // switching, and VPN disabled once the service is known to
+        // be unavailable (per-user / portable install). Unknown
+        // availability (null, before the first probe) stays enabled:
+        // choosing VPN then probes and reports honestly, exactly
+        // like the sidebar selector. Refreshed on every menu open
+        // and every mode paint, so the checkmark never goes stale
+        // while the window is hidden in the tray.
+        private void RefreshTrayModeItems()
+        {
+            if (_trayModeVpnItem == null || _trayModeProxyItem == null) return;
+            var state = AppState.Current;
+            ConnectionMode mode = state != null && state.Settings != null
+                ? state.Settings.EffectiveConnectionMode
+                : ConnectionMode.Proxy;
+            var connection = state != null ? state.Connection : null;
+            bool busy = connection != null && connection.IsBusy;
+            bool vpnUnavailable = connection != null &&
+                connection.VpnServiceAvailable == false;
+            _trayModeVpnItem.Checked = mode == ConnectionMode.Vpn;
+            _trayModeProxyItem.Checked = mode == ConnectionMode.Proxy;
+            _trayModeVpnItem.Enabled = !busy && !vpnUnavailable;
+            _trayModeProxyItem.Enabled = !busy;
+            if (_trayModeItem != null) _trayModeItem.Enabled = !busy;
+        }
+
+        private void PaintModeSegment(Button button, bool selected, string brushKey)
+        {
+            button.Background = selected
+                ? (Brush)FindResource(brushKey)
+                : Brushes.Transparent;
+            button.Foreground = selected
+                ? Brushes.White
+                : (Brush)FindResource("MutedBrush");
+        }
+
+        private async void ModeButton_Click(object sender, RoutedEventArgs e)
+        {
+            var button = sender as Button;
+            if (button == null) return;
+            ConnectionMode target = ConnectionModes.Parse(button.Tag as string);
+            try { await SwitchModeFromShellAsync(target, false).ConfigureAwait(true); }
+            catch (Exception ex) { AppState.Current.OnLog("ERROR: mode switch failed: " + ex.Message); PaintModeSelector(); }
+        }
+
+        // The one mode-switch path for the sidebar selector and the
+        // tray submenu, so both behave identically: the choice is
+        // saved immediately, disconnected or connected; a connected
+        // switch stops the current mode and starts the other on the
+        // same server inside SwitchModeAsync; failure stays
+        // disconnected/blocked with the saved mode showing in the
+        // selector and the tray checkmark. A tray switch that fails
+        // also brings the window forward, because the toast and the
+        // kill-switch hold panel are invisible while hidden.
+        private async Task SwitchModeFromShellAsync(ConnectionMode target, bool fromTray)
+        {
+            var state = AppState.Current;
+            if (state == null || state.Settings == null || state.Connection == null)
+                return;
+            if (state.Connection.IsBusy)
+            {
+                PaintModeSelector();
+                return;
+            }
+            if (target == state.Settings.EffectiveConnectionMode &&
+                !state.Connection.IsConnected)
+            {
+                PaintModeSelector();
+                return;
+            }
+            state.Settings.ConnectionMode = ConnectionModes.ToWire(target);
+            state.SaveSettings();
+            PaintModeSelector();
+            bool ok = await state.SwitchModeAsync(target).ConfigureAwait(true);
+            PaintModeSelector();
+            UpdateTrayIcon();
+            if (!ok && !string.IsNullOrEmpty(state.Connection.LastErrorKey))
+            {
+                if (fromTray) { Show(); Activate(); }
+                ShowToast(Strings.Get(state.Connection.LastErrorKey));
+            }
+        }
+
+        private async void HoldRetryButton_Click(object sender, RoutedEventArgs e)
+        {
+            var state = AppState.Current;
+            if (state == null || state.Settings == null) return;
+            var server = state.SelectedServer;
+            if (server == null)
+            {
+                ShowToast(Strings.Get("no_server"));
+                return;
+            }
+            try
+            {
+                bool ok = await state.ConnectAsync().ConfigureAwait(true);
+                PaintModeSelector();
+                UpdateTrayIcon();
+                if (!ok && !string.IsNullOrEmpty(state.Connection.LastErrorKey))
+                    ShowToast(Strings.Get(state.Connection.LastErrorKey));
+                else if (ok && state.Connection.KillSwitchHolding)
+                    ShowToast(Strings.Get("vpn_release_failed"));
+            }
+            catch (Exception ex)
+            {
+                state.OnLog("ERROR: hold retry failed: " + ex.Message);
+                PaintModeSelector();
+            }
+        }
+
+        private async void HoldReleaseButton_Click(object sender, RoutedEventArgs e)
+        {
+            var state = AppState.Current;
+            if (state == null) return;
+            try
+            {
+                bool released = await state.Connection.ReleaseHoldAsync()
+                    .ConfigureAwait(true);
+                PaintModeSelector();
+                UpdateTrayIcon();
+                ShowToast(Strings.Get(released ? "vpn_released" : "vpn_release_failed"));
+            }
+            catch (Exception ex)
+            {
+                state.OnLog("ERROR: hold release failed: " + ex.Message);
+                PaintModeSelector();
+                ShowToast(Strings.Get("vpn_release_failed"));
+            }
         }
 
         // ---- Navigation ----
@@ -306,9 +570,15 @@ namespace UnbarWindows
             // Show a clear error (never silently stay disconnected).
             // The dialog's own labels are localized; the reason text
             // comes from the core and stays as-is (English).
+            bool holding = AppState.Current != null &&
+                AppState.Current.Connection != null &&
+                AppState.Current.Connection.KillSwitchHolding;
             MessageBox.Show(
-                Strings.F("core_died_body", "reason", reason),
+                holding
+                    ? Strings.Get("vpn_core_died_hold")
+                    : Strings.F("core_died_body", "reason", reason),
                 Strings.Get("core_died_title"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            PaintModeSelector();
             ShowPage(_currentPage);
         }
 
@@ -343,7 +613,7 @@ namespace UnbarWindows
             _trayIconIsColour = false;
             _trayIcon = new Forms.NotifyIcon
             {
-                // Grey until the tunnel is established (Proxy ready);
+                // Grey until the tunnel is established (Proxy ready / Protected);
                 // coloured only while connected. Startup is always
                 // disconnected, so the first icon shown is grey.
                 Icon = _trayIconGrey,
@@ -351,23 +621,59 @@ namespace UnbarWindows
                 Visible = true
             };
             var menu = new Forms.ContextMenuStrip();
-            // Tray menu font matches the app font pass (whole-app
-            // check 2026-12-11): the WinForms menu does not inherit
-            // the WPF window font, so pin Segoe UI Semibold (the
-            // Medium-equivalent family present since Windows 7;
-            // Persian falls back through GDI as before). Colours
-            // and renderer are untouched.
-            menu.Font = new System.Drawing.Font("Segoe UI Semibold", 9.5f);
+            // Tray menu fonts are the same embedded Inter /
+            // Vazirmatn Medium faces as the WPF UI (user request
+            // 2026-12-15). The WinForms menu does not inherit the
+            // WPF window font, so both Medium resources are loaded
+            // into a PrivateFontCollection and ApplyTrayFont picks
+            // by UI language; if that ever fails the menu falls
+            // back to Segoe UI Semibold instead of blocking
+            // startup. Colours and renderer are untouched.
+            LoadTrayFonts();
             _trayMenu = menu;
+            ApplyTrayFont();
             _trayShowItem = (Forms.ToolStripMenuItem)menu.Items.Add(Strings.Get("tray_show"), null, (sender, e) => { Show(); Activate(); });
-            _trayConnectItem = (Forms.ToolStripMenuItem)menu.Items.Add(Strings.Get("tray_connect"), null, async (sender, e) => { await TrayConnectAsync().ConfigureAwait(false); });
-            _trayDisconnectItem = (Forms.ToolStripMenuItem)menu.Items.Add(Strings.Get("tray_disconnect"), null, async (sender, e) => { await AppState.Current.Connection.DisconnectAsync().ConfigureAwait(false); });
+            _trayConnectItem = (Forms.ToolStripMenuItem)menu.Items.Add(Strings.Get("tray_connect"), null, async (sender, e) => { try { await TrayConnectAsync().ConfigureAwait(true); } catch (Exception ex) { AppState.Current.OnLog("ERROR: tray connect failed: " + ex.Message); } });
+            _trayDisconnectItem = (Forms.ToolStripMenuItem)menu.Items.Add(Strings.Get("tray_disconnect"), null, async (sender, e) => { try { await AppState.Current.DisconnectAsync().ConfigureAwait(true); } catch (Exception ex) { AppState.Current.OnLog("ERROR: tray disconnect failed: " + ex.Message); } });
+            menu.Items.Add("-");
+            // Connection-mode submenu: switch VPN / Proxy without
+            // opening the window. CheckOnClick stays off — the
+            // checkmark is painted from the saved mode by
+            // RefreshTrayModeItems, never toggled by the click
+            // itself, so it cannot claim a mode that was not saved.
+            _trayModeItem = new Forms.ToolStripMenuItem(Strings.Get("connection_mode"));
+            _trayModeVpnItem = new Forms.ToolStripMenuItem(
+                Strings.Get("mode_vpn"), null,
+                async (sender, e) => { try { await SwitchModeFromShellAsync(ConnectionMode.Vpn, true).ConfigureAwait(true); } catch (Exception ex) { AppState.Current.OnLog("ERROR: tray mode switch failed: " + ex.Message); } });
+            _trayModeProxyItem = new Forms.ToolStripMenuItem(
+                Strings.Get("mode_proxy"), null,
+                async (sender, e) => { try { await SwitchModeFromShellAsync(ConnectionMode.Proxy, true).ConfigureAwait(true); } catch (Exception ex) { AppState.Current.OnLog("ERROR: tray mode switch failed: " + ex.Message); } });
+            _trayModeVpnItem.CheckOnClick = false;
+            _trayModeProxyItem.CheckOnClick = false;
+            _trayModeItem.DropDownItems.Add(_trayModeVpnItem);
+            _trayModeItem.DropDownItems.Add(_trayModeProxyItem);
+            menu.Items.Add(_trayModeItem);
             menu.Items.Add("-");
             _traySettingsItem = (Forms.ToolStripMenuItem)menu.Items.Add(Strings.Get("nav_settings"), null, (sender, e) => { Show(); Activate(); ShowPage("settings"); });
             _trayGuideItem = (Forms.ToolStripMenuItem)menu.Items.Add(Strings.Get("nav_help"), null, (sender, e) => { Show(); Activate(); ShowPage("help"); });
             menu.Items.Add("-");
-            _trayExitItem = (Forms.ToolStripMenuItem)menu.Items.Add(Strings.Get("tray_exit"), null, async (sender, e) => { await ExitAppAsync().ConfigureAwait(false); });
+            _trayExitItem = (Forms.ToolStripMenuItem)menu.Items.Add(Strings.Get("tray_exit"), null, async (sender, e) => { try { await ExitAppAsync().ConfigureAwait(false); } catch (Exception) { Application.Current.Shutdown(); } });
             _trayIcon.ContextMenuStrip = menu;
+            // State may have changed while the window was hidden;
+            // repaint the mode checkmark / enabled state on open.
+            menu.Opening += (sender, e) =>
+            {
+                ApplyTrayFont();
+                RefreshTrayModeItems();
+                var conn = AppState.Current != null ? AppState.Current.Connection : null;
+                bool busy = conn != null && conn.IsBusy;
+                bool connected = conn != null && conn.IsConnected;
+                if (_trayConnectItem != null)
+                    _trayConnectItem.Enabled = !busy && !connected;
+                if (_trayDisconnectItem != null)
+                    _trayDisconnectItem.Enabled = !busy && connected;
+            };
+            RefreshTrayModeItems();
             ApplyTrayTheme();
             _trayIcon.DoubleClick += (sender, e) => { Show(); Activate(); };
         }
@@ -381,7 +687,8 @@ namespace UnbarWindows
         }
 
         // Tray state: coloured only while connected and established
-        // (Proxy ready); grey in every other state (disconnected,
+        // (Proxy ready in Proxy mode, Protected in VPN mode); grey
+        // in every other state (disconnected,
         // connecting, authenticating, not answering, blocked,
         // reconnecting, core dead). The window/taskbar icon and the
         // installer icon stay coloured; only the tray icon changes.
@@ -432,6 +739,68 @@ namespace UnbarWindows
             return (bytesPerSecond / 1073741824.0).ToString("F1", inv) + " GB/s";
         }
 
+        // Inter Medium (English/Latin) and Vazirmatn Medium
+        // (Persian) from the embedded WPF resources, for the
+        // WinForms tray menu. Each static Medium face reports its
+        // family name ("Inter" / "Vazirmatn") with a Regular GDI
+        // style, so the menu gets the Medium weight without
+        // synthetic bolding. Any failure leaves that language on
+        // the Segoe UI Semibold fallback (present since Windows
+        // 7); the tray must never block startup.
+        private void LoadTrayFonts()
+        {
+            try
+            {
+                _trayFonts = new System.Drawing.Text.PrivateFontCollection();
+                AddTrayFontResource("Inter-Medium.ttf");
+                AddTrayFontResource("Vazirmatn-Medium.ttf");
+                foreach (var family in _trayFonts.Families)
+                {
+                    var font = new System.Drawing.Font(
+                        family, 9.5f, System.Drawing.FontStyle.Regular,
+                        System.Drawing.GraphicsUnit.Point);
+                    if (family.Name == "Inter") _trayFontInter = font;
+                    else if (family.Name == "Vazirmatn") _trayFontVazirmatn = font;
+                    else font.Dispose();
+                }
+            }
+            catch (Exception)
+            {
+                // ApplyTrayFont falls back per language below.
+            }
+            if (_trayFontInter == null)
+                _trayFontInter = new System.Drawing.Font("Segoe UI Semibold", 9.5f);
+            if (_trayFontVazirmatn == null)
+                _trayFontVazirmatn = new System.Drawing.Font("Segoe UI Semibold", 9.5f);
+        }
+
+        private void AddTrayFontResource(string fileName)
+        {
+            var info = Application.GetResourceStream(new Uri(
+                "pack://application:,,,/Assets/Fonts/" + fileName));
+            if (info == null || info.Stream == null) return;
+            using (info.Stream)
+            using (var copy = new MemoryStream())
+            {
+                info.Stream.CopyTo(copy);
+                byte[] bytes = copy.ToArray();
+                IntPtr buffer = Marshal.AllocCoTaskMem(bytes.Length);
+                Marshal.Copy(bytes, 0, buffer, bytes.Length);
+                _trayFontBuffers.Add(buffer);
+                _trayFonts.AddMemoryFont(buffer, bytes.Length);
+            }
+        }
+
+        // One GDI+ family per WinForms menu: Inter for the
+        // English UI, Vazirmatn for the Persian UI (the WPF UI
+        // mixes both per character through AppFontFamily).
+        private void ApplyTrayFont()
+        {
+            if (_trayMenu == null) return;
+            var font = Strings.IsPersian ? _trayFontVazirmatn : _trayFontInter;
+            if (font != null) _trayMenu.Font = font;
+        }
+
         // The real Unbar icon from the embedded resource (same
         // Assets/unbar.ico as the exe ApplicationIcon, plus its
         // greyscale twin for the disconnected tray state). Falls back
@@ -455,18 +824,26 @@ namespace UnbarWindows
             {
                 // Tray icon must never block startup.
             }
-            return SystemIcons.Application;
+            return System.Drawing.SystemIcons.Application;
         }
 
         private async Task TrayConnectAsync()
         {
             var state = AppState.Current;
             var server = state.SelectedServer;
-            if (server == null) return;
+            if (server == null)
+            {
+                Show(); Activate();
+                ShowToast(Strings.Get("toast_no_server"));
+                return;
+            }
             Show();
             Activate();
             // Fastest / Auto switch apply here too (AppState).
-            await state.ConnectSelectedAsync().ConfigureAwait(false);
+            bool ok = await state.ConnectAsync().ConfigureAwait(true);
+            PaintModeSelector();
+            if (!ok && !string.IsNullOrEmpty(state.Connection.LastErrorKey))
+                ShowToast(Strings.Get(state.Connection.LastErrorKey));
         }
 
         // Closing the window goes to the tray and the proxy stays on
@@ -476,7 +853,7 @@ namespace UnbarWindows
             if (_exiting) return;
             e.Cancel = true;
             Hide();
-            AppState.Current.OnLog("Window hidden to the tray (proxy stays on). Exit from the tray menu.");
+            AppState.Current.OnLog("Window hidden to the tray (connection stays on). Exit from the tray menu.");
         }
 
         private async Task ExitAppAsync()
@@ -496,11 +873,20 @@ namespace UnbarWindows
             Dispatcher.Invoke(() =>
             {
                 if (_trayIcon != null) { _trayIcon.Visible = false; _trayIcon.Dispose(); }
-                if (_trayIconColour != null && !object.ReferenceEquals(_trayIconColour, SystemIcons.Application))
+                if (_trayIconColour != null && !object.ReferenceEquals(_trayIconColour, System.Drawing.SystemIcons.Application))
                     _trayIconColour.Dispose();
-                if (_trayIconGrey != null && !object.ReferenceEquals(_trayIconGrey, SystemIcons.Application) &&
+                if (_trayIconGrey != null && !object.ReferenceEquals(_trayIconGrey, System.Drawing.SystemIcons.Application) &&
                     !object.ReferenceEquals(_trayIconGrey, _trayIconColour))
                     _trayIconGrey.Dispose();
+                if (_trayMenu != null) _trayMenu.Dispose();
+                if (_trayFontInter != null) _trayFontInter.Dispose();
+                if (_trayFontVazirmatn != null &&
+                    !object.ReferenceEquals(_trayFontVazirmatn, _trayFontInter))
+                    _trayFontVazirmatn.Dispose();
+                if (_trayFonts != null) _trayFonts.Dispose();
+                foreach (IntPtr buffer in _trayFontBuffers)
+                    Marshal.FreeCoTaskMem(buffer);
+                _trayFontBuffers.Clear();
                 Application.Current.Shutdown();
             });
         }

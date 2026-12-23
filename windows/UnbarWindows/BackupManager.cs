@@ -183,7 +183,7 @@ namespace UnbarWindows
             if (string.Equals(s.ScanOver, "udptcp", StringComparison.OrdinalIgnoreCase)) o["scan_udp_tcp"] = true;
             if (s.AutoSwitch) o["auto_failover"] = true;
             if (s.Fastest) o["auto_select_on_connect"] = true;
-            if (s.LogsEnabled) o["diagnostic_logs_enabled"] = true;
+            if (s.LogsEnabled == true) o["diagnostic_logs_enabled"] = true;
             // Like Android: the stored choice only; a legacy install
             // that shows off without a stored choice exports false so
             // the restore keeps what the user saw.

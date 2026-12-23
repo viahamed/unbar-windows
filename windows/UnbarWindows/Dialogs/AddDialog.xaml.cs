@@ -7,10 +7,12 @@ namespace UnbarWindows.Dialogs
 {
     // The Servers "Add" window (user correction 2026-12-11): the Add
     // button stays in its place on the Servers page and opens this
-    // one window holding BOTH add modes, switched by chips —
+    // one window holding all THREE add modes, switched by chips —
     // Import config (paste an unbar:// link or JSON, parsed here;
     // the caller then shows ImportConfirmDialog with the
-    // fingerprint, unchanged) and Subscription (paste a
+    // fingerprint, unchanged), Manual server (optional name,
+    // zone, public key; same fingerprint confirmation) and
+    // Subscription (paste a
     // subscription link; several subscriptions can be added, each
     // fetched and stored separately by AppState). Each mode has its
     // own field and Paste button. No QR in the add flow.
@@ -22,7 +24,8 @@ namespace UnbarWindows.Dialogs
         // SubscriptionPending: a NEW link was fetched and nothing was
         // saved; the caller shows "Add this subscription?" with
         // PendingSubscription (Android 1.0.8 confirm-before-add).
-        public enum Choice { None, Config, Subscription, SubscriptionPending }
+        // Manual: a server entered by hand (1.0.6).
+        public enum Choice { None, Config, Subscription, SubscriptionPending, Manual }
 
         public AppState.SubscriptionPreview PendingSubscription { get; private set; }
 
@@ -55,7 +58,15 @@ namespace UnbarWindows.Dialogs
             PasteButton.Content = Strings.Get("sub_paste");
             SubCancelButton.Content = Strings.Get("cancel");
             SubOkButton.Content = Strings.Get("add");
-            ShowMode(subscription: false);
+            ManualChip.Content = Strings.Get("manual_server");
+            ManualHintText.Text = Strings.Get("manual_hint");
+            ManualNameLabel.Text = Strings.Get("manual_name_optional");
+            ManualZoneLabel.Text = Strings.Get("manual_zone");
+            ManualPubkeyLabel.Text = Strings.Get("manual_pubkey");
+            ManualTestButton.Content = Strings.Get("manual_test");
+            ManualCancelButton.Content = Strings.Get("cancel");
+            ManualOkButton.Content = Strings.Get("add");
+            ShowMode("config");
             // Focus the active mode's field once shown (the
             // Focus() in ShowMode runs before the window exists
             // on screen when called from a constructor). In edit
@@ -63,6 +74,7 @@ namespace UnbarWindows.Dialogs
             Loaded += (sender, args) =>
             {
                 if (SubPanel.Visibility == Visibility.Visible) SubUrlBox.Focus();
+                else if (ManualPanel.Visibility == Visibility.Visible) ManualNameBox.Focus();
                 else ConfigInputBox.Focus();
             };
         }
@@ -76,7 +88,7 @@ namespace UnbarWindows.Dialogs
             SubOkButton.Content = Strings.Get("save");
             SubUrlBox.Text = subscription.Url ?? string.Empty;
             ModeChips.Visibility = Visibility.Collapsed;
-            ShowMode(subscription: true);
+            ShowMode("subscription");
             SubUrlBox.SelectAll();
         }
 
@@ -84,26 +96,32 @@ namespace UnbarWindows.Dialogs
         {
             if (_busy) return;
             var chip = sender as Button;
-            ShowMode(subscription: chip != null
-                && string.Equals(chip.Tag as string, "subscription", StringComparison.Ordinal));
+            ShowMode(chip != null ? chip.Tag as string : "config");
         }
 
-        private void ShowMode(bool subscription)
+        private void ShowMode(string mode)
         {
-            ConfigPanel.Visibility = subscription ? Visibility.Collapsed : Visibility.Visible;
+            bool subscription = string.Equals(mode, "subscription", StringComparison.Ordinal);
+            bool manual = string.Equals(mode, "manual", StringComparison.Ordinal);
+            ConfigPanel.Visibility = !subscription && !manual ? Visibility.Visible : Visibility.Collapsed;
             SubPanel.Visibility = subscription ? Visibility.Visible : Visibility.Collapsed;
+            ManualPanel.Visibility = manual ? Visibility.Visible : Visibility.Collapsed;
             // Only the visible panel owns Enter (IsDefault) and
             // Esc (IsCancel); the hidden panel's buttons must
             // never take either key. While a subscription fetch
             // is busy, Cancel's handler already refuses, and the
             // disabled primary cannot take Enter.
-            ConfigOkButton.IsDefault = !subscription;
-            ConfigCancelButton.IsCancel = !subscription;
+            ConfigOkButton.IsDefault = !subscription && !manual;
+            ConfigCancelButton.IsCancel = !subscription && !manual;
             SubOkButton.IsDefault = subscription;
             SubCancelButton.IsCancel = subscription;
-            PaintChip(ConfigChip, !subscription);
+            ManualOkButton.IsDefault = manual;
+            ManualCancelButton.IsCancel = manual;
+            PaintChip(ConfigChip, !subscription && !manual);
             PaintChip(SubChip, subscription);
+            PaintChip(ManualChip, manual);
             if (subscription) SubUrlBox.Focus();
+            else if (manual) ManualNameBox.Focus();
             else ConfigInputBox.Focus();
         }
 
@@ -127,15 +145,13 @@ namespace UnbarWindows.Dialogs
 
         private void ConfigPasteButton_Click(object sender, RoutedEventArgs e)
         {
-            try
+            string pasted = ClipboardSafe.TryPaste();
+            if (pasted != null)
             {
-                string pasted = Clipboard.GetText();
-                if (!string.IsNullOrWhiteSpace(pasted))
+                if (string.IsNullOrWhiteSpace(pasted))
+                    Toast.ShowKey("paste_empty");
+                else
                     ConfigInputBox.Text = pasted.Trim();
-            }
-            catch (Exception)
-            {
-                // Clipboard busy/unavailable: leave the field as is.
             }
             ConfigInputBox.Focus();
         }
@@ -155,22 +171,119 @@ namespace UnbarWindows.Dialogs
                 ConfigErrorText.Visibility = Visibility.Visible;
                 return;
             }
+            // Duplicate check here, while the input is still on
+            // screen, not after the dialog closed and lost it.
+            AppState state = AppState.Current;
+            if (state != null && ServerValidation.IsDuplicate(
+                    state.ServersSnapshot(), config.Zone, config.Pubkey))
+            {
+                ConfigErrorText.Text = Strings.Get("edit_duplicate");
+                ConfigErrorText.Visibility = Visibility.Visible;
+                return;
+            }
             ParsedConfig = config;
             ResultChoice = Choice.Config;
             DialogResult = true;
         }
 
-        private void PasteButton_Click(object sender, RoutedEventArgs e)
+        // Manual server: strict hostname + canonical Base64 key
+        // (exactly 32 bytes). The key is never logged or echoed
+        // in an error; duplicate normalized zone + canonical key
+        // is refused here and again by the caller.
+        private bool TryBuildManualServer(out ServerConfig config)
         {
+            config = null;
+            string zone;
+            if (!ServerValidation.TryNormalizeZone(ManualZoneBox.Text, out zone))
+            {
+                ShowManualError(Strings.Get("edit_zone_invalid"));
+                return false;
+            }
+            string pubkey;
+            if (!ServerValidation.TryCanonicalPubkey(ManualPubkeyBox.Text, out pubkey))
+            {
+                ShowManualError(Strings.Get("edit_pubkey_invalid"));
+                return false;
+            }
+            string name = (ManualNameBox.Text ?? string.Empty).Trim();
+            if (name.Length == 0) name = zone;
+            config = new ServerConfig
+            {
+                Name = name,
+                Zone = zone,
+                Pubkey = pubkey,
+                Country = string.Empty
+            };
+            ManualErrorText.Visibility = Visibility.Collapsed;
+            return true;
+        }
+
+        private void ShowManualError(string message)
+        {
+            ManualErrorText.Text = message;
+            ManualErrorText.Visibility = Visibility.Visible;
+        }
+
+        private void ManualOkButton_Click(object sender, RoutedEventArgs e)
+        {
+            ServerConfig config;
+            if (!TryBuildManualServer(out config)) return;
+            AppState state = AppState.Current;
+            if (state != null && ServerValidation.IsDuplicate(
+                    state.Servers, config.Zone, config.Pubkey))
+            {
+                ShowManualError(Strings.Get("edit_duplicate"));
+                return;
+            }
+            ParsedConfig = config;
+            ResultChoice = Choice.Manual;
+            DialogResult = true;
+        }
+
+        // Optional connection test: reports latency or failure
+        // and never blocks adding.
+        private async void ManualTestButton_Click(object sender, RoutedEventArgs e)
+        {
+            ServerConfig config;
+            if (!TryBuildManualServer(out config)) return;
+            AppState state = AppState.Current;
+            if (state == null || state.Connection == null) return;
+            ManualTestButton.IsEnabled = false;
+            ManualTestResultText.Text = Strings.Get("manual_testing");
             try
             {
-                string pasted = Clipboard.GetText();
-                if (!string.IsNullOrWhiteSpace(pasted))
-                    SubUrlBox.Text = pasted.Trim();
+                var probe = new StoredServer
+                {
+                    Name = config.Name,
+                    Zone = config.Zone,
+                    Pubkey = config.Pubkey
+                };
+                long ms = await state.Connection.TestServerAsync(probe, state.Settings)
+                    .ConfigureAwait(true);
+                ManualTestResultText.Text = ms >= 0
+                    ? Strings.F("manual_test_ok", "ms",
+                        ms.ToString(System.Globalization.CultureInfo.InvariantCulture))
+                    : Strings.Get("manual_test_fail");
             }
-            catch (Exception)
+            catch
             {
-                // Clipboard busy/unavailable: leave the field as is.
+                ManualTestResultText.Text = Strings.Get("manual_test_fail");
+            }
+            finally
+            {
+                ManualTestButton.IsEnabled = true;
+            }
+        }
+
+        private void PasteButton_Click(object sender, RoutedEventArgs e)
+        {
+            string pasted = ClipboardSafe.TryPaste();
+            if (pasted != null)
+            {
+                if (string.IsNullOrWhiteSpace(pasted))
+                    Toast.ShowKey("paste_empty");
+                else
+                    SubUrlBox.Text = pasted.Trim();
             }
             SubUrlBox.Focus();
         }
@@ -187,6 +300,8 @@ namespace UnbarWindows.Dialogs
 
             AppState state = AppState.Current;
             StoredSubscription target;
+            string previousUrl = _editSubscription != null ? _editSubscription.Url : null;
+            bool createdNew = false;
             if (_editSubscription != null)
             {
                 if (!state.UpdateSubscriptionUrl(_editSubscription.Id, url))
@@ -212,6 +327,9 @@ namespace UnbarWindows.Dialogs
                     await StageNewSubscriptionAsync(url).ConfigureAwait(true);
                     return;
                 }
+                // An existing subscription is only refreshed: nothing
+                // new was registered, so a failure has nothing to
+                // roll back (createdNew stays false).
             }
 
             _busy = true;
@@ -219,6 +337,7 @@ namespace UnbarWindows.Dialogs
             PasteButton.IsEnabled = false;
             ConfigChip.IsEnabled = false;
             SubChip.IsEnabled = false;
+            ManualChip.IsEnabled = false;
             SubErrorText.Visibility = Visibility.Collapsed;
             SubStatusText.Text = Strings.Get("sub_updating");
             SubStatusText.Visibility = Visibility.Visible;
@@ -233,10 +352,12 @@ namespace UnbarWindows.Dialogs
                     DialogResult = true;
                     return;
                 }
+                RollbackSubscription(state, target, previousUrl, createdNew);
                 ShowError(Strings.F("sub_failed", "e", result.Error ?? string.Empty));
             }
             catch (Exception ex)
             {
+                RollbackSubscription(state, target, previousUrl, createdNew);
                 ShowError(Strings.F("sub_failed", "e", ex.Message));
             }
             finally
@@ -246,6 +367,7 @@ namespace UnbarWindows.Dialogs
                 PasteButton.IsEnabled = true;
                 ConfigChip.IsEnabled = true;
                 SubChip.IsEnabled = true;
+                ManualChip.IsEnabled = true;
                 SubStatusText.Visibility = Visibility.Collapsed;
             }
         }
@@ -257,6 +379,7 @@ namespace UnbarWindows.Dialogs
             PasteButton.IsEnabled = false;
             ConfigChip.IsEnabled = false;
             SubChip.IsEnabled = false;
+            ManualChip.IsEnabled = false;
             SubErrorText.Visibility = Visibility.Collapsed;
             SubStatusText.Text = Strings.Get("sub_updating");
             SubStatusText.Visibility = Visibility.Visible;
@@ -280,8 +403,26 @@ namespace UnbarWindows.Dialogs
                 PasteButton.IsEnabled = true;
                 ConfigChip.IsEnabled = true;
                 SubChip.IsEnabled = true;
+                ManualChip.IsEnabled = true;
                 SubStatusText.Visibility = Visibility.Collapsed;
             }
+        }
+
+        // A failed fetch must not leave a half-registered
+        // subscription or a changed URL behind when the user
+        // cancels: restore exactly what was there before.
+        private void RollbackSubscription(AppState state, StoredSubscription target,
+            string previousUrl, bool createdNew)
+        {
+            try
+            {
+                if (_editSubscription != null && previousUrl != null &&
+                    !string.Equals(previousUrl, target.Url, StringComparison.Ordinal))
+                    state.UpdateSubscriptionUrl(target.Id, previousUrl);
+                else if (createdNew)
+                    state.DeleteSubscription(target.Id);
+            }
+            catch (Exception) { }
         }
 
         private void ShowError(string message)

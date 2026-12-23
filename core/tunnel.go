@@ -385,10 +385,19 @@ type Tunnel struct {
 	// Android/iOS paths.
 	httpProxy   *httpProxyServer
 	httpProxyOn bool
-	geoOn       bool
-	bypass      []string
-	geo         *geoBypass
-	limiter     *limiter
+	// internalSocks is the dedicated loopback SOCKS5 server the
+	// Windows VPN service's hev bridge connects to (1.0.6). It is
+	// separate from the user SOCKS proxy: random ephemeral port,
+	// per-session credentials, never LAN, never the stored proxy
+	// password. Nil outside Windows VPN mode.
+	internalSocks *socksServer
+	// physicalInterfaceIndex pins this tunnel's own physical
+	// sockets to the real uplink in Windows VPN mode (physical.go).
+	physicalInterfaceIndex int
+	geoOn                  bool
+	bypass                 []string
+	geo                    *geoBypass
+	limiter                *limiter
 	// mtu is the TUN interface MTU the user chose (default 1400). The
 	// Go tunstack (fallback data plane) sizes its TCP segments from it,
 	// and the Kotlin side passes the same value to the tunnel bridge and
@@ -799,6 +808,7 @@ func clientConfig(zone string, key ed25519.PublicKey, res []string, discoveryEna
 		DataGrade: true,
 		// 1.0.3: larger UDP socket buffers (udpbuf.go).
 		ListenPacket: clientListenPacket,
+		DialTCP:      physicalDialContext,
 	}
 }
 
@@ -2099,11 +2109,11 @@ func probeResolver(addr string) (bool, time.Duration) {
 	if err != nil {
 		host, port = addr, "53"
 	}
-	udpAddr, err := net.ResolveUDPAddr("udp", net.JoinHostPort(host, port))
+	_, err = net.ResolveUDPAddr("udp", net.JoinHostPort(host, port))
 	if err != nil {
 		return false, 0
 	}
-	conn, err := net.DialUDP("udp", nil, udpAddr)
+	conn, err := physicalDialer(probeResolverTimeout).Dial("udp", net.JoinHostPort(host, port))
 	if err != nil {
 		return false, 0
 	}
@@ -2240,7 +2250,8 @@ func probeResolverTCP(addr string) (bool, time.Duration) {
 		host, port = addr, "53"
 	}
 	deadline := time.Now().Add(probeResolverTimeout)
-	d := net.Dialer{Deadline: deadline}
+	d := physicalDialer(0)
+	d.Deadline = deadline
 	conn, err := d.Dial("tcp", net.JoinHostPort(host, port))
 	if err != nil {
 		return false, 0
@@ -2421,8 +2432,7 @@ func (t *Tunnel) Dial(ctx context.Context, network, addr string) (net.Conn, erro
 		// direct with a short timeout; on failure fall back to
 		// the tunnel so the destination still connects.
 		directCtx, cancel := context.WithTimeout(ctx, bypassDirectDialTimeout)
-		var d net.Dialer
-		conn, derr := d.DialContext(directCtx, network, addr)
+		conn, derr := physicalDialer(0).DialContext(directCtx, network, addr)
 		cancel()
 		if derr == nil {
 			return conn, nil
@@ -2654,12 +2664,25 @@ func (c *startupConn) Close() error {
 // shouldBypass reports whether host routes directly instead of through the
 // tunnel: .ir domains, Iranian IPs, or a user bypass entry.
 func (t *Tunnel) shouldBypass(host string, geoOn bool, bypass []string) bool {
+	h := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(host)), ".")
+	// IPs learned from DNS answers for a bypassed domain (VPN mode
+	// sees only the IP at connect time) go direct. Checked before
+	// the geoOn gate: custom-list domains learn too, and the custom
+	// list applies even with geo bypass off.
+	if ip, err := netip.ParseAddr(h); err == nil && t.geo.isLearned(ip.Unmap()) {
+		return true
+	}
 	for _, b := range bypass {
-		b = strings.TrimSpace(strings.ToLower(b))
+		b = normalizeBypassEntry(b)
 		if b == "" {
 			continue
 		}
-		h := strings.ToLower(host)
+		if prefix, err := netip.ParsePrefix(b); err == nil {
+			if ip, err := netip.ParseAddr(h); err == nil && prefix.Contains(ip.Unmap()) {
+				return true
+			}
+			continue
+		}
 		if h == b || strings.HasSuffix(h, "."+b) {
 			return true
 		}
@@ -2668,6 +2691,62 @@ func (t *Tunnel) shouldBypass(host string, geoOn bool, bypass []string) bool {
 		return false
 	}
 	return t.geo.isIranian(host)
+}
+
+// normalizeBypassEntry canonicalizes one custom bypass entry:
+// trimmed, lower-case, no leading "*." and no trailing dot.
+func normalizeBypassEntry(entry string) string {
+	e := strings.TrimSpace(strings.ToLower(entry))
+	e = strings.TrimPrefix(e, "*.")
+	e = strings.TrimSuffix(e, ".")
+	return e
+}
+
+// splitBypassList splits a user bypass list on commas, semicolons,
+// whitespace and newlines (the UI edits one entry per line; older
+// callers pass comma-separated), normalizes and dedupes.
+func splitBypassList(list string) []string {
+	fields := strings.FieldsFunc(list, func(r rune) bool {
+		return r == ',' || r == ';' || r == ' ' || r == '\t' || r == '\r' || r == '\n'
+	})
+	seen := make(map[string]bool, len(fields))
+	var out []string
+	for _, f := range fields {
+		e := normalizeBypassEntry(f)
+		if e == "" || seen[e] {
+			continue
+		}
+		seen[e] = true
+		out = append(out, e)
+	}
+	return out
+}
+
+// learnDNSBypass records the A/AAAA addresses in a DNS response when
+// the queried name is bypassed (custom list, or Iranian with geo
+// bypass on), so the IP-only connect that follows in VPN mode goes
+// direct. Called from the SOCKS DNS path (resolveDNS).
+func (t *Tunnel) learnDNSBypass(query, resp []byte) {
+	if resp == nil {
+		return
+	}
+	name, ok := dnsQuestionName(query)
+	if !ok {
+		return
+	}
+	t.mu.Lock()
+	geoOn, bypass := t.geoOn, t.bypass
+	t.mu.Unlock()
+	for _, b := range bypass {
+		b = normalizeBypassEntry(b)
+		if b != "" && (name == b || strings.HasSuffix(name, "."+b)) {
+			t.geo.learnFromDNSForced(query, resp)
+			return
+		}
+	}
+	if geoOn {
+		t.geo.learnFromDNS(query, resp)
+	}
 }
 
 // AttachTun hands the TUN file descriptor to the core. The core runs the
@@ -2896,16 +2975,66 @@ func (t *Tunnel) SetGeoBypass(enabled bool) {
 	}
 }
 
-// SetBypassDomains sets additional comma-separated domains/IPs to bypass.
+// SetBypassDomains sets additional domains/IPs/CIDRs to bypass.
+// Entries may be comma-, semicolon- or newline-separated (the
+// Windows UI edits one per line).
 func (t *Tunnel) SetBypassDomains(domains string) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	t.bypass = nil
-	for _, d := range strings.Split(domains, ",") {
-		if d = strings.TrimSpace(d); d != "" {
-			t.bypass = append(t.bypass, d)
-		}
+	t.bypass = splitBypassList(domains)
+}
+
+// SetPhysicalInterfaceIndex pins the core's own physical sockets
+// (resolver traffic, direct bypass dials, probes) to a Windows
+// interface index so they cannot loop into Wintun in VPN mode.
+// Call before Start; 0 disables pinning (Proxy mode).
+func (t *Tunnel) SetPhysicalInterfaceIndex(index int) {
+	if index < 0 {
+		index = 0
 	}
+	t.mu.Lock()
+	t.physicalInterfaceIndex = index
+	t.mu.Unlock()
+	setPhysicalInterfaceIndex(index)
+}
+
+// StartInternalSocks starts the dedicated loopback SOCKS5 server
+// for the Windows VPN bridge (hev) on an ephemeral port with
+// per-session credentials and returns the port. Separate from the
+// user proxy: never LAN, never the stored proxy password.
+func (t *Tunnel) StartInternalSocks(username, password string) (int, error) {
+	if username == "" || password == "" {
+		return 0, errors.New("internal SOCKS requires credentials")
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.client == nil {
+		return 0, errors.New("tunnel not started")
+	}
+	if t.internalSocks != nil {
+		return 0, errors.New("internal SOCKS already running")
+	}
+	s, err := newSocksServerOn("127.0.0.1", 0, username, password, t, true, nil)
+	if err != nil {
+		return 0, err
+	}
+	t.internalSocks = s
+	if addr, ok := s.ln.Addr().(*net.TCPAddr); ok {
+		return addr.Port, nil
+	}
+	return 0, errors.New("internal SOCKS bound a non-TCP address")
+}
+
+// StopInternalSocks stops the VPN bridge SOCKS server, if running.
+func (t *Tunnel) StopInternalSocks() error {
+	t.mu.Lock()
+	s := t.internalSocks
+	t.internalSocks = nil
+	t.mu.Unlock()
+	if s == nil {
+		return nil
+	}
+	return s.close()
 }
 
 // Stop closes everything: TUN, SOCKS proxy and the tunnel client.
@@ -2926,6 +3055,10 @@ func (t *Tunnel) Stop() error {
 	socks := t.socks
 	t.socks = nil
 	t.socksOn = false
+	internalSocks := t.internalSocks
+	t.internalSocks = nil
+	physicalIndex := t.physicalInterfaceIndex
+	t.physicalInterfaceIndex = 0
 	share := t.share
 	t.share, t.shareAllow = nil, nil
 	httpProxy := t.httpProxy
@@ -2947,6 +3080,14 @@ func (t *Tunnel) Stop() error {
 		if e := socks.close(); e != nil && err == nil {
 			err = e
 		}
+	}
+	if internalSocks != nil {
+		if e := internalSocks.close(); e != nil && err == nil {
+			err = e
+		}
+	}
+	if physicalIndex != 0 && getPhysicalInterfaceIndex() == physicalIndex {
+		setPhysicalInterfaceIndex(0)
 	}
 	if httpProxy != nil {
 		if e := httpProxy.close(); e != nil && err == nil {

@@ -94,6 +94,32 @@ func resolverIsIPv6(entry string) bool {
 // sees the physical network, not the TUN's fd00::2. A var so tests can
 // pin it.
 var deviceHasIPv6 = func() bool {
+	// Windows VPN mode: the default route already points into
+	// Wintun (fd00::2), so ask the pinned physical interface
+	// directly whether it has a global IPv6 address.
+	if index := getPhysicalInterfaceIndex(); index > 0 {
+		iface, err := net.InterfaceByIndex(index)
+		if err != nil {
+			return false
+		}
+		addrs, err := iface.Addrs()
+		if err != nil {
+			return false
+		}
+		for _, a := range addrs {
+			ipnet, ok := a.(*net.IPNet)
+			if !ok {
+				continue
+			}
+			if addr, ok := netip.AddrFromSlice(ipnet.IP); ok {
+				addr = addr.Unmap()
+				if addr.Is6() && addr.IsGlobalUnicast() && !addr.IsPrivate() {
+					return true
+				}
+			}
+		}
+		return false
+	}
 	c, err := net.DialUDP("udp6", nil, &net.UDPAddr{IP: net.ParseIP("2001:4860:4860::8888"), Port: 53})
 	if err != nil {
 		return false

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Threading.Tasks;
 using System.Windows;
@@ -50,6 +51,26 @@ namespace UnbarWindows.Pages
         // changing on every 1 s stats tick. Other cards stay 1 s.
         private long _displayedRttMs;
         private DateTime _rttUpdatedAtUtc = DateTime.MinValue;
+        // Preview/Android status-bar state colours (both themes):
+        // disconnected = surface bar + orange Connect; connected =
+        // brand-blue bar + white Disconnect with deep-blue text.
+        private static readonly Brush ConnectedServerBrush =
+            FrozenBrush(Color.FromArgb(224, 255, 255, 255));
+        private static readonly Brush DeepBlueBrush =
+            FrozenBrush((Color)ColorConverter.ConvertFromString("#173A6B"));
+        private static readonly Brush DeepTagBrush =
+            FrozenBrush((Color)ColorConverter.ConvertFromString("#0B2E5A"));
+        private static readonly Brush TagOutlineBrush =
+            FrozenBrush(Color.FromArgb(140, 255, 255, 255));
+        private static readonly Brush ConnectedBarDarkBrush =
+            FrozenBrush((Color)ColorConverter.ConvertFromString("#26548F"));
+
+        private static Brush FrozenBrush(Color color)
+        {
+            var brush = new SolidColorBrush(color);
+            brush.Freeze();
+            return brush;
+        }
 
         public HomePage()
         {
@@ -61,6 +82,7 @@ namespace UnbarWindows.Pages
                 // DynamicResource), so re-apply them for the new
                 // theme; the dash itself uses DynamicResource.
                 UpdateQualityBar();
+                if (_connection != null) UpdateConnectButton();
             });
             _passwordRevealSafetyTimer.Tick += (sender, args) => HidePasswordReveal();
             _slideTimer.Tick += (sender, args) => MoveScanSlide();
@@ -81,6 +103,7 @@ namespace UnbarWindows.Pages
             _connection.StatusUpdated += OnStatusUpdated;
             _connection.DisplayStatusChanged += OnDisplayStatusChanged;
             _connection.ConnectionChanged += OnConnectionChanged;
+            _connection.VpnStateChanged += OnVpnStateChanged;
             _connection.CoreDied += OnCoreDied;
             _connection.ScanStarted += OnScanStarted;
             _state.ServersChanged += OnServersChanged;
@@ -107,6 +130,7 @@ namespace UnbarWindows.Pages
                 _connection.StatusUpdated -= OnStatusUpdated;
                 _connection.DisplayStatusChanged -= OnDisplayStatusChanged;
                 _connection.ConnectionChanged -= OnConnectionChanged;
+                _connection.VpnStateChanged -= OnVpnStateChanged;
                 _connection.CoreDied -= OnCoreDied;
                 _connection.ScanStarted -= OnScanStarted;
             }
@@ -163,7 +187,10 @@ namespace UnbarWindows.Pages
             CredsSaveButton.IsEnabled = authOn && _credsDirty;
             SocksAddrBox.Text = "socks5://127.0.0.1:" + settings.SocksPort;
             HttpAddrBox.Text = "http://127.0.0.1:" + settings.HttpPort;
-            ProxyStateText.Text = _connection != null && _connection.IsConnected ? Strings.Get("proxy_running") : Strings.Get("proxy_stopped");
+            ProxyStateText.Text = _connection != null && _connection.IsConnected &&
+                _connection.ActiveMode == ConnectionMode.Proxy
+                ? Strings.Get("proxy_running") : Strings.Get("proxy_stopped");
+            UpdateModeUi(settings);
             // Static labels (re-applied on every language change).
             NoServerText.Text = Strings.Get("no_server");
             NoServerAddButton.Content = Strings.Get("add_server_t");
@@ -186,6 +213,8 @@ namespace UnbarWindows.Pages
             A11y.Label(CopySocksButton, Strings.Get("a11y_copy_socks"));
             A11y.Label(CopyHttpButton, Strings.Get("a11y_copy_http"));
             TelegramProxyButton.Content = Strings.Get("tgproxy_set");
+            SystemProxyButton.Content = _connection != null && _connection.SystemProxyOn
+                ? Strings.Get("sysproxy_restore") : Strings.Get("sysproxy_set");
             ScanCardTitle.Text = Strings.Get("resolvers_title");
             ScanButton.Content = Strings.Get("scan_btn");
             ScanStopButton.Content = Strings.Get("scan_stop");
@@ -224,11 +253,62 @@ namespace UnbarWindows.Pages
             Brush pillBrush;
             switch (display.GetTone())
             {
-                case DisplayStatusTone.Blue: pillBrush = (Brush)FindResource("BrandBlue"); break;
+                // Protected sits on the connected blue status bar:
+                // deep blue + white outline (preview .status-tag),
+                // never brand blue on brand blue.
+                case DisplayStatusTone.Blue: pillBrush = DeepTagBrush; break;
                 case DisplayStatusTone.Orange: pillBrush = (Brush)FindResource("BrandOrange"); break;
                 default: pillBrush = (Brush)FindResource("GreyBrush"); break;
             }
             StatusPill.Background = pillBrush;
+            bool outlined = display.GetTone() == DisplayStatusTone.Blue;
+            StatusPill.BorderBrush = outlined ? TagOutlineBrush : Brushes.Transparent;
+            StatusPill.BorderThickness = new Thickness(outlined ? 1 : 0);
+        }
+
+        // Mode-aware Home: the status-bar badge (VPN blue /
+        // Proxy orange), the local-proxy card only in Proxy mode,
+        // the VPN card only in VPN mode. Proxy-only actions
+        // (system proxy, Telegram proxy) live inside the proxy
+        // card, so they are hidden honestly in VPN mode.
+        private void UpdateModeUi(AppSettings settings)
+        {
+            bool vpn = settings != null && settings.IsVpnMode;
+            bool connected = _connection != null && _connection.IsConnected;
+            ModeBadge.Background = vpn && connected ? DeepTagBrush
+                : (Brush)FindResource(vpn ? "BrandBlue" : "BrandOrange");
+            ModeBadge.BorderBrush = vpn && connected
+                ? TagOutlineBrush : Brushes.Transparent;
+            ModeBadge.BorderThickness = new Thickness(vpn && connected ? 1 : 0);
+            ModeBadgeText.Text = Strings.Get(vpn ? "mode_vpn" : "mode_proxy");
+            // Custom colours: the text stays readable on the badge.
+            ModeBadgeText.Foreground = vpn && connected
+                ? Brushes.White
+                : (Brush)FindResource(vpn ? "OnBrandBlue" : "OnBrandOrange");
+            ModeBadgeText.FlowDirection = Strings.Direction;
+            ProxyCard.Visibility = vpn ? Visibility.Collapsed : Visibility.Visible;
+            VpnCard.Visibility = vpn ? Visibility.Visible : Visibility.Collapsed;
+            VpnCardTitle.Text = Strings.Get("home_vpn_title");
+            bool running = _connection != null && _connection.IsConnected &&
+                _connection.ActiveMode == ConnectionMode.Vpn &&
+                _connection.VpnVerified;
+            VpnStateText.Text = Strings.Get(running ? "home_vpn_running" : "home_vpn_stopped");
+            VpnCardNote.Text = _connection != null &&
+                _connection.VpnServiceAvailable == false
+                ? Strings.Get("vpn_unavailable")
+                : Strings.Get("home_vpn_note");
+            if (vpn) HidePasswordReveal(true);
+        }
+
+        private void OnVpnStateChanged(object sender, EventArgs e)
+        {
+            Dispatcher.Invoke(() =>
+            {
+                if (_state != null) UpdateModeUi(_state.Settings);
+                UpdateConnectButton();
+                UpdateStatusPill(_connection != null
+                    ? _connection.CurrentDisplay : DisplayStatus.Disconnected);
+            });
         }
 
         private void OnServersChanged(object sender, EventArgs e)
@@ -270,7 +350,10 @@ namespace UnbarWindows.Pages
         {
             Dispatcher.Invoke(() =>
             {
-                ProxyStateText.Text = connected ? Strings.Get("proxy_running") : Strings.Get("proxy_stopped");
+                ProxyStateText.Text = connected &&
+                    _connection.ActiveMode == ConnectionMode.Proxy
+                    ? Strings.Get("proxy_running") : Strings.Get("proxy_stopped");
+                if (_state != null) UpdateModeUi(_state.Settings);
                 UpdateConnectButton();
                 UpdateStatusPill(_connection != null ? _connection.CurrentDisplay : DisplayStatus.Disconnected);
                 if (!connected)
@@ -299,14 +382,43 @@ namespace UnbarWindows.Pages
         private void UpdateConnectButton()
         {
             bool connected = _connection != null && _connection.IsConnected;
-            bool connecting = _connection != null && _connection.IsConnecting;
-            ConnectButton.Content = connected ? Strings.Get("tray_disconnect")
-                : connecting ? DisplayStatusLabels.Label(DisplayStatus.Connecting, Strings.IsPersian)
+            bool busy = _connection != null && _connection.IsBusy;
+            DisplayStatus busyDisplay = _connection != null &&
+                (_connection.CurrentDisplay == DisplayStatus.Connecting ||
+                 _connection.CurrentDisplay == DisplayStatus.Authenticating)
+                ? _connection.CurrentDisplay : DisplayStatus.Connecting;
+            bool disconnecting = busy && connected && _connection != null &&
+                _connection.CurrentDisplay == DisplayStatus.Disconnected;
+            ConnectButton.Content = disconnecting
+                ? Strings.Get("status_disconn")
+                : busy
+                ? DisplayStatusLabels.Label(busyDisplay, Strings.IsPersian)
+                : connected ? Strings.Get("tray_disconnect")
                 : Strings.Get("tray_connect");
-            ConnectButton.IsEnabled = !connecting;
+            ConnectButton.IsEnabled = !busy;
+            // Android/preview state colours, same in light/dark and
+            // FA/EN: Connect (and Connecting) is always the orange
+            // action; once connected the whole status bar turns
+            // brand blue and Disconnect is white with deep-blue
+            // text — never grey, which read as disabled.
             ConnectButton.Background = connected
-                ? (Brush)FindResource("GreyBrush")
-                : (Brush)FindResource("BrandOrange");
+                ? Brushes.White : (Brush)FindResource("BrandOrange");
+            ConnectButton.Foreground = connected ? DeepBlueBrush : Brushes.White;
+            ConnectButton.Opacity = busy ? 0.65 : 1;
+            if (connected)
+            {
+                StatusBar.Background = ThemeManager.IsDark
+                    ? ConnectedBarDarkBrush
+                    : (Brush)FindResource("BrandBlue");
+                ServerText.Foreground = ConnectedServerBrush;
+            }
+            else
+            {
+                StatusBar.SetResourceReference(
+                    Border.BackgroundProperty, "SurfaceBrush");
+                ServerText.SetResourceReference(
+                    TextBlock.ForegroundProperty, "MutedBrush");
+            }
         }
 
         private void ClearStats()
@@ -386,6 +498,9 @@ namespace UnbarWindows.Pages
         {
             DisplayStatus display = _connection.CurrentDisplay;
             UpdateStatusPill(display);
+            // The session server, not the selected one: after an
+            // Auto-switch move they differ, and Home must show the
+            // server actually carrying the tunnel (ShownServerName).
             if (!string.IsNullOrWhiteSpace(status.ServerIP))
             {
                 ServerText.Text = (ShownServerName().Length > 0 ? ShownServerName() + " · " : "") +
@@ -471,10 +586,12 @@ namespace UnbarWindows.Pages
         private async void ConnectButton_Click(object sender, RoutedEventArgs e)
         {
             HidePasswordReveal();
+            try
+            {
             if (_connection.IsConnected)
             {
                 ConnectButton.IsEnabled = false;
-                await _connection.DisconnectAsync().ConfigureAwait(false);
+                await _state.DisconnectAsync().ConfigureAwait(false);
                 Dispatcher.Invoke(() => UpdateConnectButton());
                 return;
             }
@@ -485,14 +602,26 @@ namespace UnbarWindows.Pages
                 return;
             }
             ConnectButton.IsEnabled = false;
-            // Fastest (test first, select the fastest) and Auto
-            // switch (move on if the connect fails) live in AppState.
-            bool ok = await _state.ConnectSelectedAsync().ConfigureAwait(false);
+            // Manual connect goes through AppState: Fastest tests
+            // every server first when it is on, the failover policy
+            // resets on the chosen server, and with Auto switch on a
+            // failed connect moves on to the next server.
+            bool ok = await _state.ConnectAsync().ConfigureAwait(false);
             Dispatcher.Invoke(() =>
             {
                 if (!ok) ConnectButton.IsEnabled = true;
                 UpdateConnectButton();
+                if (!ok && !string.IsNullOrEmpty(_connection.LastErrorKey))
+                    Toast.Show(Strings.Get(_connection.LastErrorKey));
+                else if (ok && _connection.KillSwitchHolding)
+                    Toast.Show(Strings.Get("vpn_release_failed"));
             });
+            }
+            catch (Exception ex)
+            {
+                _state.OnLog("ERROR: connect/disconnect failed: " + ex.Message);
+                Dispatcher.Invoke(() => { ConnectButton.IsEnabled = true; UpdateConnectButton(); });
+            }
         }
 
         private void AddServerButton_Click(object sender, RoutedEventArgs e)
@@ -640,7 +769,11 @@ namespace UnbarWindows.Pages
             HidePasswordReveal();
             _state.Settings.ProxyUser = user;
             _state.Settings.ProxyPassword = pass; // DPAPI-encrypted on save.
-            _state.SaveSettings();
+            if (!_state.SaveSettings())
+            {
+                Toast.Show(Strings.F("save_fail", "e", _state.LastSaveError ?? string.Empty));
+                return;
+            }
             _credsDirty = false;
             CredsSaveButton.IsEnabled = false;
             InlineError.Clear(CredsErrorText);
@@ -651,24 +784,44 @@ namespace UnbarWindows.Pages
 
         private void CopySocksButton_Click(object sender, RoutedEventArgs e)
         {
-            Clipboard.SetText("socks5://127.0.0.1:" + _state.Settings.SocksPort);
-            Toast.ShowKey("toast_copied");
+            ClipboardSafe.TryCopy("socks5://127.0.0.1:" + _state.Settings.SocksPort);
         }
 
         private void CopyHttpButton_Click(object sender, RoutedEventArgs e)
         {
-            Clipboard.SetText("http://127.0.0.1:" + _state.Settings.HttpPort);
-            Toast.ShowKey("toast_copied");
+            ClipboardSafe.TryCopy("http://127.0.0.1:" + _state.Settings.HttpPort);
         }
 
         // ---- System proxy + Telegram proxy ----
 
         private void SystemProxyButton_Click(object sender, RoutedEventArgs e)
         {
+            if (_state.Settings.IsVpnMode) return;
+            // While disconnected, only store the preference:
+            // pointing WinINet at a dead proxy breaks browsers
+            // until the next connect. It applies on connect.
+            if (!_connection.IsConnected)
+            {
+                bool want = !_state.Settings.SystemProxy;
+                _state.Settings.SystemProxy = want;
+                _connection.SystemProxyPreference = want;
+                _state.SaveSettings();
+                SystemProxyButton.Content = want
+                    ? Strings.Get("sysproxy_restore") : Strings.Get("sysproxy_set");
+                Toast.ShowKey("sysproxy_next");
+                return;
+            }
             bool enable = !_connection.SystemProxyOn;
             bool ok = _connection.SetSystemProxy(enable, _state.Settings.HttpPort);
+            if (!ok) Toast.ShowKey("sysproxy_fail");
             if (ok)
             {
+                // Persist the preference: it is restored when
+                // Proxy mode connects again after VPN mode (where
+                // the physical system proxy is forced off).
+                _state.Settings.SystemProxy = enable;
+                _connection.SystemProxyPreference = enable;
+                _state.SaveSettings();
                 SystemProxyButton.Content = _connection.SystemProxyOn ? Strings.Get("sysproxy_restore") : Strings.Get("sysproxy_set");
             }
         }
@@ -681,6 +834,7 @@ namespace UnbarWindows.Pages
         private void TelegramProxyButton_Click(object sender, RoutedEventArgs e)
         {
             var settings = _state.Settings;
+            if (!_connection.IsConnected) Toast.ShowKey("tgproxy_disconnected");
             // Unsaved credential edits must not silently send the
             // stale saved values to Telegram.
             if (settings.ProxyAuthEnabled && _credsDirty)
@@ -714,11 +868,30 @@ namespace UnbarWindows.Pages
                     }
                 }
             }
-            var confirm = new UnbarWindows.Dialogs.TelegramProxyDialog(port, qrLink)
+            // Warn before opening tg://: if the running Telegram
+            // is a different install than the registered handler,
+            // the link opens a fresh logged-out instance. The
+            // dialog always carries the logged-out warning and
+            // the manual alternative; the registry and Telegram's
+            // data are never modified, and the password only ever
+            // travels in the local tg:// link / QR, never in an
+            // https link or a log.
+            TelegramHandler.CheckResult handler = TelegramHandler.Check();
+            var confirm = new UnbarWindows.Dialogs.TelegramProxyDialog(
+                port, qrLink, handler.Mismatch)
             {
                 Owner = Window.GetWindow(this)
             };
             if (confirm.ShowDialog() != true) return;
+            if (confirm.ResultChoice ==
+                UnbarWindows.Dialogs.TelegramProxyDialog.Choice.Manual)
+            {
+                MessageBox.Show(
+                    Strings.F("tgproxy_manual_body", "port", port),
+                    Strings.Get("tgproxy_manual_title"),
+                    MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
             try
             {
                 Process.Start(new ProcessStartInfo(link) { UseShellExecute = true });
@@ -782,7 +955,10 @@ namespace UnbarWindows.Pages
                 return;
             }
             if (_scanRunning) return;
-            bool ok = await _connection.ScanStartAsync(server, _state.Settings).ConfigureAwait(false);
+            ScanButton.IsEnabled = false;
+            bool ok;
+            try { ok = await _connection.ScanStartAsync(server, _state.Settings).ConfigureAwait(false); }
+            finally { Dispatcher.Invoke(() => { ScanButton.IsEnabled = true; }); }
             if (!ok)
             {
                 Dispatcher.Invoke(() => { ScanStatusText.Text = Strings.Get("scan_start_fail"); });
@@ -842,7 +1018,8 @@ namespace UnbarWindows.Pages
 
         private async void ScanStopButton_Click(object sender, RoutedEventArgs e)
         {
-            await _connection.ScanStopAsync().ConfigureAwait(false);
+            bool ok = await _connection.ScanStopAsync().ConfigureAwait(true);
+            if (!ok) { Toast.ShowKey("scan_ctrl_fail"); return; }
             _scanRunning = false;
             _scanPaused = false;
             Dispatcher.Invoke(() =>
@@ -859,16 +1036,22 @@ namespace UnbarWindows.Pages
 
         private async void ScanPauseButton_Click(object sender, RoutedEventArgs e)
         {
+            // ConfigureAwait(true) in both branches: the button label
+            // and status text touch WPF controls, so the continuation
+            // must resume on the UI thread. With ConfigureAwait(false)
+            // this crashed on Pause (1.0.6-beta4).
             if (_scanPaused)
             {
-                await _connection.ScanResumeAsync().ConfigureAwait(false);
+                if (!await _connection.ScanResumeAsync().ConfigureAwait(true))
+                { Toast.ShowKey("scan_ctrl_fail"); return; }
                 _scanPaused = false;
                 ScanPauseButton.Content = Strings.Get("scan_pause");
                 ScanStatusText.Text = Strings.Get("scan_scanning");
             }
             else
             {
-                await _connection.ScanPauseAsync().ConfigureAwait(false);
+                if (!await _connection.ScanPauseAsync().ConfigureAwait(true))
+                { Toast.ShowKey("scan_ctrl_fail"); return; }
                 _scanPaused = true;
                 ScanPauseButton.Content = Strings.Get("scan_resume");
                 ScanStatusText.Text = Strings.Get("scan_paused");
@@ -912,6 +1095,7 @@ namespace UnbarWindows.Pages
 
         private async Task PollScanLoopAsync()
         {
+            int failures = 0;
             while (_scanRunning)
             {
                 await Task.Delay(1000).ConfigureAwait(false);
@@ -957,10 +1141,29 @@ namespace UnbarWindows.Pages
                         ScanStatusText.Text = ScanStageText(scan);
                         UpdateScanStepper();
                     });
+                    failures = 0;
                 }
                 catch (Exception)
                 {
-                    break;
+                    // A transient poll failure must not silently kill
+                    // the progress display; only give up after several
+                    // in a row, and say so instead of freezing (1.0.6).
+                    if (++failures >= 5)
+                    {
+                        _scanRunning = false;
+                        _scanPaused = false;
+                        Dispatcher.Invoke(() =>
+                        {
+                            if (_lastScan != null) _lastScan.Running = false;
+                            ScanButton.Visibility = Visibility.Visible;
+                            ScanStopButton.Visibility = Visibility.Collapsed;
+                            ScanPauseButton.Visibility = Visibility.Collapsed;
+                            ScanStatusText.Text = Strings.Get("scan_start_fail");
+                            UpdateScanChips();
+                            UpdateScanStepper();
+                        });
+                        break;
+                    }
                 }
             }
         }

@@ -33,15 +33,46 @@ namespace UnbarWindows.Dialogs
             // while the disconnect is in flight must not re-enter.
             OkButton.IsEnabled = false;
             CancelButton.IsEnabled = false;
-            var connection = AppState.Current.Connection;
-            if (connection != null && connection.IsConnected
-                && connection.CurrentServer != null && connection.CurrentServer.Id == _server.Id)
+            try
             {
-                await connection.DisconnectAsync().ConfigureAwait(false);
+                var connection = AppState.Current.Connection;
+                if (connection != null && connection.IsBusy)
+                {
+                    Toast.ShowKey("server_busy");
+                    OkButton.IsEnabled = true;
+                    CancelButton.IsEnabled = true;
+                    return;
+                }
+                if (connection != null && connection.IsConnected
+                    && connection.CurrentServer != null && connection.CurrentServer.Id == _server.Id)
+                {
+                    await connection.DisconnectAsync().ConfigureAwait(true);
+                    if (connection.IsConnected)
+                    {
+                        Toast.ShowKey("server_busy");
+                        OkButton.IsEnabled = true;
+                        CancelButton.IsEnabled = true;
+                        return;
+                    }
+                }
+                if (!AppState.Current.RemoveServer(_server.Id))
+                {
+                    Toast.Show(Strings.F("save_fail", "e",
+                        AppState.Current.LastSaveError ?? string.Empty));
+                    OkButton.IsEnabled = true;
+                    CancelButton.IsEnabled = true;
+                    return;
+                }
+                Toast.ShowKey("toast_server_deleted");
+                DialogResult = true;
             }
-            AppState.Current.RemoveServer(_server.Id);
-            Toast.ShowKey("toast_server_deleted");
-            DialogResult = true;
+            catch (Exception ex)
+            {
+                AppState.Current.OnLog("ERROR: server delete failed: " + ex.Message);
+                Toast.Show(Strings.F("save_fail", "e", ex.Message));
+                OkButton.IsEnabled = true;
+                CancelButton.IsEnabled = true;
+            }
         }
 
         private void CancelButton_Click(object sender, RoutedEventArgs e)
