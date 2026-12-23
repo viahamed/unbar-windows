@@ -40,7 +40,9 @@ const (
 	controlToolchain = "go-legacy-win7 1.27.4-1"
 
 	// maxConnectBody is the largest /v1/connect request body accepted.
-	maxConnectBody = 64 << 10
+	// 1 MiB: a connect may carry the saved resolver pool, the
+	// user's own list and up to 5000 bypass domains.
+	maxConnectBody = 1 << 20
 )
 
 // connectConfig is the stored configuration of the current (or most
@@ -280,6 +282,7 @@ func (s *ControlServer) Serve(ln net.Listener) error {
 	mux.HandleFunc("/v1/nettest", s.withAuth(s.handleNetTest))
 	mux.HandleFunc("/v1/geo/refresh", s.withAuth(s.handleGeoRefresh))
 	mux.HandleFunc("/v1/geo", s.withAuth(s.handleGeo))
+	mux.HandleFunc("/v1/live-settings", s.withAuth(s.handleLiveSettings))
 	mux.HandleFunc("/v1/shutdown", s.withAuth(s.handleShutdown))
 	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	return srv.Serve(ln)
@@ -415,6 +418,8 @@ type statsSnapshot struct {
 	Down                uint64 `json:"down"`
 	WireUp              uint64 `json:"wireUp"`
 	WireDown            uint64 `json:"wireDown"`
+	RawUp               uint64 `json:"rawUp"`
+	RawDown             uint64 `json:"rawDown"`
 	ScanRunning         bool   `json:"scanRunning"`
 	ScanPaused          bool   `json:"scanPaused"`
 	RespondingResolvers int    `json:"respondingResolvers"`
@@ -482,6 +487,12 @@ type statusResponse struct {
 	Down             uint64 `json:"down"`
 	WireUp           uint64 `json:"wireUp"`
 	WireDown         uint64 `json:"wireDown"`
+	// RawUp / RawDown count every DNS byte the network carried
+	// (queries, answers, empty polls, resends, headers): what the
+	// data plan pays. Android 1.0.8 counts usage with these; 0 when
+	// the core has no raw counters.
+	RawUp   uint64 `json:"rawUp"`
+	RawDown uint64 `json:"rawDown"`
 	// EffectiveMaxAnswer is the largest DNS answer size (bytes) a
 	// healthy/verified path has accepted in Auto, 0 before any
 	// measurement. EffectiveMtu is the tunnel MTU in effect; while
@@ -536,6 +547,8 @@ func (s *ControlServer) handleStatus(w http.ResponseWriter, r *http.Request) {
 	resp.Down = snap.Down
 	resp.WireUp = snap.WireUp
 	resp.WireDown = snap.WireDown
+	resp.RawUp = snap.RawUp
+	resp.RawDown = snap.RawDown
 	resp.EffectiveMaxAnswer = snap.EffectiveMaxAnswer
 	if snap.EffectiveMtu > 0 {
 		resp.EffectiveMtu = snap.EffectiveMtu
@@ -617,6 +630,74 @@ type connectRequest struct {
 	// off only lifts the requirement, and turning it back on
 	// restores the stored username/password.
 	Auth *bool `json:"auth"`
+
+	// Session options (Android 1.0.8 parity). Every field is
+	// optional; an older UI that omits them gets exactly the old
+	// behaviour (no geo bypass, no extra bypass domains, no
+	// bandwidth cap, diagnostic logging off, no candidate lists).
+	//
+	// GeoBypass turns the Iran geo bypass on for this connection
+	// (Tunnel.SetGeoBypass). BypassDomains is the user's own bypass
+	// list, comma- or newline-separated (Tunnel.SetBypassDomains).
+	GeoBypass     *bool  `json:"geoBypass"`
+	BypassDomains string `json:"bypassDomains"`
+	// UploadLimitBps / DownloadLimitBps cap the tunnel in bytes per
+	// second (0 = unlimited, negative = 0).
+	UploadLimitBps   int64 `json:"uploadLimitBps"`
+	DownloadLimitBps int64 `json:"downloadLimitBps"`
+	// DiagnosticLogs mirrors the app's Diagnostic logs switch
+	// (Tunnel.SetDiagnosticLogging): off keeps dial destinations out
+	// of Stats(). Absent = off, like Android's default.
+	DiagnosticLogs *bool `json:"diagnosticLogs"`
+	// DiscoveryCandidates (Built-in: the saved pool minus the seed),
+	// UserCandidates (Custom / Import / Network: the rest of the pool
+	// plus the user's own list) and ProbeResolvers (the list the
+	// core's 30 s background loop re-probes) are CSV lists, exactly
+	// what Android hands the core before / after Start.
+	DiscoveryCandidates string `json:"discoveryCandidates"`
+	UserCandidates      string `json:"userCandidates"`
+	ProbeResolvers      string `json:"probeResolvers"`
+	// ScanOver is the scan transport the background pool probe uses
+	// ("udp" | "udptcp"), like Android's setScanTransport at connect.
+	ScanOver string `json:"scanOver"`
+}
+
+// liveSettingsRequest is the /v1/live-settings body: the options a
+// running connection can change without a reconnect (Android applies
+// the same ones live). Absent fields are left as they are.
+type liveSettingsRequest struct {
+	GeoBypass        *bool   `json:"geoBypass"`
+	BypassDomains    *string `json:"bypassDomains"`
+	UploadLimitBps   *int64  `json:"uploadLimitBps"`
+	DownloadLimitBps *int64  `json:"downloadLimitBps"`
+	DiagnosticLogs   *bool   `json:"diagnosticLogs"`
+}
+
+// normalizeBypassDomains turns a comma- or newline-separated list into
+// the CSV Tunnel.SetBypassDomains takes: trimmed, empty entries and
+// entries longer than a DNS name dropped, at most 5000 (the limits
+// Android's backup restore applies).
+func normalizeBypassDomains(raw string) string {
+	raw = strings.NewReplacer("\r\n", ",", "\n", ",", "\r", ",", ";", ",").Replace(raw)
+	var out []string
+	for _, d := range strings.Split(raw, ",") {
+		d = strings.TrimSpace(d)
+		if d == "" || len(d) > 253 {
+			continue
+		}
+		out = append(out, d)
+		if len(out) >= 5000 {
+			break
+		}
+	}
+	return strings.Join(out, ",")
+}
+
+func nonNegative(n int64) int64 {
+	if n < 0 {
+		return 0
+	}
+	return n
 }
 
 // validateConnect checks the request body. It returns a fixed error
@@ -679,9 +760,9 @@ func validateConnect(req *connectRequest) error {
 // boundaries (512+48k), snaps the legacy 768/1024 values to
 // 752/992, and coerces anything else to Auto.
 func normalizeConnectMaxAnswer(n int) int {
-	if n >= 1232 {
-		return 0
-	}
+	// (Android 1.0.6) Manual 1232 is a real choice again: it starts
+	// at the top size and only steps down when large answers drop,
+	// while Auto (0) probes up from 512. Anything above 1232 is Auto.
 	return normalizeMaxAnswer(n)
 }
 
@@ -807,10 +888,11 @@ func (s *ControlServer) handleConnect(w http.ResponseWriter, r *http.Request) {
 		mode = "DISCOVERY"
 	}
 	discovery := mode == "DISCOVERY"
-	resolversCSV := ""
-	if !discovery {
-		resolversCSV = req.Resolvers
-	}
+	// DISCOVERY may carry a seed list (Android Built-in with a saved
+	// pool: the best remembered resolvers start the session and
+	// Discovery adds the rest); empty means the bundled list, as
+	// before. CUSTOM uses exactly its list.
+	resolversCSV := req.Resolvers
 	tcpMode := strings.ToLower(strings.TrimSpace(req.TCPMode))
 	if tcpMode == "" {
 		tcpMode = "auto"
@@ -834,11 +916,28 @@ func (s *ControlServer) handleConnect(w http.ResponseWriter, r *http.Request) {
 	// next connect, as the UI note says.
 	tun.SetMaxAnswer(normalizeConnectMaxAnswer(req.MaxAnswer))
 	tun.SetMTU(normalizeConnectMTU(req.MTU))
+	// Android's pre-start setters, in its order: scan transport for
+	// the background probe, the pool's Discovery candidates, the
+	// Custom / Import / Network user candidates, diagnostic logging.
+	if so := strings.ToLower(strings.TrimSpace(req.ScanOver)); so == "udp" || so == "udptcp" {
+		tun.SetScanTransport(so)
+	}
+	tun.SetDiscoveryCandidates(req.DiscoveryCandidates)
+	tun.SetUserCandidates(req.UserCandidates)
+	tun.SetDiagnosticLogging(req.DiagnosticLogs != nil && *req.DiagnosticLogs)
 	if err := tun.Start(req.Zone, req.Pubkey, resolversCSV, discovery, req.Country, tcpMode); err != nil {
 		_ = tun.Stop()
 		writeError(w, http.StatusInternalServerError, s.sanitizeError(err, req.Zone, req.Pubkey, req.ProxyUser, req.ProxyPass))
 		return
 	}
+	// After Start, like Android: hand the probe list to the 30 s
+	// loop, then routing and bandwidth (before the proxies accept).
+	if strings.TrimSpace(req.ProbeResolvers) != "" {
+		tun.SetHealthyProbeResolvers(req.ProbeResolvers)
+	}
+	tun.SetGeoBypass(req.GeoBypass != nil && *req.GeoBypass)
+	tun.SetBypassDomains(normalizeBypassDomains(req.BypassDomains))
+	tun.SetBandwidthLimit(nonNegative(req.UploadLimitBps), nonNegative(req.DownloadLimitBps))
 	// Tunnel is up; now the proxies, in order. Any failure discards
 	// everything already started. LAN mode binds all interfaces
 	// (host "") so other devices on the local network can use the
@@ -898,6 +997,58 @@ func (s *ControlServer) handleConnect(w http.ResponseWriter, r *http.Request) {
 		ConnectedAt: time.Now(),
 	}
 	s.mu.Unlock()
+	writeOK(w)
+}
+
+// --- live settings ---
+
+// handleLiveSettings applies routing, bandwidth and logging changes to
+// the live connection without a reconnect (Android applies them live
+// too). 409 when not connected: the UI sends the same values with the
+// next /v1/connect.
+func (s *ControlServer) handleLiveSettings(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	var req liveSettingsRequest
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxConnectBody))
+	if err := dec.Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+	tun, _ := s.snapshot()
+	if tun == nil {
+		writeError(w, http.StatusConflict, "not connected")
+		return
+	}
+	if req.DiagnosticLogs != nil {
+		tun.SetDiagnosticLogging(*req.DiagnosticLogs)
+	}
+	if req.GeoBypass != nil {
+		tun.SetGeoBypass(*req.GeoBypass)
+	}
+	if req.BypassDomains != nil {
+		tun.SetBypassDomains(normalizeBypassDomains(*req.BypassDomains))
+	}
+	if req.UploadLimitBps != nil || req.DownloadLimitBps != nil {
+		tun.mu.Lock()
+		var up, down int64
+		lim := tun.limiter
+		tun.mu.Unlock()
+		if lim != nil {
+			lim.mu.Lock()
+			up, down = lim.upRate, lim.downRate
+			lim.mu.Unlock()
+		}
+		if req.UploadLimitBps != nil {
+			up = nonNegative(*req.UploadLimitBps)
+		}
+		if req.DownloadLimitBps != nil {
+			down = nonNegative(*req.DownloadLimitBps)
+		}
+		tun.SetBandwidthLimit(up, down)
+	}
 	writeOK(w)
 }
 
