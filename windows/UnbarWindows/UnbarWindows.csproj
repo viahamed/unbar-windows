@@ -143,6 +143,7 @@
     <Compile Include="ScanTracker.cs" />
     <Compile Include="CrashLog.cs" />
     <Compile Include="CoreCrashReport.cs" />
+    <Compile Include="CountryNames.cs" />
     <Compile Include="ThemeManager.cs" />
     <Compile Include="Toast.cs" />
     <Compile Include="Strings.cs" />

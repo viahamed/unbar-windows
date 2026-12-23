@@ -211,7 +211,6 @@ namespace UnbarWindows.Pages
             LanSwitch.Content = Strings.Get("f_lan");
             UpdateLanNote();
             UpdateLanAddress();
-            GeneralSectionTitle.Text = Strings.Get("set_general");
             AutostartSwitch.Content = Strings.Get("f_autostart");
             AutostartNoteText.Text = _autostartFailed ? Strings.Get("f_autostart_failed") : Strings.Get("f_autostart_note");
             ConnSectionTitle.Text = Strings.Get("set_conn");
@@ -455,11 +454,8 @@ namespace UnbarWindows.Pages
                     "local proxy socks http port username password credentials authentication lan network telegram system proxy " +
                     "پراکسی پروکسی محلی پورت نام کاربری رمز عبور احراز هویت شبکه محلی تلگرام پروکسی سیستم" },
                 new SettingsSection { Card = VpnSection, Keywords =
-                    "vpn kill switch lan direct local network service " +
-                    "کیث سوییچ شبکه محلی مستقیم سرویس" },
-                new SettingsSection { Card = GeneralSection, Keywords =
-                    "general autostart startup sign in windows run " +
-                    "عمومی اجرای خودکار ورود ویندوز شروع" },
+                    "vpn protection kill switch lan direct local network service " +
+                    "محافظت کیل سوییچ شبکه محلی مستقیم سرویس" },
                 new SettingsSection { Card = ConnSection, Keywords =
                     "connection tcp dns answer size mtu network test packet " +
                     "اتصال اندازه پاسخ تست شبکه" },
@@ -470,8 +466,8 @@ namespace UnbarWindows.Pages
                     "routing bandwidth geo bypass iran download upload cap custom list " +
                     "مسیریابی پهنای باند جغرافیایی دور زدن ایران دانلود آپلود سقف فهرست دلخواه" },
                 new SettingsSection { Card = AppearanceSection, Keywords =
-                    "appearance system language english persian theme dark light colors colours color accent tray speed logs diagnostic " +
-                    "ظاهر سیستم زبان فارسی انگلیسی تم تیره روشن رنگ رنگ‌ها تأکید سینی سرعت لاگ" },
+                    "appearance system language english persian theme dark light colors colours color accent tray speed logs diagnostic general autostart startup sign in windows run " +
+                    "ظاهر سیستم زبان فارسی انگلیسی تم تیره روشن رنگ رنگ‌ها تأکید سینی سرعت لاگ عمومی اجرای خودکار ورود ویندوز شروع" },
                 new SettingsSection { Card = BackupSection, Keywords =
                     "backup restore export file servers subscriptions settings " +
                     "پشتیبان پشتیبان‌گیری بازگردانی فایل سرورها اشتراک تنظیمات" },

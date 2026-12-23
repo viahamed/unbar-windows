@@ -124,11 +124,16 @@ namespace UnbarWindows
     // elliptical arcs and short buttons looked like ovals).
     public sealed class PillRadiusConverter : IValueConverter
     {
+        public const double ButtonCornerRadius = 12;
+
         public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
         {
             double height = value is double ? (double)value : 0;
             if (double.IsNaN(height) || height <= 0) return new CornerRadius(0);
-            return new CornerRadius(height / 2);
+            // (Android 1.0.8) Buttons are rounded rectangles with 12 px
+            // corners, not pills; a button lower than 24 px keeps
+            // half its height so the corners never overlap.
+            return new CornerRadius(Math.Min(ButtonCornerRadius, height / 2));
         }
 
         public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)

@@ -70,7 +70,8 @@
                  Add button that opens the same Add window as the
                  toolbar. The icon is the sidebar Servers line icon
                  at a larger size, decorative only. -->
-            <Border x:Name="EmptyState" Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource CardRadius}" Effect="{StaticResource CardShadow}" Padding="24,28" Margin="0,12,0,0" Visibility="Collapsed">
+            <!-- (Android 1.0.8) The empty-servers card has an orange outline. -->
+            <Border x:Name="EmptyState" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BrandOrange}" BorderThickness="1" CornerRadius="{StaticResource CardRadius}" Padding="24,28" Margin="0,12,0,0" Visibility="Collapsed">
                 <StackPanel HorizontalAlignment="Center">
                     <Border Width="64" Height="64" CornerRadius="32" HorizontalAlignment="Center"
                             Background="{DynamicResource SurfaceVariantBrush}">

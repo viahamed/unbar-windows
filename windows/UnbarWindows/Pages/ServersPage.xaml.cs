@@ -586,11 +586,11 @@ namespace UnbarWindows.Pages
             string updated = sub.LastUpdatedTicks > 0
                 ? Strings.F("sub_updated_at", "d", Strings.FaNum(new DateTime(sub.LastUpdatedTicks, DateTimeKind.Utc).ToLocalTime().ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture)))
                 : Strings.Get("sub_never");
-            string count = Strings.F(sub.ServerCount == 1 ? "sub_count_1" : "sub_count_n",
-                "n", Strings.FaNum(sub.ServerCount.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+            // (Android 1.0.8) The row shows only "Last updated"; the
+            // server count is in the header pill.
             body.Children.Add(new TextBlock
             {
-                Text = updated + " · " + count,
+                Text = updated,
                 FontSize = TypeScale.Small,
                 Foreground = (Brush)FindResource("MutedBrush"),
                 TextWrapping = TextWrapping.Wrap,

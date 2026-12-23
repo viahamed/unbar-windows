@@ -23,7 +23,9 @@
             <TextBlock x:Name="ConfigHintText" Text="Enter an unbar:// link, a pasted config, or JSON." FontSize="{StaticResource Type13}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
             <TextBox x:Name="ConfigInputBox" Height="104" Margin="0,8,0,0" Padding="12,10" FontSize="{StaticResource Type12}" FlowDirection="LeftToRight" VerticalContentAlignment="Top" TextWrapping="Wrap" AcceptsReturn="True"
                      VerticalScrollBarVisibility="Auto" FontFamily="Consolas, ui-monospace, monospace" />
-            <TextBlock x:Name="ConfigErrorText" FontSize="{StaticResource Type12}" FontWeight="Bold" Foreground="{DynamicResource BrandOrange}" Margin="0,8,0,0" TextWrapping="Wrap" Visibility="Collapsed" />
+            <Border Style="{StaticResource WarningBox}" Margin="0,8,0,0" Visibility="{Binding Visibility, ElementName=ConfigErrorText}">
+                <TextBlock x:Name="ConfigErrorText" Style="{StaticResource WarningText}" Visibility="Collapsed" />
+            </Border>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
                 <Button x:Name="ConfigPasteButton" Content="Paste" Style="{StaticResource OutlineButton}" Click="ConfigPasteButton_Click" />
                 <!-- Non-destructive add: Esc cancels, Enter activates the active
@@ -45,7 +47,9 @@
             <TextBlock x:Name="SubUrlLabel" Text="Subscription link" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,12,0,0" />
             <TextBox x:Name="SubUrlBox" MinHeight="44" Margin="0,4,0,0" Padding="12,10" FontSize="{StaticResource Type12}" FlowDirection="LeftToRight"
                      VerticalContentAlignment="Center" FontFamily="Consolas, ui-monospace, monospace" />
-            <TextBlock x:Name="SubErrorText" FontSize="{StaticResource Type12}" FontWeight="Bold" Foreground="{DynamicResource BrandOrange}" Margin="0,8,0,0" TextWrapping="Wrap" Visibility="Collapsed" />
+            <Border Style="{StaticResource WarningBox}" Margin="0,8,0,0" Visibility="{Binding Visibility, ElementName=SubErrorText}">
+                <TextBlock x:Name="SubErrorText" Style="{StaticResource WarningText}" Visibility="Collapsed" />
+            </Border>
             <TextBlock x:Name="SubStatusText" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,8,0,0" TextWrapping="Wrap" Visibility="Collapsed" />
             <TextBlock x:Name="SubNoteText" Text="Only https:// URLs." FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
@@ -68,7 +72,9 @@
             <TextBox x:Name="ManualZoneBox" MinHeight="44" Margin="0,4,0,0" Padding="12,10" FontSize="{StaticResource Type13}" FlowDirection="LeftToRight" MaxLength="253" VerticalContentAlignment="Center" FontFamily="Consolas, ui-monospace, monospace" />
             <TextBlock x:Name="ManualPubkeyLabel" Text="Public key" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,12,0,0" />
             <TextBox x:Name="ManualPubkeyBox" MinHeight="44" Margin="0,4,0,0" Padding="12,10" FontSize="{StaticResource Type13}" FlowDirection="LeftToRight" MaxLength="64" VerticalContentAlignment="Center" FontFamily="Consolas, ui-monospace, monospace" />
-            <TextBlock x:Name="ManualErrorText" FontSize="{StaticResource Type12}" FontWeight="Bold" Foreground="{StaticResource BrandOrange}" Margin="0,8,0,0" TextWrapping="Wrap" Visibility="Collapsed" AutomationProperties.LiveSetting="Assertive" />
+            <Border Style="{StaticResource WarningBox}" Margin="0,8,0,0" Visibility="{Binding Visibility, ElementName=ManualErrorText}">
+                <TextBlock x:Name="ManualErrorText" Style="{StaticResource WarningText}" Visibility="Collapsed" AutomationProperties.LiveSetting="Assertive" />
+            </Border>
             <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
                 <Button x:Name="ManualTestButton" Content="Test connection" Style="{StaticResource OutlineButton}" Click="ManualTestButton_Click" />
                 <TextBlock x:Name="ManualTestResultText" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" TextWrapping="Wrap" />

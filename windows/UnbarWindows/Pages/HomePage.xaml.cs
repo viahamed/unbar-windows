@@ -496,9 +496,19 @@ namespace UnbarWindows.Pages
             // server actually carrying the tunnel (ShownServerName).
             if (!string.IsNullOrWhiteSpace(status.ServerIP))
             {
-                ServerText.Text = (ShownServerName().Length > 0 ? ShownServerName() + " · " : "") +
-                    status.ServerIP +
-                    (string.IsNullOrWhiteSpace(status.ServerCountry) ? string.Empty : " (" + status.ServerCountry + ")");
+                // (Android 1.0.8) The country's full name, with the
+                // server's IP beside it in the muted colour.
+                ServerText.Inlines.Clear();
+                string name = ShownServerName();
+                if (name.Length > 0) ServerText.Inlines.Add(new Run(name + " · "));
+                string country = CountryNames.FullName(status.ServerCountry);
+                if (country.Length > 0)
+                {
+                    var countryRun = new Run(country + "  ") { FontWeight = FontWeights.SemiBold };
+                    countryRun.SetResourceReference(TextElement.ForegroundProperty, "TextBrush");
+                    ServerText.Inlines.Add(countryRun);
+                }
+                ServerText.Inlines.Add(new Run(status.ServerIP));
             }
             else
             {

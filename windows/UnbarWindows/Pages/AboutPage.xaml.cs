@@ -35,12 +35,11 @@ namespace UnbarWindows.Pages
 
         public void Refresh()
         {
-            // Facts strip: live app version + live core version.
-            AppVersionText.Text = UpdateChecker.CurrentVersion;
-            CoreVersionText.Text = CoreVersionFromLive();
-            AppStatLabel.Text = Strings.Get("stat_app");
-            CoreStatLabel.Text = Strings.Get("stat_core");
-            LicenseStatLabel.Text = Strings.Get("stat_license");
+            // Hero chips (Android 1.0.7): live app version + live core
+            // version; only the Latin version is isolated LTR, so in
+            // Persian the label word still reads first.
+            AppChipText.Text = Strings.F("about_chip_app", "v", "\u2066" + UpdateChecker.CurrentVersion + "\u2069");
+            CoreChipText.Text = Strings.F("about_chip_core", "v", "\u2066" + CoreVersionFromLive() + "\u2069");
             TaglineText.Text = Strings.Get("about_tagline");
             Tagline2Text.Text = Strings.Get("about_tag2");
             ApplyThemeAssets();
@@ -84,18 +83,7 @@ namespace UnbarWindows.Pages
                 "pack://application:,,,/Assets/lockup-" + (dark ? "dark" : "light") + ".png"));
             BtbWrap.Background = dark ? Brushes.White : Brushes.Transparent;
             BtbWrap.Padding = dark ? new Thickness(7, 5, 7, 5) : new Thickness(0);
-            BtbImage.Height = dark ? 66 : 76;
-            // Custom colours (Android 1.0.8): the hero band follows
-            // the main colour; Unbar's own keeps its two blues.
-            if (ColorPalette.IsCustom)
-            {
-                HeroBand.Background = (Brush)FindResource("BrandBlue");
-                return;
-            }
-            var band = new SolidColorBrush(
-                (Color)ColorConverter.ConvertFromString(dark ? "#26548F" : "#1A5BAA"));
-            band.Freeze();
-            HeroBand.Background = band;
+            BtbImage.Height = dark ? 60 : 70;
         }
 
         // "core: 1.0.5 (Soar v0.2.6, go-legacy-win7 ...)" → the

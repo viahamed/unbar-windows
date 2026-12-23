@@ -29,97 +29,8 @@
                     <TextBlock x:Name="SettingsNoResultsText" Text="Nothing in Settings matches that search." FontSize="{StaticResource Type13}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
                 </Border>
 
-                <!-- (1) Local proxy -->
-                <Border x:Name="ProxySection" Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource CardRadius}" Effect="{StaticResource CardShadow}" Padding="16" Margin="0,0,0,12">
-                    <StackPanel>
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock x:Name="ProxySectionTitle" Text="Local proxy" FontSize="{StaticResource Type14}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" />
-                            <Border CornerRadius="8" Background="{DynamicResource BrandOrange}" Padding="10,2,10,4" Margin="12,0,0,0" VerticalAlignment="Center">
-                                <TextBlock Text="SOCKS" FontSize="{StaticResource Type11}" FontWeight="Bold" Foreground="{DynamicResource OnBrandOrange}" FlowDirection="LeftToRight" VerticalAlignment="Center" />
-                            </Border>
-                        </StackPanel>
-                        <!-- Both ports on one line: each label sits physically left of
-                             its editable field in both languages (hence the LTR grid);
-                             the row itself stays at the card's start side. -->
-                        <Grid Margin="0,12,0,0" FlowDirection="LeftToRight" HorizontalAlignment="Left">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <TextBlock x:Name="SocksPortLabel" Grid.Column="0" Text="SOCKS5 port" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,0,8,0" VerticalAlignment="Center" />
-                            <TextBox x:Name="SocksPortBox" Grid.Column="1" Width="76" MinHeight="36" Padding="8,4" FontSize="{StaticResource Type13}" FlowDirection="LeftToRight" HorizontalAlignment="Left" FontFamily="Consolas, ui-monospace, monospace" TextAlignment="Center" VerticalContentAlignment="Center" TextChanged="PortBox_TextChanged" LostFocus="PortBox_LostFocus" />
-                            <TextBlock x:Name="HttpPortLabel" Grid.Column="2" Text="HTTP port" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="24,0,8,0" VerticalAlignment="Center" />
-                            <TextBox x:Name="HttpPortBox" Grid.Column="3" Width="76" MinHeight="36" Padding="8,4" FontSize="{StaticResource Type13}" FlowDirection="LeftToRight" HorizontalAlignment="Left" FontFamily="Consolas, ui-monospace, monospace" TextAlignment="Center" VerticalContentAlignment="Center" TextChanged="PortBox_TextChanged" LostFocus="PortBox_LostFocus" />
-                        </Grid>
-                        <!-- Inline field error (design proposal 9): an invalid
-                             port is reported here, under the fields, not in a
-                             modal. The previous value is kept, as before. -->
-                        <TextBlock x:Name="PortErrorText" FontSize="{StaticResource Type12}" FontWeight="Bold" Foreground="{DynamicResource BrandOrange}" Margin="0,8,0,0" TextWrapping="Wrap" Visibility="Collapsed" AutomationProperties.LiveSetting="Assertive" />
-                        <CheckBox x:Name="AuthSwitch" Content="Require a username and password for the proxy" FontSize="{StaticResource Type13}" Foreground="{DynamicResource TextBrush}" Margin="0,12,0,0" Checked="AuthSwitch_Changed" Unchecked="AuthSwitch_Changed" />
-                        <Grid Margin="0,12,0,0">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <StackPanel Grid.Column="0" Margin="0,0,8,0">
-                                <TextBlock x:Name="ProxyUserLabel" Text="Proxy username" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,4" />
-                                <TextBox x:Name="ProxyUserBox" Width="220" MinHeight="40" Padding="12,7" IsReadOnly="False" Focusable="True" VerticalContentAlignment="Center" FontSize="{StaticResource Type12}" FlowDirection="LeftToRight" HorizontalAlignment="Left" FontFamily="Consolas, ui-monospace, monospace" TextChanged="CredsBox_TextChanged" />
-                            </StackPanel>
-                            <StackPanel Grid.Column="1" Margin="0,0,8,0">
-                                <TextBlock x:Name="ProxyPassLabel" Text="Proxy password" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,4" />
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <Grid Grid.Column="0" Width="220">
-                                        <PasswordBox x:Name="ProxyPassBox" Width="220" MinHeight="40" Padding="12,7" Focusable="True" VerticalContentAlignment="Center" FontSize="{StaticResource Type12}" FlowDirection="LeftToRight" HorizontalAlignment="Left" FontFamily="Consolas, ui-monospace, monospace" PasswordChanged="CredsBox_PasswordChanged" />
-                                        <TextBox x:Name="ProxyPassTextBox" Width="220" MinHeight="40" Padding="12,7" Focusable="True" VerticalContentAlignment="Center" FontSize="{StaticResource Type12}" FlowDirection="LeftToRight" HorizontalAlignment="Left" FontFamily="Consolas, ui-monospace, monospace" Visibility="Collapsed" TextChanged="ProxyPassTextBox_TextChanged" />
-                                    </Grid>
-                                    <Button x:Name="PassEyeButton" Grid.Column="1" Content="Show" Style="{StaticResource OutlineButton}" Padding="9,2" MinHeight="26" FontSize="{StaticResource Type11}" Margin="8,0,0,0" VerticalAlignment="Center" Click="PassEyeButton_Click" />
-                                </Grid>
-                            </StackPanel>
-                            <Button Grid.Column="2" x:Name="CredsSaveButton" Content="Save" Style="{StaticResource PrimaryButton}" Padding="18,5" MinHeight="40" FontSize="{StaticResource Type13}" Margin="0" VerticalAlignment="Bottom" IsEnabled="False" Click="CredsSaveButton_Click" />
-                        </Grid>
-                        <TextBlock x:Name="CredsErrorText" FontSize="{StaticResource Type12}" FontWeight="Bold" Foreground="{DynamicResource BrandOrange}" Margin="0,8,0,0" TextWrapping="Wrap" Visibility="Collapsed" AutomationProperties.LiveSetting="Assertive" />
-                        <TextBlock x:Name="CredsNoteText" Text="The username and password protect both proxies. They are stored on this PC only (DPAPI) and are never empty. They apply on the next connect." FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,8,0,0" TextWrapping="Wrap" />
-                        <CheckBox x:Name="LanSwitch" Content="Allow connections from the local network (LAN)" FontSize="{StaticResource Type13}" Foreground="{DynamicResource TextBrush}" Margin="0,12,0,0" Checked="LanSwitch_Changed" Unchecked="LanSwitch_Changed" />
-                        <TextBlock x:Name="LanNoteText" Text="Off: only this computer can use the proxy." FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
-                        <StackPanel x:Name="LanAddressPanel" Visibility="Collapsed" Margin="0,10,0,0">
-                            <TextBlock x:Name="LanAddressLabel" Text="This computer's IP on the local network" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,4" />
-                            <StackPanel x:Name="LanAddressRows" />
-                            <TextBlock x:Name="LanAddressNoteText" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
-                        </StackPanel>
-                    </StackPanel>
-                </Border>
-
-                <!-- VPN (1.0.6): only Kill switch + Local network
-                     direct. Routing (Iran geo bypass, custom
-                     bypass, bandwidth) stays in its own section
-                     and behaves the same in VPN and Proxy modes. -->
-                <Border x:Name="VpnSection" Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource CardRadius}" Effect="{StaticResource CardShadow}" Padding="16" Margin="0,0,0,12">
-                    <StackPanel>
-                        <TextBlock x:Name="VpnSectionTitle" Text="VPN" FontSize="{StaticResource Type14}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" />
-                        <CheckBox x:Name="KillSwitchSwitch" Content="Kill switch" FontSize="{StaticResource Type13}" Foreground="{DynamicResource TextBrush}" Margin="0,12,0,0" Checked="KillSwitchSwitch_Changed" Unchecked="KillSwitchSwitch_Changed" />
-                        <TextBlock x:Name="KillSwitchNoteText" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
-                        <CheckBox x:Name="LanDirectSwitch" Content="Local network direct" FontSize="{StaticResource Type13}" Foreground="{DynamicResource TextBrush}" Margin="0,12,0,0" Checked="LanDirectSwitch_Changed" Unchecked="LanDirectSwitch_Changed" />
-                        <TextBlock x:Name="LanDirectNoteText" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
-                        <TextBlock x:Name="VpnSettingsNoteText" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,8,0,0" TextWrapping="Wrap" />
-                    </StackPanel>
-                </Border>
-
-                <!-- (2) General -->
-                <Border x:Name="GeneralSection" Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource CardRadius}" Effect="{StaticResource CardShadow}" Padding="16" Margin="0,0,0,12">
-                    <StackPanel>
-                        <TextBlock x:Name="GeneralSectionTitle" Text="General" FontSize="{StaticResource Type14}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" />
-                        <CheckBox x:Name="AutostartSwitch" Content="Run when I sign in to Windows" FontSize="{StaticResource Type13}" Foreground="{DynamicResource TextBrush}" Margin="0,12,0,0" Checked="AutostartSwitch_Changed" Unchecked="AutostartSwitch_Changed" />
-                        <TextBlock x:Name="AutostartNoteText" Text="When on, Unbar starts when you sign in to Windows. The startup entry is created and removed here." FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
-                    </StackPanel>
-                </Border>
-
+<!-- (Android 1.0.8) Settings order: Connection, Resolvers, Protection,
+                     Routing, Proxy, Appearance, Backup, Diagnostics. -->
                 <!-- (3) Connection -->
                 <Border x:Name="ConnSection" Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource CardRadius}" Effect="{StaticResource CardShadow}" Padding="16" Margin="0,0,0,12">
                     <StackPanel>
@@ -302,6 +213,21 @@
                     </StackPanel>
                 </Border>
 
+                <!-- VPN (1.0.6): only Kill switch + Local network
+                     direct. Routing (Iran geo bypass, custom
+                     bypass, bandwidth) stays in its own section
+                     and behaves the same in VPN and Proxy modes. -->
+                <Border x:Name="VpnSection" Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource CardRadius}" Effect="{StaticResource CardShadow}" Padding="16" Margin="0,0,0,12">
+                    <StackPanel>
+                        <TextBlock x:Name="VpnSectionTitle" Text="VPN" FontSize="{StaticResource Type14}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" />
+                        <CheckBox x:Name="KillSwitchSwitch" Content="Kill switch" FontSize="{StaticResource Type13}" Foreground="{DynamicResource TextBrush}" Margin="0,12,0,0" Checked="KillSwitchSwitch_Changed" Unchecked="KillSwitchSwitch_Changed" />
+                        <TextBlock x:Name="KillSwitchNoteText" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                        <CheckBox x:Name="LanDirectSwitch" Content="Local network direct" FontSize="{StaticResource Type13}" Foreground="{DynamicResource TextBrush}" Margin="0,12,0,0" Checked="LanDirectSwitch_Changed" Unchecked="LanDirectSwitch_Changed" />
+                        <TextBlock x:Name="LanDirectNoteText" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                        <TextBlock x:Name="VpnSettingsNoteText" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,8,0,0" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+
                 <!-- (5) Routing & bandwidth -->
                 <Border x:Name="RoutingSection" Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource CardRadius}" Effect="{StaticResource CardShadow}" Padding="16" Margin="0,0,0,12">
                     <StackPanel>
@@ -332,7 +258,9 @@
                         <TextBlock x:Name="GeoNoteText" Text="The lists are not bundled, so the app stays small: they download through the tunnel after the first connect, and update only with this button." FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
                         <TextBlock x:Name="BypassListLabel" Text="Custom bypass list" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,12,0,4" />
                         <TextBox x:Name="BypassBox" Height="68" Padding="12,10" FontSize="{StaticResource Type14}" VerticalContentAlignment="Top" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" TextChanged="BypassBox_TextChanged" LostFocus="BypassBox_LostFocus" />
-                        <TextBlock x:Name="BypassErrorText" FontSize="{StaticResource Type12}" FontWeight="Bold" Foreground="{StaticResource BrandOrange}" Margin="0,8,0,0" TextWrapping="Wrap" Visibility="Collapsed" AutomationProperties.LiveSetting="Assertive" />
+                        <Border Style="{StaticResource WarningBox}" Margin="0,8,0,0" Visibility="{Binding Visibility, ElementName=BypassErrorText}">
+                            <TextBlock x:Name="BypassErrorText" Style="{StaticResource WarningText}" Visibility="Collapsed" AutomationProperties.LiveSetting="Assertive" />
+                        </Border>
                         <TextBlock x:Name="BypassHintText" Text="One domain or IP per line; these always go direct. A single label such as “com” would match all of .com — do not use one." FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
                         <TextBlock x:Name="BwTitleText" Text="Bandwidth caps (KB/s)" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,12,0,4" />
                         <Grid>
@@ -349,8 +277,81 @@
                                 <TextBox x:Name="BwUpBox" Width="112" MinHeight="40" Padding="12,10" FontSize="{StaticResource Type12}" FlowDirection="LeftToRight" HorizontalAlignment="Left" VerticalContentAlignment="Center" FontFamily="Consolas, ui-monospace, monospace" TextChanged="BandwidthBox_TextChanged" LostFocus="BandwidthBox_LostFocus" />
                             </StackPanel>
                         </Grid>
-                        <TextBlock x:Name="BwErrorText" FontSize="{StaticResource Type12}" FontWeight="Bold" Foreground="{DynamicResource BrandOrange}" Margin="0,8,0,0" TextWrapping="Wrap" Visibility="Collapsed" AutomationProperties.LiveSetting="Assertive" />
+                        <Border Style="{StaticResource WarningBox}" Margin="0,8,0,0" Visibility="{Binding Visibility, ElementName=BwErrorText}">
+                            <TextBlock x:Name="BwErrorText" Style="{StaticResource WarningText}" Visibility="Collapsed" AutomationProperties.LiveSetting="Assertive" />
+                        </Border>
                         <TextBlock x:Name="BwNoteText" Text="Zero means unlimited." FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+
+                <!-- (1) Local proxy -->
+                <Border x:Name="ProxySection" Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource CardRadius}" Effect="{StaticResource CardShadow}" Padding="16" Margin="0,0,0,12">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock x:Name="ProxySectionTitle" Text="Local proxy" FontSize="{StaticResource Type14}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" />
+                            <Border CornerRadius="8" Background="{DynamicResource BrandOrange}" Padding="10,2,10,4" Margin="12,0,0,0" VerticalAlignment="Center">
+                                <TextBlock Text="SOCKS" FontSize="{StaticResource Type11}" FontWeight="Bold" Foreground="{DynamicResource OnBrandOrange}" FlowDirection="LeftToRight" VerticalAlignment="Center" />
+                            </Border>
+                        </StackPanel>
+                        <!-- Both ports on one line: each label sits physically left of
+                             its editable field in both languages (hence the LTR grid);
+                             the row itself stays at the card's start side. -->
+                        <Grid Margin="0,12,0,0" FlowDirection="LeftToRight" HorizontalAlignment="Left">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock x:Name="SocksPortLabel" Grid.Column="0" Text="SOCKS5 port" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,0,8,0" VerticalAlignment="Center" />
+                            <TextBox x:Name="SocksPortBox" Grid.Column="1" Width="76" MinHeight="36" Padding="8,4" FontSize="{StaticResource Type13}" FlowDirection="LeftToRight" HorizontalAlignment="Left" FontFamily="Consolas, ui-monospace, monospace" TextAlignment="Center" VerticalContentAlignment="Center" TextChanged="PortBox_TextChanged" LostFocus="PortBox_LostFocus" />
+                            <TextBlock x:Name="HttpPortLabel" Grid.Column="2" Text="HTTP port" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="24,0,8,0" VerticalAlignment="Center" />
+                            <TextBox x:Name="HttpPortBox" Grid.Column="3" Width="76" MinHeight="36" Padding="8,4" FontSize="{StaticResource Type13}" FlowDirection="LeftToRight" HorizontalAlignment="Left" FontFamily="Consolas, ui-monospace, monospace" TextAlignment="Center" VerticalContentAlignment="Center" TextChanged="PortBox_TextChanged" LostFocus="PortBox_LostFocus" />
+                        </Grid>
+                        <!-- Inline field error (design proposal 9): an invalid
+                             port is reported here, under the fields, not in a
+                             modal. The previous value is kept, as before. -->
+                        <Border Style="{StaticResource WarningBox}" Margin="0,8,0,0" Visibility="{Binding Visibility, ElementName=PortErrorText}">
+                            <TextBlock x:Name="PortErrorText" Style="{StaticResource WarningText}" Visibility="Collapsed" AutomationProperties.LiveSetting="Assertive" />
+                        </Border>
+                        <CheckBox x:Name="AuthSwitch" Content="Require a username and password for the proxy" FontSize="{StaticResource Type13}" Foreground="{DynamicResource TextBrush}" Margin="0,12,0,0" Checked="AuthSwitch_Changed" Unchecked="AuthSwitch_Changed" />
+                        <Grid Margin="0,12,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                                <TextBlock x:Name="ProxyUserLabel" Text="Proxy username" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,4" />
+                                <TextBox x:Name="ProxyUserBox" Width="220" MinHeight="40" Padding="12,7" IsReadOnly="False" Focusable="True" VerticalContentAlignment="Center" FontSize="{StaticResource Type12}" FlowDirection="LeftToRight" HorizontalAlignment="Left" FontFamily="Consolas, ui-monospace, monospace" TextChanged="CredsBox_TextChanged" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Margin="0,0,8,0">
+                                <TextBlock x:Name="ProxyPassLabel" Text="Proxy password" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,4" />
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Grid Grid.Column="0" Width="220">
+                                        <PasswordBox x:Name="ProxyPassBox" Width="220" MinHeight="40" Padding="12,7" Focusable="True" VerticalContentAlignment="Center" FontSize="{StaticResource Type12}" FlowDirection="LeftToRight" HorizontalAlignment="Left" FontFamily="Consolas, ui-monospace, monospace" PasswordChanged="CredsBox_PasswordChanged" />
+                                        <TextBox x:Name="ProxyPassTextBox" Width="220" MinHeight="40" Padding="12,7" Focusable="True" VerticalContentAlignment="Center" FontSize="{StaticResource Type12}" FlowDirection="LeftToRight" HorizontalAlignment="Left" FontFamily="Consolas, ui-monospace, monospace" Visibility="Collapsed" TextChanged="ProxyPassTextBox_TextChanged" />
+                                    </Grid>
+                                    <Button x:Name="PassEyeButton" Grid.Column="1" Content="Show" Style="{StaticResource OutlineButton}" Padding="9,2" MinHeight="26" FontSize="{StaticResource Type11}" Margin="8,0,0,0" VerticalAlignment="Center" Click="PassEyeButton_Click" />
+                                </Grid>
+                            </StackPanel>
+                            <Button Grid.Column="2" x:Name="CredsSaveButton" Content="Save" Style="{StaticResource PrimaryButton}" Padding="18,5" MinHeight="40" FontSize="{StaticResource Type13}" Margin="0" VerticalAlignment="Bottom" IsEnabled="False" Click="CredsSaveButton_Click" />
+                        </Grid>
+                        <Border Style="{StaticResource WarningBox}" Margin="0,8,0,0" Visibility="{Binding Visibility, ElementName=CredsErrorText}">
+                            <TextBlock x:Name="CredsErrorText" Style="{StaticResource WarningText}" Visibility="Collapsed" AutomationProperties.LiveSetting="Assertive" />
+                        </Border>
+                        <TextBlock x:Name="CredsNoteText" Text="The username and password protect both proxies. They are stored on this PC only (DPAPI) and are never empty. They apply on the next connect." FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,8,0,0" TextWrapping="Wrap" />
+                        <CheckBox x:Name="LanSwitch" Content="Allow connections from the local network (LAN)" FontSize="{StaticResource Type13}" Foreground="{DynamicResource TextBrush}" Margin="0,12,0,0" Checked="LanSwitch_Changed" Unchecked="LanSwitch_Changed" />
+                        <TextBlock x:Name="LanNoteText" Text="Off: only this computer can use the proxy." FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                        <StackPanel x:Name="LanAddressPanel" Visibility="Collapsed" Margin="0,10,0,0">
+                            <TextBlock x:Name="LanAddressLabel" Text="This computer's IP on the local network" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,4" />
+                            <StackPanel x:Name="LanAddressRows" />
+                            <TextBlock x:Name="LanAddressNoteText" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                        </StackPanel>
                     </StackPanel>
                 </Border>
 
@@ -413,6 +414,8 @@
                             </Border>
                             <Button x:Name="ColorsResetButton" Content="Reset to default" Style="{StaticResource OutlineButton}" HorizontalAlignment="Left" Click="ColorsResetButton_Click" />
                         </StackPanel>
+                        <CheckBox x:Name="AutostartSwitch" Content="Run when I sign in to Windows" FontSize="{StaticResource Type13}" Foreground="{DynamicResource TextBrush}" Margin="0,16,0,0" Checked="AutostartSwitch_Changed" Unchecked="AutostartSwitch_Changed" />
+                        <TextBlock x:Name="AutostartNoteText" Text="When on, Unbar starts when you sign in to Windows. The startup entry is created and removed here." FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
                         <CheckBox x:Name="SpeedTraySwitch" Content="Show speed in the tray icon" FontSize="{StaticResource Type13}" Foreground="{DynamicResource TextBrush}" Margin="0,12,0,0" Checked="SpeedTraySwitch_Changed" Unchecked="SpeedTraySwitch_Changed" />
                         <TextBlock x:Name="SpeedTrayNoteText" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
                         <CheckBox x:Name="LogsSwitch" Content="Keep a diagnostic log (unbar.log)" FontSize="{StaticResource Type13}" Foreground="{DynamicResource TextBrush}" Margin="0,12,0,0" Checked="LogsSwitch_Changed" Unchecked="LogsSwitch_Changed" />
@@ -474,7 +477,8 @@
                                 <TextBlock x:Name="HistoryChevron" Grid.Column="1" Text="›" FontSize="{StaticResource Type18}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
                             </Grid>
                         </Button>
-                        <Button x:Name="UpdateRowButton" Style="{StaticResource ListRowButton}" Margin="0,4,0,0" Click="UpdateRowButton_Click">
+                        <!-- Check for update lives in About only (Android 1.0.8). -->
+                        <Button x:Name="UpdateRowButton" Style="{StaticResource ListRowButton}" Margin="0,4,0,0" Visibility="Collapsed" Click="UpdateRowButton_Click">
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
@@ -487,7 +491,7 @@
                                 <TextBlock x:Name="UpdateChevron" Grid.Column="1" Text="›" FontSize="{StaticResource Type18}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
                             </Grid>
                         </Button>
-                        <TextBlock x:Name="UpdateResultText" Text="" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,8,0,0" TextWrapping="Wrap" />
+                        <TextBlock x:Name="UpdateResultText" Visibility="Collapsed" Text="" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,8,0,0" TextWrapping="Wrap" />
                         <Button x:Name="OpenReleaseButton" Content="Open the release page" Style="{StaticResource BlueButton}" Visibility="Collapsed" Margin="0,8,0,0" HorizontalAlignment="Left" Click="OpenReleaseButton_Click" />
                         <Button x:Name="GeoRowButton" Style="{StaticResource ListRowButton}" Margin="0,4,0,0" Click="GeoRowButton_Click">
                             <Grid>

@@ -813,22 +813,34 @@
         <!-- Primary orange action button. Full pill (Android /
              preview .btn.orange): orange #F7853A, white bold text.
              Same in both themes (brand orange never changes). -->
-        <!-- One orange warning style (Android 1.0.8 WarningBox): an
-             orange-tinted box with an orange border and readable text,
-             for the geo bypass, Network mode without DNS and low
-             contrast colours. The tint follows the accent colour. -->
+        <!-- One warning style for every warning and error (Android 1.0.8
+             WarningBox): an orange outline, no fill, a warning icon at
+             the start of the text, readable text. Used by the geo bypass,
+             Network mode without DNS, low contrast colours and every
+             inline error (the box follows its text's Visibility). -->
         <Style x:Key="WarningBox" TargetType="Border">
             <Setter Property="BorderBrush" Value="{DynamicResource BrandOrange}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="CornerRadius" Value="12" />
             <Setter Property="Padding" Value="10,7" />
-            <Setter Property="Background" Value="{DynamicResource WarningBgBrush}" />
+            <Setter Property="Background" Value="Transparent" />
         </Style>
+        <DrawingBrush x:Key="WarningIconBrush" Stretch="None" AlignmentX="Left" AlignmentY="Top" presentation:Freeze="True">
+            <DrawingBrush.Drawing>
+                <DrawingGroup>
+                    <GeometryDrawing Brush="#F7853A" Geometry="M7,1 L13.6,13 L0.4,13 Z" />
+                    <GeometryDrawing Brush="#FFFFFF" Geometry="M6.3,4.6 L7.7,4.6 L7.7,9.2 L6.3,9.2 Z M6.3,10.3 L7.7,10.3 L7.7,11.7 L6.3,11.7 Z" />
+                </DrawingGroup>
+            </DrawingBrush.Drawing>
+        </DrawingBrush>
         <Style x:Key="WarningText" TargetType="TextBlock">
             <Setter Property="FontSize" Value="{StaticResource Type12}" />
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
             <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="Padding" Value="20,1,0,0" />
+            <Setter Property="MinHeight" Value="16" />
+            <Setter Property="Background" Value="{StaticResource WarningIconBrush}" />
         </Style>
 
         <Style x:Key="PrimaryButton" TargetType="Button">
