@@ -9,7 +9,7 @@ namespace UnbarWindows
     // read from here and subscribe to its events; they never keep their
     // own copy of the servers or settings. Persistence is wired here:
     // servers.json + settings.json under %APPDATA%\Unbar (see Stores).
-    public sealed class AppState
+    public sealed partial class AppState
     {
         private static readonly AppState _instance = new AppState();
         public static AppState Current { get { return _instance; } }
@@ -24,6 +24,7 @@ namespace UnbarWindows
         // Records every session to history.json from app start (see
         // HistoryRecorder); the History page only renders the list.
         public HistoryRecorder History { get; private set; }
+        public UsageRecorder Usage { get; private set; }
 
         // Raised on the UI thread whenever the server list changes.
         public event EventHandler ServersChanged;
@@ -47,6 +48,7 @@ namespace UnbarWindows
             Servers = ServerStore.Load();
             Subscriptions = SubscriptionStore.Load();
             Settings = SettingsStore.Load();
+            if (SettingsStore.LastLoadMigrated) SaveSettings();
             MigrateSubscriptions();
             EnsureProxyCredentials();
             // Settings files written before the auth toggle existed
@@ -65,6 +67,9 @@ namespace UnbarWindows
             // History recording starts here, at app start — not when
             // the History page is first opened (see HistoryRecorder).
             History = new HistoryRecorder(Connection);
+            // Usage (session / today / month) counts every DNS byte,
+            // like Android 1.0.8; recorded from app start too.
+            Usage = new UsageRecorder(Connection);
             // Android parity: with auto-update on, every subscription
             // refreshes when the app opens. Fire-and-forget but fully
             // observed inside RefreshAllSubscriptionsAsync.

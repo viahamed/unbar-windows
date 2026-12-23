@@ -148,17 +148,75 @@ namespace UnbarWindows
     // holds it in clear text.
     public static class SettingsStore
     {
+        // True when Load changed the stored settings (a migration ran
+        // or a missing field got its default); the caller saves.
+        public static bool LastLoadMigrated { get; private set; }
+
         public static AppSettings Load()
         {
             AppSettings settings = JsonStore.Load<AppSettings>(AppDataPaths.SettingsFile);
-            // Android parity: Auto already probes up to 1232 bytes,
-            // so beta 1's separate manual "1232" was redundant and
-            // its chip was removed. Migrate any stored value to
-            // Auto (the core's 0) instead of leaving no chip
-            // selected.
-            if (string.Equals(settings.DnsSize, "1232", StringComparison.OrdinalIgnoreCase))
-                settings.DnsSize = "auto";
+            LastLoadMigrated = Migrate(settings);
             return settings;
+        }
+
+        // DataContractJsonSerializer does not run the constructor, so a
+        // field missing from an older file loads as null/0: give every
+        // newer field its default here.
+        //
+        // Version 2 (Android 1.0.6-1.0.8 parity):
+        //  - Auto switch is off until the user turns it on (Android
+        //    1.0.6). On Windows it never ran before this version, so a
+        //    stored "on" was only the old default.
+        //  - Diagnostic logs are off by default (Android 1.0.4); they
+        //    now also make the core keep dial destinations.
+        //  - The imported resolver list moves out of the scan pools
+        //    (SavedPools["import"] held both) into ImportedResolvers.
+        //  - Manual 1232 is a real answer size again (Android 1.0.6):
+        //    nothing to migrate; Auto stays Auto.
+        private static bool Migrate(AppSettings s)
+        {
+            bool changed = false;
+            if (s.SavedPools == null) { s.SavedPools = new Dictionary<string, string>(); changed = true; }
+            if (s.ImportedResolvers == null) { s.ImportedResolvers = string.Empty; changed = true; }
+            if (s.ImportFileName == null) { s.ImportFileName = string.Empty; changed = true; }
+            if (s.NetworkPoolOrder == null) { s.NetworkPoolOrder = new List<string>(); changed = true; }
+            if (s.NetworkSettingsList == null) { s.NetworkSettingsList = new List<NetworkSettings>(); changed = true; }
+            if (string.IsNullOrEmpty(s.ColorMode)) { s.ColorMode = "unbar"; changed = true; }
+            if (s.ColorMain == null) { s.ColorMain = string.Empty; changed = true; }
+            if (s.ColorAccent == null) { s.ColorAccent = string.Empty; changed = true; }
+            // Version 3 (Android migrateIranGeoBypassDefault): Iran geo
+            // bypass is on by default for new installs. Windows always
+            // wrote bypassEnabled, so before version 3 a stored "off" was
+            // only the old default: it becomes the legacy-off marker and
+            // the stored value is cleared, so the install keeps reading
+            // off. A stored "on" was the user's choice and is kept.
+            // A fresh install never reaches here (no file = defaults).
+            if (s.SettingsVersion < 3)
+            {
+                if (s.BypassStored != true && s.IranGeoBypassLegacyOff == null)
+                {
+                    s.BypassStored = null;
+                    s.IranGeoBypassLegacyOff = true;
+                }
+            }
+            if (s.SettingsVersion < 2)
+            {
+                s.AutoSwitch = false;
+                s.LogsEnabled = false;
+                string imported;
+                if (string.IsNullOrEmpty(s.ImportedResolvers) &&
+                    s.SavedPools.TryGetValue("import", out imported) &&
+                    !string.IsNullOrWhiteSpace(imported))
+                {
+                    s.ImportedResolvers = imported;
+                }
+            }
+            if (s.SettingsVersion < AppSettings.CurrentSettingsVersion)
+            {
+                s.SettingsVersion = AppSettings.CurrentSettingsVersion;
+                changed = true;
+            }
+            return changed;
         }
 
         public static void Save(AppSettings settings)

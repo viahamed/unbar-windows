@@ -217,6 +217,20 @@ namespace UnbarWindows
                 Log("ERROR: the proxy username and password must not be empty (Settings → Local proxy).");
                 return false;
             }
+            // The resolver plan first: a mode that cannot run (Network
+            // mode with no network DNS, an empty Custom list) fails
+            // here with a clear message, before anything starts.
+            ControlApiClient.ConnectRequest request;
+            try
+            {
+                request = server.ToConnectRequest(settings, proxyUser, proxyPass);
+            }
+            catch (InvalidOperationException ex)
+            {
+                Log("ERROR: connect refused: " + ex.Message);
+                Toast.Show(ex.Message);
+                return false;
+            }
             if (!await EnsureCoreAsync().ConfigureAwait(false)) return false;
 
             _connecting = true;
@@ -231,11 +245,11 @@ namespace UnbarWindows
                 ", HTTP port: " + settings.HttpPort +
                 ", TCP mode: " + settings.TcpMode +
                 ", DNS answer size: " + settings.DnsSize +
-                ", MTU: " + settings.Mtu + ")...");
+                ", MTU: " + settings.Mtu +
+                ", resolvers: " + ResolverLists.Mode(settings) +
+                ", geo bypass: " + (settings.BypassEnabled ? "on" : "off") + ")...");
             try
             {
-                ControlApiClient.ConnectRequest request = server.ToConnectRequest(
-                    settings, proxyUser, proxyPass);
                 await _api.ConnectAsync(request).ConfigureAwait(false);
                 _connected = true;
                 _connecting = false;
@@ -264,6 +278,45 @@ namespace UnbarWindows
                 Log("ERROR: connect failed: " + ex.Message);
                 _dispatcher.Invoke(() => RaiseConnectionChanged());
                 return false;
+            }
+        }
+
+        // Routing / bandwidth / logging changes on the live
+        // connection, without a reconnect (Android applies them live
+        // too). No-op while disconnected: the next connect carries
+        // the same values.
+        public async Task ApplyLiveSettingsAsync(AppSettings settings)
+        {
+            if (settings == null || !_connected || _api == null) return;
+            try
+            {
+                await _api.LiveSettingsAsync(new ControlApiClient.LiveSettingsRequest
+                {
+                    GeoBypass = settings.BypassEnabled,
+                    BypassDomains = settings.BypassList ?? string.Empty,
+                    UploadLimitBps = Math.Max(0, (long)settings.BwUp) * 1024L,
+                    DownloadLimitBps = Math.Max(0, (long)settings.BwDown) * 1024L,
+                    DiagnosticLogs = settings.LogsEnabled
+                }).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                Log("Live settings not applied (they apply on the next connect): " + ex.Message);
+            }
+        }
+
+        // The core's failover policy (Auto switch). Null when the core
+        // is not reachable: the caller then does nothing.
+        public async Task<ControlApiClient.FailoverResult> FailoverAsync(string action, long serverId, bool? networkUp = null, string candidatesJson = null)
+        {
+            if (_api == null) return null;
+            try
+            {
+                return await _api.FailoverAsync(action, serverId, networkUp, candidatesJson).ConfigureAwait(false);
+            }
+            catch (Exception)
+            {
+                return null;
             }
         }
 
@@ -385,7 +438,8 @@ namespace UnbarWindows
                     try
                     {
                         var paths = await statsTask.ConfigureAwait(false);
-                        rawQualityScore = ComputeQualityScore(paths);
+                        rawQualityScore = ComputeQualityScore(paths,
+                            status.ServerSilentMs < 0 ? 0 : status.ServerSilentMs);
                     }
                     catch (Exception)
                     {
@@ -408,37 +462,45 @@ namespace UnbarWindows
             }
         }
 
-        // Android TunnelManager.computeQualityScore, mirrored exactly
-        // (same inputs, same formula — nothing invented): live paths
-        // are verified && !suspended; -1 when there are none; mean
-        // loss over the live paths; the median RTT (upper median,
-        // index size/2); rttPenalty = min(40, max(0, (median-80)/10));
-        // redundancyPenalty = (1 - live/total) * 20; score = 100 -
+        // Android TunnelManager.computeQualityScore (1.0.8
+        // recalibration), mirrored exactly: live paths are verified
+        // && !suspended; -1 when there are none; a server silent for
+        // 10 s or more scores 10 (one bar) whatever the paths say;
+        // redundancy counts only paths that are not unvetted
+        // discovery candidates (at least the live ones); mean loss
+        // over the live paths; the median RTT (upper median, index
+        // size/2); rttPenalty = min(40, max(0, (median-300)/20)) —
+        // a DNS tunnel's ~300 ms is normal, not a penalty;
+        // redundancyPenalty = (1 - live/counted) * 20; score = 100 -
         // meanLoss*60 - rttPenalty - redundancyPenalty, clamped
         // 0..100, rounded half away from zero (Kotlin roundToInt).
         // The inputs come from /v1/stats ("pathStats": Soar PathStat
-        // entries with verified / suspended / rtt in nanoseconds /
-        // loss 0..1). Unknown loss is 0 on the wire (see the core),
-        // which counts as clean, like Android's lossValue.
-        public static int ComputeQualityScore(System.Collections.Generic.List<ControlApiClient.StatsPath> paths)
+        // entries with verified / suspended / candidate / rtt in
+        // nanoseconds / loss 0..1).
+        public static int ComputeQualityScore(System.Collections.Generic.List<ControlApiClient.StatsPath> paths, long serverSilentMs = 0)
         {
             if (paths == null) return -1;
-            var liveRttMs = new System.Collections.Generic.List<double>();
+            var liveRttMs = new System.Collections.Generic.List<long>();
             double lossSum = 0;
             int liveCount = 0;
+            int counted = 0;
             foreach (var p in paths)
             {
-                if (p == null || !p.Verified || p.Suspended) continue;
+                if (p == null) continue;
+                if (!p.Candidate || p.Verified) counted++;
+                if (!p.Verified || p.Suspended) continue;
                 liveCount++;
                 lossSum += p.Loss;
-                liveRttMs.Add(p.RttNs / 1000000.0);
+                liveRttMs.Add(p.RttNs / 1000000L);
             }
             if (liveCount == 0) return -1;
+            if (serverSilentMs >= 10000) return 10;
+            if (counted < liveCount) counted = liveCount;
             double meanLoss = lossSum / liveCount;
             liveRttMs.Sort();
-            double medianRtt = liveRttMs[liveCount / 2];
-            double rttPenalty = Math.Min(40.0, Math.Max(0.0, (medianRtt - 80.0) / 10.0));
-            double redundancyPenalty = (1.0 - (double)liveCount / paths.Count) * 20.0;
+            long medianRtt = liveRttMs[liveCount / 2];
+            double rttPenalty = Math.Min(40.0, Math.Max(0.0, (medianRtt - 300L) / 20.0));
+            double redundancyPenalty = (1.0 - (double)liveCount / counted) * 20.0;
             double score = 100.0 - meanLoss * 60.0 - rttPenalty - redundancyPenalty;
             if (score < 0) score = 0;
             if (score > 100) score = 100;
@@ -589,10 +651,21 @@ namespace UnbarWindows
         public async Task<bool> ScanStartAsync(StoredServer server, AppSettings settings)
         {
             if (server == null) return false;
+            // A mode with nothing to scan (Network mode with no network
+            // DNS, an empty Custom / Import list) says so instead of
+            // falling back to the bundled list.
+            string planError;
+            ControlApiClient.ScanStartRequest scanRequest = server.ToScanStartRequest(settings, out planError);
+            if (planError != null)
+            {
+                Log("ERROR: scan not started: " + planError);
+                Toast.Show(planError);
+                return false;
+            }
             if (!await EnsureCoreAsync().ConfigureAwait(false)) return false;
             try
             {
-                await _api.ScanStartAsync(server.ToScanStartRequest(settings)).ConfigureAwait(false);
+                await _api.ScanStartAsync(scanRequest).ConfigureAwait(false);
                 Log("Resolver scan started (mode: " + settings.ScanOver +
                     ", " + (_connected ? "on the live tunnel" : "standalone") + ").");
                 return true;

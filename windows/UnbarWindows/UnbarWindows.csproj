@@ -47,6 +47,7 @@
     <Reference Include="System" />
     <Reference Include="System.Core" />
     <Reference Include="System.Drawing" />
+    <Reference Include="System.Web.Extensions" />
     <Reference Include="System.Net.Http" />
     <Reference Include="System.Runtime.Serialization" />
     <Reference Include="System.Security" />
@@ -89,6 +90,10 @@
       <SubType>Designer</SubType>
     </Page>
     <Page Include="Dialogs\DeleteConfirmDialog.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Dialogs\ColorPickerDialog.xaml">
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
     </Page>
@@ -153,6 +158,12 @@
     <Compile Include="ConnectionService.cs" />
     <Compile Include="AutostartManager.cs" />
     <Compile Include="AppState.cs" />
+    <Compile Include="AppState.Connect.cs" />
+    <Compile Include="AppState.Import.cs" />
+    <Compile Include="BackupManager.cs" />
+    <Compile Include="ResolverLists.cs" />
+    <Compile Include="UsageRecorder.cs" />
+    <Compile Include="Strings.Parity.cs" />
     <Compile Include="Pages\HomePage.xaml.cs">
       <DependentUpon>HomePage.xaml</DependentUpon>
       <SubType>Code</SubType>
@@ -181,6 +192,10 @@
     </Compile>
     <Compile Include="Dialogs\DeleteConfirmDialog.xaml.cs">
       <DependentUpon>DeleteConfirmDialog.xaml</DependentUpon>
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="Dialogs\ColorPickerDialog.xaml.cs">
+      <DependentUpon>ColorPickerDialog.xaml</DependentUpon>
       <SubType>Code</SubType>
     </Compile>
     <Compile Include="Dialogs\ExportDialog.xaml.cs">
@@ -235,6 +250,19 @@
     <!-- Greyscale twin of the app icon, tray only: shown while
          disconnected; the coloured icon means Proxy ready. -->
     <Resource Include="Assets\unbar-grey.ico" />
+    <!-- Inter + Vazirmatn (Android 1.0.6 fonts, SIL OFL 1.1; the
+         licences sit next to them). Embedded, referenced by
+         AppFontFamily in App.xaml. -->
+    <Resource Include="Assets\Fonts\inter_regular.ttf" />
+    <Resource Include="Assets\Fonts\inter_medium.ttf" />
+    <Resource Include="Assets\Fonts\inter_semibold.ttf" />
+    <Resource Include="Assets\Fonts\inter_bold.ttf" />
+    <Resource Include="Assets\Fonts\vazirmatn_regular.ttf" />
+    <Resource Include="Assets\Fonts\vazirmatn_medium.ttf" />
+    <Resource Include="Assets\Fonts\vazirmatn_semibold.ttf" />
+    <Resource Include="Assets\Fonts\vazirmatn_bold.ttf" />
+    <None Include="Assets\Fonts\Inter-OFL.txt" />
+    <None Include="Assets\Fonts\Vazirmatn-OFL.txt" />
     <None Include="app.manifest" />
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />

@@ -41,9 +41,12 @@ namespace UnbarWindows
         private void OnStatusUpdated(object sender, ControlApiClient.StatusInfo status)
         {
             if (status == null) return;
-            // WireUp/WireDown are session totals; Up/Down are rates.
-            _lastWireUp = (long)status.WireUp;
-            _lastWireDown = (long)status.WireDown;
+            // Session totals count every DNS byte (raw counters),
+            // like Android 1.0.8 usage; an older core without raw
+            // counters falls back to the wire payload totals.
+            bool raw = status.RawUp > 0 || status.RawDown > 0;
+            _lastWireUp = (long)(raw ? status.RawUp : status.WireUp);
+            _lastWireDown = (long)(raw ? status.RawDown : status.WireDown);
         }
 
         private void OnConnectionChanged(object sender, bool connected)

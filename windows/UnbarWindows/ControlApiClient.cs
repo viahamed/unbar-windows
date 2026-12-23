@@ -90,6 +90,12 @@ namespace UnbarWindows
             [DataMember(Name = "down")] public long Down { get; set; }
             [DataMember(Name = "wireUp")] public ulong WireUp { get; set; }
             [DataMember(Name = "wireDown")] public ulong WireDown { get; set; }
+            // Every DNS byte on the network (queries, answers,
+            // polls, resends, headers): what usage counts, like
+            // Android 1.0.8. 0 on an older core (then usage falls
+            // back to the wire payload counters).
+            [DataMember(Name = "rawUp")] public ulong RawUp { get; set; }
+            [DataMember(Name = "rawDown")] public ulong RawDown { get; set; }
             // Effective Auto values measured/set by the core:
             // largest accepted DNS answer size (0 before any
             // measurement) and the tunnel MTU in effect (the
@@ -162,6 +168,31 @@ namespace UnbarWindows
             // authentication (the stored credentials are kept, only
             // the requirement is lifted). Always sent explicitly.
             [DataMember(Name = "auth")] public bool Auth { get; set; }
+            // Session options (Android 1.0.8 parity, see
+            // control-api.md): geo bypass, own bypass list,
+            // bandwidth caps in bytes/s, diagnostic logging, and the
+            // resolver pool lists for the core.
+            [DataMember(Name = "geoBypass")] public bool GeoBypass { get; set; }
+            [DataMember(Name = "bypassDomains")] public string BypassDomains { get; set; }
+            [DataMember(Name = "uploadLimitBps")] public long UploadLimitBps { get; set; }
+            [DataMember(Name = "downloadLimitBps")] public long DownloadLimitBps { get; set; }
+            [DataMember(Name = "diagnosticLogs")] public bool DiagnosticLogs { get; set; }
+            [DataMember(Name = "discoveryCandidates")] public string DiscoveryCandidates { get; set; }
+            [DataMember(Name = "userCandidates")] public string UserCandidates { get; set; }
+            [DataMember(Name = "probeResolvers")] public string ProbeResolvers { get; set; }
+            [DataMember(Name = "scanOver")] public string ScanOver { get; set; }
+        }
+
+        // POST /v1/live-settings: changes the live connection without
+        // a reconnect. Null fields are not sent (unchanged).
+        [DataContract]
+        public sealed class LiveSettingsRequest
+        {
+            [DataMember(Name = "geoBypass", EmitDefaultValue = false)] public bool? GeoBypass { get; set; }
+            [DataMember(Name = "bypassDomains", EmitDefaultValue = false)] public string BypassDomains { get; set; }
+            [DataMember(Name = "uploadLimitBps", EmitDefaultValue = false)] public long? UploadLimitBps { get; set; }
+            [DataMember(Name = "downloadLimitBps", EmitDefaultValue = false)] public long? DownloadLimitBps { get; set; }
+            [DataMember(Name = "diagnosticLogs", EmitDefaultValue = false)] public bool? DiagnosticLogs { get; set; }
         }
 
         // Thrown by the /v1/nettest and /v1/geo methods (only): it
@@ -350,6 +381,43 @@ namespace UnbarWindows
             }
         }
 
+        public async Task LiveSettingsAsync(LiveSettingsRequest request)
+        {
+            using (var content = new StringContent(WriteJson(request), Encoding.UTF8, "application/json"))
+            using (HttpResponseMessage response = await _http.PostAsync("v1/live-settings", content).ConfigureAwait(false))
+            {
+                if (!response.IsSuccessStatusCode) throw new InvalidOperationException(await ReadErrorAsync(response).ConfigureAwait(false));
+            }
+        }
+
+        // POST /v1/failover: the core's shared failover policy (Auto
+        // switch). Candidates is a JSON array string (only for "next").
+        [DataContract]
+        public sealed class FailoverResult
+        {
+            [DataMember(Name = "ok")] public bool Ok { get; set; }
+            [DataMember(Name = "verdict")] public string Verdict { get; set; }
+            [DataMember(Name = "next")] public long Next { get; set; }
+            [DataMember(Name = "serverSilentMs")] public long ServerSilentMs { get; set; }
+        }
+
+        public async Task<FailoverResult> FailoverAsync(string action, long serverId, bool? networkUp, string candidatesJson)
+        {
+            var sb = new StringBuilder();
+            sb.Append("{\"action\":\"").Append(action).Append("\",\"serverId\":")
+              .Append(serverId.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            if (networkUp.HasValue) sb.Append(",\"networkUp\":").Append(networkUp.Value ? "true" : "false");
+            if (!string.IsNullOrEmpty(candidatesJson)) sb.Append(",\"candidates\":").Append(candidatesJson);
+            sb.Append('}');
+            using (var content = new StringContent(sb.ToString(), Encoding.UTF8, "application/json"))
+            using (HttpResponseMessage response = await _http.PostAsync("v1/failover", content).ConfigureAwait(false))
+            {
+                string body = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
+                if (!response.IsSuccessStatusCode) throw new InvalidOperationException(await ReadErrorAsync(response).ConfigureAwait(false));
+                return ReadJson<FailoverResult>(body);
+            }
+        }
+
         public async Task DisconnectAsync()
         {
             using (var content = new StringContent("{}", Encoding.UTF8, "application/json"))
@@ -510,6 +578,9 @@ namespace UnbarWindows
             [DataMember(Name = "suspended")] public bool Suspended { get; set; }
             [DataMember(Name = "rtt")] public long RttNs { get; set; }
             [DataMember(Name = "loss")] public double Loss { get; set; }
+            // Added by discovery and not vetted yet: does not count
+            // against redundancy until it is verified (Android 1.0.8).
+            [DataMember(Name = "candidate")] public bool Candidate { get; set; }
         }
 
         [DataContract]
