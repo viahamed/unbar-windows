@@ -12,7 +12,7 @@
             <TextBlock x:Name="HintText" Text="Paste an unbar:// link or a JSON config. The link is parsed here and never stored or logged." FontSize="{StaticResource Type13}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
             <TextBox x:Name="InputBox" Height="104" Margin="0,8,0,0" Padding="12,10" FontSize="{StaticResource Type12}" FlowDirection="LeftToRight" VerticalContentAlignment="Top" TextWrapping="Wrap" AcceptsReturn="True"
                      VerticalScrollBarVisibility="Auto" FontFamily="Consolas, ui-monospace, monospace" />
-            <TextBlock x:Name="ErrorText" FontSize="{StaticResource Type12}" FontWeight="Bold" Foreground="{StaticResource BrandOrange}" Margin="0,8,0,0" TextWrapping="Wrap" Visibility="Collapsed" />
+            <TextBlock x:Name="ErrorText" FontSize="{StaticResource Type12}" FontWeight="Bold" Foreground="{DynamicResource BrandOrange}" Margin="0,8,0,0" TextWrapping="Wrap" Visibility="Collapsed" />
         </StackPanel>
 
         <!-- Edit mode: name / zone / public key fields for an existing server. -->
@@ -24,7 +24,7 @@
             <TextBlock x:Name="PubkeyLabel" Text="Public key" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" />
             <TextBox x:Name="PubkeyBox" Height="64" Margin="0,4,0,0" Padding="12,10" FontSize="{StaticResource Type12}" FlowDirection="LeftToRight" VerticalContentAlignment="Top" TextWrapping="Wrap" AcceptsReturn="True"
                      VerticalScrollBarVisibility="Auto" FontFamily="Consolas, ui-monospace, monospace" />
-            <TextBlock x:Name="EditErrorText" FontSize="{StaticResource Type12}" FontWeight="Bold" Foreground="{StaticResource BrandOrange}" Margin="0,8,0,0" TextWrapping="Wrap" Visibility="Collapsed" />
+            <TextBlock x:Name="EditErrorText" FontSize="{StaticResource Type12}" FontWeight="Bold" Foreground="{DynamicResource BrandOrange}" Margin="0,8,0,0" TextWrapping="Wrap" Visibility="Collapsed" />
         </StackPanel>
 
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">

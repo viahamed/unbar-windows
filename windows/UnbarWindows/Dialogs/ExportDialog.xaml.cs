@@ -49,22 +49,23 @@ namespace UnbarWindows.Dialogs
         // unbar://<base64url-no-padding of the UTF-8 JSON config>.
         public static string BuildLink(StoredServer server)
         {
+            // Android exportServerUri: resolverMode DISCOVERY, plus the
+            // user's own Custom / Import list when that is the selected
+            // mode (Built-in and Network carry none: a network's DNS
+            // means nothing on another network). Never the proxy
+            // username/password.
             var resolvers = new List<string>();
-            if (!string.IsNullOrWhiteSpace(server.ResolversCsv))
-            {
-                foreach (string part in server.ResolversCsv.Split(','))
-                {
-                    string trimmed = part.Trim();
-                    if (trimmed.Length > 0) resolvers.Add(trimmed);
-                }
-            }
+            AppSettings settings = AppState.Current != null ? AppState.Current.Settings : null;
+            string mode = ResolverLists.Mode(settings);
+            if (settings != null && (mode == "custom" || mode == "import"))
+                resolvers.AddRange(ResolverLists.ModeList(settings));
             var config = new ExportedConfig
             {
                 V = 1,
                 Name = server.Name,
                 Zone = server.Zone,
                 Pubkey = server.Pubkey,
-                ResolverMode = string.IsNullOrWhiteSpace(server.ResolverMode) ? "DISCOVERY" : server.ResolverMode,
+                ResolverMode = "DISCOVERY",
                 Resolvers = resolvers.ToArray(),
                 Country = string.IsNullOrWhiteSpace(server.Country) ? "IR" : server.Country
             };

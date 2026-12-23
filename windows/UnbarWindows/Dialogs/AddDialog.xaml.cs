@@ -19,7 +19,12 @@ namespace UnbarWindows.Dialogs
     // subscription's URL (Android edit pencil).
     public partial class AddDialog : Window
     {
-        public enum Choice { None, Config, Subscription }
+        // SubscriptionPending: a NEW link was fetched and nothing was
+        // saved; the caller shows "Add this subscription?" with
+        // PendingSubscription (Android 1.0.8 confirm-before-add).
+        public enum Choice { None, Config, Subscription, SubscriptionPending }
+
+        public AppState.SubscriptionPreview PendingSubscription { get; private set; }
 
         private readonly StoredSubscription _editSubscription;
         private bool _busy;
@@ -113,7 +118,7 @@ namespace UnbarWindows.Dialogs
             chip.BorderBrush = selected
                 ? (Brush)chip.FindResource("BrandOrange")
                 : (Brush)chip.FindResource("OutlineBrush");
-            chip.Foreground = selected ? Brushes.White : (Brush)chip.FindResource("TextBrush");
+            chip.Foreground = selected ? (Brush)chip.FindResource("OnBrandOrange") : (Brush)chip.FindResource("TextBrush");
             // No checkmark on selected chips anywhere; selection
             // shows by colour alone. Strip any stale check.
             string label = chip.Content as string ?? string.Empty;
@@ -195,10 +200,16 @@ namespace UnbarWindows.Dialogs
             {
                 // Same URL again = refresh the existing subscription
                 // (Android addOrUpdateSubscription), never a duplicate.
-                target = state.AddOrGetSubscription(url);
+                target = null;
+                foreach (StoredSubscription existing in state.SubscriptionsSnapshot())
+                {
+                    if (string.Equals(existing.Url, url, StringComparison.Ordinal)) target = existing;
+                }
                 if (target == null)
                 {
-                    ShowError(Strings.Get("sub_err_new"));
+                    // A new link: fetch it, save nothing, and let the
+                    // caller confirm the servers it carries first.
+                    await StageNewSubscriptionAsync(url).ConfigureAwait(true);
                     return;
                 }
             }
@@ -227,6 +238,40 @@ namespace UnbarWindows.Dialogs
             catch (Exception ex)
             {
                 ShowError(Strings.F("sub_failed", "e", ex.Message));
+            }
+            finally
+            {
+                _busy = false;
+                SubOkButton.IsEnabled = true;
+                PasteButton.IsEnabled = true;
+                ConfigChip.IsEnabled = true;
+                SubChip.IsEnabled = true;
+                SubStatusText.Visibility = Visibility.Collapsed;
+            }
+        }
+
+        private async System.Threading.Tasks.Task StageNewSubscriptionAsync(string url)
+        {
+            _busy = true;
+            SubOkButton.IsEnabled = false;
+            PasteButton.IsEnabled = false;
+            ConfigChip.IsEnabled = false;
+            SubChip.IsEnabled = false;
+            SubErrorText.Visibility = Visibility.Collapsed;
+            SubStatusText.Text = Strings.Get("sub_updating");
+            SubStatusText.Visibility = Visibility.Visible;
+            try
+            {
+                AppState.SubscriptionPreview preview =
+                    await AppState.Current.PreviewSubscriptionAsync(url).ConfigureAwait(true);
+                if (preview.Error != null)
+                {
+                    ShowError(preview.Error);
+                    return;
+                }
+                PendingSubscription = preview;
+                ResultChoice = Choice.SubscriptionPending;
+                DialogResult = true;
             }
             finally
             {
