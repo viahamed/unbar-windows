@@ -26,6 +26,9 @@
                 <StackPanel>
                     <TextBlock x:Name="BypassTitle" Text="Bypass" FontSize="{StaticResource Type14}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" />
                     <CheckBox x:Name="BypassSwitch" Content="Iran geo bypass (Iranian sites &amp; IPs)" FontSize="{StaticResource Type13}" Foreground="{DynamicResource TextBrush}" Margin="0,12,0,0" Checked="BypassSwitch_Changed" Unchecked="BypassSwitch_Changed" />
+                    <Border x:Name="BypassWarningBox" Style="{StaticResource WarningBox}" Visibility="Collapsed" Margin="0,6,0,0">
+                        <TextBlock x:Name="BypassWarningText" Style="{StaticResource WarningText}" />
+                    </Border>
                     <TextBlock x:Name="BypassNoteText" Text="Off by default. When on, .ir domains, Iranian IP ranges and a large list of Iranian sites outside .ir connect directly and your real IP is visible to them. If the direct connection fails within 5 seconds, it falls back to the tunnel." FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
                     <TextBlock x:Name="BypassListLabel" Text="Custom bypass list" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,12,0,4" />
                     <TextBox x:Name="BypassBox" Height="68" Padding="12,10" FontSize="{StaticResource Type14}" VerticalContentAlignment="Top" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" LostFocus="BypassBox_LostFocus" />

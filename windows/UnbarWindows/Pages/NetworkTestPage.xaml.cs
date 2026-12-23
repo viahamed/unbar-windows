@@ -490,22 +490,36 @@ namespace UnbarWindows.Pages
             return false;
         }
 
+        // "Use for this network" (Android NetworkSettingsStore): the
+        // suggested TCP mode and answer size are saved for THIS network
+        // only (keyed by a hash, never a name) and override the global
+        // Settings on connects here; other networks keep the global
+        // ones. At most 16 networks, oldest dropped.
         private void UseButton_Click(object sender, RoutedEventArgs e)
         {
             if (!_done) return;
-            _state.Settings.TcpMode = _suggestedTcp;
-            _state.Settings.DnsSize = _suggestedSize;
-            _state.Settings.NetProfiles = Math.Min(16, _state.Settings.NetProfiles + 1);
+            NetworkIdentity.Info net = NetworkIdentity.Current();
+            if (net == null)
+            {
+                StatusText.Text = Strings.Get("net_mode_no_dns");
+                return;
+            }
+            int size;
+            int maxAnswer = int.TryParse(_suggestedSize, out size) ? size : 0;
+            NetworkSettingsStore.Save(_state.Settings, net.Key, _suggestedTcp, maxAnswer);
+            _state.Settings.NetProfiles = _state.Settings.NetworkSettingsList.Count;
             _state.SaveSettings();
             _saved = true;
             Toast.ShowKey("toast_saved");
-            _state.OnLog("Network test settings applied: TCP " + _suggestedTcp + ", answer size " + _suggestedSize + ".");
+            _state.OnLog("Network test settings saved for this network: TCP " + _suggestedTcp + ", answer size " + _suggestedSize + ".");
             Refresh();
         }
 
         private void ForgetButton_Click(object sender, RoutedEventArgs e)
         {
-            _state.Settings.NetProfiles = Math.Max(0, _state.Settings.NetProfiles - 1);
+            NetworkIdentity.Info net = NetworkIdentity.Current();
+            if (net != null) NetworkSettingsStore.Forget(_state.Settings, net.Key);
+            _state.Settings.NetProfiles = _state.Settings.NetworkSettingsList == null ? 0 : _state.Settings.NetworkSettingsList.Count;
             _state.SaveSettings();
             _saved = false;
             Refresh();
@@ -597,48 +611,24 @@ namespace UnbarWindows.Pages
         // the system resolvers). The core caps the list at 12 itself.
         private string TestResolversCsv()
         {
+            // The saved pool of the current list (Built-in / Custom /
+            // Import / this network), else that list itself.
             AppSettings s = _state.Settings;
-            string mode = s.ResolverMode;
-            if (string.Equals(mode, "custom", StringComparison.OrdinalIgnoreCase)) mode = "custom";
-            else if (string.Equals(mode, "import", StringComparison.OrdinalIgnoreCase)) mode = "import";
-            else mode = "builtin";
-            string csv;
-            if (s.SavedPools != null && s.SavedPools.TryGetValue(mode, out csv) && !string.IsNullOrWhiteSpace(csv))
-            {
-                return csv;
-            }
-            if (mode == "custom" && !string.IsNullOrWhiteSpace(s.CustomResolvers))
-            {
-                List<string> valid;
-                int invalid;
-                ResolverText.Parse(s.CustomResolvers, out valid, out invalid);
-                if (valid.Count > 0) return string.Join(",", valid.ToArray());
-            }
-            return string.Empty;
+            List<string> pool = ResolverLists.Pool(s);
+            if (pool.Count > 0) return string.Join(",", pool.ToArray());
+            List<string> list = ResolverLists.ModeList(s);
+            return list.Count > 0 ? string.Join(",", list.ToArray()) : string.Empty;
         }
 
         // First resolver to probe: the saved pool for the current list,
-        // else the custom list, else the system's own DNS servers.
+        // else that list, else the system's own DNS servers.
         private string FirstTestResolver()
         {
             AppSettings s = _state.Settings;
-            string mode = s.ResolverMode;
-            if (string.Equals(mode, "custom", StringComparison.OrdinalIgnoreCase)) mode = "custom";
-            else if (string.Equals(mode, "import", StringComparison.OrdinalIgnoreCase)) mode = "import";
-            else mode = "builtin";
-            string csv;
-            if (s.SavedPools != null && s.SavedPools.TryGetValue(mode, out csv) && !string.IsNullOrWhiteSpace(csv))
-            {
-                string first = csv.Split(',')[0].Trim();
-                if (!string.IsNullOrEmpty(first)) return first;
-            }
-            if (mode == "custom" && !string.IsNullOrWhiteSpace(s.CustomResolvers))
-            {
-                List<string> valid;
-                int invalid;
-                ResolverText.Parse(s.CustomResolvers, out valid, out invalid);
-                if (valid.Count > 0) return valid[0];
-            }
+            List<string> pool = ResolverLists.Pool(s);
+            if (pool.Count > 0) return pool[0];
+            List<string> list = ResolverLists.ModeList(s);
+            if (list.Count > 0) return list[0];
             try
             {
                 foreach (NetworkInterface nic in NetworkInterface.GetAllNetworkInterfaces())

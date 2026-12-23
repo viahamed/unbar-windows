@@ -150,18 +150,18 @@ namespace UnbarWindows.Pages
             {
                 int v = status != null && status.Connected && _connection.IsConnected ? status.EffectiveMaxAnswer : 0;
                 DnsAutoValueText.Text = v > 0
-                    ? Strings.F("auto_value", "v", v.ToString(CultureInfo.InvariantCulture))
+                    ? Strings.F("auto_value", "v", Strings.FaNum(v.ToString(CultureInfo.InvariantCulture)))
                     : Strings.Get("auto_pending");
             }
+            // MTU Auto (Android 1.0.6): only the value in use on a live
+            // connection; nothing while disconnected (the "measured for
+            // the next connection" line is gone).
             bool mtuAuto = string.Equals(s.Mtu, "auto", StringComparison.OrdinalIgnoreCase);
-            MtuAutoValueText.Visibility = mtuAuto ? Visibility.Visible : Visibility.Collapsed;
-            if (mtuAuto)
-            {
-                int v = status != null ? status.EffectiveMtu : 0;
-                MtuAutoValueText.Text = v > 0
-                    ? Strings.F("auto_value", "v", v.ToString(CultureInfo.InvariantCulture))
-                    : Strings.Get("auto_pending");
-            }
+            int mtuInUse = mtuAuto && status != null && status.Connected && _connection != null && _connection.IsConnected
+                ? status.EffectiveMtu : 0;
+            MtuAutoValueText.Visibility = mtuInUse > 0 ? Visibility.Visible : Visibility.Collapsed;
+            if (mtuInUse > 0)
+                MtuAutoValueText.Text = Strings.F("mtu_live", "v", Strings.FaNum(mtuInUse.ToString(CultureInfo.InvariantCulture)));
         }
 
         private void OnConnectionChanged(object sender, bool connected)
@@ -231,6 +231,22 @@ namespace UnbarWindows.Pages
             ResModeBuiltinChip.Content = Strings.Get("res_builtin");
             ResModeCustomChip.Content = Strings.Get("res_custom");
             ResModeImportChip.Content = Strings.Get("res_import");
+            ResModeNetworkChip.Content = Strings.Get("res_network");
+            NetworkNoneText.Text = Strings.Get("net_mode_no_dns");
+            BypassWarningText.Text = Strings.Get("bypass_warning");
+            ColorsLabel.Text = Strings.Get("colors_label");
+            ColorsUnbarChip.Content = Strings.Get("colors_unbar");
+            ColorsCustomChip.Content = Strings.Get("colors_custom");
+            ColorMainLabel.Text = Strings.Get("colors_main");
+            ColorAccentLabel.Text = Strings.Get("colors_accent");
+            ColorsContrastText.Text = Strings.Get("colors_low_contrast");
+            ColorsResetButton.Content = Strings.Get("colors_reset");
+            System.Windows.Automation.AutomationProperties.SetName(ColorMainSwatch, Strings.Get("colors_main"));
+            System.Windows.Automation.AutomationProperties.SetName(ColorAccentSwatch, Strings.Get("colors_accent"));
+            BackupSectionTitle.Text = Strings.Get("backup_title");
+            BackupNoteText.Text = Strings.Get("backup_note");
+            BackupCreateButton.Content = Strings.Get("backup_create");
+            BackupRestoreButton.Content = Strings.Get("backup_restore");
             CustomListLabel.Text = Strings.Get("f_custom_list");
             CustomHintText.Text = Strings.Get("res_custom_hint");
             ImportButton.Content = Strings.Get("f_import_btn");
@@ -344,12 +360,12 @@ namespace UnbarWindows.Pages
 
             TcpSwitch.IsChecked = string.Equals(s.TcpMode, "on", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(s.TcpMode, "only", StringComparison.OrdinalIgnoreCase);
-            PaintChipGroup(s.DnsSize, DnsAutoChip, Dns512Chip, Dns752Chip, Dns992Chip);
+            PaintDnsChips();
             PaintChipGroup(s.Mtu, MtuAutoChip, Mtu1280Chip, Mtu1400Chip, Mtu1500Chip);
             UpdateAutoValues();
             if (_connection != null) { var ignored = _connection.FetchStatusOnceAsync(); }
 
-            PaintChipGroup(NormalizeResolverMode(s.ResolverMode), ResModeBuiltinChip, ResModeCustomChip, ResModeImportChip);
+            PaintResModeChips();
             UpdateResolverModePanels();
             if (!CustomBox.IsKeyboardFocusWithin) CustomBox.Text = s.CustomResolvers ?? string.Empty;
             UpdateCustomCheck();
@@ -358,6 +374,7 @@ namespace UnbarWindows.Pages
             ScanUdpTcpChip.IsEnabled = !_scanRunning;
 
             BypassSwitch.IsChecked = s.BypassEnabled;
+            BypassWarningBox.Visibility = s.BypassEnabled ? Visibility.Visible : Visibility.Collapsed;
             GeoVersionText.Text = string.IsNullOrWhiteSpace(s.GeoVersion) ? Strings.Get("geo_not_downloaded") : s.GeoVersion;
             GeoUpdatedText.Text = string.IsNullOrWhiteSpace(s.GeoUpdated) ? "—" : s.GeoUpdated;
             if (!BypassBox.IsKeyboardFocusWithin) BypassBox.Text = s.BypassList ?? string.Empty;
@@ -370,6 +387,7 @@ namespace UnbarWindows.Pages
             PaintChipGroup(s.Theme, ThemeSystemChip, ThemeLightChip, ThemeDarkChip);
             SpeedTraySwitch.IsChecked = s.SpeedTray;
             LogsSwitch.IsChecked = s.LogsEnabled;
+            UpdateColorsPanel();
 
             RefreshSavedList();
             UpdateScanButtons();
@@ -419,14 +437,17 @@ namespace UnbarWindows.Pages
                     "connection tcp dns answer size mtu network test packet " +
                     "اتصال اندازه پاسخ تست شبکه" },
                 new SettingsSection { Card = ResSection, Keywords =
-                    "resolvers resolver scan custom import saved udp list " +
-                    "ریزالور اسکن دلخواه وارد کردن ذخیره شده فهرست" },
+                    "resolvers resolver scan custom import network dns saved udp list " +
+                    "ریزالور اسکن دلخواه وارد کردن شبکه ذخیره شده فهرست" },
                 new SettingsSection { Card = RoutingSection, Keywords =
                     "routing bandwidth geo bypass iran download upload cap custom list " +
                     "مسیریابی پهنای باند جغرافیایی دور زدن ایران دانلود آپلود سقف فهرست دلخواه" },
                 new SettingsSection { Card = AppearanceSection, Keywords =
-                    "appearance system language english persian theme dark light tray speed logs diagnostic " +
-                    "ظاهر سیستم زبان فارسی انگلیسی تم تیره روشن سینی سرعت لاگ" },
+                    "appearance system language english persian theme dark light colors colours color accent tray speed logs diagnostic " +
+                    "ظاهر سیستم زبان فارسی انگلیسی تم تیره روشن رنگ رنگ‌ها تأکید سینی سرعت لاگ" },
+                new SettingsSection { Card = BackupSection, Keywords =
+                    "backup restore export file servers subscriptions settings " +
+                    "پشتیبان پشتیبان‌گیری بازگردانی فایل سرورها اشتراک تنظیمات" },
                 new SettingsSection { Card = LogsSection, Keywords =
                     "logs troubleshooting history connection paths saved update geo version " +
                     "لاگ عیب یابی سابقه اتصال مسیر ذخیره شده به روزرسانی جغرافیایی نسخه" },
@@ -579,7 +600,7 @@ namespace UnbarWindows.Pages
             chip.BorderBrush = selected
                 ? (Brush)chip.FindResource("BrandOrange")
                 : (Brush)chip.FindResource("OutlineBrush");
-            chip.Foreground = selected ? Brushes.White : (Brush)chip.FindResource("TextBrush");
+            chip.Foreground = selected ? (Brush)chip.FindResource("OnBrandOrange") : (Brush)chip.FindResource("TextBrush");
             // No checkmark on selected chips anywhere; selection
             // shows by colour alone, so the label (and chip width)
             // never changes. Strip any stale check from older builds.
@@ -596,9 +617,10 @@ namespace UnbarWindows.Pages
         {
             if (_state == null || _state.Settings == null) return;
             AppSettings s = _state.Settings;
-            PaintChipGroup(s.DnsSize, DnsAutoChip, Dns512Chip, Dns752Chip, Dns992Chip);
+            PaintDnsChips();
             PaintChipGroup(s.Mtu, MtuAutoChip, Mtu1280Chip, Mtu1400Chip, Mtu1500Chip);
-            PaintChipGroup(NormalizeResolverMode(s.ResolverMode), ResModeBuiltinChip, ResModeCustomChip, ResModeImportChip);
+            PaintResModeChips();
+            UpdateColorsPanel();
             PaintChipGroup(s.ScanOver, ScanUdpChip, ScanUdpTcpChip);
             PaintChipGroup(Strings.EffectiveLanguage, LangEnChip, LangFaChip);
             PaintChipGroup(s.Theme, ThemeSystemChip, ThemeLightChip, ThemeDarkChip);
@@ -614,16 +636,28 @@ namespace UnbarWindows.Pages
             }
         }
 
-        private static string NormalizeResolverMode(string mode)
-        {
-            if (string.Equals(mode, "custom", StringComparison.OrdinalIgnoreCase)) return "custom";
-            if (string.Equals(mode, "import", StringComparison.OrdinalIgnoreCase)) return "import";
-            return "builtin";
-        }
-
         private string CurrentListKey()
         {
-            return NormalizeResolverMode(_state.Settings.ResolverMode);
+            return ResolverLists.Mode(_state.Settings);
+        }
+
+        private void PaintResModeChips()
+        {
+            PaintChipGroup(CurrentListKey(), ResModeBuiltinChip, ResModeCustomChip, ResModeImportChip, ResModeNetworkChip);
+        }
+
+        // DNS answer size chips (Android 1.0.6): Auto / 512 / 1232. A
+        // stored size that is none of them (legacy 752/992, or a
+        // network test class size) keeps its own selected chip so the
+        // choice stays visible; tapping another chip removes it.
+        private void PaintDnsChips()
+        {
+            string v = _state.Settings.DnsSize ?? "auto";
+            bool extra = !string.Equals(v, "auto", StringComparison.OrdinalIgnoreCase) && v != "512" && v != "1232";
+            DnsExtraChip.Visibility = extra ? Visibility.Visible : Visibility.Collapsed;
+            DnsExtraChip.Tag = extra ? v : string.Empty;
+            DnsExtraChip.Content = extra ? v + " B" : string.Empty;
+            PaintChipGroup(v, DnsAutoChip, Dns512Chip, Dns1232Chip, DnsExtraChip);
         }
 
         private void UpdateResolverModePanels()
@@ -631,10 +665,34 @@ namespace UnbarWindows.Pages
             string mode = CurrentListKey();
             CustomListPanel.Visibility = mode == "custom" ? Visibility.Visible : Visibility.Collapsed;
             ImportPanel.Visibility = mode == "import" ? Visibility.Visible : Visibility.Collapsed;
+            NetworkPanel.Visibility = mode == "network" ? Visibility.Visible : Visibility.Collapsed;
             if (mode == "builtin") ResModeNoteText.Text = Strings.Get("res_mode_builtin");
             else if (mode == "custom") ResModeNoteText.Text = Strings.Get("res_mode_custom");
+            else if (mode == "network") ResModeNoteText.Text = Strings.Get("res_mode_network");
             else ResModeNoteText.Text = Strings.Get("res_mode_import");
-            SavedTitleText.Text = Strings.Get("f_saved_res") + " · " + (mode == "builtin" ? Strings.Get("res_builtin") : mode == "custom" ? Strings.Get("res_custom") : Strings.Get("res_import"));
+            if (mode == "network")
+            {
+                List<string> dns = ResolverLists.ModeList(_state.Settings);
+                NetworkDnsText.Text = dns.Count > 0
+                    ? Strings.F("net_mode_dns", "n", Strings.FaNum(dns.Count.ToString(CultureInfo.InvariantCulture))) + " " + string.Join(", ", dns.ToArray())
+                    : string.Empty;
+                NetworkDnsText.Visibility = dns.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+                NetworkNoneBox.Visibility = dns.Count > 0 ? Visibility.Collapsed : Visibility.Visible;
+            }
+            if (mode == "import")
+            {
+                List<string> imported = ResolverLists.Parse(_state.Settings.ImportedResolvers);
+                if (imported.Count > 0 && string.IsNullOrEmpty(ImportStatusText.Text))
+                {
+                    ImportStatusText.Text = Strings.F(imported.Count == 1 ? "import_done_1" : "import_done_n",
+                        "n", Strings.FaNum(imported.Count.ToString(CultureInfo.InvariantCulture)),
+                        "f", string.IsNullOrEmpty(_state.Settings.ImportFileName) ? "—" : _state.Settings.ImportFileName,
+                        "inv", string.Empty);
+                }
+            }
+            string listName = mode == "builtin" ? Strings.Get("res_builtin") : mode == "custom" ? Strings.Get("res_custom")
+                : mode == "network" ? Strings.Get("res_network") : Strings.Get("res_import");
+            SavedTitleText.Text = Strings.Get("f_saved_res") + " · " + listName;
         }
 
         // ---- (1) Local proxy ----
@@ -1057,9 +1115,10 @@ namespace UnbarWindows.Pages
         {
             Button chip = sender as Button;
             if (chip == null || chip.Tag == null) return;
+            if (chip.Tag.ToString().Length == 0) return;
             _state.Settings.DnsSize = chip.Tag.ToString();
             _state.SaveSettings();
-            PaintChipGroup(_state.Settings.DnsSize, DnsAutoChip, Dns512Chip, Dns752Chip, Dns992Chip);
+            PaintDnsChips();
             UpdateAutoValues();
             AppliesNoteText.Text = Strings.F("applies_dns", "v", _state.Settings.DnsSize == "auto" ? Strings.Get("auto") : _state.Settings.DnsSize);
         }
@@ -1087,8 +1146,9 @@ namespace UnbarWindows.Pages
             Button chip = sender as Button;
             if (chip == null || chip.Tag == null) return;
             _state.Settings.ResolverMode = chip.Tag.ToString();
+            _lastScanRows.Clear();
             _state.SaveSettings();
-            PaintChipGroup(CurrentListKey(), ResModeBuiltinChip, ResModeCustomChip, ResModeImportChip);
+            PaintResModeChips();
             UpdateResolverModePanels();
             RefreshSavedList();
         }
@@ -1158,11 +1218,17 @@ namespace UnbarWindows.Pages
                 ImportStatusText.Text = Strings.Get("import_empty");
                 return;
             }
-            if (_state.Settings.SavedPools == null) _state.Settings.SavedPools = new Dictionary<string, string>();
-            _state.Settings.SavedPools["import"] = string.Join(",", valid.ToArray());
+            // The imported list is kept apart from the scan pool of the
+            // Import list (Android IMPORTED_RESOLVERS + file name + date);
+            // a new file makes the old pool meaningless, so it goes.
+            _state.Settings.ImportedResolvers = string.Join(",", valid.ToArray());
+            _state.Settings.ImportFileName = Path.GetFileName(dialog.FileName);
+            _state.Settings.ImportedAtTicks = DateTime.UtcNow.Ticks;
             _state.Settings.ResolverMode = "import";
+            if (_state.Settings.SavedPools != null) _state.Settings.SavedPools.Remove("import");
+            _lastScanRows.Clear();
             _state.SaveSettings();
-            PaintChipGroup("import", ResModeBuiltinChip, ResModeCustomChip, ResModeImportChip);
+            PaintResModeChips();
             UpdateResolverModePanels();
             RefreshSavedList();
             string inv = invalid > 0 ? Strings.F("import_invalid", "n", Strings.FaNum(invalid.ToString(System.Globalization.CultureInfo.InvariantCulture))) : string.Empty;
@@ -1309,10 +1375,11 @@ namespace UnbarWindows.Pages
 
         private void SaveCurrentPool()
         {
-            if (_state.Settings.SavedPools == null) _state.Settings.SavedPools = new Dictionary<string, string>();
             var addrs = new List<string>();
             foreach (ScanRow row in _lastScanRows) addrs.Add(row.Addr);
-            _state.Settings.SavedPools[CurrentListKey()] = string.Join(",", addrs.ToArray());
+            // The pool of the current list; in Network mode the pool of
+            // this network (one per network, at most 16).
+            ResolverLists.SavePool(_state.Settings, addrs);
             _state.SaveSettings();
             RefreshSavedList();
         }
@@ -1403,17 +1470,8 @@ namespace UnbarWindows.Pages
         {
             if (_lastScanRows.Count > 0) return new List<ScanRow>(_lastScanRows);
             var rows = new List<ScanRow>();
-            string csv;
-            if (_state.Settings.SavedPools != null &&
-                _state.Settings.SavedPools.TryGetValue(CurrentListKey(), out csv) &&
-                !string.IsNullOrWhiteSpace(csv))
-            {
-                foreach (string part in csv.Split(','))
-                {
-                    string addr = part.Trim();
-                    if (!string.IsNullOrEmpty(addr)) rows.Add(new ScanRow { Addr = addr, RttMs = -1, Transport = string.Empty });
-                }
-            }
+            foreach (string addr in ResolverLists.Pool(_state.Settings))
+                rows.Add(new ScanRow { Addr = addr, RttMs = -1, Transport = string.Empty });
             return rows;
         }
 
@@ -1514,7 +1572,7 @@ namespace UnbarWindows.Pages
             if (t == "tcp")
             {
                 bg = (Brush)FindResource("BrandOrange");
-                fg = Brushes.White;
+                fg = (Brush)FindResource("OnBrandOrange");
             }
             else if (t == "udp+tcp" || t == "udp/tcp" || t == "both")
             {
@@ -1583,6 +1641,9 @@ namespace UnbarWindows.Pages
             if (_state == null) return;
             _state.Settings.BypassEnabled = BypassSwitch.IsChecked == true;
             _state.SaveSettings();
+            BypassWarningBox.Visibility = _state.Settings.BypassEnabled ? Visibility.Visible : Visibility.Collapsed;
+            // Android applies the geo bypass live, without a reconnect.
+            if (_connection != null) _ = _connection.ApplyLiveSettingsAsync(_state.Settings);
         }
 
         private async void GeoUpdateButton_Click(object sender, RoutedEventArgs e)
@@ -1602,6 +1663,7 @@ namespace UnbarWindows.Pages
         {
             _state.Settings.BypassList = BypassBox.Text ?? string.Empty;
             _state.SaveSettings();
+            if (_connection != null) _ = _connection.ApplyLiveSettingsAsync(_state.Settings);
         }
 
         private void BandwidthBox_TextChanged(object sender, TextChangedEventArgs e)
@@ -1626,6 +1688,7 @@ namespace UnbarWindows.Pages
             InlineError.Clear(BwErrorText);
             if (down) _state.Settings.BwDown = v; else _state.Settings.BwUp = v;
             _state.SaveSettings();
+            if (v != previous && _connection != null) _ = _connection.ApplyLiveSettingsAsync(_state.Settings);
             if (v != previous) Toast.ShowKey("toast_saved");
         }
 
@@ -1669,9 +1732,168 @@ namespace UnbarWindows.Pages
             if (_state == null) return;
             _state.Settings.LogsEnabled = LogsSwitch.IsChecked == true;
             _state.SaveSettings();
+            // The core follows the switch too (dial destinations stay
+            // out of its stats while it is off), live.
+            if (_connection != null) _ = _connection.ApplyLiveSettingsAsync(_state.Settings);
             // Logged after the switch so turning logging on records
             // itself; turning it off writes nothing further.
             _state.OnLog("Diagnostic logging turned on (bounded, rotates at 2 MB).");
+        }
+
+        // ---- Colours (Android 1.0.8) ----
+
+        private void UpdateColorsPanel()
+        {
+            if (_state == null || _state.Settings == null) return;
+            bool custom = ColorPalette.IsCustom;
+            PaintChipGroup(custom ? "custom" : "unbar", ColorsUnbarChip, ColorsCustomChip);
+            CustomColorsPanel.Visibility = custom ? Visibility.Visible : Visibility.Collapsed;
+            if (!custom) return;
+            var main = new SolidColorBrush(ColorPalette.Main); main.Freeze();
+            var accent = new SolidColorBrush(ColorPalette.Accent); accent.Freeze();
+            ColorMainSwatch.Background = main;
+            ColorAccentSwatch.Background = accent;
+            Color card = ThemeManager.Surface;
+            bool low = ColorPalette.Contrast(ColorPalette.Main, card) < 3.0 ||
+                       ColorPalette.Contrast(ColorPalette.Accent, card) < 3.0;
+            ColorsContrastBox.Visibility = low ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private void ApplyColors()
+        {
+            _state.SaveSettings();
+            // Swaps the brand brushes and raises ThemeChanged, so every
+            // page repaints its code-painted chips and tags too.
+            ThemeManager.Apply(_state.Settings.Theme);
+            UpdateColorsPanel();
+        }
+
+        private void ColorsChip_Click(object sender, RoutedEventArgs e)
+        {
+            Button chip = sender as Button;
+            if (chip == null || chip.Tag == null) return;
+            _state.Settings.ColorMode = string.Equals(chip.Tag.ToString(), "custom", StringComparison.Ordinal) ? "custom" : "unbar";
+            ApplyColors();
+        }
+
+        private void ColorSwatch_Click(object sender, RoutedEventArgs e)
+        {
+            Button swatch = sender as Button;
+            if (swatch == null) return;
+            bool main = string.Equals(swatch.Tag as string, "main", StringComparison.Ordinal);
+            var dialog = new UnbarWindows.Dialogs.ColorPickerDialog(
+                Strings.Get(main ? "colors_main" : "colors_accent"),
+                main ? ColorPalette.PickedMain : ColorPalette.PickedAccent)
+            {
+                Owner = Window.GetWindow(this)
+            };
+            if (dialog.ShowDialog() != true) return;
+            if (main) _state.Settings.ColorMain = ColorPalette.ToHex(dialog.Picked);
+            else _state.Settings.ColorAccent = ColorPalette.ToHex(dialog.Picked);
+            _state.Settings.ColorMode = "custom";
+            ApplyColors();
+        }
+
+        // Back to Unbar's blue and orange; the picked pair is reset too.
+        private void ColorsResetButton_Click(object sender, RoutedEventArgs e)
+        {
+            _state.Settings.ColorMode = "unbar";
+            _state.Settings.ColorMain = string.Empty;
+            _state.Settings.ColorAccent = string.Empty;
+            ApplyColors();
+        }
+
+        // ---- Backup (Android 1.0.8 BackupManager format) ----
+
+        private void BackupCreateButton_Click(object sender, RoutedEventArgs e)
+        {
+            var dialog = new SaveFileDialog
+            {
+                Title = Strings.Get("backup_create"),
+                FileName = BackupManager.DefaultFileName(),
+                DefaultExt = ".json",
+                Filter = "Unbar backup (*.json)|*.json|All files (*.*)|*.*",
+                AddExtension = true,
+                OverwritePrompt = true
+            };
+            if (dialog.ShowDialog() != true) return;
+            try
+            {
+                BackupManager.Write(_state, dialog.FileName);
+                int n = _state.ServersSnapshot().Count;
+                BackupStatusText.Text = Strings.F("backup_saved", "n", Strings.FaNum(n.ToString(CultureInfo.InvariantCulture)));
+                Toast.Show(BackupStatusText.Text);
+                _state.OnLog("Backup saved (" + n + " servers).");
+            }
+            catch (Exception ex)
+            {
+                BackupStatusText.Text = Strings.Get("backup_save_failed");
+                _state.OnLog("ERROR: backup could not be saved: " + ex.Message);
+            }
+        }
+
+        private async void BackupRestoreButton_Click(object sender, RoutedEventArgs e)
+        {
+            var dialog = new OpenFileDialog
+            {
+                Title = Strings.Get("backup_restore"),
+                Filter = "Unbar backup (*.json)|*.json|All files (*.*)|*.*",
+                CheckFileExists = true
+            };
+            if (dialog.ShowDialog() != true) return;
+            BackupManager.InvalidReason reason;
+            BackupManager.Preview preview = BackupManager.Read(dialog.FileName, out reason);
+            if (preview == null)
+            {
+                string key = reason == BackupManager.InvalidReason.TooLarge ? "backup_invalid_too_large"
+                    : reason == BackupManager.InvalidReason.NewerSchema ? "backup_invalid_newer"
+                    : reason == BackupManager.InvalidReason.ReadFailed ? "backup_read_failed"
+                    : "backup_invalid_malformed";
+                BackupStatusText.Text = Strings.Get(key);
+                return;
+            }
+            System.Globalization.CultureInfo inv = CultureInfo.InvariantCulture;
+            var body = new StringBuilder();
+            string when = preview.Backup.CreatedAtMs > 0
+                ? new DateTime(BackupManager.MsToTicksPublic(preview.Backup.CreatedAtMs), DateTimeKind.Utc).ToLocalTime().ToString("yyyy-MM-dd HH:mm", inv)
+                : "—";
+            body.AppendLine(string.IsNullOrEmpty(preview.Backup.AppVersionName)
+                ? Strings.F("backup_from", "d", when)
+                : Strings.F("backup_from_version", "d", when, "v", preview.Backup.AppVersionName));
+            body.AppendLine();
+            body.AppendLine(Strings.Get("backup_count_servers") + ": " + Strings.FaNum(preview.Servers.ToString(inv)));
+            body.AppendLine(Strings.Get("backup_count_subscriptions") + ": " + Strings.FaNum(preview.Subscriptions.ToString(inv)));
+            body.AppendLine(Strings.Get("backup_count_custom") + ": " + Strings.FaNum(preview.CustomResolvers.ToString(inv)));
+            body.AppendLine(Strings.Get("backup_count_import") + ": " + Strings.FaNum(preview.ImportedResolvers.ToString(inv)));
+            body.AppendLine();
+            body.AppendLine(Strings.Get("backup_restore_body"));
+            if (_connection != null && _connection.IsConnected) body.AppendLine(Strings.Get("backup_restore_reconnect_note"));
+            MessageBoxResult answer = MessageBox.Show(Window.GetWindow(this), body.ToString(),
+                Strings.Get("backup_restore_t"), MessageBoxButton.OKCancel, MessageBoxImage.Question,
+                MessageBoxResult.Cancel);
+            if (answer != MessageBoxResult.OK) return;
+            try
+            {
+                BackupManager.RestoreResult result = BackupManager.Restore(_state, preview.Backup);
+                // Autostart is not part of a backup; the language and
+                // theme are: re-apply the shell labels too.
+                string text = Strings.F("backup_restored", "a", Strings.FaNum(result.ServersAdded.ToString(inv)),
+                    "s", Strings.FaNum(result.ServersSkipped.ToString(inv)),
+                    "u", Strings.FaNum(result.SubscriptionsAdded.ToString(inv)));
+                if (_connection != null && _connection.IsConnected)
+                {
+                    text += " " + Strings.Get("backup_restored_reconnect");
+                    await _connection.ApplyLiveSettingsAsync(_state.Settings).ConfigureAwait(true);
+                }
+                BackupStatusText.Text = text;
+                Toast.Show(text);
+                Refresh();
+            }
+            catch (Exception ex)
+            {
+                BackupStatusText.Text = Strings.Get("backup_restore_failed");
+                _state.OnLog("ERROR: backup restore failed: " + ex.Message);
+            }
         }
 
         // ---- (7) Logs & troubleshooting ----

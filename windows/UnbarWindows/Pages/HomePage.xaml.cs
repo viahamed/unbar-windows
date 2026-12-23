@@ -294,7 +294,22 @@ namespace UnbarWindows.Pages
             SetEmpty(DownNumber, DownUnit); SetEmpty(UpNumber, UpUnit); SetEmpty(RttNumber, RttUnit);
             SetEmpty(SessionNumber, SessionUnit); SetEmpty(TodayNumber, TodayUnit); SetEmpty(MonthNumber, MonthUnit);
             ResolversText.Text = "—"; UptimeText.Text = "—"; StreamsText.Text = "—";
+            UpdateUsageCards();
             UpdateQualityBar();
+        }
+
+        // Today / this month come from the usage store (every DNS
+        // byte, Android 1.0.8), so they stay visible while
+        // disconnected; nothing used yet shows a dash.
+        private void UpdateUsageCards()
+        {
+            UsageRecorder usage = _state != null ? _state.Usage : null;
+            long today = usage != null ? usage.TodayTotal : 0;
+            long month = usage != null ? usage.MonthTotal : 0;
+            if (today > 0) SetValue(TodayNumber, TodayUnit, today, perSecond: false);
+            else SetEmpty(TodayNumber, TodayUnit);
+            if (month > 0) SetValue(MonthNumber, MonthUnit, month, perSecond: false);
+            else SetEmpty(MonthNumber, MonthUnit);
         }
 
         private static void SetEmpty(Run number, Run unit)
@@ -351,7 +366,7 @@ namespace UnbarWindows.Pages
             UpdateStatusPill(display);
             if (!string.IsNullOrWhiteSpace(status.ServerIP))
             {
-                ServerText.Text = (_state.SelectedServer != null ? _state.SelectedServer.Name + " · " : "") +
+                ServerText.Text = (ShownServerName().Length > 0 ? ShownServerName() + " · " : "") +
                     status.ServerIP +
                     (string.IsNullOrWhiteSpace(status.ServerCountry) ? string.Empty : " (" + status.ServerCountry + ")");
             }
@@ -360,7 +375,7 @@ namespace UnbarWindows.Pages
                 // Disconnected/connecting (or IP not known yet): name
                 // only, like Android — never the zone, and no stale
                 // IP/country left over from a previous connection.
-                ServerText.Text = _state.SelectedServer != null ? _state.SelectedServer.Name : string.Empty;
+                ServerText.Text = ShownServerName();
             }
             if (!status.Connected)
             {
@@ -403,13 +418,30 @@ namespace UnbarWindows.Pages
             else SetEmpty(RttNumber, RttUnit);
             ResolversText.Text = Strings.FaNum(status.HealthyResolvers + " / " + status.TotalResolvers);
             UpdateQualityBar();
-            SetValue(SessionNumber, SessionUnit, (long)(status.WireDown + status.WireUp), perSecond: false);
+            // Session / today / month count every DNS byte the
+            // network carried (raw counters), like Android 1.0.8; the
+            // speed cards above stay payload.
+            long session = _state.Usage != null ? _state.Usage.SessionTotal : 0;
+            if (session <= 0)
+            {
+                bool raw = status.RawUp > 0 || status.RawDown > 0;
+                session = (long)(raw ? status.RawDown + status.RawUp : status.WireDown + status.WireUp);
+            }
+            SetValue(SessionNumber, SessionUnit, session, perSecond: false);
             UptimeText.Text = Strings.FaNum(FormatDuration(TimeSpan.FromMilliseconds(status.UptimeMs)));
             StreamsText.Text = Strings.FaNum(status.ActiveStreams.ToString(System.Globalization.CultureInfo.InvariantCulture));
-            // Today / month usage are tracked by the UI from the poll
-            // deltas (the core reports totals, not calendar buckets).
-            SetValue(TodayNumber, TodayUnit, (long)(status.WireDown + status.WireUp), perSecond: false);
-            SetValue(MonthNumber, MonthUnit, (long)(status.WireDown + status.WireUp), perSecond: false);
+            // Today / month: calendar buckets kept by UsageRecorder.
+            UpdateUsageCards();
+        }
+
+        // The connected server while a session runs (an Auto switch
+        // may have moved to another saved server), else the selected.
+        private string ShownServerName()
+        {
+            StoredServer shown = _connection != null && _connection.IsConnected && _connection.CurrentServer != null
+                ? _connection.CurrentServer
+                : _state != null ? _state.SelectedServer : null;
+            return shown != null ? (shown.Name ?? string.Empty) : string.Empty;
         }
 
         // ---- Connect / Disconnect ----
@@ -431,7 +463,9 @@ namespace UnbarWindows.Pages
                 return;
             }
             ConnectButton.IsEnabled = false;
-            bool ok = await _connection.ConnectAsync(server, _state.Settings).ConfigureAwait(false);
+            // Fastest (test first, select the fastest) and Auto
+            // switch (move on if the connect fails) live in AppState.
+            bool ok = await _state.ConnectSelectedAsync().ConfigureAwait(false);
             Dispatcher.Invoke(() =>
             {
                 if (!ok) ConnectButton.IsEnabled = true;
@@ -691,7 +725,7 @@ namespace UnbarWindows.Pages
             chip.BorderBrush = selected
                 ? (Brush)FindResource("BrandOrange")
                 : (Brush)FindResource("OutlineBrush");
-            chip.Foreground = selected ? Brushes.White : (Brush)FindResource("TextBrush");
+            chip.Foreground = selected ? (Brush)FindResource("OnBrandOrange") : (Brush)FindResource("TextBrush");
             string label = chip.Content as string ?? string.Empty;
             if (label.StartsWith("✓ ", StringComparison.Ordinal)) chip.Content = label.Substring(2);
         }

@@ -125,9 +125,9 @@
                 AutomationProperties.LiveSetting="Polite">
             <StackPanel Orientation="Horizontal">
                 <Border Width="20" Height="20" CornerRadius="10" VerticalAlignment="Center"
-                        Background="{StaticResource BrandBlue}">
+                        Background="{DynamicResource BrandBlue}">
                     <TextBlock Text="✓" FontSize="{StaticResource Type11}" FontWeight="Bold"
-                               Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                               Foreground="{DynamicResource OnBrandBlue}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                 </Border>
                 <TextBlock x:Name="ToastText" Margin="10,0,0,0" VerticalAlignment="Center"
                            FontSize="{StaticResource Type13}" FontWeight="SemiBold"

@@ -82,6 +82,14 @@ namespace UnbarWindows
         private void OnLoaded(object sender, RoutedEventArgs e)
         {
             AppState.Current.Initialize(Dispatcher);
+            // Custom colours need the loaded settings: re-apply the
+            // palette once they are there (App startup applied the
+            // theme before AppState existed).
+            if (ColorPalette.IsCustom)
+            {
+                try { ThemeManager.ReapplyFromSettings(); }
+                catch (Exception) { /* keep the brand colours */ }
+            }
             AppState.Current.LogLine += (s, line) => { /* pages show the log; the shell does not keep one */ };
             AppState.Current.Connection.CoreDied += (s, reason) => OnCoreDied(reason);
             AppState.Current.Connection.LogLine += (s, line) => { /* surfaced on the Logs page */ };
@@ -457,7 +465,8 @@ namespace UnbarWindows
             if (server == null) return;
             Show();
             Activate();
-            await state.Connection.ConnectAsync(server, state.Settings).ConfigureAwait(false);
+            // Fastest / Auto switch apply here too (AppState).
+            await state.ConnectSelectedAsync().ConfigureAwait(false);
         }
 
         // Closing the window goes to the tray and the proxy stays on
@@ -481,6 +490,7 @@ namespace UnbarWindows
                 connection.SetSystemProxy(false);
             }
             AppState.Current.OnLog("App exiting (tray Exit).");
+            if (AppState.Current.Usage != null) AppState.Current.Usage.Flush();
             await connection.ShutdownAsync().ConfigureAwait(false);
             connection.Dispose();
             Dispatcher.Invoke(() =>

@@ -45,7 +45,7 @@
                  through the Add button's two-mode dialog. -->
             <StackPanel x:Name="SubSection" Visibility="Collapsed">
                 <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource CardRadius}" Effect="{StaticResource CardShadow}" Padding="16" Margin="0,12,0,0"
-                        BorderBrush="{StaticResource BrandOrange}" BorderThickness="1.5">
+                        BorderBrush="{DynamicResource BrandOrange}" BorderThickness="1.5">
                     <StackPanel>
                         <Grid>
                             <Grid.ColumnDefinitions>
@@ -53,8 +53,8 @@
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <TextBlock x:Name="SubTitleText" Grid.Column="0" Text="Subscription" FontSize="{StaticResource Type14}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
-                            <Border x:Name="SubStatusPill" Grid.Column="1" Background="{StaticResource BrandOrange}" CornerRadius="12" Padding="10,3,10,5" VerticalAlignment="Center" Visibility="Collapsed">
-                                <TextBlock x:Name="SubStatusPillText" FontSize="{StaticResource Type12}" FontWeight="Bold" Foreground="White" FlowDirection="LeftToRight" />
+                            <Border x:Name="SubStatusPill" Grid.Column="1" Background="{DynamicResource BrandOrange}" CornerRadius="12" Padding="10,3,10,5" VerticalAlignment="Center" Visibility="Collapsed">
+                                <TextBlock x:Name="SubStatusPillText" FontSize="{StaticResource Type12}" FontWeight="Bold" Foreground="{DynamicResource OnBrandOrange}" FlowDirection="LeftToRight" />
                             </Border>
                             <TextBlock x:Name="SubStatusText" Grid.Column="1" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
                         </Grid>

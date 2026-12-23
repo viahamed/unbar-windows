@@ -18,8 +18,8 @@
                     </Grid.ColumnDefinitions>
                     <!-- Server name/IP/(country) is one LTR run: in an RTL paragraph the trailing ")" is neutral and would jump to the far end. -->
                     <TextBlock Grid.Column="0" x:Name="ServerText" Text="" FontSize="{StaticResource Type13}" Foreground="{DynamicResource MutedBrush}" FlowDirection="LeftToRight" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                    <Border Grid.Column="1" CornerRadius="8" Background="{StaticResource BrandOrange}" Padding="10,2,10,4" Margin="12,0,0,0" VerticalAlignment="Center">
-                        <TextBlock Text="SOCKS" FontSize="{StaticResource Type11}" FontWeight="Bold" Foreground="White" FlowDirection="LeftToRight" VerticalAlignment="Center" />
+                    <Border Grid.Column="1" CornerRadius="8" Background="{DynamicResource BrandOrange}" Padding="10,2,10,4" Margin="12,0,0,0" VerticalAlignment="Center">
+                        <TextBlock Text="SOCKS" FontSize="{StaticResource Type11}" FontWeight="Bold" Foreground="{DynamicResource OnBrandOrange}" FlowDirection="LeftToRight" VerticalAlignment="Center" />
                     </Border>
                     <Button Grid.Column="2" x:Name="ConnectButton" Content="Connect" Padding="18,8" MinHeight="36"
                             FontSize="{StaticResource Type14}" FontWeight="ExtraBold" Margin="12,0,0,0" VerticalAlignment="Center"
@@ -65,8 +65,8 @@
                     <StackPanel Orientation="Horizontal" Margin="-6,12,-6,0">
                         <Border Background="{DynamicResource SurfaceLowBrush}" BorderBrush="{DynamicResource OutlineBrush}" BorderThickness="1" CornerRadius="12" Padding="14" Margin="6,0">
                             <StackPanel>
-                                <Border CornerRadius="8" Background="{StaticResource BrandBlue}" Padding="8,2,8,4" HorizontalAlignment="Left">
-                                    <TextBlock Text="SOCKS5" FontSize="{StaticResource Type11}" FontWeight="ExtraBold" Foreground="White" FlowDirection="LeftToRight" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                <Border CornerRadius="8" Background="{DynamicResource BrandBlue}" Padding="8,2,8,4" HorizontalAlignment="Left">
+                                    <TextBlock Text="SOCKS5" FontSize="{StaticResource Type11}" FontWeight="ExtraBold" Foreground="{DynamicResource OnBrandBlue}" FlowDirection="LeftToRight" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                 </Border>
                                 <StackPanel Orientation="Horizontal" FlowDirection="LeftToRight" Margin="0,10,0,0">
                                     <Border CornerRadius="8" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource OutlineBrush}" BorderThickness="1" Padding="10,7" MinHeight="34" VerticalAlignment="Center">
@@ -78,8 +78,8 @@
                         </Border>
                         <Border Background="{DynamicResource SurfaceLowBrush}" BorderBrush="{DynamicResource OutlineBrush}" BorderThickness="1" CornerRadius="12" Padding="14" Margin="6,0">
                             <StackPanel>
-                                <Border CornerRadius="8" Background="{StaticResource BrandOrange}" Padding="8,2,8,4" HorizontalAlignment="Left">
-                                    <TextBlock Text="HTTP" FontSize="{StaticResource Type11}" FontWeight="ExtraBold" Foreground="White" FlowDirection="LeftToRight" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                <Border CornerRadius="8" Background="{DynamicResource BrandOrange}" Padding="8,2,8,4" HorizontalAlignment="Left">
+                                    <TextBlock Text="HTTP" FontSize="{StaticResource Type11}" FontWeight="ExtraBold" Foreground="{DynamicResource OnBrandOrange}" FlowDirection="LeftToRight" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                 </Border>
                                 <StackPanel Orientation="Horizontal" FlowDirection="LeftToRight" Margin="0,10,0,0">
                                     <Border CornerRadius="8" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource OutlineBrush}" BorderThickness="1" Padding="10,7" MinHeight="34" VerticalAlignment="Center">
@@ -117,7 +117,7 @@
                          credentials are reported under the fields, and an
                          unsaved-credentials Telegram attempt under the
                          action buttons — never in a modal. -->
-                    <TextBlock x:Name="CredsErrorText" FontSize="{StaticResource Type12}" FontWeight="Bold" Foreground="{StaticResource BrandOrange}" Margin="0,8,0,0" TextWrapping="Wrap" Visibility="Collapsed" AutomationProperties.LiveSetting="Assertive" />
+                    <TextBlock x:Name="CredsErrorText" FontSize="{StaticResource Type12}" FontWeight="Bold" Foreground="{DynamicResource BrandOrange}" Margin="0,8,0,0" TextWrapping="Wrap" Visibility="Collapsed" AutomationProperties.LiveSetting="Assertive" />
                     <!-- Shown only when authentication is off (set in
                          Refresh); the long note no longer crowds the
                          card when authentication is on. -->
@@ -128,7 +128,7 @@
                         <Button x:Name="SystemProxyButton" Content="Set system proxy" Style="{StaticResource BlueButton}" Padding="16,6" MinHeight="36" FontSize="{StaticResource Type13}" Click="SystemProxyButton_Click" />
                         <Button x:Name="TelegramProxyButton" Content="Set Telegram proxy" Style="{StaticResource OutlineButton}" Padding="16,6" MinHeight="36" FontSize="{StaticResource Type13}" Margin="0" Click="TelegramProxyButton_Click" />
                     </StackPanel>
-                    <TextBlock x:Name="TgProxyErrorText" FontSize="{StaticResource Type12}" FontWeight="Bold" Foreground="{StaticResource BrandOrange}" Margin="0,8,0,0" TextWrapping="Wrap" Visibility="Collapsed" AutomationProperties.LiveSetting="Assertive" />
+                    <TextBlock x:Name="TgProxyErrorText" FontSize="{StaticResource Type12}" FontWeight="Bold" Foreground="{DynamicResource BrandOrange}" Margin="0,8,0,0" TextWrapping="Wrap" Visibility="Collapsed" AutomationProperties.LiveSetting="Assertive" />
                 </StackPanel>
             </Border>
 

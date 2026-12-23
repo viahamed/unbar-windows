@@ -199,7 +199,7 @@ namespace UnbarWindows.Pages
                 };
                 subBadge.Child = new TextBlock
                 {
-                    Text = Strings.Get("sub_badge"), FontSize = TypeScale.Caption, FontWeight = FontWeights.Bold, Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center
+                    Text = Strings.Get("sub_badge"), FontSize = TypeScale.Caption, FontWeight = FontWeights.Bold, Foreground = (Brush)Application.Current.FindResource("OnBrandOrange"), VerticalAlignment = VerticalAlignment.Center
                 };
                 Grid.SetColumn(subBadge, 3);
                 header.Children.Add(subBadge);
@@ -333,6 +333,21 @@ namespace UnbarWindows.Pages
             {
                 var confirm = new ImportConfirmDialog(dialog.ParsedConfig) { Owner = Window.GetWindow(this) };
                 confirm.ShowDialog();
+            }
+            else if (result == true && dialog.ResultChoice == AddDialog.Choice.SubscriptionPending
+                && dialog.PendingSubscription != null)
+            {
+                AppState.SubscriptionPreview pending = dialog.PendingSubscription;
+                var confirm = new ImportConfirmDialog(pending.Url, pending.Servers, pending.Skipped)
+                {
+                    Owner = Window.GetWindow(this)
+                };
+                if (confirm.ShowDialog() == true)
+                {
+                    int added = _state.ConfirmAddSubscription(pending);
+                    Toast.Show(Strings.F(added == 1 ? "sub_added_1" : "sub_added_n", "n",
+                        Strings.FaNum(added.ToString(System.Globalization.CultureInfo.InvariantCulture))));
+                }
             }
             Refresh();
         }

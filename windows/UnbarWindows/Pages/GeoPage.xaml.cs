@@ -43,6 +43,8 @@ namespace UnbarWindows.Pages
             GeoVersionText.Text = string.IsNullOrWhiteSpace(s.GeoVersion) ? Strings.Get("geo_not_downloaded") : s.GeoVersion;
             GeoUpdatedText.Text = string.IsNullOrWhiteSpace(s.GeoUpdated) ? "—" : s.GeoUpdated;
             BypassSwitch.IsChecked = s.BypassEnabled;
+            BypassWarningText.Text = Strings.Get("bypass_warning");
+            BypassWarningBox.Visibility = s.BypassEnabled ? Visibility.Visible : Visibility.Collapsed;
             if (!BypassBox.IsKeyboardFocusWithin) BypassBox.Text = s.BypassList ?? string.Empty;
             // Fill the counts (ranges / domains) from the core when it
             // is running; the saved version/date above stay until then.
@@ -116,12 +118,15 @@ namespace UnbarWindows.Pages
             if (_state == null) return;
             _state.Settings.BypassEnabled = BypassSwitch.IsChecked == true;
             _state.SaveSettings();
+            BypassWarningBox.Visibility = _state.Settings.BypassEnabled ? Visibility.Visible : Visibility.Collapsed;
+            if (_state.Connection != null) _ = _state.Connection.ApplyLiveSettingsAsync(_state.Settings);
         }
 
         private void BypassBox_LostFocus(object sender, RoutedEventArgs e)
         {
             _state.Settings.BypassList = BypassBox.Text ?? string.Empty;
             _state.SaveSettings();
+            if (_state.Connection != null) _ = _state.Connection.ApplyLiveSettingsAsync(_state.Settings);
         }
     }
 

@@ -97,6 +97,8 @@ namespace UnbarWindows
         protected override void OnExit(ExitEventArgs e)
         {
             Microsoft.Win32.SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
+            try { if (AppState.Current.Usage != null) AppState.Current.Usage.Flush(); }
+            catch (Exception) { /* exiting anyway */ }
             if (_singleInstanceMutex != null)
             {
                 // Only the owning instance may release; the second

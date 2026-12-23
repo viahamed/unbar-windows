@@ -18,6 +18,13 @@
         <SolidColorBrush x:Key="BrandBlue" Color="#1A5BAA" />
         <SolidColorBrush x:Key="BrandBlueLight" Color="#6E9FDB" />
         <SolidColorBrush x:Key="BrandOrange" Color="#F7853A" />
+        <!-- Text on filled brand controls: white with Unbar's colours;
+             with custom colours (Settings → Appearance → Colours,
+             Android 1.0.8) white or dark navy, whichever reads better
+             (ColorPalette swaps them with the brand brushes). -->
+        <SolidColorBrush x:Key="OnBrandBlue" Color="#FFFFFF" />
+        <SolidColorBrush x:Key="OnBrandOrange" Color="#FFFFFF" />
+        <SolidColorBrush x:Key="WarningBgBrush" Color="#1FF7853A" />
         <!-- Telegram logo: white paper plane (the Android About
              drawable's path) centred in the Telegram-blue circle.
              One shared vector drawing so About and Guide show the
@@ -101,7 +108,13 @@
              FontWeight=Medium so body text renders one weight
              stronger; headings/buttons/tags keep their explicit
              SemiBold/Bold. Colours are untouched. -->
-        <FontFamily x:Key="AppFontFamily">Segoe UI Variable Text, Segoe UI, Tahoma</FontFamily>
+        <!-- (Android 1.0.6) Inter for Latin text and Vazirmatn for
+             Persian, embedded (Assets/Fonts, SIL OFL 1.1) so every
+             Windows version shows the same type as Android; Inter has
+             no Arabic-script glyphs, so Persian falls through to
+             Vazirmatn character by character. The system fonts stay as
+             the last fallback. -->
+        <FontFamily x:Key="AppFontFamily">./Assets/Fonts/#Inter, ./Assets/Fonts/#Vazirmatn, Segoe UI Variable Text, Segoe UI, Tahoma</FontFamily>
         <!-- Type scale (design proposal 6): the ONLY font sizes in
              the app. Fixed steps 11-28, no fractional sizes
              anywhere; every FontSize in XAML references one of
@@ -719,7 +732,7 @@
                                 <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
                             </Border>
                             <Border x:Name="SelectionBar" Width="4" Height="20" CornerRadius="2"
-                                    Background="{StaticResource BrandOrange}" Opacity="0"
+                                    Background="{DynamicResource BrandOrange}" Opacity="0"
                                     HorizontalAlignment="Left" VerticalAlignment="Center"
                                     Margin="5,0,0,0" IsHitTestVisible="False" />
                         </Grid>
@@ -799,12 +812,30 @@
         <!-- Primary orange action button. Full pill (Android /
              preview .btn.orange): orange #F7853A, white bold text.
              Same in both themes (brand orange never changes). -->
+        <!-- One orange warning style (Android 1.0.8 WarningBox): an
+             orange-tinted box with an orange border and readable text,
+             for the geo bypass, Network mode without DNS and low
+             contrast colours. The tint follows the accent colour. -->
+        <Style x:Key="WarningBox" TargetType="Border">
+            <Setter Property="BorderBrush" Value="{DynamicResource BrandOrange}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="Padding" Value="10,7" />
+            <Setter Property="Background" Value="{DynamicResource WarningBgBrush}" />
+        </Style>
+        <Style x:Key="WarningText" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="{StaticResource Type12}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+
         <Style x:Key="PrimaryButton" TargetType="Button">
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="HorizontalContentAlignment" Value="Center" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
-            <Setter Property="Background" Value="{StaticResource BrandOrange}" />
-            <Setter Property="Foreground" Value="White" />
+            <Setter Property="Background" Value="{DynamicResource BrandOrange}" />
+            <Setter Property="Foreground" Value="{DynamicResource OnBrandOrange}" />
             <Setter Property="FontSize" Value="{StaticResource Type15}" />
             <Setter Property="FontWeight" Value="Bold" />
             <Setter Property="Padding" Value="22,10" />
@@ -849,8 +880,8 @@
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="HorizontalContentAlignment" Value="Center" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
-            <Setter Property="Background" Value="{StaticResource BrandBlue}" />
-            <Setter Property="Foreground" Value="White" />
+            <Setter Property="Background" Value="{DynamicResource BrandBlue}" />
+            <Setter Property="Foreground" Value="{DynamicResource OnBrandBlue}" />
             <Setter Property="FontSize" Value="{StaticResource Type15}" />
             <Setter Property="FontWeight" Value="Bold" />
             <Setter Property="Padding" Value="22,10" />

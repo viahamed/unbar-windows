@@ -99,6 +99,9 @@ namespace UnbarWindows
                 // GreyBrush is the same colour in both themes; set it
                 // once so code that reads it never finds it missing.
                 SetBrush(app.Resources, "GreyBrush", ColorFrom("#8A94A6"));
+                // Brand colours: Unbar's blue/orange or the user's
+                // own pair (ColorPalette, Android 1.0.8).
+                ColorPalette.ApplyTo(app.Resources, dark);
             }
 
             if (ThemeChanged != null) ThemeChanged(null, EventArgs.Empty);
@@ -147,7 +150,7 @@ namespace UnbarWindows
             return false;
         }
 
-        private static void SetBrush(ResourceDictionary resources, string key, Color color)
+        internal static void SetBrush(ResourceDictionary resources, string key, Color color)
         {
             if (resources == null) return;
             // Replace, never mutate: the App.xaml brushes are frozen
@@ -159,9 +162,169 @@ namespace UnbarWindows
             resources[key] = brush;
         }
 
-        private static Color ColorFrom(string hex)
+        internal static Color ColorFrom(string hex)
         {
             return (Color)ColorConverter.ConvertFromString(hex);
+        }
+    }
+
+    // Colours (Android 1.0.8 ColorsSection / UnbarPalette): Unbar (the
+    // brand blue and orange) or Custom, where the user picks the main
+    // and the accent colour freely. One pick serves both themes and is
+    // used exactly as picked; text on filled controls turns white or
+    // dark navy by itself (readableOn), and Settings warns when a pick
+    // is hard to read on the cards (contrast below 3:1). Main replaces
+    // BrandBlue / BrandBlueLight / PrimaryBrush, accent replaces
+    // BrandOrange; the UDP tag tint follows the main colour.
+    public static class ColorPalette
+    {
+        public static readonly Color DefaultMain = Color.FromRgb(0x1A, 0x5B, 0xAA);
+        public static readonly Color DefaultMainLight = Color.FromRgb(0x6E, 0x9F, 0xDB);
+        public static readonly Color DefaultAccent = Color.FromRgb(0xF7, 0x85, 0x3A);
+        private static readonly Color Navy = Color.FromRgb(0x0B, 0x1E, 0x36);
+
+        private static AppSettings CurrentSettings()
+        {
+            try
+            {
+                AppState state = AppState.Current;
+                return state == null ? null : state.Settings;
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+        }
+
+        public static bool IsCustom
+        {
+            get
+            {
+                AppSettings s = CurrentSettings();
+                return s != null && string.Equals(s.ColorMode, "custom", StringComparison.OrdinalIgnoreCase);
+            }
+        }
+
+        // The picked pair (kept while Unbar is selected, so choosing
+        // Custom again brings it back); the brand pair when none.
+        public static Color PickedMain
+        {
+            get { AppSettings s = CurrentSettings(); return Parse(s == null ? null : s.ColorMain, DefaultMain); }
+        }
+
+        public static Color PickedAccent
+        {
+            get { AppSettings s = CurrentSettings(); return Parse(s == null ? null : s.ColorAccent, DefaultAccent); }
+        }
+
+        public static Color Main { get { return IsCustom ? PickedMain : DefaultMain; } }
+        public static Color Accent { get { return IsCustom ? PickedAccent : DefaultAccent; } }
+
+        internal static void ApplyTo(ResourceDictionary resources, bool dark)
+        {
+            if (resources == null) return;
+            if (!IsCustom)
+            {
+                ThemeManager.SetBrush(resources, "BrandBlue", DefaultMain);
+                ThemeManager.SetBrush(resources, "BrandBlueLight", DefaultMainLight);
+                ThemeManager.SetBrush(resources, "BrandOrange", DefaultAccent);
+                ThemeManager.SetBrush(resources, "TagBlueBg", Color.FromArgb(0x29, DefaultMain.R, DefaultMain.G, DefaultMain.B));
+                ThemeManager.SetBrush(resources, "OnBrandBlue", Colors.White);
+                ThemeManager.SetBrush(resources, "OnBrandOrange", Colors.White);
+                ThemeManager.SetBrush(resources, "WarningBgBrush", Color.FromArgb(0x1F, DefaultAccent.R, DefaultAccent.G, DefaultAccent.B));
+                return;
+            }
+            Color main = PickedMain;
+            Color accent = PickedAccent;
+            ThemeManager.SetBrush(resources, "BrandBlue", main);
+            ThemeManager.SetBrush(resources, "BrandBlueLight", main);
+            ThemeManager.SetBrush(resources, "PrimaryBrush", main);
+            ThemeManager.SetBrush(resources, "BrandOrange", accent);
+            ThemeManager.SetBrush(resources, "TagBlueBg", Color.FromArgb(0x29, main.R, main.G, main.B));
+            ThemeManager.SetBrush(resources, "OnBrandBlue", ReadableOn(main));
+            ThemeManager.SetBrush(resources, "OnBrandOrange", ReadableOn(accent));
+            ThemeManager.SetBrush(resources, "WarningBgBrush", Color.FromArgb(0x1F, accent.R, accent.G, accent.B));
+        }
+
+        // White or dark navy, whichever reads better on bg.
+        public static Color ReadableOn(Color bg)
+        {
+            return Luminance(bg) > 0.40 ? Navy : Colors.White;
+        }
+
+        // WCAG contrast ratio, 1 to 21.
+        public static double Contrast(Color fg, Color bg)
+        {
+            double a = Luminance(fg) + 0.05;
+            double b = Luminance(bg) + 0.05;
+            return a > b ? a / b : b / a;
+        }
+
+        public static double Luminance(Color c)
+        {
+            return 0.2126 * Channel(c.R) + 0.7152 * Channel(c.G) + 0.0722 * Channel(c.B);
+        }
+
+        private static double Channel(byte v)
+        {
+            double c = v / 255.0;
+            return c <= 0.03928 ? c / 12.92 : Math.Pow((c + 0.055) / 1.055, 2.4);
+        }
+
+        public static Color Parse(string hex, Color fallback)
+        {
+            if (string.IsNullOrWhiteSpace(hex)) return fallback;
+            try
+            {
+                object o = ColorConverter.ConvertFromString(hex.Trim());
+                if (o is Color c) return Color.FromRgb(c.R, c.G, c.B);
+            }
+            catch (Exception) { }
+            return fallback;
+        }
+
+        public static string ToHex(Color c)
+        {
+            return "#" + c.R.ToString("X2") + c.G.ToString("X2") + c.B.ToString("X2");
+        }
+
+        // HSL <-> RGB for the free picker (hue 0..360, s/l 0..1),
+        // the same model as Android's ColorUtils.
+        public static Color FromHsl(double h, double s, double l)
+        {
+            h = ((h % 360) + 360) % 360;
+            double c = (1 - Math.Abs(2 * l - 1)) * s;
+            double x = c * (1 - Math.Abs((h / 60.0) % 2 - 1));
+            double m = l - c / 2;
+            double r = 0, g = 0, b = 0;
+            if (h < 60) { r = c; g = x; }
+            else if (h < 120) { r = x; g = c; }
+            else if (h < 180) { g = c; b = x; }
+            else if (h < 240) { g = x; b = c; }
+            else if (h < 300) { r = x; b = c; }
+            else { r = c; b = x; }
+            return Color.FromRgb(ToByte(r + m), ToByte(g + m), ToByte(b + m));
+        }
+
+        public static void ToHsl(Color color, out double h, out double s, out double l)
+        {
+            double r = color.R / 255.0, g = color.G / 255.0, b = color.B / 255.0;
+            double max = Math.Max(r, Math.Max(g, b));
+            double min = Math.Min(r, Math.Min(g, b));
+            double d = max - min;
+            l = (max + min) / 2;
+            if (d == 0) { h = 0; s = 0; return; }
+            s = d / (1 - Math.Abs(2 * l - 1));
+            if (max == r) h = 60 * (((g - b) / d) % 6);
+            else if (max == g) h = 60 * ((b - r) / d + 2);
+            else h = 60 * ((r - g) / d + 4);
+            if (h < 0) h += 360;
+        }
+
+        private static byte ToByte(double v)
+        {
+            int i = (int)Math.Round(v * 255);
+            return (byte)Math.Max(0, Math.Min(255, i));
         }
     }
 }
