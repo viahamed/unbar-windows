@@ -1634,26 +1634,6 @@ namespace UnbarWindows
             catch (Exception ex) { Log("Scan stop error: " + ex.Message); return false; }
         }
 
-        // Returns false when the core rejected/never got the
-        // request, so the UI never shows a stopped/paused scan
-        // that is still running.
-        public async Task<bool> ScanPauseAsync()
-        {
-            if (_api == null) return false;
-            try { await _api.ScanPauseAsync().ConfigureAwait(false); Log("Resolver scan paused."); return true; }
-            catch (Exception ex) { Log("Scan pause error: " + ex.Message); return false; }
-        }
-
-        // Returns false when the core rejected/never got the
-        // request, so the UI never shows a stopped/paused scan
-        // that is still running.
-        public async Task<bool> ScanResumeAsync()
-        {
-            if (_api == null) return false;
-            try { await _api.ScanResumeAsync().ConfigureAwait(false); Log("Resolver scan resumed."); return true; }
-            catch (Exception ex) { Log("Scan resume error: " + ex.Message); return false; }
-        }
-
         // ---- Network test + geo files (1.0.5 core endpoints) ----
 
         public async Task<EndpointStartResult> NetTestStartAsync(string systemResolvers, string resolvers, string zone, string pubkey)

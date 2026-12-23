@@ -43,6 +43,8 @@ namespace UnbarWindows
         public AppSettings Settings { get; private set; }
         public int SelectedServerId { get; private set; }
         public ConnectionService Connection { get; private set; }
+        // The manual resolver scan, shared by Home and Settings.
+        public ScanTracker Scans { get; private set; }
         // Records every session to history.json from app start (see
         // HistoryRecorder); the History page only renders the list.
         public HistoryRecorder History { get; private set; }
@@ -139,6 +141,7 @@ namespace UnbarWindows
                     SelectedServerId = server.Id;
             Connection = new ConnectionService(dispatcher);
             Connection.LogLine += (sender, line) => OnLog(line);
+            Scans = new ScanTracker(this, dispatcher);
             Connection.ConnectionChanged += (sender, connected) => { /* pages listen via Connection events */ };
             // Auto-switch: judge every status poll against the
             // core's shared failover policy (see EvaluateFailoverAsync).

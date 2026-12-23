@@ -25,8 +25,12 @@ namespace UnbarWindows
     //     add network DNS.
     //
     // Pools are the scan results saved per list in
-    // AppSettings.SavedPools: "builtin", "custom", "import" and
-    // "network#<key>" (one per network, at most 16, oldest dropped).
+    // AppSettings.SavedPools: "builtin", "custom#<sig>", "import#<sig>"
+    // (Android 1.0.8: one pool per list, <sig> = 16 hex of SHA-256 over
+    // the normalised, sorted list, so an edited or newly imported list
+    // never reuses the old list's resolvers) and "network#<key>" (one
+    // per network, at most 16, oldest dropped). A pool holds only the
+    // resolvers a scan verified with Soar, best first.
     public static class ResolverLists
     {
         // Android ResolverHealthStore.SEED_COUNT.
@@ -49,9 +53,41 @@ namespace UnbarWindows
         public static string PoolKey(AppSettings s)
         {
             string mode = Mode(s);
-            if (mode != "network") return mode;
+            if (mode == "builtin") return mode;
+            if (mode == "custom" || mode == "import") return mode + "#" + ListSignature(ModeList(s));
             NetworkIdentity.Info net = NetworkIdentity.Current();
             return net == null ? null : NetworkPoolPrefix + net.Key;
+        }
+
+        // The tab a pool key belongs to: "builtin", "custom", "import"
+        // or "network".
+        public static string KindOf(string poolKey)
+        {
+            if (string.IsNullOrEmpty(poolKey)) return string.Empty;
+            int hash = poolKey.IndexOf('#');
+            return hash < 0 ? poolKey : poolKey.Substring(0, hash);
+        }
+
+        // Android ResolverHealthStore.listSignature: 16 hex chars of
+        // SHA-256 over the normalised, sorted list.
+        public static string ListSignature(List<string> entries)
+        {
+            var norm = new List<string>();
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            if (entries != null)
+                foreach (string e in entries)
+                {
+                    string t = (e ?? string.Empty).Trim().ToLowerInvariant();
+                    if (t.Length > 0 && seen.Add(t)) norm.Add(t);
+                }
+            norm.Sort(StringComparer.Ordinal);
+            using (SHA256 sha = SHA256.Create())
+            {
+                byte[] hash = sha.ComputeHash(Encoding.UTF8.GetBytes(string.Join(",", norm.ToArray())));
+                var hex = new StringBuilder();
+                for (int i = 0; i < 8; i++) hex.Append(hash[i].ToString("x2"));
+                return hex.ToString();
+            }
         }
 
         // The user's list for the mode: Custom's text, the imported
@@ -98,7 +134,14 @@ namespace UnbarWindows
         // pools are capped at MaxNetworkPools networks.
         public static void SavePool(AppSettings s, IEnumerable<string> addrs)
         {
-            string key = PoolKey(s);
+            SavePool(s, PoolKey(s), addrs);
+        }
+
+        // Saves scan results as the pool of the list the scan was for
+        // (its key pinned when the scan started), whatever list is
+        // shown when it finishes.
+        public static void SavePool(AppSettings s, string key, IEnumerable<string> addrs)
+        {
             if (key == null) return;
             if (s.SavedPools == null) s.SavedPools = new Dictionary<string, string>();
             var list = new List<string>();
@@ -124,6 +167,36 @@ namespace UnbarWindows
         {
             string key = PoolKey(s);
             if (key != null && s.SavedPools != null) s.SavedPools.Remove(key);
+        }
+
+        // (Android 1.0.8 dropOtherListsOfMode) Custom / Import: a manual
+        // scan of a list first deletes the saved results of every other
+        // list of that mode, so a new list never shows or reuses the
+        // previous list's resolvers. No-op for Built-in and Network.
+        public static void DropOtherListsOfMode(AppSettings s, string keepKey)
+        {
+            string kind = KindOf(keepKey);
+            if ((kind != "custom" && kind != "import") || s.SavedPools == null) return;
+            var drop = new List<string>();
+            foreach (string k in s.SavedPools.Keys)
+                if (KindOf(k) == kind && k != keepKey) drop.Add(k);
+            foreach (string k in drop) s.SavedPools.Remove(k);
+        }
+
+        // (Android 1.0.8 clearModePools) Custom / Import Clear: delete
+        // every saved scan result of that mode (all its lists) and its
+        // finished-scan record.
+        public static void ClearModePools(AppSettings s, string kind)
+        {
+            if (kind != "custom" && kind != "import") return;
+            if (s.SavedPools != null)
+            {
+                var drop = new List<string>();
+                foreach (string k in s.SavedPools.Keys)
+                    if (KindOf(k) == kind) drop.Add(k);
+                foreach (string k in drop) s.SavedPools.Remove(k);
+            }
+            if (s.LastScans != null) s.LastScans.Remove(kind);
         }
 
         public sealed class ConnectPlan

@@ -196,27 +196,25 @@
                             <Button x:Name="ImportButton" Content="Choose a resolvers.txt file…" Style="{StaticResource OutlineButton}" HorizontalAlignment="Left" Click="ImportButton_Click" />
                             <TextBlock x:Name="ImportStatusText" Text="" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
                         </StackPanel>
-                        <TextBlock x:Name="ScanOverLabel" Text="Scan over" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,12,0,4" />
-                        <StackPanel Orientation="Horizontal">
-                            <Button x:Name="ScanUdpChip" Content="UDP" Style="{StaticResource ChipButton}" Tag="udp" Click="ScanOverChip_Click" />
-                            <Button x:Name="ScanUdpTcpChip" Content="UDP + TCP" Style="{StaticResource ChipButton}" Tag="udptcp" Click="ScanOverChip_Click" />
-                        </StackPanel>
-                        <TextBlock x:Name="ScanOverNoteText" Text="UDP + TCP also keeps resolvers that answer only over TCP; the scan takes longer." FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
-                        <TextBlock x:Name="SavedTitleText" Text="Saved resolvers" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,12,0,4" />
-                        <!-- Android parity: the frame stays five rows high; the
-                             top 24 saved resolvers scroll inside it. Each row is
-                             40 high plus its 6 bottom margin. -->
-                        <ScrollViewer Style="{StaticResource OverlayScrollViewer}" MaxHeight="230" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" PanningMode="VerticalOnly">
-                            <StackPanel x:Name="SavedResolversPanel" />
-                        </ScrollViewer>
-                        <TextBlock x:Name="SavedEmptyText" Text="No saved resolvers for this list yet — run a scan while connected." FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
-                        <TextBlock x:Name="ResRememberText" Text="The app remembers healthy resolvers separately for each list. Tap a row's Copy to copy one address." FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
-                        <StackPanel Orientation="Horizontal" Margin="0,28,0,0">
-                            <Button x:Name="ScanButton" Content="Scan resolvers" Style="{StaticResource PrimaryButton}" Padding="18,8" MinHeight="40" FontSize="{StaticResource Type14}" VerticalAlignment="Center" Click="ScanButton_Click" />
-                            <Button x:Name="ScanStopButton" Content="Stop" Style="{StaticResource OutlineButton}" VerticalAlignment="Center" Visibility="Collapsed" Click="ScanStopButton_Click" />
-                            <Button x:Name="ScanPauseButton" Content="Pause" Style="{StaticResource OutlineButton}" VerticalAlignment="Center" Visibility="Collapsed" Click="ScanPauseButton_Click" />
-                            <Button x:Name="ScanCopyAllButton" Content="Copy all" Style="{StaticResource OutlineButton}" Click="ScanCopyAllButton_Click" />
-                        </StackPanel>
+                        <!-- (Android 1.0.8-beta2) One row: the Scan button (Stop while
+                             this tab's scan runs; no Pause) and the UDP / UDP + TCP
+                             choice, which gives way to a "Scanning over ..." line
+                             while the scan runs. -->
+                        <TextBlock x:Name="ScanOverLabel" Text="Scan over" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,16,0,4" />
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Button x:Name="ScanButton" Grid.Column="0" Content="Scan" Style="{StaticResource PrimaryButton}" Padding="18,6" MinHeight="34" FontSize="{StaticResource Type13}" VerticalAlignment="Center" Click="ScanButton_Click" />
+                            <TextBlock x:Name="ScanOverRunningText" Grid.Column="1" Grid.ColumnSpan="2" Text="" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="12,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap" Visibility="Collapsed" />
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button x:Name="ScanUdpChip" Content="UDP" Style="{StaticResource ChipButton}" Tag="udp" Click="ScanOverChip_Click" />
+                                <Button x:Name="ScanUdpTcpChip" Content="UDP + TCP" Style="{StaticResource ChipButton}" Tag="udptcp" Click="ScanOverChip_Click" />
+                            </StackPanel>
+                        </Grid>
+                        <TextBlock x:Name="ScanOverNoteText" Text="UDP + TCP also keeps resolvers that answer only over TCP; the scan takes longer." FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,6,0,0" TextWrapping="Wrap" />
                         <TextBlock x:Name="ScanStatusText" Text="" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,8,0,0" TextWrapping="Wrap" />
                         <!-- 3-stage scan stepper (Android parity). Stage states are
                              derived from the live /v1/scan counts, not invented:
@@ -258,6 +256,33 @@
                                 </StackPanel>
                             </Grid>
                         </StackPanel>
+                        <!-- (Android 1.0.8-beta2) Saved box: only after this tab's
+                             own scan finished. Header with Copy all, a thin blue
+                             outline, five rows visible (the best 24 scroll inside),
+                             and a footer note. -->
+                        <Grid x:Name="SavedBox" Margin="0,12,0,0" Visibility="Collapsed">
+                            <Border Background="{DynamicResource SurfaceLowBrush}" CornerRadius="12" />
+                            <Border BorderBrush="{DynamicResource PrimaryBrush}" BorderThickness="1" CornerRadius="12" Opacity="0.45" IsHitTestVisible="False" />
+                            <StackPanel Margin="1">
+                                <Grid Margin="12,6,8,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock x:Name="SavedTitleText" Grid.Column="0" Text="Saved working resolvers" FontSize="{StaticResource Type13}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
+                                    <Button x:Name="ScanCopyAllButton" Grid.Column="1" Content="Copy all" Style="{StaticResource OutlineButton}" Padding="10,2" MinHeight="28" FontSize="{StaticResource Type12}" Click="ScanCopyAllButton_Click" />
+                                </Grid>
+                                <!-- Five rows high: each row is 40 plus its 6 bottom margin. -->
+                                <ScrollViewer Style="{StaticResource OverlayScrollViewer}" Height="242" Margin="12,6,12,0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" PanningMode="VerticalOnly">
+                                    <StackPanel>
+                                        <TextBlock x:Name="SavedEmptyText" Text="No resolver verified yet…" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,6,0,0" TextWrapping="Wrap" />
+                                        <StackPanel x:Name="SavedResolversPanel" />
+                                    </StackPanel>
+                                </ScrollViewer>
+                                <TextBlock x:Name="SavedFooterText" Text="" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="12,2,12,10" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Grid>
+                        <TextBlock x:Name="ResRememberText" Text="The app remembers healthy resolvers separately for each list. Tap a row's Copy to copy one address." FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,8,0,0" TextWrapping="Wrap" />
                     </StackPanel>
                 </Border>
 

@@ -198,7 +198,8 @@
                 </Grid>
             </Border>
 
-            <!-- Scan card (compact, Home): title + UDP/UDP+TCP chips + Scan/Stop/Pause.
+            <!-- Scan card (compact, Home): title + one Scan/Stop button + UDP/UDP+TCP
+                 chips (a "Scanning over ..." line while a scan runs; no Pause).
                  No stage timeline and no saved-resolver list here — the full
                  3-stage scan lives in Settings only. -->
             <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource CardRadius}" Effect="{StaticResource CardShadow}" Padding="16" Margin="0,0,0,12">
@@ -211,8 +212,7 @@
                          from the UDP + TCP chip in both LTR and RTL. -->
                     <Border Width="28" />
                     <Button x:Name="ScanButton" Content="Scan" Style="{StaticResource PrimaryButton}" Padding="14,4" MinHeight="32" FontSize="{StaticResource Type13}" Margin="0" VerticalAlignment="Center" Click="ScanButton_Click" />
-                    <Button x:Name="ScanStopButton" Content="Stop" Style="{StaticResource OutlineButton}" Padding="14,4" MinHeight="32" FontSize="{StaticResource Type13}" Margin="0" VerticalAlignment="Center" Visibility="Collapsed" Click="ScanStopButton_Click" />
-                    <Button x:Name="ScanPauseButton" Content="Pause" Style="{StaticResource OutlineButton}" Padding="14,4" MinHeight="32" FontSize="{StaticResource Type13}" Margin="6,0,6,0" VerticalAlignment="Center" Visibility="Collapsed" Click="ScanPauseButton_Click" />
+                    <TextBlock x:Name="ScanOverText" Text="" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="12,0,0,0" Visibility="Collapsed" />
                     <TextBlock x:Name="ScanStatusText" Text="" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="12,0,12,0" />
                 </StackPanel>
                 <!-- (Android 1.0.6-beta13, design 1 "filling line") 3-stage

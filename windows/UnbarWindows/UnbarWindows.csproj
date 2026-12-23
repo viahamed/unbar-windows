@@ -140,6 +140,7 @@
       <SubType>Code</SubType>
     </Compile>
     <Compile Include="ControlApiClient.cs" />
+    <Compile Include="ScanTracker.cs" />
     <Compile Include="CrashLog.cs" />
     <Compile Include="ThemeManager.cs" />
     <Compile Include="Toast.cs" />

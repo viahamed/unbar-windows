@@ -185,6 +185,9 @@ namespace UnbarWindows
             [DataMember(Name = "total")] public int Total { get; set; }
             [DataMember(Name = "tested")] public int Tested { get; set; }
             [DataMember(Name = "done")] public bool Done { get; set; }
+            // (Android 1.0.8) The scan's own Soar-verified list, live;
+            // the only resolvers saved as the scanned list's pool.
+            [DataMember(Name = "verified")] public List<ScanResolver> Verified { get; set; }
         }
 
         // POST /v1/scan/start body: the selected server's config, so

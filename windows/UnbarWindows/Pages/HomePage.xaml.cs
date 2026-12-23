@@ -24,12 +24,10 @@ namespace UnbarWindows.Pages
     {
         private AppState _state;
         private ConnectionService _connection;
+        // Mirrors AppState.Scans (the shared ScanTracker).
         private bool _scanRunning;
-        private bool _scanPaused;
-        // The Home scan poll runs once at a time, whether the scan was
-        // started here or in Settings (ConnectionService.ScanStarted).
-        private bool _scanPolling;
-        // Last scan status read from the core; drives the stepper.
+        // Last scan status (live or this list's finished scan); drives
+        // the stepper.
         private ControlApiClient.ScanInfo _lastScan = new ControlApiClient.ScanInfo();
         // Moves the sliding segment of line 2 while stage 2 runs.
         private readonly DispatcherTimer _slideTimer =
@@ -105,21 +103,18 @@ namespace UnbarWindows.Pages
             _connection.ConnectionChanged += OnConnectionChanged;
             _connection.VpnStateChanged += OnVpnStateChanged;
             _connection.CoreDied += OnCoreDied;
-            _connection.ScanStarted += OnScanStarted;
+            if (_state.Scans != null) _state.Scans.Changed += OnScanChanged;
             _state.ServersChanged += OnServersChanged;
             _state.SelectedServerChanged += OnServersChanged;
             _state.SettingsChanged += OnSettingsChanged;
             Refresh();
-            UpdateScanStepper();
-            // A scan may already run (started in Settings while Home
-            // was not loaded): pick it up.
-            _ = ProbeScanAsync();
+            RenderScan();
         }
 
         private void OnPageVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
         {
             if (!IsVisible) HidePasswordReveal();
-            else if (_loaded && !_scanRunning) _ = ProbeScanAsync();
+            else if (_loaded) RenderScan();
         }
 
         private void OnUnloaded(object sender, RoutedEventArgs e)
@@ -132,8 +127,8 @@ namespace UnbarWindows.Pages
                 _connection.ConnectionChanged -= OnConnectionChanged;
                 _connection.VpnStateChanged -= OnVpnStateChanged;
                 _connection.CoreDied -= OnCoreDied;
-                _connection.ScanStarted -= OnScanStarted;
             }
+            if (_state != null && _state.Scans != null) _state.Scans.Changed -= OnScanChanged;
             _scanRunning = false;
             _slideTimer.Stop();
             _slideWatch.Reset();
@@ -216,9 +211,7 @@ namespace UnbarWindows.Pages
             SystemProxyButton.Content = _connection != null && _connection.SystemProxyOn
                 ? Strings.Get("sysproxy_restore") : Strings.Get("sysproxy_set");
             ScanCardTitle.Text = Strings.Get("resolvers_title");
-            ScanButton.Content = Strings.Get("scan_btn");
-            ScanStopButton.Content = Strings.Get("scan_stop");
-            ScanPauseButton.Content = _scanPaused ? Strings.Get("scan_resume") : Strings.Get("scan_pause");
+            ScanButton.Content = Strings.Get(_scanRunning ? "scan_stop" : "scan_btn");
             DownLabel.Text = Strings.Get("sp_down");
             UpLabel.Text = Strings.Get("sp_up");
             RttLabel.Text = Strings.Get("latency");
@@ -318,7 +311,7 @@ namespace UnbarWindows.Pages
 
         private void OnSettingsChanged(object sender, EventArgs e)
         {
-            Dispatcher.Invoke(() => Refresh());
+            Dispatcher.Invoke(() => { Refresh(); RenderScan(); });
         }
 
         // Immediate tag update on transitions that happen outside
@@ -946,125 +939,82 @@ namespace UnbarWindows.Pages
             }
         }
 
+        // One Scan / Stop button (Android 1.0.8-beta2, no Pause). The
+        // scan itself is the shared ScanTracker, so a scan started in
+        // Settings shows here and the other way round.
         private async void ScanButton_Click(object sender, RoutedEventArgs e)
         {
-            StoredServer server = _state == null ? null : _state.SelectedServer;
+            ScanTracker tracker = _state == null ? null : _state.Scans;
+            if (tracker == null) return;
+            if (tracker.Running)
+            {
+                ScanButton.IsEnabled = false;
+                try { await tracker.StopAsync(); }
+                finally { ScanButton.IsEnabled = true; RenderScan(); }
+                return;
+            }
+            StoredServer server = _state.SelectedServer;
             if (server == null)
             {
                 Toast.Show(Strings.Get("scan_no_server"));
                 return;
             }
-            if (_scanRunning) return;
-            ScanButton.IsEnabled = false;
-            bool ok;
-            try { ok = await _connection.ScanStartAsync(server, _state.Settings).ConfigureAwait(false); }
-            finally { Dispatcher.Invoke(() => { ScanButton.IsEnabled = true; }); }
-            if (!ok)
-            {
-                Dispatcher.Invoke(() => { ScanStatusText.Text = Strings.Get("scan_start_fail"); });
-            }
-            // On success the running UI follows ConnectionService.
-            // ScanStarted (OnScanStarted), the same path a scan started
-            // from Settings takes.
+            if (tracker.Busy) return;
+            await tracker.StartAsync(server);
+            RenderScan();
         }
 
-        private void OnScanStarted(object sender, EventArgs e)
+        private void OnScanChanged(object sender, EventArgs e)
         {
-            Dispatcher.BeginInvoke(new Action(() =>
-            {
-                if (!_loaded) return;
-                _lastScan = new ControlApiClient.ScanInfo { Running = true, Stage = 1 };
-                ShowScanRunning(false);
-            }));
+            if (_loaded) RenderScan();
         }
 
-        // Running UI for a scan started anywhere; starts the Home poll
-        // unless it already runs.
-        private void ShowScanRunning(bool paused)
+        // Paints the card from the tracker: the running scan (any
+        // list), else this list's finished scan, else nothing yet.
+        private void RenderScan()
         {
-            _scanRunning = true;
-            _scanPaused = paused;
-            ScanButton.Visibility = Visibility.Collapsed;
-            ScanStopButton.Visibility = Visibility.Visible;
-            ScanPauseButton.Visibility = Visibility.Visible;
-            ScanPauseButton.Content = Strings.Get(paused ? "scan_resume" : "scan_pause");
-            ScanStatusText.Text = Strings.Get(paused ? "scan_paused" : "scan_scanning");
-            UpdateScanChips();
-            UpdateScanStepper();
-            if (!_scanPolling) _ = PollScanAsync();
-        }
-
-        // One status read, to notice a scan that runs already (for
-        // example one started in Settings before Home was shown).
-        private async Task ProbeScanAsync()
-        {
-            if (_connection == null) return;
-            ControlApiClient.ScanInfo scan;
-            try { scan = await _connection.GetScanAsync().ConfigureAwait(false); }
-            catch (Exception) { return; }
-            if (scan == null) return;
-            Dispatcher.Invoke(() =>
+            if (_state == null || _state.Scans == null) return;
+            ScanTracker tracker = _state.Scans;
+            string key = ResolverLists.PoolKey(_state.Settings);
+            _scanRunning = tracker.Running;
+            ScanButton.Content = Strings.Get(_scanRunning ? "scan_stop" : "scan_btn");
+            ScanButton.Style = (Style)FindResource(_scanRunning ? "OutlineButton" : "PrimaryButton");
+            ScanButton.IsEnabled = !tracker.Starting && !(tracker.Running && tracker.StopRequested);
+            ScanUdpChip.Visibility = _scanRunning ? Visibility.Collapsed : Visibility.Visible;
+            ScanUdpTcpChip.Visibility = _scanRunning ? Visibility.Collapsed : Visibility.Visible;
+            ScanOverText.Visibility = _scanRunning ? Visibility.Visible : Visibility.Collapsed;
+            if (_scanRunning)
             {
-                if (!_loaded) return;
-                _lastScan = scan;
-                if (scan.Running && !_scanRunning)
-                {
-                    ShowScanRunning(scan.Paused);
-                    ScanStatusText.Text = ScanStageText(scan);
-                }
-                else UpdateScanStepper();
-            });
-        }
-
-        private async void ScanStopButton_Click(object sender, RoutedEventArgs e)
-        {
-            bool ok = await _connection.ScanStopAsync().ConfigureAwait(true);
-            if (!ok) { Toast.ShowKey("scan_ctrl_fail"); return; }
-            _scanRunning = false;
-            _scanPaused = false;
-            Dispatcher.Invoke(() =>
-            {
-                if (_lastScan != null) _lastScan.Running = false;
-                ScanButton.Visibility = Visibility.Visible;
-                ScanStopButton.Visibility = Visibility.Collapsed;
-                ScanPauseButton.Visibility = Visibility.Collapsed;
-                ScanStatusText.Text = string.Empty;
-                UpdateScanChips();
-                UpdateScanStepper();
-            });
-        }
-
-        private async void ScanPauseButton_Click(object sender, RoutedEventArgs e)
-        {
-            // ConfigureAwait(true) in both branches: the button label
-            // and status text touch WPF controls, so the continuation
-            // must resume on the UI thread. With ConfigureAwait(false)
-            // this crashed on Pause (1.0.6-beta4).
-            if (_scanPaused)
-            {
-                if (!await _connection.ScanResumeAsync().ConfigureAwait(true))
-                { Toast.ShowKey("scan_ctrl_fail"); return; }
-                _scanPaused = false;
-                ScanPauseButton.Content = Strings.Get("scan_pause");
-                ScanStatusText.Text = Strings.Get("scan_scanning");
+                bool tcp = string.Equals(tracker.RunningScanOver, "udptcp", StringComparison.OrdinalIgnoreCase);
+                ScanOverText.Text = Strings.F("scan_running_over", "v", tcp ? "UDP + TCP" : "UDP");
+                _lastScan = tracker.Live ?? new ControlApiClient.ScanInfo { Running = true, Stage = 1 };
+                ScanStatusText.Text = ScanStageText(_lastScan);
             }
             else
             {
-                if (!await _connection.ScanPauseAsync().ConfigureAwait(true))
-                { Toast.ShowKey("scan_ctrl_fail"); return; }
-                _scanPaused = true;
-                ScanPauseButton.Content = Strings.Get("scan_resume");
-                ScanStatusText.Text = Strings.Get("scan_paused");
+                CompletedScan done = tracker.CompletedFor(key);
+                _lastScan = done == null
+                    ? new ControlApiClient.ScanInfo()
+                    : new ControlApiClient.ScanInfo
+                    {
+                        Done = true,
+                        Stage = 3,
+                        Tested = done.Tested,
+                        Total = done.Total,
+                        RespondingResolvers = done.Responding,
+                        ScanVerifiedCount = done.Verified
+                    };
+                ScanStatusText.Text = tracker.StatusFor(key) ?? string.Empty;
             }
+            UpdateScanChips();
+            UpdateScanStepper();
         }
 
-        // Live Android stage line for the compact Home row:
         // "1. DNS + RTT screening — Scanned: x / y · Responding: n",
-        // then vetting with the verified count, then ranking/saving.
+        // then "2. ... — Verified: n", then "3. ... — Saved: n".
         private static string ScanStageText(ControlApiClient.ScanInfo scan)
         {
             System.Globalization.CultureInfo inv = System.Globalization.CultureInfo.InvariantCulture;
-            if (scan.Paused) return Strings.Get("scan_paused");
             string stage = Strings.Get(scan.Stage <= 1 ? "scan_s1" : scan.Stage == 2 ? "scan_s2" : "scan_s3");
             string counts;
             if (scan.Stage <= 1)
@@ -1083,108 +1033,6 @@ namespace UnbarWindows.Pages
                 counts = Strings.F("st_saved", "n", Strings.FaNum(scan.ScanVerifiedCount.ToString(inv)));
             }
             return stage + " — " + counts;
-        }
-
-        private async Task PollScanAsync()
-        {
-            if (_scanPolling) return;
-            _scanPolling = true;
-            try { await PollScanLoopAsync().ConfigureAwait(false); }
-            finally { _scanPolling = false; }
-        }
-
-        private async Task PollScanLoopAsync()
-        {
-            int failures = 0;
-            while (_scanRunning)
-            {
-                await Task.Delay(1000).ConfigureAwait(false);
-                if (!_scanRunning) break;
-                try
-                {
-                    var scan = await _connection.GetScanAsync().ConfigureAwait(false);
-                    if (!scan.Running)
-                    {
-                        _scanRunning = false;
-                        _scanPaused = false;
-                        SaveScanPool(scan);
-                        _state.OnLog("Resolver scan finished: " + scan.Tested + " tested, " +
-                            scan.RespondingResolvers + " responding, " +
-                            scan.ScanVerifiedCount + " verified.");
-                        Dispatcher.Invoke(() =>
-                        {
-                            ScanButton.Visibility = Visibility.Visible;
-                            ScanStopButton.Visibility = Visibility.Collapsed;
-                            ScanPauseButton.Visibility = Visibility.Collapsed;
-                            ScanStatusText.Text = scan.Done
-                                ? Strings.F("scan_finished",
-                                    "r", Strings.FaNum(scan.RespondingResolvers.ToString(System.Globalization.CultureInfo.InvariantCulture)),
-                                    "v", Strings.FaNum(scan.ScanVerifiedCount.ToString(System.Globalization.CultureInfo.InvariantCulture)))
-                                : scan.RespondingResolvers > 0
-                                    ? Strings.F("scan_responded", "n", Strings.FaNum(scan.RespondingResolvers.ToString(System.Globalization.CultureInfo.InvariantCulture)))
-                                    : string.Empty;
-                            _lastScan = scan;
-                            UpdateScanChips();
-                            UpdateScanStepper();
-                        });
-                        break;
-                    }
-                    Dispatcher.Invoke(() =>
-                    {
-                        _lastScan = scan;
-                        // Pause/resume may come from Settings too.
-                        if (scan.Paused != _scanPaused)
-                        {
-                            _scanPaused = scan.Paused;
-                            ScanPauseButton.Content = Strings.Get(_scanPaused ? "scan_resume" : "scan_pause");
-                        }
-                        ScanStatusText.Text = ScanStageText(scan);
-                        UpdateScanStepper();
-                    });
-                    failures = 0;
-                }
-                catch (Exception)
-                {
-                    // A transient poll failure must not silently kill
-                    // the progress display; only give up after several
-                    // in a row, and say so instead of freezing (1.0.6).
-                    if (++failures >= 5)
-                    {
-                        _scanRunning = false;
-                        _scanPaused = false;
-                        Dispatcher.Invoke(() =>
-                        {
-                            if (_lastScan != null) _lastScan.Running = false;
-                            ScanButton.Visibility = Visibility.Visible;
-                            ScanStopButton.Visibility = Visibility.Collapsed;
-                            ScanPauseButton.Visibility = Visibility.Collapsed;
-                            ScanStatusText.Text = Strings.Get("scan_start_fail");
-                            UpdateScanChips();
-                            UpdateScanStepper();
-                        });
-                        break;
-                    }
-                }
-            }
-        }
-
-        // A finished scan's responding resolvers become the pool of
-        // the current list (in Network mode, of this network), the
-        // same save Settings makes, so a scan run from Home is kept
-        // too. Saving twice (Settings also watching) is harmless.
-        private void SaveScanPool(ControlApiClient.ScanInfo scan)
-        {
-            int total;
-            System.Collections.Generic.List<SettingsPage.ScanRow> rows =
-                SettingsPage.ParseScanResult(scan.LastResult, out total);
-            if (rows == null || (total <= 0 && scan.Total <= 0)) return;
-            var addrs = new System.Collections.Generic.List<string>();
-            foreach (SettingsPage.ScanRow row in rows) addrs.Add(row.Addr);
-            Dispatcher.Invoke(() =>
-            {
-                ResolverLists.SavePool(_state.Settings, addrs);
-                _state.SaveSettings();
-            });
         }
 
         // ---- Scan stepper (Android 1.0.6-beta13 "filling line") ----

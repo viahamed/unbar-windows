@@ -498,6 +498,12 @@ namespace UnbarWindows
         // saved (oldest first), so the 17th network drops the oldest.
         [DataMember(Name = "networkPoolOrder")] public List<string> NetworkPoolOrder { get; set; }
 
+        // (Android 1.0.8) The last finished manual scan of each tab
+        // kind ("builtin", "custom", "import", "network"), with the
+        // pool it was for. Kept across restarts, so a scanned tab
+        // keeps its stepper and box and an unscanned tab stays empty.
+        [DataMember(Name = "lastScans")] public Dictionary<string, CompletedScan> LastScans { get; set; }
+
         // Settings saved per network by the Network test ("Use for
         // this network"), keyed by NetworkIdentity key. At most 16.
         [DataMember(Name = "networkSettings")] public List<NetworkSettings> NetworkSettingsList { get; set; }
@@ -513,7 +519,7 @@ namespace UnbarWindows
         // SettingsStore.Load). 0 = a file written before 1.0.8 parity.
         [DataMember(Name = "settingsVersion")] public int SettingsVersion { get; set; }
 
-        public const int CurrentSettingsVersion = 3;
+        public const int CurrentSettingsVersion = 4;
 
         // Selected server id, persisted so a restart keeps the
         // user's choice instead of falling back to the first.
@@ -563,6 +569,7 @@ namespace UnbarWindows
             ImportedResolvers = string.Empty;
             ImportFileName = string.Empty;
             NetworkPoolOrder = new List<string>();
+            LastScans = new Dictionary<string, CompletedScan>();
             NetworkSettingsList = new List<NetworkSettings>();
             ColorMode = "unbar";
             ColorMain = string.Empty;
@@ -611,6 +618,29 @@ namespace UnbarWindows
     // Settings saved for one network by the Network test (Android
     // NetworkSettingsStore): TCP mode and answer size for connects on
     // that network only. MaxAnswer -1 = not saved (use the global).
+    // (Android 1.0.8 CompletedScan) Final counts of a finished manual
+    // scan, the pool it was saved to, and the Soar-verified resolvers it
+    // saved (best first), shown in that tab's saved box.
+    [DataContract]
+    public sealed class CompletedScan
+    {
+        [DataMember(Name = "owner")] public string OwnerKey { get; set; }
+        [DataMember(Name = "tested")] public int Tested { get; set; }
+        [DataMember(Name = "total")] public int Total { get; set; }
+        [DataMember(Name = "responding")] public int Responding { get; set; }
+        [DataMember(Name = "verified")] public int Verified { get; set; }
+        [DataMember(Name = "rows")] public List<ScanResolver> Rows { get; set; }
+    }
+
+    [DataContract]
+    public sealed class ScanResolver
+    {
+        [DataMember(Name = "addr")] public string Addr { get; set; }
+        [DataMember(Name = "rttMs")] public int RttMs { get; set; }
+        [DataMember(Name = "loss")] public double Loss { get; set; }
+        [DataMember(Name = "transport")] public string Transport { get; set; }
+    }
+
     [DataContract]
     public sealed class NetworkSettings
     {

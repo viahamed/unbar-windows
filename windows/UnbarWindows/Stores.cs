@@ -214,6 +214,7 @@ namespace UnbarWindows
             if (s.ImportedResolvers == null) { s.ImportedResolvers = string.Empty; changed = true; }
             if (s.ImportFileName == null) { s.ImportFileName = string.Empty; changed = true; }
             if (s.NetworkPoolOrder == null) { s.NetworkPoolOrder = new List<string>(); changed = true; }
+            if (s.LastScans == null) { s.LastScans = new Dictionary<string, CompletedScan>(); changed = true; }
             if (s.NetworkSettingsList == null) { s.NetworkSettingsList = new List<NetworkSettings>(); changed = true; }
             if (string.IsNullOrEmpty(s.ColorMode)) { s.ColorMode = "unbar"; changed = true; }
             if (s.ColorMain == null) { s.ColorMain = string.Empty; changed = true; }
@@ -266,6 +267,18 @@ namespace UnbarWindows
                     // only the imported list, not a pool.
                     s.SavedPools.Remove("import");
                 }
+            }
+            // Version 4 (Android 1.0.8 UpgradeRunner clearAllPools): the
+            // saved resolver pools were kept by the old scan logic (every
+            // responding resolver, one Custom / Import pool for any list);
+            // forget them once so the next scan saves only Soar-verified
+            // resolvers under the per-list keys. The lists, the mode and
+            // every other setting are kept.
+            if (s.SettingsVersion < 4)
+            {
+                s.SavedPools.Clear();
+                s.NetworkPoolOrder.Clear();
+                s.LastScans.Clear();
             }
             if (s.SettingsVersion < AppSettings.CurrentSettingsVersion)
             {

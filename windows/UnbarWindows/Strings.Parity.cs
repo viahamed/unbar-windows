@@ -12,6 +12,12 @@ namespace UnbarWindows
     {
         private static readonly Dictionary<string, string> FaParity = new Dictionary<string, string>
         {
+            { "scan_running_over", "در حال اسکن روی {v}…" },
+            { "saved_box_title", "ریزالورهای سالم ذخیره‌شده" },
+            { "copy_all_n", "کپی همهٔ {n}" },
+            { "box_footer", "آنبار از بهترین‌ها استفاده می‌کند و اگر یکی از کار بیفتد، دیگری را جایگزین می‌کند." },
+            { "box_footer_more", "و {n} ریزالور دیگر · آنبار از بهترین‌ها استفاده می‌کند و اگر یکی از کار بیفتد، دیگری را جایگزین می‌کند." },
+            { "pool_empty", "هنوز ریزالوری تأیید نشده…" },
             { "res_network", "شبکه (Network)" },
             { "res_mode_network", "شبکه: فقط DNSهای همین شبکه (وای‌فای یا اترنت)؛ با اسکن بررسی می‌شوند و فقط آن‌هایی که جواب می‌دهند می‌مانند. برای هر شبکه فهرست جدا ذخیره می‌شود." },
             { "net_mode_dns", "DNSهای این شبکه ({n}):" },
@@ -77,6 +83,12 @@ namespace UnbarWindows
 
         private static readonly Dictionary<string, string> EnParity = new Dictionary<string, string>
         {
+            { "scan_running_over", "Scanning over {v}…" },
+            { "saved_box_title", "Saved working resolvers" },
+            { "copy_all_n", "Copy all {n}" },
+            { "box_footer", "Unbar uses the best of them and swaps in another when one stops working." },
+            { "box_footer_more", "and {n} more · Unbar uses the best of them and swaps in another when one stops working." },
+            { "pool_empty", "No resolver verified yet…" },
             { "res_network", "Network" },
             { "res_mode_network", "Network: only this network's DNS (Wi-Fi or Ethernet). They are scanned, and only the ones that answer are kept, with a saved list per network." },
             { "net_mode_dns", "This network's DNS ({n}):" },
