@@ -181,7 +181,12 @@ func frameObj(f *frame) obj {
 func parsedFrames(t *testing.T, b []byte) []obj {
 	t.Helper()
 	out := []obj{}
-	if err := parseFrames(b, func(f *frame) error { out = append(out, frameObj(f)); return nil }); err != nil {
+	if err := parseFrames(b, func(f *frame) error {
+		if f.typ != frPadding {
+			out = append(out, frameObj(f))
+		}
+		return nil
+	}); err != nil {
 		t.Fatalf("frames %x: %v", b, err)
 	}
 	return out

@@ -328,9 +328,13 @@ func (t *Tunnel) anyProbePasses(targets []struct{ addr, name string }) bool {
 	ctx, cancel := context.WithTimeout(context.Background(), ipv6CheckTimeout)
 	defer cancel()
 	res := make(chan bool, len(targets))
+	// (1.0.7, L-T1) Read the probe func once, before the goroutines:
+	// anyProbePasses returns on the first pass while the others still
+	// run, and tests swap the ipv6TLSProbe var between checks.
+	probe := ipv6TLSProbe
 	for _, tg := range targets {
 		go func(addr, name string) {
-			res <- ipv6TLSProbe(t, ctx, addr, name) == nil
+			res <- probe(t, ctx, addr, name) == nil
 		}(tg.addr, tg.name)
 	}
 	for range targets {

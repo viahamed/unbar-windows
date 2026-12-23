@@ -25,6 +25,7 @@ func newBulkSession(t *testing.T, n, size int) (*session, []*stream) {
 	s.mu.Lock()
 	for _, st := range sts {
 		st.smax = 1 << 30
+		st.openedClosed = true // (beta28) the server's dial succeeded
 		ackFirstChunkForTest(st)
 	}
 	s.mu.Unlock()

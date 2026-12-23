@@ -6,6 +6,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"slices"
 	"sync"
 	"time"
 )
@@ -24,20 +25,32 @@ type stream struct {
 	sbuf  []byte
 	sbase uint64
 	// Client bulk uplink scheduling (1.0.5-beta41, see uplinkOrderLocked).
-	upLastDown   time.Time // when the app last got bytes on this stream (or it opened)
-	upSentAtDown uint64    // upSentHi at the last reply
-	upSentHi     uint64    // highest offset put in a packet
-	upDeferred   bool      // left out of this packet's urgent set
-	upFull       bool      // (1.0.5-beta50) granted the full send buffer: last placed in the urgent set; sticky until placed outside it (see deferredSendCap)
-	upUrgent     bool      // in the urgent set: writes past the session budget
-	spending     rangeSet  // ranges to send or retransmit
-	sacked       rangeSet  // acked ranges above sbase
-	smax         uint64    // the peer's flow-control limit
-	sfin         bool      // the app closed its write side
-	sfinSent     bool      // a FIN is in flight (pending acks or loss)
-	sfinAcked    bool
-	saborted     bool // the peer reset our sending; acks and losses for old ranges are moot
-	scap         int  // bytes the app may buffer
+	upLastDown      time.Time // when the app last got bytes on this stream (or it opened)
+	upSentAtDown    uint64    // upSentHi at the last reply
+	upSentHi        uint64    // highest offset put in a packet
+	reqAt           time.Time // (1.0.7-beta18) client: first app write since the last reply
+	ackedAtDown     uint64    // (beta25) sbase at the last reply
+	upWrittenAtDown uint64    // (1.0.7-beta9) send() at the last reply: what the app wrote since is its current request
+	upDeferred      bool      // left out of this packet's urgent set
+	upHeld          bool      // (1.0.7-beta16) deferred past restPrefetch: gets no bulk bytes
+	upPartAt        time.Time // (beta28) when a whole estimated part had been sent since the last reply
+	dst             string    // (beta29) the address dialed, for diagnostics
+	upFull          bool      // (1.0.5-beta50) granted the full send buffer: last placed in the urgent set; sticky until placed outside it (see deferredSendCap)
+	upUrgent        bool      // in the urgent set: writes past the session budget
+	// (1.0.7-beta27) Start offsets of the frames first sent at or above
+	// sbase, ascending: how many pieces the server may hold out of order for
+	// this stream (hole repair resends up to the next one). Trimmed below sbase on ack.
+	pieceStarts []uint64
+	holeBase    uint64    // (beta27) sbase when holeAt was set
+	holeAt      time.Time // (beta27) when the oldest unacked byte started waiting, or was last repaired
+	spending    rangeSet  // ranges to send or retransmit
+	sacked      rangeSet  // acked ranges above sbase
+	smax        uint64    // the peer's flow-control limit
+	sfin        bool      // the app closed its write side
+	sfinSent    bool      // a FIN is in flight (pending acks or loss)
+	sfinAcked   bool
+	saborted    bool // the peer reset our sending; acks and losses for old ranges are moot
+	scap        int  // bytes the app may buffer
 
 	// Receive side. rbuf holds contiguous bytes from rread; rooo out-of-order segments by offset.
 	rbuf    []byte
@@ -226,10 +239,12 @@ const (
 	maxPieces = 4096
 )
 
-// onAcked records that the peer received [lo, hi) and maybe the FIN. Caller holds s.mu.
-func (st *stream) onAcked(lo, hi uint64, fin bool) {
+// onAcked records that the peer received [lo, hi) and maybe the FIN, and
+// returns how far that advanced the contiguously acked base (0 for a
+// duplicate or out-of-order ack). Caller holds s.mu.
+func (st *stream) onAcked(lo, hi uint64, fin bool) (newly uint64) {
 	if st.reset || st.saborted {
-		return
+		return 0
 	}
 	st.sacked.add(lo, hi)
 	st.spending.remove(lo, hi)
@@ -239,13 +254,21 @@ func (st *stream) onAcked(lo, hi uint64, fin bool) {
 		// a retransmitted range re-acks the same bytes, but
 		// sbase only advances over new ground. (1.0.51: the
 		// client's true upstream wire counter; see Client.upBytes.)
-		newly := base - st.sbase
+		newly = base - st.sbase
 		st.sbuf = st.sbuf[newly:]
 		if len(st.sbuf) == 0 {
 			st.sbuf = nil
 		}
 		st.sbase = base
 		st.sacked.trimBelow(base)
+		// (1.0.7-beta38) A requeued tail copy can put a range back in spending
+		// after part of it was acked out of order; once the base passes it, it
+		// must go, or build slices sbuf below sbase (beta37 crash).
+		st.spending.trimBelow(base)
+		if n := len(st.pieceStarts); n > 0 && st.pieceStarts[0] < base {
+			k, _ := slices.BinarySearch(st.pieceStarts, base)
+			st.pieceStarts = st.pieceStarts[k:]
+		}
 		signal(st.writeCh)
 		if st.s != nil {
 			// (1.0.5-beta35) feed the session upload budget.
@@ -259,6 +282,7 @@ func (st *stream) onAcked(lo, hi uint64, fin bool) {
 		st.sfinAcked = true
 	}
 	st.s.maybeRemove(st)
+	return newly
 }
 
 // onLost requeues [lo, hi) minus whatever has been acked since. Caller holds s.mu.
@@ -278,12 +302,27 @@ func (st *stream) onLost(lo, hi uint64, fin bool) {
 	}
 }
 
+// preOpenedBytes (1.0.7-beta28) is how much of a client stream may go up
+// before the server's OPENED says its dial to the destination succeeded. The
+// server dials only when the stream arrives and gives up after up to 30 s;
+// until then everything sent is thrown away. In the beta27 field log every
+// Telegram connection to [2001:67c:4e8:f004::a]:5222 (unreachable from the
+// server over IPv6) got 0.5 MB of upload before the server's reset at ~30 s,
+// while it held a place in the urgent set that live connections needed. 16 KiB
+// keeps a light request (a handshake, an API call) at full speed.
+const preOpenedBytes = 16 << 10
+
 // wantsSend reports whether the stream has something sendable now. Caller holds s.mu.
 func (st *stream) wantsSend() bool {
 	if st.reset || st.saborted {
 		return false
 	}
 	if len(st.spending) > 0 && st.spending[0].lo < st.smax {
+		// (1.0.7-beta28) Nothing past the first preOpenedBytes until the server
+		// reports its dial succeeded.
+		if st.s != nil && st.s.client && !st.openedClosed && st.spending[0].lo >= preOpenedBytes {
+			return false
+		}
 		return true
 	}
 	return st.sfin && !st.sfinSent && !st.sfinAcked && len(st.spending) == 0
@@ -430,7 +469,9 @@ func (c *Conn) Write(p []byte) (int, error) {
 		// waits behind a bulk upload.
 		// (1.0.5-beta42) Only a light stream gets the free first write; an
 		// urgent bulk stream (see uplinkOrderLocked) skips the budget.
-		bulk := s.client && st.send() >= bulkStreamBytes
+		// (1.0.7-beta9) A long-lived stream asking something small since its
+		// last reply (Telegram's main connection) keeps the free first write.
+		bulk := s.client && st.send() >= bulkStreamBytes && st.send()-st.upWrittenAtDown >= bulkStreamBytes
 		if budget := s.upBudgetLocked(); budget > 0 && room > 0 && !(bulk && st.upUrgent) {
 			// Urgent streams' bytes don't count against the others, so
 			// the rest keep a budget's worth moving (work-conserving).
@@ -448,9 +489,34 @@ func (c *Conn) Write(p []byte) (int, error) {
 				room = min(room, left)
 			}
 		}
+		if budget := s.upBudgetLocked(); budget > 0 && room > 0 && bulk && st.upUrgent {
+			// (1.0.7-beta7) An urgent stream skips the budget, but the urgent
+			// set rotates and a stream keeps what it buffered while urgent, so
+			// bound the whole session: at most urgentMax full send buffers plus
+			// the budget, however often the set turns over (beta5/6 field logs:
+			// ~5 MB taken from the app in 20 s while ~0.14 MB went out).
+			// (1.0.7-beta8) and the urgent share is itself capped at
+			// upUrgentSeconds of the measured ack rate: at ~70 KB/s the
+			// beta7 bound (2 x 512 KiB + budget) was 20-35 s of queue, past
+			// Telegram's 25 s timer, so every part went up about twice
+			// (beta7 field test: 3.7 MB file, 9.2 MB to Telegram over v4).
+			left := s.upUrgentCapLocked(st.scap) + budget - s.upBufferedLocked()
+			if left <= 0 {
+				if s.budgetWaiters == nil {
+					s.budgetWaiters = make(map[*stream]struct{})
+				}
+				s.budgetWaiters[st] = struct{}{}
+				room = 0
+			} else {
+				room = min(room, left)
+			}
+		}
 		if room > 0 {
 			n := min(room, len(p)-written)
 			start := st.send()
+			if s.client && st.reqAt.IsZero() {
+				st.reqAt = time.Now() // (1.0.7-beta18) request->reply latency start
+			}
 			st.sbuf = append(st.sbuf, p[written:written+n]...)
 			st.spending.add(start, start+uint64(n))
 			written += n

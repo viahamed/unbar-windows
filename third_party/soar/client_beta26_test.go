@@ -57,9 +57,6 @@ func TestWinCapRisesOnCleanFullPath(t *testing.T) {
 	if p.winCap != 48 || p.capWin != 48 || p.ssthresh != 48 {
 		t.Fatalf("after 1st raise: winCap/capWin/ssthresh = %v/%v/%v, want 48/48/48", p.winCap, p.capWin, p.ssthresh)
 	}
-	if !c.winCapActive {
-		t.Fatal("winCapActive = false with 1 carrier, want true")
-	}
 	c.updateWinCapLocked(now)
 	c.updateWinCapLocked(now.Add(time.Second))
 	if p.winCap != 48 {
@@ -270,9 +267,6 @@ func TestWinCapActiveWithThreeCarriers(t *testing.T) {
 		t.Fatalf("carrier count = %d, want 3 (multi-path regime)", n)
 	}
 	c.updateWinCapLocked(now)
-	if !c.winCapActive {
-		t.Fatal("winCapActive = false with 3 carriers, want true (no freeze)")
-	}
 	if a.winCap != 112 || a.capWin != 112 || a.ssthresh != 112 {
 		t.Fatalf("clean: winCap/capWin/ssthresh = %v/%v/%v, want 112/112/112 (one raise step)", a.winCap, a.capWin, a.ssthresh)
 	}
@@ -295,9 +289,6 @@ func TestWinCapActiveWithThreeCarriers(t *testing.T) {
 		t.Fatalf("carrier count after suspension = %d, want 2", n)
 	}
 	c.updateWinCapLocked(now.Add(winCapRaiseEvery))
-	if !c.winCapActive {
-		t.Fatal("winCapActive = false with 2 carriers, want true")
-	}
 	if a.winCap != 128 || a.capWin != 128 {
 		t.Fatalf("after suspension: clean winCap/capWin = %v/%v, want 128/128 (next step)", a.winCap, a.capWin)
 	}

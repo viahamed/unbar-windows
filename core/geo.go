@@ -12,8 +12,9 @@ import (
 
 // (1.0.5): the Iranian IP ranges and domains (FDeghy/Iran-v2ray-rules,
 // GPL-3.0) are no longer bundled. The app starts with empty lists (only
-// the .ir rule works), downloads them once after the first connect, and
-// then only when the user taps "Update geo files" (geofiles.go).
+// the .ir rule works), downloads them after connecting with geo bypass
+// on, refreshes a day-old copy automatically, and also offers the manual
+// "Update geo files" button (geofiles.go).
 
 // (1.0.5): limits for addresses learned from DNS answers of Iranian
 // domains (VPN mode only sees IPs, so a domain rule needs the answer's

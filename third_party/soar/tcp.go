@@ -94,6 +94,7 @@ func (l *tcpLink) serve(c *Client, conn net.Conn) (sent int) {
 			if _, err := io.ReadFull(conn, buf[:n]); err != nil {
 				return
 			}
+			c.rawDown.Add(uint64(n + 2 + 40))
 			c.onAnswer(buf[:n])
 		}
 	}()
@@ -112,6 +113,7 @@ func (l *tcpLink) serve(c *Client, conn net.Conn) (sent int) {
 			if _, err := conn.Write(append(framed, msg...)); err != nil {
 				return
 			}
+			c.rawUp.Add(uint64(len(framed) + len(msg) + 40))
 			sent++
 		}
 	}

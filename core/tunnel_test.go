@@ -56,8 +56,8 @@ func TestBundledIRResolversHavePorts(t *testing.T) {
 	if len(bundledIRResolvers) == 0 {
 		t.Fatal("bundledIRResolvers is empty")
 	}
-	if len(bundledIRResolvers) != 2462 {
-		t.Fatalf("bundledIRResolvers has %d entries, want 2462", len(bundledIRResolvers))
+	if len(bundledIRResolvers) != 2452 {
+		t.Fatalf("bundledIRResolvers has %d entries, want 2452", len(bundledIRResolvers))
 	}
 	for _, r := range bundledIRResolvers {
 		if !strings.Contains(r, ":") {
@@ -77,8 +77,8 @@ func TestBundledResolversIncludePublic(t *testing.T) {
 	if len(bundledPublicResolvers) != 32 {
 		t.Fatalf("bundledPublicResolvers has %d entries, want 32", len(bundledPublicResolvers))
 	}
-	if len(bundledResolvers) != 2462+32 {
-		t.Fatalf("bundledResolvers has %d entries, want %d", len(bundledResolvers), 2462+32)
+	if len(bundledResolvers) != 2452+32 {
+		t.Fatalf("bundledResolvers has %d entries, want %d", len(bundledResolvers), 2452+32)
 	}
 	for i, r := range bundledIRResolvers {
 		if bundledResolvers[i] != r {
@@ -86,7 +86,7 @@ func TestBundledResolversIncludePublic(t *testing.T) {
 		}
 	}
 	v6 := 0
-	for _, r := range bundledResolvers[2462:] {
+	for _, r := range bundledResolvers[2452:] {
 		ua, err := net.ResolveUDPAddr("udp", r)
 		if err != nil {
 			t.Fatalf("public resolver %q does not resolve as UDP addr: %v", r, err)
@@ -652,6 +652,9 @@ func TestClientConfigDefaults(t *testing.T) {
 			}
 			if cfg.MaxAnswer != tc.maxAnswer {
 				t.Fatalf("clientConfig MaxAnswer = %d, want %d", cfg.MaxAnswer, tc.maxAnswer)
+			}
+			if want := tc.maxAnswer == 1232; cfg.StartAtMaxAnswer != want {
+				t.Fatalf("clientConfig StartAtMaxAnswer = %v, want %v (manual 1232 only)", cfg.StartAtMaxAnswer, want)
 			}
 			if cfg.MaxStreams != soarMaxStreams {
 				t.Fatalf("clientConfig MaxStreams = %d, want %d", cfg.MaxStreams, soarMaxStreams)

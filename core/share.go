@@ -53,11 +53,12 @@ import (
 
 // shareMaxSessions caps concurrent shared TCP connections, the ones that
 // can hold a tunnel stream: the tunnel's own stream cap is soarMaxStreams
-// (128) and the phone needs room too.
+// (256) and the phone needs room too.
 // (1.0.5-beta48) 128 -> 64, and counted over TCP sessions only (see
 // socksServer.maxSessions): at 128 shared devices alone could take every
-// one of the 128 tunnel streams and starve the phone's own traffic; the
-// old comment still named the 256 cap that beta48 dropped.
+// one of the (then 128) tunnel streams and starve the phone's own
+// traffic. (1.0.7) soarMaxStreams is 256 now; 64 still leaves the
+// phone most of the streams.
 const shareMaxSessions = 64
 
 // shareMaxAllSessions (1.0.5-beta48) is a hard cap on all shared sessions,

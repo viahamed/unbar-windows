@@ -417,7 +417,7 @@ func TestServerRestartUnsignedRecovery(t *testing.T) {
 		}
 	}()
 	start := time.Now()
-	for time.Since(start) < 25*time.Second {
+	for time.Since(start) < deadSessionAfter+10*time.Second {
 		c.mu.Lock()
 		dead := c.sess != nil && c.sess.isClosed()
 		c.mu.Unlock()

@@ -459,6 +459,14 @@ func TestControlGeoRefreshOnLiveTunnel(t *testing.T) {
 	cs, base, ln := startTestControlServer(t)
 	defer ln.Close()
 
+	// (Android 1.0.8 core) A geo update on a tunnel that is still
+	// connecting now waits up to geoConnectWait for "connected" and
+	// never downloads directly. The fake tunnel here never connects,
+	// so shorten the wait to keep the test fast.
+	oldWait, oldPoll := geoConnectWait, geoStatePoll
+	defer func() { geoConnectWait, geoStatePoll = oldWait, oldPoll }()
+	geoConnectWait, geoStatePoll = 2*time.Second, 20*time.Millisecond
+
 	release := make(chan struct{})
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		<-release

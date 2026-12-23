@@ -11,7 +11,8 @@ import (
 	"errors"
 
 	"golang.org/x/crypto/chacha20"
-	"golang.org/x/crypto/poly1305" //nolint:staticcheck // needed for a truncated-tag AEAD
+	//lint:ignore SA1019 a truncated-tag AEAD needs raw Poly1305
+	"golang.org/x/crypto/poly1305"
 )
 
 const (
@@ -242,17 +243,28 @@ func serverHelloWith(priv ed25519.PrivateKey, eph *ecdh.PrivateKey, cpub *ecdh.P
 	return append(reply, ed25519.Sign(priv, tr)...), up, down, nil
 }
 
-// clientFinish verifies the server's hello reply and derives the session.
-func clientFinish(pub ed25519.PublicKey, eph *ecdh.PrivateKey, reply []byte) (sid uint16, up, down *packetCipher, err error) {
+// verifyHelloReply checks the server's signature on a hello reply to the
+// client ephemeral public key ephPub, returning the session id and transcript.
+func verifyHelloReply(pub ed25519.PublicKey, ephPub, reply []byte) (sid uint16, tr []byte, err error) {
 	if len(reply) < helloReplyLen {
-		return 0, nil, nil, errBadSignature
+		return 0, nil, errBadSignature
 	}
 	seph := reply[:pubLen]
 	sid = binary.BigEndian.Uint16(reply[pubLen:])
-	tr := transcript(eph.PublicKey().Bytes(), seph, sid)
+	tr = transcript(ephPub, seph, sid)
 	if !ed25519.Verify(pub, tr, reply[pubLen+2:helloReplyLen]) {
-		return 0, nil, nil, errBadSignature
+		return 0, nil, errBadSignature
 	}
+	return sid, tr, nil
+}
+
+// clientFinish verifies the server's hello reply and derives the session.
+func clientFinish(pub ed25519.PublicKey, eph *ecdh.PrivateKey, reply []byte) (sid uint16, up, down *packetCipher, err error) {
+	sid, tr, err := verifyHelloReply(pub, eph.PublicKey().Bytes(), reply)
+	if err != nil {
+		return 0, nil, nil, err
+	}
+	seph := reply[:pubLen]
 	spub, err := ecdh.X25519().NewPublicKey(seph)
 	if err != nil {
 		return 0, nil, nil, err

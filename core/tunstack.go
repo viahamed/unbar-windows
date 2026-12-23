@@ -244,6 +244,11 @@ const (
 	tcpRst = 0x04
 )
 
+// maxPendingBytes (1.0.7, H4a) bounds how much app data one
+// connection buffers (and ACKs) while its remote dial is in flight.
+// A var, not a const, so tests can lower it.
+var maxPendingBytes = 64 << 10
+
 type tcpConn struct {
 	d       *tunDevice
 	key     connKey
@@ -254,8 +259,11 @@ type tcpConn struct {
 	// pending buffers data the app sent while the remote dial was still
 	// in flight (state stDialing); flushed in order once connected.
 	pending [][]byte
-	mu      sync.Mutex
-	closed  bool
+	// pendingBytes is the total size of pending (1.0.7, H4a), capped
+	// at maxPendingBytes.
+	pendingBytes int
+	mu           sync.Mutex
+	closed       bool
 	// gotData is set once the remote sent its first byte (pumpRemote).
 	gotData bool
 }
@@ -373,8 +381,20 @@ func (d *tunDevice) handleTCP(pkt []byte, ihl int, srcIP, dstIP netip.Addr) {
 		}
 		if len(payload) > 0 {
 			if seq == c.peerSeq {
+				if c.pendingBytes+len(payload) > maxPendingBytes {
+					// (1.0.7, H4a) Over the cap: neither buffer nor
+					// ACK the segment (no duplicate ACK either, so no
+					// fast-retransmit churn). The app keeps it and
+					// retransmits; once the dial is done it is
+					// forwarded in stEstablished. Before this the
+					// buffer grew without limit for up to the 60 s
+					// dial, which could blow the iOS extension's
+					// 50 MB budget.
+					return
+				}
 				c.peerSeq += uint32(len(payload))
 				c.pending = append(c.pending, append([]byte(nil), payload...))
+				c.pendingBytes += len(payload)
 			}
 			c.sendTCP(tcpAck, c.mySeq, c.peerSeq, nil)
 		}
@@ -495,6 +515,7 @@ func (c *tcpConn) dialRemote(dst string) {
 		}
 	}
 	c.pending = nil
+	c.pendingBytes = 0
 	c.mu.Unlock()
 	go c.pumpRemote()
 }

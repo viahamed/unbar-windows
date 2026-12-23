@@ -45,8 +45,6 @@ var b32Rev = func() (t [256]byte) {
 	return t
 }()
 
-func b32EncLen(n int) int { return (n*8 + 4) / 5 }
-
 func b32Append(dst, src []byte) []byte {
 	var acc uint64
 	var bits uint
@@ -397,6 +395,7 @@ func appendNoData(b []byte, q *query, z zone) []byte {
 
 // answer is a parsed response.
 type answer struct {
+	size     int // actual DNS message length on the wire
 	txn      uint16
 	tc       bool
 	rcode    int
@@ -410,7 +409,8 @@ func parseAnswer(msg []byte) (*answer, error) {
 		return nil, errDNS
 	}
 	a := &answer{
-		txn: binary.BigEndian.Uint16(msg), tc: msg[2]&0x02 != 0, rcode: int(msg[3] & 0x0F),
+		size: len(msg),
+		txn:  binary.BigEndian.Uint16(msg), tc: msg[2]&0x02 != 0, rcode: int(msg[3] & 0x0F),
 	}
 	if binary.BigEndian.Uint16(msg[4:]) != 1 {
 		return nil, errDNS

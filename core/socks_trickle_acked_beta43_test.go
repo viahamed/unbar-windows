@@ -33,6 +33,14 @@ func TestPipeRateReaperKeepsAckingUpload(t *testing.T) {
 		s.pipe(a1, remote)
 		close(done)
 	}()
+	// (1.0.7, L-T1) End the pipe and wait for it (and its watchdog,
+	// which reads pipeMin*) before the deferred restore of the globals
+	// runs: this pipe is still open when the test ends.
+	defer func() {
+		a1.Close()
+		remote.Close()
+		<-done
+	}()
 	go io.Copy(io.Discard, b2)
 	go io.Copy(io.Discard, a2)
 	a2.Write(make([]byte, 64<<10)) // one part, then silence from the app
@@ -73,6 +81,13 @@ func TestPipeRateReaperClosesSilentUpload(t *testing.T) {
 	go func() {
 		s.pipe(a1, remote)
 		close(done)
+	}()
+	// (1.0.7, L-T1) If the reaper never fires, end the pipe and wait for
+	// it before the globals are restored (race otherwise).
+	defer func() {
+		a1.Close()
+		remote.Close()
+		<-done
 	}()
 	go io.Copy(io.Discard, b2)
 	go io.Copy(io.Discard, a2)

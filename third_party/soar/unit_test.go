@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"errors"
 	mrand "math/rand/v2"
+	"net"
 	"os"
 	"strings"
 	"sync/atomic"
@@ -554,10 +555,46 @@ func TestFragmentedReassemblyIsBounded(t *testing.T) {
 }
 
 // drive sends n queries on p, deciding each one's fate from its class.
+// Arriving answers are full-size (padded trial answers / real download).
 func drive(p *path, n int, now time.Time, lost func(class, i int) bool) {
 	for i := range n {
 		c := p.nextClass()
-		p.sizeOutcome(c, lost(c, i), now)
+		l := lost(c, i)
+		answerLen := 0
+		if !l {
+			answerLen = 512 + 48*c
+		}
+		p.sizeOutcome(c, l, answerLen, now)
+	}
+}
+
+// Idle answers are small whatever cap was requested: their arrival must
+// not prove a larger size. Only an answer really larger than the previous
+// cap counts (a padded trial answer, or real download data).
+func TestIdleSmallAnswersDoNotProveAnswerSize(t *testing.T) {
+	now := time.Now()
+	p := &path{sizeCeil: limitClasses, maxClass: limitClasses - 1}
+	for range 400 {
+		c := p.nextClass()
+		p.sizeOutcome(c, false, 200, now) // idle: every answer is small
+	}
+	if p.sizeOK != 0 {
+		t.Fatalf("small idle answers promoted sizeOK=%d, want 0 (512)", p.sizeOK)
+	}
+	// Padded/full answers at the trial size do prove it.
+	drive(p, 200, now, func(int, int) bool { return false })
+	if p.sizeOK != limitClasses-1 {
+		t.Fatalf("full answers did not promote: sizeOK=%d test=%d", p.sizeOK, p.test)
+	}
+	// A manual assumed top size is not proven by a small idle answer.
+	p2 := &path{sizeCeil: limitClasses, maxClass: limitClasses - 1, sizeOK: limitClasses - 1, sizeAssumed: true}
+	p2.sizeOutcome(limitClasses-1, false, 200, now)
+	if !p2.sizeAssumed {
+		t.Fatal("small idle answer proved the assumed top size")
+	}
+	p2.sizeOutcome(limitClasses-1, false, 1232, now)
+	if p2.sizeAssumed {
+		t.Fatal("full-size answer did not prove the assumed top size")
 	}
 }
 
@@ -591,6 +628,309 @@ func TestEvenLossNeverMovesAnswerSize(t *testing.T) {
 	drive(p, 300, now, func(int, int) bool { return rng.Float64() < 0.33 })
 	if p.sizeOK != limitClasses-1 {
 		t.Fatalf("size-blind loss demoted the proven size to %d", p.sizeOK)
+	}
+}
+
+// Auto must not be a choice between only 512 and 1232: when the largest
+// answers are dropped it binary-searches the middle classes and settles on
+// the largest class that actually arrives on that path.
+func TestAutoAnswerSizeSettlesOnBestMiddleClass(t *testing.T) {
+	for _, best := range []int{0, 7, 10, 14, limitClasses - 1} {
+		now := time.Now()
+		p := &path{sizeCeil: limitClasses, maxClass: limitClasses - 1}
+		var trials []int
+		for range 4000 {
+			now = now.Add(time.Second) // let trial backoff expire
+			if p.test > 0 && (len(trials) == 0 || trials[len(trials)-1] != p.test) {
+				trials = append(trials, p.test)
+			}
+			c := p.nextClass()
+			l := c > best
+			answerLen := 0
+			if !l {
+				answerLen = 512 + 48*c
+			}
+			p.sizeOutcome(c, l, answerLen, now)
+		}
+		// Settled one class below the failed ceiling. The drive spans
+		// over an hour of path time, so a bounded ceiling retest may
+		// legitimately be in flight at the end (test == best+1); it
+		// must not have moved sizeOK or the ceiling without passing.
+		if p.sizeOK != best || p.sizeCeil != best+1 || (p.test != 0 && p.test != best+1) {
+			t.Fatalf("best class %d: settled sizeOK=%d ceil=%d test=%d trials=%v", best, p.sizeOK, p.sizeCeil, p.test, trials)
+		}
+		if best == 7 {
+			want := []int{15, 7, 11, 9, 8}
+			if len(trials) < len(want) {
+				t.Fatalf("best class 7: trials=%v, want prefix %v", trials, want)
+			}
+			for i := range want {
+				if trials[i] != want[i] {
+					t.Fatalf("best class 7: trials=%v, want %v", trials, want)
+				}
+			}
+		}
+	}
+}
+
+// Manual 1232 (StartAtMaxAnswer) starts at the top class from the first
+// query instead of probing up from 512, but the 512 canary guard still
+// steps it down when large answers are dropped.
+func TestStartAtMaxAnswerStartsHighAndFallsBack(t *testing.T) {
+	now := time.Now()
+	addr := &net.UDPAddr{IP: net.ParseIP("127.0.0.1"), Port: 53}
+	c := &Client{cfg: Config{SafeQName: 101, MaxPathWindow: 64, MaxAnswer: 1232, StartAtMaxAnswer: true}}
+	p := c.newPath(addr, false)
+	if p.sizeOK != limitClasses-1 || !p.sizeAssumed {
+		t.Fatalf("forced start: sizeOK=%d assumed=%v, want top class assumed", p.sizeOK, p.sizeAssumed)
+	}
+	for i, want := range []int{limitClasses - 1, limitClasses - 1, limitClasses - 1, 0, limitClasses - 1} {
+		if got := p.nextClass(); got != want {
+			t.Fatalf("query %d class=%d, want %d (top class with a 512 canary every fourth)", i, got, want)
+		}
+	}
+	// A canary success alone does not prove 1232; a top-class success does.
+	p.sizeOutcome(0, false, 512, now)
+	if !p.sizeAssumed {
+		t.Fatal("canary success must not prove the assumed top size")
+	}
+	p.sizeOutcome(limitClasses-1, false, 1232, now)
+	if p.sizeAssumed || p.sizeOK != limitClasses-1 {
+		t.Fatalf("top success: sizeOK=%d assumed=%v, want proven top class", p.sizeOK, p.sizeAssumed)
+	}
+
+	// Bad network: every large answer is dropped, canaries arrive. The
+	// guard must walk the path down to 512 instead of pinning it at 1232.
+	p = c.newPath(addr, false)
+	drive(p, 400, now, func(class, _ int) bool { return class > 0 })
+	if p.sizeOK != 0 {
+		t.Fatalf("forced start on a large-dropping network: sizeOK=%d ceil=%d, want fallback to 512", p.sizeOK, p.sizeCeil)
+	}
+
+	// Auto still starts at 512.
+	c.cfg.StartAtMaxAnswer = false
+	p = c.newPath(addr, false)
+	if p.sizeOK != 0 || p.sizeAssumed || p.nextClass() != 0 {
+		t.Fatalf("auto start: sizeOK=%d assumed=%v, want 512", p.sizeOK, p.sizeAssumed)
+	}
+}
+
+// Idle answers are small whatever cap was requested. Their successes must
+// count as fates on the large side — otherwise ordinary size-blind loss
+// accumulates there while canary successes keep arriving, and a proven or
+// manual size steps down without any large answer ever being dropped.
+// Counting the fate must not prove the cap, though: an assumed manual size
+// stays assumed until an actually-large answer arrives.
+func TestIdleLossDoesNotStepDownProvenOrManualSize(t *testing.T) {
+	now := time.Now()
+	for _, assumed := range []bool{false, true} {
+		p := &path{sizeCeil: limitClasses, maxClass: limitClasses - 1, sizeOK: limitClasses - 1, sizeAssumed: assumed}
+		top := 0
+		for range 2000 {
+			c := p.nextClass()
+			lost := false
+			if c > 0 {
+				top++
+				lost = top%10 == 0 // size-blind loss; canaries all arrive
+			}
+			answerLen := 0
+			if !lost {
+				answerLen = 200 // idle: small on both sides
+			}
+			p.sizeOutcome(c, lost, answerLen, now)
+		}
+		if p.sizeOK != limitClasses-1 || p.sizeCeil != limitClasses {
+			t.Fatalf("assumed=%v: idle size-blind loss stepped down to sizeOK=%d ceil=%d", assumed, p.sizeOK, p.sizeCeil)
+		}
+		if p.sizeAssumed != assumed {
+			t.Fatalf("assumed=%v: small idle answers changed assumed to %v", assumed, p.sizeAssumed)
+		}
+	}
+	// Real large-answer policing under load still steps the size down:
+	// large answers vanish, 512-byte canaries arrive full-size.
+	p := &path{sizeCeil: limitClasses, maxClass: limitClasses - 1, sizeOK: limitClasses - 1}
+	drive(p, 200, now, func(c, _ int) bool { return c > 0 })
+	if p.sizeOK >= limitClasses-1 {
+		t.Fatalf("large-answer policing did not step down: sizeOK=%d ceil=%d", p.sizeOK, p.sizeCeil)
+	}
+}
+
+// The same asymmetry must not fail an answer-size trial while idle on a
+// server that does not pad: small successes are comparable fates on both
+// sides, so the trial neither fails on size-blind loss nor passes without
+// actually-large answers. Large answers then complete it.
+func TestIdleLossDoesNotFailAnswerSizeTrial(t *testing.T) {
+	now := time.Now()
+	p := &path{sizeCeil: limitClasses, maxClass: limitClasses - 1}
+	for range earnTrial {
+		p.sizeOutcome(0, false, 200, now)
+	}
+	if p.test != limitClasses-1 {
+		t.Fatalf("trial did not start: test=%d", p.test)
+	}
+	testSeen := 0
+	for range 2000 {
+		c := p.nextClass()
+		lost := false
+		if c == p.test {
+			testSeen++
+			lost = testSeen%10 == 0
+		}
+		answerLen := 0
+		if !lost {
+			answerLen = 200
+		}
+		p.sizeOutcome(c, lost, answerLen, now)
+	}
+	if p.sizeOK != 0 || p.sizeCeil != limitClasses || p.test != limitClasses-1 {
+		t.Fatalf("idle trial moved: sizeOK=%d ceil=%d test=%d, want unproven trial still running", p.sizeOK, p.sizeCeil, p.test)
+	}
+	drive(p, 200, now, func(int, int) bool { return false })
+	if p.sizeOK != limitClasses-1 {
+		t.Fatalf("large answers did not complete the trial: sizeOK=%d test=%d", p.sizeOK, p.test)
+	}
+}
+
+// A late answer flips its recorded size loss in place — no second outcome
+// for the same query — and an actually-large one proves the size. A small
+// late answer flips the fate but proves nothing. If the loss already drove
+// a verdict, one late large answer does not instantly restore the size; it
+// brings the bounded ceiling retest forward instead.
+func TestLateLargeAnswerCancelsSizeLoss(t *testing.T) {
+	now := time.Now()
+
+	// Guarding an assumed manual top size.
+	p := &path{sizeCeil: limitClasses, maxClass: limitClasses - 1, sizeOK: limitClasses - 1, sizeAssumed: true}
+	q := &pendingQuery{class: limitClasses - 1}
+	q.sizeLoss = p.sizeOutcome(limitClasses-1, true, 0, now)
+	p.sizeOutcome(0, false, 512, now)
+	if p.testWin.n != 1 || p.testWin.lostCount() != 1 {
+		t.Fatalf("setup: testWin n=%d lost=%d, want one recorded loss", p.testWin.n, p.testWin.lostCount())
+	}
+	p.sizeLateOutcome(q, 1232, now)
+	if p.testWin.n != 1 || p.testWin.lostCount() != 0 {
+		t.Fatalf("late large answer did not flip its loss in place: n=%d lost=%d", p.testWin.n, p.testWin.lostCount())
+	}
+	if p.sizeAssumed || p.sizeOK != limitClasses-1 {
+		t.Fatalf("late large answer did not prove the assumed size: sizeOK=%d assumed=%v", p.sizeOK, p.sizeAssumed)
+	}
+	since := p.sizeSince
+	p.sizeLateOutcome(q, 1232, now) // duplicate: must not count twice
+	if p.testWin.n != 1 || p.sizeSince != since {
+		t.Fatalf("late answer counted twice: n=%d sizeSince=%d, want n=1 sizeSince=%d", p.testWin.n, p.sizeSince, since)
+	}
+
+	// A small late answer cancels the fate but proves nothing.
+	p2 := &path{sizeCeil: limitClasses, maxClass: limitClasses - 1, sizeOK: limitClasses - 1, sizeAssumed: true}
+	q2 := &pendingQuery{class: limitClasses - 1}
+	q2.sizeLoss = p2.sizeOutcome(limitClasses-1, true, 0, now)
+	p2.sizeLateOutcome(q2, 200, now)
+	if p2.testWin.lostCount() != 0 || !p2.sizeAssumed {
+		t.Fatalf("small late answer: lost=%d assumed=%v, want fate flipped, still assumed", p2.testWin.lostCount(), p2.sizeAssumed)
+	}
+
+	// In a trial, a late large answer counts as trial proof.
+	p3 := &path{sizeCeil: limitClasses, maxClass: limitClasses - 1, test: limitClasses - 1}
+	q3 := &pendingQuery{class: limitClasses - 1}
+	q3.sizeLoss = p3.sizeOutcome(limitClasses-1, true, 0, now)
+	p3.sizeOutcome(0, false, 512, now)
+	p3.sizeLateOutcome(q3, 1232, now)
+	if p3.testWin.n != 1 || p3.testWin.lostCount() != 0 || p3.testProven != 1 || p3.sizeOK != 0 {
+		t.Fatalf("late trial proof: n=%d lost=%d proven=%d sizeOK=%d, want flipped loss, one proof, no promotion yet",
+			p3.testWin.n, p3.testWin.lostCount(), p3.testProven, p3.sizeOK)
+	}
+
+	// A stale ref must not flip a loss recorded after the windows reset.
+	p4 := &path{sizeCeil: limitClasses, maxClass: limitClasses - 1, sizeOK: limitClasses - 1}
+	q4 := &pendingQuery{class: limitClasses - 1}
+	q4.sizeLoss = p4.sizeOutcome(limitClasses-1, true, 0, now)
+	p4.resetSizeWindows()
+	p4.sizeOutcome(limitClasses-1, true, 0, now)
+	p4.sizeLateOutcome(q4, 1232, now)
+	if p4.testWin.n != 1 || p4.testWin.lostCount() != 1 {
+		t.Fatalf("stale late ref flipped a newer loss: n=%d lost=%d", p4.testWin.n, p4.testWin.lostCount())
+	}
+
+	// After a step-down verdict: no instant restore, no appended outcome,
+	// but the ceiling retest comes forward and the stepped-down size is
+	// proven by the large answer that crossed.
+	p5 := &path{sizeCeil: limitClasses, maxClass: limitClasses - 1, sizeOK: limitClasses - 1, sizeAssumed: true}
+	p5.sizeFailed(limitClasses-1, limitClasses-2, now)
+	q5 := &pendingQuery{class: limitClasses - 1}
+	p5.sizeLateOutcome(q5, 1232, now)
+	if p5.sizeOK != limitClasses-2 || p5.sizeCeil != limitClasses-1 {
+		t.Fatalf("late large answer instantly restored the size: sizeOK=%d ceil=%d", p5.sizeOK, p5.sizeCeil)
+	}
+	if p5.testWin.n != 0 || p5.baseWin.n != 0 {
+		t.Fatalf("late answer appended an outcome after the verdict: test n=%d base n=%d", p5.testWin.n, p5.baseWin.n)
+	}
+	if p5.sizeRetest.After(now.Add(sizeLateRetestDelay)) {
+		t.Fatalf("late large answer did not bring the retest forward: retest=%v", p5.sizeRetest)
+	}
+	if p5.sizeAssumed {
+		t.Fatal("late large answer did not prove the stepped-down size")
+	}
+}
+
+// A stepped-down ceiling is retried after a bounded cooldown and can
+// recover within the session; a failed retest backs off further instead
+// of oscillating.
+func TestFailedCeilingRetestRecoversAndBacksOff(t *testing.T) {
+	now := time.Now()
+
+	// Proven top size steps down one class under policing.
+	p := &path{sizeCeil: limitClasses, maxClass: limitClasses - 1, sizeOK: limitClasses - 1}
+	for range 200 {
+		if p.sizeOK < limitClasses-1 {
+			break
+		}
+		c := p.nextClass()
+		lost := c > 0
+		answerLen := 0
+		if !lost {
+			answerLen = 512
+		}
+		p.sizeOutcome(c, lost, answerLen, now)
+	}
+	if p.sizeOK != limitClasses-2 || p.sizeCeil != limitClasses-1 || !p.sizeFailedEver {
+		t.Fatalf("step-down: sizeOK=%d ceil=%d failedEver=%v, want one class down with a real ceiling",
+			p.sizeOK, p.sizeCeil, p.sizeFailedEver)
+	}
+	if !p.sizeRetest.Equal(now.Add(sizeRetestBase)) {
+		t.Fatalf("first retest at %v, want %v", p.sizeRetest, now.Add(sizeRetestBase))
+	}
+	// Before the cooldown, successes do not start a retest.
+	drive(p, 200, now.Add(time.Minute), func(int, int) bool { return false })
+	if p.test != 0 || p.sizeOK != limitClasses-2 {
+		t.Fatalf("retest started before its cooldown: test=%d sizeOK=%d", p.test, p.sizeOK)
+	}
+	// After it, the ceiling class is retried and recovers when large
+	// answers arrive again.
+	drive(p, 200, now.Add(sizeRetestBase+time.Minute), func(int, int) bool { return false })
+	if p.sizeOK != limitClasses-1 || p.sizeCeil != limitClasses || p.test != 0 || p.sizeFails != 0 {
+		t.Fatalf("retest did not recover: sizeOK=%d ceil=%d test=%d fails=%d", p.sizeOK, p.sizeCeil, p.test, p.sizeFails)
+	}
+	if !p.sizeFailedEver {
+		t.Fatal("sizeFailedEver cleared by a retest pass; stats must keep reporting the earlier failure")
+	}
+
+	// A retest that fails again pushes the next one further out.
+	p2 := &path{sizeCeil: limitClasses - 1, maxClass: limitClasses - 1, sizeOK: limitClasses - 2,
+		sizeFails: 1, sizeRetest: now, sizeBlocked: now.Add(-time.Second)}
+	drive(p2, 16, now, func(int, int) bool { return false })
+	if p2.test != limitClasses-1 {
+		t.Fatalf("due retest did not start: test=%d sizeOK=%d", p2.test, p2.sizeOK)
+	}
+	drive(p2, 200, now, func(c, _ int) bool { return c == limitClasses-1 })
+	if p2.sizeOK != limitClasses-2 || p2.sizeCeil != limitClasses-1 || p2.test != 0 {
+		t.Fatalf("failed retest moved the size: sizeOK=%d ceil=%d test=%d", p2.sizeOK, p2.sizeCeil, p2.test)
+	}
+	if !p2.sizeRetest.Equal(now.Add(2 * sizeRetestBase)) {
+		t.Fatalf("failed retest next due %v, want backed off to %v", p2.sizeRetest, now.Add(2*sizeRetestBase))
+	}
+	drive(p2, 200, now.Add(time.Minute), func(int, int) bool { return false })
+	if p2.test != 0 {
+		t.Fatalf("retest oscillated before its backed-off cooldown: test=%d", p2.test)
 	}
 }
 
