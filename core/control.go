@@ -443,12 +443,15 @@ type statsSnapshot struct {
 	ScanPaused          bool   `json:"scanPaused"`
 	RespondingResolvers int    `json:"respondingResolvers"`
 	ScanVerifiedCount   int    `json:"scanVerifiedCount"`
-	ScanStage           int    `json:"scanStage"`
-	ScanTotal           int    `json:"scanTotal"`
-	TestedResolvers     int    `json:"testedResolvers"`
-	ScanDone            bool   `json:"scanDone"`
-	EffectiveMaxAnswer  int    `json:"effectiveMaxAnswer"`
-	EffectiveMtu        int    `json:"effectiveMtu"`
+	// ScanVerified is the stage-2 (Soar-verified) list of the last
+	// full scan, the one Android saves as the scanned list's pool.
+	ScanVerified       []verifiedResolver `json:"scanVerified"`
+	ScanStage          int                `json:"scanStage"`
+	ScanTotal          int                `json:"scanTotal"`
+	TestedResolvers    int                `json:"testedResolvers"`
+	ScanDone           bool               `json:"scanDone"`
+	EffectiveMaxAnswer int                `json:"effectiveMaxAnswer"`
+	EffectiveMtu       int                `json:"effectiveMtu"`
 }
 
 func parseStats(jsonStr string) (statsSnapshot, error) {
@@ -1415,6 +1418,11 @@ type scanResponse struct {
 	Total  int  `json:"total"`
 	Tested int  `json:"tested"`
 	Done   bool `json:"done"`
+	// Verified (Android 1.0.8 parity) is the scan's own stage-2
+	// list: the resolvers Soar verified against the server. The UI
+	// saves exactly these as the scanned list's pool; a scan that
+	// verified nothing saves nothing (Android refreshStatsAfterScan).
+	Verified []verifiedResolver `json:"verified"`
 }
 
 // scanStartRequest is the optional /v1/scan/start body. With a live
@@ -1599,7 +1607,7 @@ func (s *ControlServer) handleScan(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
-	resp := scanResponse{LastResult: `{"responding":[],"total":0}`}
+	resp := scanResponse{LastResult: `{"responding":[],"total":0}`, Verified: []verifiedResolver{}}
 	tun := s.scanTarget()
 	if tun == nil {
 		writeJSON(w, http.StatusOK, resp)
@@ -1618,6 +1626,10 @@ func (s *ControlServer) handleScan(w http.ResponseWriter, r *http.Request) {
 	resp.Total = snap.ScanTotal
 	resp.Tested = snap.TestedResolvers
 	resp.Done = snap.ScanDone
+	resp.Verified = snap.ScanVerified
+	if resp.Verified == nil {
+		resp.Verified = []verifiedResolver{}
+	}
 	resp.LastResult = tun.LastScanResult()
 	writeJSON(w, http.StatusOK, resp)
 }
