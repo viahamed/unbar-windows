@@ -36,7 +36,7 @@ import (
 )
 
 const (
-	version     = "1.0.6"
+	version     = "1.0.8"
 	serviceName = "UnbarVpnService"
 	pipeName    = `\\.\pipe\UnbarVpnService-v1`
 	maxMessage  = 16 * 1024

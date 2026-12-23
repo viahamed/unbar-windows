@@ -53,7 +53,7 @@ namespace UnbarWindows
                 handler.UseProxy = false;
             }
             var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(20) };
-            client.DefaultRequestHeaders.UserAgent.ParseAdd("UnbarWindows/1.0.6");
+            client.DefaultRequestHeaders.UserAgent.ParseAdd("UnbarWindows/1.0.8");
             return client;
         }
 

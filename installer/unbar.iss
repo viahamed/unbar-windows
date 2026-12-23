@@ -1,11 +1,11 @@
 #define MyAppName "Unbar"
-#define MyAppVersion "1.0.6"
+#define MyAppVersion "1.0.8"
 #define MyAppPublisher "Break The Barriers"
 #define MyAppExeName "UnbarWindows.exe"
 #define MyServiceName "UnbarVpnService"
 #define MyServiceDisplayName "Unbar VPN Service"
 
-; Unbar 1.0.6 final installer. This script only builds an installer;
+; Unbar 1.0.8 installer. This script only builds an installer;
 ; it does not publish anything.
 [Setup]
 AppId={{0B420930-F8DE-4940-851A-A9E95B5B357A}
@@ -77,15 +77,15 @@ CloseApplications=yes
 CloseApplicationsFilter=*.exe
 RestartApplications=no
 OutputDir=..\dist-installer
-OutputBaseFilename=Unbar-Setup-1.0.6
+OutputBaseFilename=Unbar-Setup-1.0.8
 Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern
 SetupIconFile=..\windows\UnbarWindows\Assets\unbar.ico
 UninstallDisplayName={#MyAppName} {#MyAppVersion}
 UninstallDisplayIcon={app}\{#MyAppExeName}
-VersionInfoVersion=1.0.6.0
-VersionInfoProductVersion=1.0.6.0
+VersionInfoVersion=1.0.8.0
+VersionInfoProductVersion=1.0.8.0
 VersionInfoCompany={#MyAppPublisher}
 VersionInfoDescription=Unbar for Windows installer
 

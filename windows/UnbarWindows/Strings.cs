@@ -42,7 +42,7 @@ namespace UnbarWindows
             { "about_tag2", "برای کسانی که حاضر نیستند قطع شوند." },
             { "about_title", "دربارهٔ آنبار" },
             { "about_toolchain", "ابزار ساخت هسته: go-legacy-win7 1.27.4 (نسخهٔ پین‌شده)" },
-            { "about_version", "نسخهٔ ۱٫۰٫۶ · ویندوز (VPN و پراکسی)" },
+            { "about_version", "نسخهٔ ۱٫۰٫۸ · ویندوز (VPN و پراکسی)" },
             { "a11y_copy_http", "کپی آدرس پراکسی HTTP" },
             { "a11y_copy_server_link", "کپی لینک سرور {name}" },
             { "a11y_copy_socks", "کپی آدرس پراکسی SOCKS5" },
@@ -585,7 +585,7 @@ namespace UnbarWindows
             { "home_vpn_note", "در حالت VPN پراکسی محلی، پراکسی سیستمی و دکمهٔ پراکسی تلگرام خاموش‌اند؛ ترافیک رایانه از تونل می‌گذرد." },
             { "connect_failed", "اتصال ناموفق بود. برای جزئیات به لاگ نگاه کنید." },
             { "vpn_core_died_hold", "هستهٔ آنبار ناگهان متوقف شد و kill switch ترافیک را بسته نگه داشته است. از نوار کناری دوباره تلاش کنید یا kill switch را آزاد کنید." },
-            { "wn_title", "تازه‌های ۱٫۰٫۶ در نسخهٔ ویندوز" },
+            { "wn_title", "تازه‌های ۱٫۰٫۸ در نسخهٔ ویندوز" },
         };
 
         private static readonly Dictionary<string, string> En = new Dictionary<string, string>
@@ -602,7 +602,7 @@ namespace UnbarWindows
             { "about_tag2", "For people who refuse to be cut off." },
             { "about_title", "About Unbar" },
             { "about_toolchain", "Core build toolchain: go-legacy-win7 1.27.4 (pinned version)" },
-            { "about_version", "Version 1.0.6 · Windows (VPN + Proxy)" },
+            { "about_version", "Version 1.0.8 · Windows (VPN + Proxy)" },
             { "a11y_copy_http", "Copy HTTP proxy address" },
             { "a11y_copy_server_link", "Copy link for server {name}" },
             { "a11y_copy_socks", "Copy SOCKS5 proxy address" },
@@ -1145,7 +1145,7 @@ namespace UnbarWindows
             { "home_vpn_note", "In VPN mode the local proxy, system proxy and Telegram proxy button are off; the computer's traffic goes through the tunnel." },
             { "connect_failed", "Connecting failed. See the log for details." },
             { "vpn_core_died_hold", "The Unbar core stopped suddenly and the kill switch is holding traffic blocked. Retry from the sidebar, or release the kill switch." },
-            { "wn_title", "What's new in 1.0.6 for Windows" },
+            { "wn_title", "What's new in 1.0.8 for Windows" },
         };
         public static readonly string[] AboutChipsFa = new[]
         {

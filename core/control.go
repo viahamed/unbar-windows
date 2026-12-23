@@ -32,7 +32,7 @@ import (
 
 const (
 	controlAPIVersion  = 1
-	controlCoreVersion = "1.0.6"
+	controlCoreVersion = "1.0.8"
 	controlSoarVersion = "v0.2.6"
 	// controlToolchain is the Go toolchain the sidecar is built with.
 	// It is a fixed string (not runtime.Version) because the UI shows

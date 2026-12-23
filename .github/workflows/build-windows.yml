@@ -9,11 +9,11 @@ on:
 permissions:
   contents: read
 
-# Prerelease tags (for example v1.0.6-beta2) create or update a
+# Prerelease tags (for example v1.0.8-beta1) create or update a
 # DRAFT prerelease with distinctly named test assets. The exact final
-# tag matching UNBAR_VERSION (v1.0.6) publishes the public release.
+# tag matching UNBAR_VERSION (v1.0.8) publishes the public release.
 env:
-  UNBAR_VERSION: '1.0.6'
+  UNBAR_VERSION: '1.0.8'
   # go-legacy-win7: amd64/386 cores and VPN services must start on
   # Windows 7 SP1 / 8.1, which stock Go >= 1.21 no longer supports.
   LEGACY_GO_VERSION: '1.27.4-1'
@@ -362,8 +362,8 @@ jobs:
       - name: Upload portable zip artifact
         uses: actions/upload-artifact@v4
         with:
-          name: unbar-windows-1.0.6
-          path: dist-zip/unbar-windows-1.0.6.zip
+          name: unbar-windows-1.0.8
+          path: dist-zip/unbar-windows-1.0.8.zip
           if-no-files-found: error
 
       - name: Install Inno Setup
@@ -385,8 +385,8 @@ jobs:
       - name: Upload installer artifact
         uses: actions/upload-artifact@v4
         with:
-          name: unbar-windows-setup-1.0.6
-          path: dist-installer/Unbar-Setup-1.0.6.exe
+          name: unbar-windows-setup-1.0.8
+          path: dist-installer/Unbar-Setup-1.0.8.exe
           if-no-files-found: error
 
       # A prerelease tag creates/updates only a DRAFT prerelease.
@@ -408,8 +408,8 @@ jobs:
           $zipName = "unbar-windows-$label.zip"
           $installer = Join-Path $releaseDir $installerName
           $zip = Join-Path $releaseDir $zipName
-          Copy-Item 'dist-installer/Unbar-Setup-1.0.6.exe' $installer
-          Copy-Item 'dist-zip/unbar-windows-1.0.6.zip' $zip
+          Copy-Item 'dist-installer/Unbar-Setup-1.0.8.exe' $installer
+          Copy-Item 'dist-zip/unbar-windows-1.0.8.zip' $zip
           $installerHash = (Get-FileHash -Algorithm SHA256 $installer).Hash.ToLowerInvariant()
           $zipHash = (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLowerInvariant()
           $sumsName = "SHA256SUMS-$label.txt"
@@ -422,74 +422,71 @@ jobs:
           @"
           # Unbar for Windows $label — DRAFT prerelease for testing
 
-          This is **not** the final 1.0.6 release. The latest published
-          release remains 1.0.5. Please test this build and report the
-          result before any final publication.
+          This is **not** a final release. The latest published Windows
+          release remains 1.0.6. This beta brings the Windows app in line with
+          Unbar 1.0.8 for Android. Please test it and report the result.
 
           ## Test assets
 
           - **$installerName** — installer for Windows 7 SP1 / 8.1 / 10 / 11,
             x64, x86 and ARM64. VPN mode requires the all-users
-            (Program Files) install so the limited UnbarVpnService can be
-            registered; per-user and portable copies stay Proxy-only.
+            (Program Files) install; per-user and portable copies stay Proxy-only.
           - **$zipName** — portable Proxy-only build; keep all files together.
           - **$sumsName** — SHA-256 checksums.
 
-          Before installing, exit Unbar completely from the tray so an old
-          running copy cannot shadow this test build. The installer/app are
-          not code-signed yet, so SmartScreen may warn: **More info → Run
-          anyway**. The bundled wintun.dll is the official signed WireGuard
-          LLC build, shipped unmodified.
+          Before installing, exit Unbar completely from the tray. The
+          installer/app are not code-signed yet, so SmartScreen may warn:
+          **More info → Run anyway**.
+
+          ## What's new (Android 1.0.8 parity)
+
+          - One shared resolver scan: a scan started on Home shows in Settings
+            and the other way round. Pause is gone (one Scan/Stop button), and
+            Stop keeps what was found so far.
+          - Only Soar-verified resolvers are saved, best first, to the list
+            that was scanned. Custom and Import keep their own pools, with
+            Clear, Copy all and (Import) View list. The import scan no longer
+            reports an empty list.
+          - **On upgrade, saved resolver pools are cleared once.** Run a scan
+            before the first connect.
+          - Picking or deleting a server cancels a running Fastest round; a
+            subscription link edited during a refresh is fetched again.
+          - The log keeps 1000 lines; a core crash report is shown once on the
+            next start.
+          - The 1.0.8 look: new Settings order, shorter labels, one warning
+            style, rounded buttons, full country names on Home, a new About page.
 
           ## What to test
 
-          - VPN and Proxy mode switching from the sidebar.
-          - VPN connect/disconnect, kill switch, DNS/IPv6 behaviour and
-            Geo-bypass Iran.
-          - Manual server add (zone + public key) inside Add.
-          - Fastest on: every manual connect tests all servers first;
-            turning it off mid-measurement cancels the pick and keeps
-            your selection. Manual Test/Test all never select.
-          - Auto-switch on: a server silent for about 45 s reconnects
-            or the session moves to another healthy server (Home
-            shows the session server; your selection is unchanged);
-            turning it off cancels a pending move.
-          - Resolver scan progress and the five-row scrolling resolver list.
-          - Telegram proxy setup and its handler warning.
-          - Upgrade from 1.0.5, uninstall cleanup, LAN-direct on/off,
-            sleep/resume and network changes.
+          - Scan from Home and Settings, Stop mid-scan, restart the app.
+          - Upgrade from 1.0.6, then scan and connect in VPN and Proxy mode.
+          - Persian (right-to-left) layout of Settings, Home and About.
 
           ---
 
           # آنبار برای ویندوز $label — پیش‌انتشار draft برای تست
 
-          این نسخه **نهایی 1.0.6 نیست**. آخرین نسخهٔ منتشرشده هنوز 1.0.5
-          است. لطفاً این ساخت را تست کنید و نتیجه را پیش از انتشار نهایی
-          گزارش دهید.
+          این نسخه **نهایی نیست**. آخرین نسخهٔ منتشرشدهٔ ویندوز هنوز 1.0.6 است.
+          این بتا اپ ویندوز را با آنبار 1.0.8 اندروید هم‌سطح می‌کند. لطفاً تست کنید
+          و نتیجه را گزارش دهید.
 
-          - **$installerName** — نصب‌کنندهٔ ویندوز 7 SP1 / 8.1 / 10 / 11 و
-            معماری‌های x64 و x86 و ARM64. حالت VPN به نصب برای همهٔ
-            کاربران در Program Files نیاز دارد تا سرویس محدود
-            UnbarVpnService ثبت شود؛ نسخهٔ per-user و قابل‌حمل فقط
-            پراکسی هستند.
-          - **$zipName** — نسخهٔ قابل‌حمل و فقط پراکسی؛ همهٔ فایل‌ها کنار
-            هم بمانند.
+          - **$installerName** — نصب‌کنندهٔ ویندوز 7 SP1 / 8.1 / 10 / 11؛ حالت VPN
+            به نصب برای همهٔ کاربران نیاز دارد.
+          - **$zipName** — نسخهٔ قابل‌حمل و فقط پراکسی.
           - **$sumsName** — هش‌های SHA-256.
 
-          ## چه چیزی را تست کنید
+          ## تازه‌ها
 
-          - «سریع‌ترین» روشن: هر اتصال دستی اول همهٔ سرورها را
-            می‌سنجد؛ خاموش‌کردنش وسط سنجش انتخاب را لغو می‌کند و
-            سرور انتخابی‌تان می‌ماند. تست دستی هیچ‌وقت انتخاب نمی‌کند.
-          - «تعویض خودکار» روشن: سروری که حدود ۴۵ ثانیه جواب ندهد
-            دوباره وصل می‌شود یا جلسه به سرور سالم دیگری می‌رود
-            (خانه سرور جلسه را نشان می‌دهد؛ انتخاب شما تغییر
-            نمی‌کند)؛ خاموش‌کردنش جابه‌جایی در انتظار را لغو می‌کند.
+          - اسکن مشترک بین خانه و تنظیمات؛ دکمهٔ مکث حذف شد و توقف، نتایج
+            پیداشده را نگه می‌دارد.
+          - فقط ریزالورهای تأییدشده توسط Soar ذخیره می‌شوند؛ Custom و Import
+            استخر جدا دارند و خطای «لیست خالی است» در اسکن Import رفع شد.
+          - **با ارتقا، استخرهای ذخیره‌شده یک بار پاک می‌شوند**؛ پیش از اولین
+            اتصال یک اسکن بزنید.
+          - لاگ ۱۰۰۰ خطی، نمایش یک‌بارهٔ گزارش کرش هسته، و ظاهر جدید 1.0.8.
 
-          پیش از نصب، آنبار را کامل از سینی سیستم ببندید تا نسخهٔ در حال
-          اجرای قبلی جای این ساخت تستی را نگیرد. نصب‌کننده و برنامه هنوز
-          امضای دیجیتال ندارند و ممکن است SmartScreen هشدار دهد:
-          **More info → Run anyway**.
+          پیش از نصب، آنبار را کامل از سینی سیستم ببندید. نصب‌کننده امضای
+          دیجیتال ندارد و ممکن است SmartScreen هشدار دهد: **More info → Run anyway**.
 
           ## SHA-256
 

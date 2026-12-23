@@ -486,7 +486,7 @@
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0">
                                     <TextBlock x:Name="UpdateRowTitle" Text="Check for updates" FontSize="{StaticResource Type13}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
-                                    <TextBlock x:Name="UpdateRowSub" Text="Check-only: the app never updates itself. Unbar 1.0.6 is installed." FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+                                    <TextBlock x:Name="UpdateRowSub" Text="Check-only: the app never updates itself. Unbar 1.0.8 is installed." FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
                                 </StackPanel>
                                 <TextBlock x:Name="UpdateChevron" Grid.Column="1" Text="›" FontSize="{StaticResource Type18}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
                             </Grid>

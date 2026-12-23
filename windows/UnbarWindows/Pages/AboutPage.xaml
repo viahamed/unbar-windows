@@ -45,7 +45,7 @@
                     </Grid>
                     <WrapPanel Margin="0,16,0,0">
                         <Border Background="{DynamicResource SurfaceVariantBrush}" CornerRadius="8" Padding="10,6" Margin="0,0,6,6">
-                            <TextBlock x:Name="AppChipText" Text="App 1.0.6" FontSize="{StaticResource Type12}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
+                            <TextBlock x:Name="AppChipText" Text="App 1.0.8" FontSize="{StaticResource Type12}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
                         </Border>
                         <Border Background="{DynamicResource SurfaceVariantBrush}" CornerRadius="8" Padding="10,6" Margin="0,0,6,6">
                             <TextBlock x:Name="CoreChipText" Text="Soar v0.2.6" FontSize="{StaticResource Type12}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
@@ -220,7 +220,7 @@
             <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource CardRadius}" Effect="{StaticResource CardShadow}" Padding="18">
                 <StackPanel>
                     <TextBlock x:Name="UpdatesTitleText" Text="Updates" FontSize="{StaticResource Type15}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" />
-                    <TextBlock x:Name="UpdatesSubText" Text="Check-only, with a download link; there is no automatic update. Current version is 1.0.6"
+                    <TextBlock x:Name="UpdatesSubText" Text="Check-only, with a download link; there is no automatic update. Current version is 1.0.8"
                                FontSize="{StaticResource Type13}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,6,0,10" />
                     <StackPanel Orientation="Horizontal">
                         <Button x:Name="CheckUpdatesButton" Content="Check for updates" Style="{StaticResource BlueButton}"
