@@ -53,6 +53,35 @@ func fatalf(format string, args ...any) {
 	os.Exit(1)
 }
 
+// crashFile is %APPDATA%\Unbar\core-crash.log (os.UserConfigDir), or ""
+// when there is no config dir. Like geoDir, the core owns the location,
+// so the stdin contract is unchanged.
+func crashFile() string {
+	cfg, err := os.UserConfigDir()
+	if err != nil || cfg == "" {
+		return ""
+	}
+	dir := filepath.Join(cfg, "Unbar")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return ""
+	}
+	return filepath.Join(dir, "core-crash.log")
+}
+
+// keepPreviousCrash moves a non-empty report from the last run to
+// core-crash-pending.log before SetCrashFile truncates path, so a core
+// restarted by the UI after a crash never loses the report. The UI reads
+// the pending file on its next start, shows it once, and moves it aside.
+func keepPreviousCrash(path string) {
+	st, err := os.Stat(path)
+	if err != nil || st.Size() == 0 {
+		return
+	}
+	pending := filepath.Join(filepath.Dir(path), "core-crash-pending.log")
+	_ = os.Remove(pending)
+	_ = os.Rename(path, pending)
+}
+
 // geoDir derives the folder for the downloaded geo lists
 // (FDeghy/Iran-v2ray-rules): %APPDATA%\Unbar\geo on Windows
 // (os.UserConfigDir), falling back to a "geo" folder next to the
@@ -90,6 +119,16 @@ func main() {
 	} {
 		if port < 0 || port > 65535 {
 			fatalf("stdin config has an out-of-range %s %d", name, port)
+		}
+	}
+
+	// (Android 1.0.7 SetCrashFile) A fatal Go error (unrecovered panic,
+	// runtime fatal error) is also written to a crash file the UI shows
+	// once on its next start; nothing is sent anywhere.
+	if path := crashFile(); path != "" {
+		keepPreviousCrash(path)
+		if msg := core.SetCrashFile(path); msg != "" {
+			log.Printf("unbar-core: crash file not set: %s", msg)
 		}
 	}
 

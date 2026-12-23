@@ -142,6 +142,7 @@
     <Compile Include="ControlApiClient.cs" />
     <Compile Include="ScanTracker.cs" />
     <Compile Include="CrashLog.cs" />
+    <Compile Include="CoreCrashReport.cs" />
     <Compile Include="ThemeManager.cs" />
     <Compile Include="Toast.cs" />
     <Compile Include="Strings.cs" />

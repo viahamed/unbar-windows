@@ -425,9 +425,14 @@ namespace UnbarWindows
         // nothing to ask for and the user with no explanation.
         public string LastLogWriteError { get; private set; }
 
+        // (Android 1.0.7-beta30) One log entry carries at most 4096
+        // characters.
+        public const int MaxLogEntryChars = 4096;
+
         public void OnLog(string message)
         {
             if (string.IsNullOrEmpty(message)) return;
+            if (message.Length > MaxLogEntryChars) message = message.Substring(0, MaxLogEntryChars);
             string level = message.StartsWith("ERROR", StringComparison.OrdinalIgnoreCase)
                 ? "ERROR"
                 : message.StartsWith("WARN", StringComparison.OrdinalIgnoreCase)

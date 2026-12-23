@@ -576,7 +576,7 @@ namespace UnbarWindows.Pages
             }
             string title = Strings.Get("nav_settings");
             if (sub == "nettest") title = Strings.Get("nt_title");
-            else if (sub == "logs") title = Strings.Get("f_logs");
+            else if (sub == "logs") title = LogsTitle();
             else if (sub == "history") title = Strings.Get("hist_title");
             else if (sub == "geo") title = Strings.Get("geo_title");
             else if (sub == "paths") title = Strings.Get("saved_paths");
@@ -606,7 +606,15 @@ namespace UnbarWindows.Pages
             if (!_subPages.TryGetValue(sub, out page))
             {
                 if (sub == "nettest") page = new NetworkTestPage();
-                else if (sub == "logs") page = new LogsPage();
+                else if (sub == "logs")
+                {
+                    var logs = new LogsPage();
+                    logs.LinesChanged += (sender, args) =>
+                    {
+                        if (_currentSub == "logs") SubTitleText.Text = LogsTitle();
+                    };
+                    page = logs;
+                }
                 else if (sub == "history") page = new HistoryPage();
                 else if (sub == "geo") page = new GeoPage();
                 else page = null;
@@ -614,6 +622,17 @@ namespace UnbarWindows.Pages
             }
             SubHost.Content = page;
             if (page is IPageRefreshable refreshable) refreshable.Refresh();
+            if (sub == "logs") SubTitleText.Text = LogsTitle();
+        }
+
+        // "Logs (n/1000)", like Android's Logs title.
+        private string LogsTitle()
+        {
+            UserControl page;
+            int count = _subPages.TryGetValue("logs", out page) && page is LogsPage logs ? logs.LineCount : 0;
+            CultureInfo inv = CultureInfo.InvariantCulture;
+            return Strings.Get("f_logs") + " (" + Strings.FaNum(count.ToString(inv)) + "/" +
+                Strings.FaNum(LogsPage.MaxLines.ToString(inv)) + ")";
         }
 
         private void BackButton_Click(object sender, RoutedEventArgs e)

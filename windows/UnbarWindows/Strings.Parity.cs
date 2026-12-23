@@ -12,6 +12,8 @@ namespace UnbarWindows
     {
         private static readonly Dictionary<string, string> FaParity = new Dictionary<string, string>
         {
+            { "crash_report_title", "آنبار ناگهان بسته شد" },
+            { "crash_report_body", "هستهٔ آنبار دفعهٔ قبل با خطا بسته شد و یک گزارش خطا روی همین رایانه ذخیره شد. هیچ چیزی خودکار ارسال نمی‌شود. برای کمک به رفع مشکل، گزارش را کپی کنید و برای ما بفرستید.\n\nگزارش الان کپی شود؟" },
             { "res_clear", "پاک کردن" },
             { "import_view_list", "نمایش لیست" },
             { "import_hide_list", "بستن لیست" },
@@ -86,6 +88,8 @@ namespace UnbarWindows
 
         private static readonly Dictionary<string, string> EnParity = new Dictionary<string, string>
         {
+            { "crash_report_title", "Unbar closed unexpectedly" },
+            { "crash_report_body", "The Unbar core stopped with an error last time, and a crash report was saved on this PC. Nothing is sent automatically. To help fix it, copy the report and send it to us.\n\nCopy the report now?" },
             { "res_clear", "Clear" },
             { "import_view_list", "View list" },
             { "import_hide_list", "Hide list" },

@@ -176,6 +176,12 @@ namespace UnbarWindows
                 ConnectionModes.ToWire(AppState.Current.Settings.EffectiveConnectionMode) + ".");
             PaintModeSelector();
             ShowPage("home");
+            // A core crash report from an earlier run is read before
+            // the core starts again, and shown once.
+            string coreCrash = CoreCrashReport.Take();
+            if (coreCrash != null)
+                Dispatcher.BeginInvoke(new Action(() => CoreCrashReport.Show(this, coreCrash)),
+                    System.Windows.Threading.DispatcherPriority.ApplicationIdle);
             _ = EnsureCoreInBackgroundAsync();
             // Discover a kill-switch hold left by a previous run
             // (crash, service restart) so the blocked state and

@@ -16,7 +16,13 @@ namespace UnbarWindows.Pages
     // ConnectionService), not here.
     public partial class LogsPage : UserControl, IPageRefreshable
     {
-        private const int MaxLines = 500;
+        // (Android 1.0.7) The log keeps the latest 1000 lines; the
+        // title shows how many it holds out of 1000.
+        public const int MaxLines = 1000;
+
+        // Raised (UI thread) whenever the number of lines changes.
+        public event EventHandler LinesChanged;
+        public int LineCount { get { return _lines.Count; } }
 
         private AppState _state;
         private readonly List<string> _lines = new List<string>();
@@ -89,6 +95,8 @@ namespace UnbarWindows.Pages
         {
             LogBox.Text = string.Join(Environment.NewLine, _lines.ToArray());
             LogBox.ScrollToEnd();
+            EventHandler changed = LinesChanged;
+            if (changed != null) changed(this, EventArgs.Empty);
         }
 
         private void CopyButton_Click(object sender, RoutedEventArgs e)
@@ -128,7 +136,7 @@ namespace UnbarWindows.Pages
             try
             {
                 // Export the whole kept log (rotated backup + current
-                // file) when it exists; the view only holds 500 lines.
+                // file) when it exists; the view only holds 1000 lines.
                 string path = AppDataPaths.LogFile;
                 string body = LogBox.Text;
                 if (File.Exists(path))
