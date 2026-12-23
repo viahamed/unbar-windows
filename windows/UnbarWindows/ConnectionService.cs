@@ -77,6 +77,9 @@ namespace UnbarWindows
         public event EventHandler<string> LogLine;
         public event EventHandler<string> CoreDied;
         public event EventHandler<bool> ConnectionChanged;
+        // Raised (on any thread) after a resolver scan started, from
+        // Home or Settings, so the other page notices it.
+        public event EventHandler ScanStarted;
 
         public bool IsConnected { get { return _connected; } }
         public bool IsConnecting { get { return _connecting; } }
@@ -668,6 +671,8 @@ namespace UnbarWindows
                 await _api.ScanStartAsync(scanRequest).ConfigureAwait(false);
                 Log("Resolver scan started (mode: " + settings.ScanOver +
                     ", " + (_connected ? "on the live tunnel" : "standalone") + ").");
+                EventHandler started = ScanStarted;
+                if (started != null) started(this, EventArgs.Empty);
                 return true;
             }
             catch (Exception ex)

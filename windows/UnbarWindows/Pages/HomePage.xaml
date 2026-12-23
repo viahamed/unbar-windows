@@ -182,6 +182,7 @@
                  No stage timeline and no saved-resolver list here — the full
                  3-stage scan lives in Settings only. -->
             <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource CardRadius}" Effect="{StaticResource CardShadow}" Padding="16" Margin="0,0,0,12">
+                <StackPanel>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock x:Name="ScanCardTitle" Text="Resolvers" FontSize="{StaticResource Type14}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
                     <Button x:Name="ScanUdpChip" Content="UDP" Style="{StaticResource ChipButton}" Padding="14,7" MinHeight="34" FontSize="{StaticResource Type13}" Margin="16,0,8,0" VerticalAlignment="Center" Click="ScanChip_Click" Tag="udp" />
@@ -193,6 +194,58 @@
                     <Button x:Name="ScanStopButton" Content="Stop" Style="{StaticResource OutlineButton}" Padding="14,4" MinHeight="32" FontSize="{StaticResource Type13}" Margin="0" VerticalAlignment="Center" Visibility="Collapsed" Click="ScanStopButton_Click" />
                     <Button x:Name="ScanPauseButton" Content="Pause" Style="{StaticResource OutlineButton}" Padding="14,4" MinHeight="32" FontSize="{StaticResource Type13}" Margin="6,0,6,0" VerticalAlignment="Center" Visibility="Collapsed" Click="ScanPauseButton_Click" />
                     <TextBlock x:Name="ScanStatusText" Text="" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="12,0,12,0" />
+                </StackPanel>
+                <!-- (Android 1.0.6-beta13, design 1 "filling line") 3-stage
+                     stepper: hollow grey ring = pending, orange ring + dot on
+                     a soft halo = active, filled orange with a check = done.
+                     Line 1 fills with stage 1's real progress (tested/total);
+                     line 2 shows a sliding segment while stage 2 runs and
+                     fills once the scan completes. Mirrors in RTL. -->
+                <Grid x:Name="ScanStepper" Margin="0,14,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Grid x:Name="ScanNode1" Grid.Column="0" Width="18" Height="18" VerticalAlignment="Center">
+                        <Ellipse x:Name="ScanNode1Halo" Width="18" Height="18" Fill="{DynamicResource BrandOrange}" Opacity="0.18" Visibility="Collapsed" />
+                        <Ellipse x:Name="ScanNode1Ring" Width="16" Height="16" Fill="{DynamicResource SurfaceBrush}" Stroke="{DynamicResource SurfaceVariantBrush}" StrokeThickness="2" />
+                        <Ellipse x:Name="ScanNode1Dot" Width="5" Height="5" Fill="{DynamicResource BrandOrange}" Visibility="Collapsed" />
+                        <Path x:Name="ScanNode1Check" Data="M 0,3 L 2.6,5.6 L 7.5,0.6" Stroke="{DynamicResource OnBrandOrange}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
+                    </Grid>
+                    <Grid x:Name="ScanLine1" Grid.Column="1" Height="3" Margin="2,0" VerticalAlignment="Center" ClipToBounds="True">
+                        <Border Background="{DynamicResource SurfaceVariantBrush}" CornerRadius="1.5" />
+                        <Border x:Name="ScanLine1Fill" Background="{DynamicResource BrandOrange}" CornerRadius="1.5" RenderTransformOrigin="0,0.5">
+                            <Border.RenderTransform><ScaleTransform x:Name="ScanLine1Scale" ScaleX="0" /></Border.RenderTransform>
+                        </Border>
+                        <Border x:Name="ScanLine1Segment" Background="{DynamicResource BrandOrange}" Opacity="0.45" CornerRadius="1.5" HorizontalAlignment="Left" Width="0" Visibility="Collapsed">
+                            <Border.RenderTransform><TranslateTransform x:Name="ScanLine1Slide" X="0" /></Border.RenderTransform>
+                        </Border>
+                    </Grid>
+                    <Grid x:Name="ScanNode2" Grid.Column="2" Width="18" Height="18" VerticalAlignment="Center">
+                        <Ellipse x:Name="ScanNode2Halo" Width="18" Height="18" Fill="{DynamicResource BrandOrange}" Opacity="0.18" Visibility="Collapsed" />
+                        <Ellipse x:Name="ScanNode2Ring" Width="16" Height="16" Fill="{DynamicResource SurfaceBrush}" Stroke="{DynamicResource SurfaceVariantBrush}" StrokeThickness="2" />
+                        <Ellipse x:Name="ScanNode2Dot" Width="5" Height="5" Fill="{DynamicResource BrandOrange}" Visibility="Collapsed" />
+                        <Path x:Name="ScanNode2Check" Data="M 0,3 L 2.6,5.6 L 7.5,0.6" Stroke="{DynamicResource OnBrandOrange}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
+                    </Grid>
+                    <Grid x:Name="ScanLine2" Grid.Column="3" Height="3" Margin="2,0" VerticalAlignment="Center" ClipToBounds="True">
+                        <Border Background="{DynamicResource SurfaceVariantBrush}" CornerRadius="1.5" />
+                        <Border x:Name="ScanLine2Fill" Background="{DynamicResource BrandOrange}" CornerRadius="1.5" RenderTransformOrigin="0,0.5">
+                            <Border.RenderTransform><ScaleTransform x:Name="ScanLine2Scale" ScaleX="0" /></Border.RenderTransform>
+                        </Border>
+                        <Border x:Name="ScanLine2Segment" Background="{DynamicResource BrandOrange}" Opacity="0.45" CornerRadius="1.5" HorizontalAlignment="Left" Width="0" Visibility="Collapsed">
+                            <Border.RenderTransform><TranslateTransform x:Name="ScanLine2Slide" X="0" /></Border.RenderTransform>
+                        </Border>
+                    </Grid>
+                    <Grid x:Name="ScanNode3" Grid.Column="4" Width="18" Height="18" VerticalAlignment="Center">
+                        <Ellipse x:Name="ScanNode3Halo" Width="18" Height="18" Fill="{DynamicResource BrandOrange}" Opacity="0.18" Visibility="Collapsed" />
+                        <Ellipse x:Name="ScanNode3Ring" Width="16" Height="16" Fill="{DynamicResource SurfaceBrush}" Stroke="{DynamicResource SurfaceVariantBrush}" StrokeThickness="2" />
+                        <Ellipse x:Name="ScanNode3Dot" Width="5" Height="5" Fill="{DynamicResource BrandOrange}" Visibility="Collapsed" />
+                        <Path x:Name="ScanNode3Check" Data="M 0,3 L 2.6,5.6 L 7.5,0.6" Stroke="{DynamicResource OnBrandOrange}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
+                    </Grid>
+                </Grid>
                 </StackPanel>
             </Border>
         </StackPanel>

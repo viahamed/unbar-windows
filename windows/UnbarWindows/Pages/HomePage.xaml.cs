@@ -6,6 +6,8 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Documents;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Shapes;
 using System.Windows.Threading;
 
 namespace UnbarWindows.Pages
@@ -23,6 +25,15 @@ namespace UnbarWindows.Pages
         private ConnectionService _connection;
         private bool _scanRunning;
         private bool _scanPaused;
+        // The Home scan poll runs once at a time, whether the scan was
+        // started here or in Settings (ConnectionService.ScanStarted).
+        private bool _scanPolling;
+        // Last scan status read from the core; drives the stepper.
+        private ControlApiClient.ScanInfo _lastScan = new ControlApiClient.ScanInfo();
+        // Moves the sliding segment of line 2 while stage 2 runs.
+        private readonly DispatcherTimer _slideTimer =
+            new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(33) };
+        private readonly Stopwatch _slideWatch = new Stopwatch();
         private bool _loaded;
         // Same credential-edit guard as Settings: Refresh() must
         // not rewrite unsaved edits or force-disable Save.
@@ -52,6 +63,7 @@ namespace UnbarWindows.Pages
                 UpdateQualityBar();
             });
             _passwordRevealSafetyTimer.Tick += (sender, args) => HidePasswordReveal();
+            _slideTimer.Tick += (sender, args) => MoveScanSlide();
             ProxyPassTextBox.GotKeyboardFocus += ProxyPassTextBox_GotKeyboardFocus;
             ProxyPassTextBox.LostKeyboardFocus += PasswordReveal_LostKeyboardFocus;
             PassEyeButton.LostKeyboardFocus += PasswordReveal_LostKeyboardFocus;
@@ -70,15 +82,21 @@ namespace UnbarWindows.Pages
             _connection.DisplayStatusChanged += OnDisplayStatusChanged;
             _connection.ConnectionChanged += OnConnectionChanged;
             _connection.CoreDied += OnCoreDied;
+            _connection.ScanStarted += OnScanStarted;
             _state.ServersChanged += OnServersChanged;
             _state.SelectedServerChanged += OnServersChanged;
             _state.SettingsChanged += OnSettingsChanged;
             Refresh();
+            UpdateScanStepper();
+            // A scan may already run (started in Settings while Home
+            // was not loaded): pick it up.
+            _ = ProbeScanAsync();
         }
 
         private void OnPageVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
         {
             if (!IsVisible) HidePasswordReveal();
+            else if (_loaded && !_scanRunning) _ = ProbeScanAsync();
         }
 
         private void OnUnloaded(object sender, RoutedEventArgs e)
@@ -90,7 +108,11 @@ namespace UnbarWindows.Pages
                 _connection.DisplayStatusChanged -= OnDisplayStatusChanged;
                 _connection.ConnectionChanged -= OnConnectionChanged;
                 _connection.CoreDied -= OnCoreDied;
+                _connection.ScanStarted -= OnScanStarted;
             }
+            _scanRunning = false;
+            _slideTimer.Stop();
+            _slideWatch.Reset();
             if (_state != null)
             {
                 _state.ServersChanged -= OnServersChanged;
@@ -759,24 +781,63 @@ namespace UnbarWindows.Pages
                 Toast.Show(Strings.Get("scan_no_server"));
                 return;
             }
+            if (_scanRunning) return;
             bool ok = await _connection.ScanStartAsync(server, _state.Settings).ConfigureAwait(false);
             if (!ok)
             {
                 Dispatcher.Invoke(() => { ScanStatusText.Text = Strings.Get("scan_start_fail"); });
-                return;
             }
+            // On success the running UI follows ConnectionService.
+            // ScanStarted (OnScanStarted), the same path a scan started
+            // from Settings takes.
+        }
+
+        private void OnScanStarted(object sender, EventArgs e)
+        {
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (!_loaded) return;
+                _lastScan = new ControlApiClient.ScanInfo { Running = true, Stage = 1 };
+                ShowScanRunning(false);
+            }));
+        }
+
+        // Running UI for a scan started anywhere; starts the Home poll
+        // unless it already runs.
+        private void ShowScanRunning(bool paused)
+        {
             _scanRunning = true;
-            _scanPaused = false;
+            _scanPaused = paused;
+            ScanButton.Visibility = Visibility.Collapsed;
+            ScanStopButton.Visibility = Visibility.Visible;
+            ScanPauseButton.Visibility = Visibility.Visible;
+            ScanPauseButton.Content = Strings.Get(paused ? "scan_resume" : "scan_pause");
+            ScanStatusText.Text = Strings.Get(paused ? "scan_paused" : "scan_scanning");
+            UpdateScanChips();
+            UpdateScanStepper();
+            if (!_scanPolling) _ = PollScanAsync();
+        }
+
+        // One status read, to notice a scan that runs already (for
+        // example one started in Settings before Home was shown).
+        private async Task ProbeScanAsync()
+        {
+            if (_connection == null) return;
+            ControlApiClient.ScanInfo scan;
+            try { scan = await _connection.GetScanAsync().ConfigureAwait(false); }
+            catch (Exception) { return; }
+            if (scan == null) return;
             Dispatcher.Invoke(() =>
             {
-                ScanButton.Visibility = Visibility.Collapsed;
-                ScanStopButton.Visibility = Visibility.Visible;
-                ScanPauseButton.Visibility = Visibility.Visible;
-                ScanPauseButton.Content = Strings.Get("scan_pause");
-                ScanStatusText.Text = Strings.Get("scan_scanning");
-                UpdateScanChips();
+                if (!_loaded) return;
+                _lastScan = scan;
+                if (scan.Running && !_scanRunning)
+                {
+                    ShowScanRunning(scan.Paused);
+                    ScanStatusText.Text = ScanStageText(scan);
+                }
+                else UpdateScanStepper();
             });
-            _ = PollScanAsync();
         }
 
         private async void ScanStopButton_Click(object sender, RoutedEventArgs e)
@@ -786,11 +847,13 @@ namespace UnbarWindows.Pages
             _scanPaused = false;
             Dispatcher.Invoke(() =>
             {
+                if (_lastScan != null) _lastScan.Running = false;
                 ScanButton.Visibility = Visibility.Visible;
                 ScanStopButton.Visibility = Visibility.Collapsed;
                 ScanPauseButton.Visibility = Visibility.Collapsed;
                 ScanStatusText.Text = string.Empty;
                 UpdateScanChips();
+                UpdateScanStepper();
             });
         }
 
@@ -841,6 +904,14 @@ namespace UnbarWindows.Pages
 
         private async Task PollScanAsync()
         {
+            if (_scanPolling) return;
+            _scanPolling = true;
+            try { await PollScanLoopAsync().ConfigureAwait(false); }
+            finally { _scanPolling = false; }
+        }
+
+        private async Task PollScanLoopAsync()
+        {
             while (_scanRunning)
             {
                 await Task.Delay(1000).ConfigureAwait(false);
@@ -851,6 +922,8 @@ namespace UnbarWindows.Pages
                     if (!scan.Running)
                     {
                         _scanRunning = false;
+                        _scanPaused = false;
+                        SaveScanPool(scan);
                         _state.OnLog("Resolver scan finished: " + scan.Tested + " tested, " +
                             scan.RespondingResolvers + " responding, " +
                             scan.ScanVerifiedCount + " verified.");
@@ -866,19 +939,141 @@ namespace UnbarWindows.Pages
                                 : scan.RespondingResolvers > 0
                                     ? Strings.F("scan_responded", "n", Strings.FaNum(scan.RespondingResolvers.ToString(System.Globalization.CultureInfo.InvariantCulture)))
                                     : string.Empty;
+                            _lastScan = scan;
                             UpdateScanChips();
+                            UpdateScanStepper();
                         });
                         break;
                     }
                     Dispatcher.Invoke(() =>
                     {
+                        _lastScan = scan;
+                        // Pause/resume may come from Settings too.
+                        if (scan.Paused != _scanPaused)
+                        {
+                            _scanPaused = scan.Paused;
+                            ScanPauseButton.Content = Strings.Get(_scanPaused ? "scan_resume" : "scan_pause");
+                        }
                         ScanStatusText.Text = ScanStageText(scan);
+                        UpdateScanStepper();
                     });
                 }
                 catch (Exception)
                 {
                     break;
                 }
+            }
+        }
+
+        // A finished scan's responding resolvers become the pool of
+        // the current list (in Network mode, of this network), the
+        // same save Settings makes, so a scan run from Home is kept
+        // too. Saving twice (Settings also watching) is harmless.
+        private void SaveScanPool(ControlApiClient.ScanInfo scan)
+        {
+            int total;
+            System.Collections.Generic.List<SettingsPage.ScanRow> rows =
+                SettingsPage.ParseScanResult(scan.LastResult, out total);
+            if (rows == null || (total <= 0 && scan.Total <= 0)) return;
+            var addrs = new System.Collections.Generic.List<string>();
+            foreach (SettingsPage.ScanRow row in rows) addrs.Add(row.Addr);
+            Dispatcher.Invoke(() =>
+            {
+                ResolverLists.SavePool(_state.Settings, addrs);
+                _state.SaveSettings();
+            });
+        }
+
+        // ---- Scan stepper (Android 1.0.6-beta13 "filling line") ----
+
+        private enum StepState { Pending, Active, Done }
+
+        // Stage states as Android's ScanResolversCard: stage 1 is done
+        // once tested reaches total (or the core moved on to stage 2),
+        // stage 2 is active while stage 1 is done and the scan still
+        // runs, all three are done once the scan completed. All
+        // pending before any scan.
+        private void UpdateScanStepper()
+        {
+            ControlApiClient.ScanInfo scan = _lastScan ?? new ControlApiClient.ScanInfo();
+            bool running = _scanRunning;
+            bool completed = !running && (scan.Done || scan.Tested > 0 ||
+                scan.RespondingResolvers > 0 || scan.ScanVerifiedCount > 0);
+            bool stage1Done = completed ||
+                (scan.Total > 0 && scan.Tested >= scan.Total) ||
+                (running && scan.Stage >= 2);
+            StepState s1 = stage1Done ? StepState.Done : running ? StepState.Active : StepState.Pending;
+            StepState s2 = completed ? StepState.Done : (stage1Done && running) ? StepState.Active : StepState.Pending;
+            StepState s3 = completed ? StepState.Done : StepState.Pending;
+            PaintStepNode(ScanNode1Halo, ScanNode1Ring, ScanNode1Dot, ScanNode1Check, s1);
+            PaintStepNode(ScanNode2Halo, ScanNode2Ring, ScanNode2Dot, ScanNode2Check, s2);
+            PaintStepNode(ScanNode3Halo, ScanNode3Ring, ScanNode3Dot, ScanNode3Check, s3);
+
+            double fill1 = stage1Done ? 1.0
+                : running && scan.Total > 0 ? Math.Max(0.0, Math.Min(1.0, (double)scan.Tested / scan.Total))
+                : 0.0;
+            ScanLine1Scale.BeginAnimation(ScaleTransform.ScaleXProperty,
+                new DoubleAnimation(fill1, TimeSpan.FromMilliseconds(300)));
+            ScanLine2Scale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+            ScanLine2Scale.ScaleX = s3 == StepState.Done ? 1.0 : 0.0;
+
+            bool slide = s2 == StepState.Active;
+            ScanLine2Segment.Visibility = slide ? Visibility.Visible : Visibility.Collapsed;
+            if (slide && !_slideTimer.IsEnabled)
+            {
+                _slideWatch.Restart();
+                _slideTimer.Start();
+                MoveScanSlide();
+            }
+            else if (!slide && _slideTimer.IsEnabled)
+            {
+                _slideTimer.Stop();
+                _slideWatch.Reset();
+            }
+        }
+
+        // A soft orange segment, 35 % of the line, sliding from the
+        // start side to the end every 1.2 s (FlowDirection mirrors it
+        // in RTL).
+        private void MoveScanSlide()
+        {
+            double w = ScanLine2.ActualWidth;
+            if (w <= 0) return;
+            double len = w * 0.35;
+            ScanLine2Segment.Width = len;
+            double t = (_slideWatch.ElapsedMilliseconds % 1200) / 1200.0;
+            ScanLine2Slide.X = -len + (w + len) * t;
+        }
+
+        // Pending = hollow grey ring; active = orange ring with an
+        // orange centre dot on a soft orange halo; done = filled
+        // orange with a check. Brushes are resource references, so
+        // theme and custom colour changes follow.
+        private static void PaintStepNode(Ellipse halo, Ellipse ring, Ellipse dot, Path check, StepState state)
+        {
+            halo.Visibility = state == StepState.Active ? Visibility.Visible : Visibility.Collapsed;
+            dot.Visibility = state == StepState.Active ? Visibility.Visible : Visibility.Collapsed;
+            check.Visibility = state == StepState.Done ? Visibility.Visible : Visibility.Collapsed;
+            switch (state)
+            {
+                case StepState.Done:
+                    ring.Width = 16; ring.Height = 16;
+                    ring.SetResourceReference(Shape.FillProperty, "BrandOrange");
+                    ring.SetResourceReference(Shape.StrokeProperty, "BrandOrange");
+                    ring.StrokeThickness = 0;
+                    break;
+                case StepState.Active:
+                    ring.Width = 13; ring.Height = 13;
+                    ring.SetResourceReference(Shape.FillProperty, "SurfaceBrush");
+                    ring.SetResourceReference(Shape.StrokeProperty, "BrandOrange");
+                    ring.StrokeThickness = 2.5;
+                    break;
+                default:
+                    ring.Width = 16; ring.Height = 16;
+                    ring.SetResourceReference(Shape.FillProperty, "SurfaceBrush");
+                    ring.SetResourceReference(Shape.StrokeProperty, "SurfaceVariantBrush");
+                    ring.StrokeThickness = 2;
+                    break;
             }
         }
 

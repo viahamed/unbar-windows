@@ -1966,7 +1966,7 @@ namespace UnbarWindows.Pages
         // {"responding":[{"addr":"1.1.1.1:53","rttMs":24,
         // "transport":"udp"}],"total":2462}. Returns null when the
         // string is empty or unparseable (never throws).
-        private static List<ScanRow> ParseScanResult(string json, out int total)
+        internal static List<ScanRow> ParseScanResult(string json, out int total)
         {
             total = 0;
             if (string.IsNullOrWhiteSpace(json)) return null;
@@ -2008,7 +2008,7 @@ namespace UnbarWindows.Pages
             [DataMember(Name = "transport")] public string Transport { get; set; }
         }
 
-        private sealed class ScanRow
+        internal sealed class ScanRow
         {
             public string Addr { get; set; }
             public long RttMs { get; set; }
