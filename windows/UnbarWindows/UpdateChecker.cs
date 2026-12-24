@@ -16,7 +16,10 @@ namespace UnbarWindows
     // system proxy (direct HTTPS) so it works even while disconnected.
     public static class UpdateChecker
     {
-        public const string CurrentVersion = "1.0.8";
+        // "1.0.8", or "1.0.8-betaN" in a beta built from its tag
+        // (Properties/BuildVersion.cs, stamped by CI).
+        public const string CurrentVersion = BuildVersion.Label;
+        public const string UserAgent = "UnbarWindows/" + CurrentVersion;
         private const string LatestReleaseUrl = "https://api.github.com/repos/viahamed/unbar-windows/releases/latest";
 
         public sealed class CheckResult
@@ -46,7 +49,7 @@ namespace UnbarWindows
                 using (var handler = new HttpClientHandler { UseProxy = false })
                 using (var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(20) })
                 {
-                    client.DefaultRequestHeaders.UserAgent.ParseAdd("UnbarWindows/1.0.8");
+                    client.DefaultRequestHeaders.UserAgent.ParseAdd(UserAgent);
                     client.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
                     body = await client.GetStringAsync(LatestReleaseUrl).ConfigureAwait(false);
                 }
@@ -86,11 +89,18 @@ namespace UnbarWindows
             }
         }
 
-        // Numeric dotted-version compare: 1.0.10 > 1.0.5, 1.0.5 == 1.0.5.
+        // Dotted-version compare: 1.0.10 > 1.0.5, 1.0.5 == 1.0.5, and a
+        // pre-release ranks below its plain version (semver): 1.0.8 >
+        // 1.0.8-beta2 > 1.0.8-beta1 > 1.0.7. Pre-release labels compare
+        // by their letters, then their number (beta10 > beta9, rc1 >
+        // beta3). "+build" metadata is ignored.
         public static int CompareVersions(string a, string b)
         {
-            string[] pa = (a ?? string.Empty).Split('.');
-            string[] pb = (b ?? string.Empty).Split('.');
+            string coreA, preA, coreB, preB;
+            Split(a, out coreA, out preA);
+            Split(b, out coreB, out preB);
+            string[] pa = coreA.Split('.');
+            string[] pb = coreB.Split('.');
             int n = Math.Max(pa.Length, pb.Length);
             for (int i = 0; i < n; i++)
             {
@@ -98,15 +108,62 @@ namespace UnbarWindows
                 int vb = i < pb.Length ? ParsePart(pb[i]) : 0;
                 if (va != vb) return va.CompareTo(vb);
             }
+            if (preA.Length == 0 && preB.Length == 0) return 0;
+            if (preA.Length == 0) return 1;
+            if (preB.Length == 0) return -1;
+            return ComparePreRelease(preA, preB);
+        }
+
+        private static void Split(string version, out string core, out string pre)
+        {
+            string v = (version ?? string.Empty).Trim().TrimStart('v', 'V');
+            int plus = v.IndexOf('+');
+            if (plus >= 0) v = v.Substring(0, plus);
+            int dash = v.IndexOf('-');
+            core = dash >= 0 ? v.Substring(0, dash) : v;
+            pre = dash >= 0 ? v.Substring(dash + 1) : string.Empty;
+        }
+
+        private static int ComparePreRelease(string a, string b)
+        {
+            string[] pa = a.Split('.');
+            string[] pb = b.Split('.');
+            int n = Math.Max(pa.Length, pb.Length);
+            for (int i = 0; i < n; i++)
+            {
+                // Fewer identifiers rank lower (semver).
+                if (i >= pa.Length) return -1;
+                if (i >= pb.Length) return 1;
+                int c = CompareIdentifier(pa[i], pb[i]);
+                if (c != 0) return c;
+            }
             return 0;
+        }
+
+        // "beta2" vs "beta10": letters first (ordinal, case-insensitive),
+        // then the trailing number.
+        private static int CompareIdentifier(string a, string b)
+        {
+            string letA, letB;
+            int numA, numB;
+            SplitIdentifier(a, out letA, out numA);
+            SplitIdentifier(b, out letB, out numB);
+            int c = string.Compare(letA, letB, StringComparison.OrdinalIgnoreCase);
+            if (c != 0) return c;
+            return numA.CompareTo(numB);
+        }
+
+        private static void SplitIdentifier(string s, out string letters, out int number)
+        {
+            int i = s.Length;
+            while (i > 0 && char.IsDigit(s[i - 1])) i--;
+            letters = s.Substring(0, i);
+            if (!int.TryParse(s.Substring(i), out number)) number = -1;
         }
 
         private static int ParsePart(string s)
         {
             int v;
-            // Strip any "-beta" / "+..." suffix before parsing.
-            int cut = s.IndexOfAny(new[] { '-', '+' });
-            if (cut >= 0) s = s.Substring(0, cut);
             return int.TryParse(s, out v) ? v : 0;
         }
     }
