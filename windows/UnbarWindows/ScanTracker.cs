@@ -33,6 +33,8 @@ namespace UnbarWindows
         private bool _polling;
         private bool _sawRunning;
         private bool _stopRequested;
+        private bool _stopResent;
+        private int _coreStartsAtStart;
         private int _idleTicks;
         private int _failures;
 
@@ -130,12 +132,17 @@ namespace UnbarWindows
             // results of the mode's other lists (Android
             // dropOtherListsOfMode).
             ResolverLists.DropOtherListsOfMode(s, key);
+            // The core this scan runs on (ScanStartAsync may have just
+            // started it): a different core at the end means the scan
+            // was lost with the old one.
+            _coreStartsAtStart = _state.Connection.CoreStarts;
             Running = true;
             OwnerKey = key;
             RunningScanOver = s.ScanOver;
             Live = new ControlApiClient.ScanInfo { Running = true, Stage = 1 };
             _sawRunning = false;
             _stopRequested = false;
+            _stopResent = false;
             _idleTicks = 0;
             _failures = 0;
             _state.SaveSettings();
@@ -184,6 +191,17 @@ namespace UnbarWindows
                 {
                     _sawRunning = true;
                     Live = scan;
+                    if (_stopRequested && !_stopResent)
+                    {
+                        // Still running after Stop: the Stop may have
+                        // landed before the core's scan was up. Send it
+                        // once more, like Android's second stopScan()
+                        // after testResolvers (the core also remembers
+                        // an early Stop now).
+                        _stopResent = true;
+                        try { await _state.Connection.ScanStopAsync(); }
+                        catch (Exception) { }
+                    }
                     Raise();
                     return;
                 }
@@ -215,6 +233,27 @@ namespace UnbarWindows
                 // Stopped (or refused) before the core ran it: nothing
                 // to record.
                 StatusText = Strings.Get(stopped ? "scan_stopped" : "scan_start_fail");
+                StatusKey = key;
+                Raise();
+                return;
+            }
+
+            // The core was restarted under the scan (it died and came
+            // back between polls), or answered with no scan at all
+            // (nothing scanned, no list size, not done): the scan did
+            // not complete, so the tab keeps its previous finished scan
+            // and pool instead of a 0-tested record.
+            bool coreChanged = _state.Connection != null &&
+                _state.Connection.CoreStarts != _coreStartsAtStart;
+            bool noScanAnswer = !scan.Done && scan.Total <= 0 && scan.Tested <= 0 &&
+                scan.RespondingResolvers <= 0 && scan.ScanVerifiedCount <= 0 &&
+                (scan.Verified == null || scan.Verified.Count == 0);
+            if (coreChanged || noScanAnswer)
+            {
+                _state.OnLog("Resolver scan interrupted (" +
+                    (coreChanged ? "the core restarted" : "the core reported no scan") +
+                    "); the previous result is kept.");
+                StatusText = Strings.Get("scan_interrupted");
                 StatusKey = key;
                 Raise();
                 return;

@@ -6,6 +6,7 @@ using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
+using System.Threading;
 
 namespace UnbarWindows
 {
@@ -369,6 +370,25 @@ namespace UnbarWindows
     // hash (never a name or an address in the clear) of the interface
     // id, its gateways and its DNS suffix, so a pool belongs to one
     // network and a different Wi-Fi gets its own.
+    //
+    // VPN mode (1.0.8-beta2): while a VPN session runs, the service
+    // routes 0.0.0.0/1 + 128.0.0.0/1 through Unbar's Wintun adapter and
+    // gives it the tunnel DNS (8.8.8.8), so GetBestInterface names
+    // Wintun. The Wintun adapter (Unbar's, by the index the service
+    // reports, or any adapter whose description says Wintun) is never
+    // the network, and while a VPN session is pinned (PinVpnSession,
+    // from the service's prepare / start answers) the network is the
+    // physical interface the service pinned the core to. So Network-mode
+    // lists, pools (manual scans and the session pool saver) and
+    // per-network settings keep using the real network while connected.
+    //
+    // Cached (1.0.8-beta2): enumerating every adapter is slow, and the
+    // Home / Settings scan cards ask on every ScanTracker tick. A value
+    // is served for FreshFor; an older one is still served at once while
+    // a single background refresh runs off the UI thread (up to
+    // StaleFor, after which the caller computes it). A network address
+    // change or a VPN pin change drops the cache and refreshes it in the
+    // background.
     public static class NetworkIdentity
     {
         public sealed class Info
@@ -378,39 +398,201 @@ namespace UnbarWindows
             public List<string> Dns = new List<string>();
         }
 
+        private static readonly TimeSpan FreshFor = TimeSpan.FromSeconds(3);
+        private static readonly TimeSpan StaleFor = TimeSpan.FromSeconds(60);
+        private static readonly object Gate = new object();
+        private static Info _cached;
+        private static bool _hasCache;
+        private static DateTime _cachedAtUtc;
+        private static int _generation;
+        private static int _refreshing;
+        private static int _vpnPhysicalIndex;
+        private static int _vpnAdapterIndex;
+
+        static NetworkIdentity()
+        {
+            try { NetworkChange.NetworkAddressChanged += (sender, e) => Invalidate(); }
+            catch (Exception) { }
+        }
+
         [DllImport("iphlpapi.dll", SetLastError = true)]
         private static extern int GetBestInterface(uint destAddr, out uint bestIfIndex);
 
+        // A VPN session's interfaces, from the service: the physical
+        // interface the core is pinned to (prepare) and Unbar's Wintun
+        // adapter (start; 0 when not known yet).
+        public static void PinVpnSession(int physicalIndex, int adapterIndex)
+        {
+            bool changed;
+            lock (Gate)
+            {
+                int phys = physicalIndex > 0 ? physicalIndex : 0;
+                int adapter = adapterIndex > 0 ? adapterIndex : 0;
+                changed = phys != _vpnPhysicalIndex || adapter != _vpnAdapterIndex;
+                _vpnPhysicalIndex = phys;
+                _vpnAdapterIndex = adapter;
+            }
+            if (changed) Invalidate();
+        }
+
+        // The VPN session ended.
+        public static void ClearVpnSession()
+        {
+            PinVpnSession(0, 0);
+        }
+
+        // Drops the cached network; the next ask computes it (and a
+        // background refresh starts now).
+        public static void Invalidate()
+        {
+            lock (Gate)
+            {
+                _generation++;
+                _hasCache = false;
+                _cached = null;
+            }
+            RefreshInBackground();
+        }
+
         public static Info Current()
+        {
+            int generation;
+            lock (Gate)
+            {
+                if (_hasCache)
+                {
+                    TimeSpan age = DateTime.UtcNow - _cachedAtUtc;
+                    if (age < FreshFor) return _cached;
+                    if (age < StaleFor)
+                    {
+                        Info stale = _cached;
+                        // Served now; refreshed off the caller's thread.
+                        ThreadPoolRefresh();
+                        return stale;
+                    }
+                }
+                generation = _generation;
+            }
+            return ComputeAndStore(generation);
+        }
+
+        private static void ThreadPoolRefresh()
+        {
+            if (Interlocked.CompareExchange(ref _refreshing, 1, 0) != 0) return;
+            try
+            {
+                ThreadPool.QueueUserWorkItem(_ =>
+                {
+                    try
+                    {
+                        // Again when the network changed meanwhile (a
+                        // refresh asked for during this one was folded
+                        // into it).
+                        for (int attempt = 0; attempt < 3; attempt++)
+                        {
+                            int generation;
+                            lock (Gate) { generation = _generation; }
+                            ComputeAndStore(generation);
+                            lock (Gate) { if (generation == _generation) break; }
+                        }
+                    }
+                    catch (Exception) { }
+                    finally { Interlocked.Exchange(ref _refreshing, 0); }
+                });
+            }
+            catch (Exception)
+            {
+                Interlocked.Exchange(ref _refreshing, 0);
+            }
+        }
+
+        private static void RefreshInBackground()
+        {
+            ThreadPoolRefresh();
+        }
+
+        private static Info ComputeAndStore(int generation)
+        {
+            int phys, adapter;
+            lock (Gate)
+            {
+                phys = _vpnPhysicalIndex;
+                adapter = _vpnAdapterIndex;
+            }
+            Info info = Compute(phys, adapter);
+            lock (Gate)
+            {
+                // A network change or VPN pin change while computing
+                // makes this answer old: return it, but do not cache it.
+                if (generation == _generation)
+                {
+                    _cached = info;
+                    _hasCache = true;
+                    _cachedAtUtc = DateTime.UtcNow;
+                }
+            }
+            return info;
+        }
+
+        // Unbar's Wintun adapter (or any Wintun adapter: another
+        // WireGuard-style tunnel is not "this network" either).
+        private static bool IsTunnelAdapter(NetworkInterface nic, int index, int vpnAdapterIndex)
+        {
+            if (vpnAdapterIndex > 0 && index == vpnAdapterIndex) return true;
+            string description = nic.Description ?? string.Empty;
+            return description.IndexOf("wintun", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        private static int IPv4Index(IPInterfaceProperties props)
+        {
+            try
+            {
+                IPv4InterfaceProperties v4 = props.GetIPv4Properties();
+                if (v4 != null) return v4.Index;
+            }
+            catch (Exception) { }
+            return -1;
+        }
+
+        private static Info Compute(int vpnPhysicalIndex, int vpnAdapterIndex)
         {
             try
             {
                 int bestIndex = -1;
-                uint idx;
-                // 8.8.8.8 in network byte order as GetBestInterface wants it.
-                uint dest = BitConverter.ToUInt32(new byte[] { 8, 8, 8, 8 }, 0);
-                if (GetBestInterface(dest, out idx) == 0) bestIndex = (int)idx;
+                if (vpnPhysicalIndex > 0)
+                {
+                    // VPN session: the physical interface the service
+                    // pinned the core to (the best route now goes to
+                    // Wintun).
+                    bestIndex = vpnPhysicalIndex;
+                }
+                else
+                {
+                    uint idx;
+                    // 8.8.8.8 in network byte order as GetBestInterface wants it.
+                    uint dest = BitConverter.ToUInt32(new byte[] { 8, 8, 8, 8 }, 0);
+                    if (GetBestInterface(dest, out idx) == 0) bestIndex = (int)idx;
+                }
 
                 NetworkInterface chosen = null;
+                IPInterfaceProperties chosenProps = null;
+                NetworkInterface fallback = null;
+                IPInterfaceProperties fallbackProps = null;
                 foreach (NetworkInterface nic in NetworkInterface.GetAllNetworkInterfaces())
                 {
                     if (nic.OperationalStatus != OperationalStatus.Up) continue;
                     if (nic.NetworkInterfaceType == NetworkInterfaceType.Loopback ||
                         nic.NetworkInterfaceType == NetworkInterfaceType.Tunnel) continue;
                     IPInterfaceProperties props = nic.GetIPProperties();
-                    int index = -1;
-                    try
-                    {
-                        IPv4InterfaceProperties v4 = props.GetIPv4Properties();
-                        if (v4 != null) index = v4.Index;
-                    }
-                    catch (Exception) { }
-                    if (bestIndex >= 0 && index == bestIndex) { chosen = nic; break; }
-                    if (chosen == null && HasGateway(props)) chosen = nic;
+                    int index = IPv4Index(props);
+                    if (IsTunnelAdapter(nic, index, vpnAdapterIndex)) continue;
+                    if (bestIndex >= 0 && index == bestIndex) { chosen = nic; chosenProps = props; break; }
+                    if (fallback == null && HasGateway(props)) { fallback = nic; fallbackProps = props; }
                 }
+                if (chosen == null) { chosen = fallback; chosenProps = fallbackProps; }
                 if (chosen == null) return null;
 
-                IPInterfaceProperties p = chosen.GetIPProperties();
+                IPInterfaceProperties p = chosenProps;
                 var info = new Info { Name = chosen.Name };
                 var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 foreach (IPAddress dns in p.DnsAddresses)

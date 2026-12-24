@@ -86,6 +86,12 @@ namespace UnbarWindows
             { "sub_none_usable", "این اشتراک سرور قابل استفاده‌ای ندارد (نامعتبر یا همه تکراری)." },
             { "sub_added_1", "اشتراک اضافه شد: {n} سرور" },
             { "sub_added_n", "اشتراک اضافه شد: {n} سرور" },
+
+            // 1.0.8-beta2 audit fixes
+            { "scan_interrupted", "اسکن کامل نشد (هسته دوباره راه‌اندازی شد). نتیجهٔ قبلی نگه داشته شد." },
+            { "backup_bypass_dropped", "{n} مورد نامعتبر یا اضافه از فهرست عبور سفارشی کنار گذاشته شد (فقط دامنه، IP یا CIDR، حداکثر ۵۱۲ مورد)." },
+            { "sub_link_changed", "لینک اشتراک هنگام به‌روزرسانی تغییر کرد؛ دوباره به‌روزرسانی کنید." },
+            { "logs_off_after_upgrade", "لاگ‌های عیب‌یابی حالا به‌طور پیش‌فرض خاموش‌اند. اگر مشکلی را گزارش می‌کنید، اول آن‌ها را در تنظیمات روشن کنید." },
         };
 
         private static readonly Dictionary<string, string> EnParity = new Dictionary<string, string>
@@ -164,6 +170,12 @@ namespace UnbarWindows
             { "sub_none_usable", "This subscription has no usable servers (invalid, or all already added)." },
             { "sub_added_1", "Subscription added: {n} server" },
             { "sub_added_n", "Subscription added: {n} servers" },
+
+            // 1.0.8-beta2 audit fixes
+            { "scan_interrupted", "The scan did not finish (the core restarted). The previous result is kept." },
+            { "backup_bypass_dropped", "{n} invalid or extra custom bypass entries were left out (domains, IPs or CIDRs only, at most 512)." },
+            { "sub_link_changed", "The subscription link changed during the refresh; refresh it again." },
+            { "logs_off_after_upgrade", "Diagnostic logs are now off by default. If you report a problem, turn them on in Settings first." },
         };
     }
 }

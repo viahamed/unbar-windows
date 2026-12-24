@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Security.Cryptography;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Threading;
 
@@ -315,6 +316,11 @@ namespace UnbarWindows
             return CoreProcess.FindCoreExe();
         }
 
+        // How many times a core process was started: a scan that saw
+        // this change under it ran on a core that is gone.
+        private int _coreStarts;
+        public int CoreStarts { get { return Volatile.Read(ref _coreStarts); } }
+
         public async Task<bool> EnsureCoreAsync()
         {
             if (_core != null && _core.IsRunning && _api != null) return true;
@@ -333,6 +339,7 @@ namespace UnbarWindows
                 }
                 _coreArch = CoreProcess.ArchForExe(coreExe);
                 int port = await _core.StartAsync(coreExe, 1080, 8080).ConfigureAwait(false);
+                Interlocked.Increment(ref _coreStarts);
                 _api = new ControlApiClient("127.0.0.1", port, _core.Token);
                 ControlApiClient.VersionInfo version = await _api.GetVersionAsync().ConfigureAwait(false);
                 CoreVersion = "core: " + version.Core + " (Soar " + version.Soar + ", " + version.Toolchain + ")";
@@ -544,10 +551,12 @@ namespace UnbarWindows
             // (before the VPN service is touched, in VPN mode too).
             ControlApiClient.ConnectRequest proxyRequest;
             string sessionPoolKey;
+            string sessionProbe;
             try
             {
                 proxyRequest = server.ToConnectRequest(settings, proxyUser, proxyPass, mode);
                 sessionPoolKey = ResolverLists.PoolKey(settings);
+                sessionProbe = proxyRequest.ProbeResolvers ?? string.Empty;
             }
             catch (InvalidOperationException ex)
             {
@@ -631,15 +640,26 @@ namespace UnbarWindows
                     // service is verified running, the display must
                     // not claim Protected.
                     _killSwitchHolding = _activeKillSwitch;
+                    // (1.0.8-beta2) From here the best route may go to
+                    // Wintun: "this network" is the physical interface
+                    // the service pinned (Network-mode lists, pools and
+                    // per-network settings).
+                    NetworkIdentity.PinVpnSession(prepared.PhysicalInterfaceIndex, 0);
 
                     // Fresh per-session internal SOCKS credentials:
                     // crypto RNG hex, never stored, never logged.
                     string vpnUser = RandomHex(16);
                     string vpnPass = RandomHex(32);
+                    ControlApiClient.ConnectRequest vpnRequest = server.ToConnectRequest(
+                        settings, string.Empty, string.Empty,
+                        mode, vpnUser, vpnPass, prepared.PhysicalInterfaceIndex);
+                    // The session's pool and probe list follow the
+                    // request actually sent (built on the pinned
+                    // physical network).
+                    sessionPoolKey = ResolverLists.PoolKey(settings);
+                    sessionProbe = vpnRequest.ProbeResolvers ?? string.Empty;
                     ControlApiClient.ConnectResult result = await _api.ConnectAsync(
-                        server.ToConnectRequest(settings, string.Empty, string.Empty,
-                            mode, vpnUser, vpnPass, prepared.PhysicalInterfaceIndex))
-                        .ConfigureAwait(false);
+                        vpnRequest).ConfigureAwait(false);
                     coreConnected = true;
                     if (result == null || !result.Ok ||
                         !string.Equals(result.Mode, "vpn", StringComparison.OrdinalIgnoreCase) ||
@@ -666,12 +686,13 @@ namespace UnbarWindows
                     }
                     _vpnVerified = true;
                     _killSwitchHolding = false;
+                    NetworkIdentity.PinVpnSession(started.PhysicalInterfaceIndex, started.AdapterInterfaceIndex);
                     Log("VPN service running (adapter verified, kill switch " +
                         (_activeKillSwitch ? "active" : "off") + ").");
                 }
 
                 SessionPoolKey = sessionPoolKey;
-                SessionProbeResolvers = proxyRequest.ProbeResolvers ?? string.Empty;
+                SessionProbeResolvers = sessionProbe;
                 _connected = true;
                 _connecting = false;
                 _currentServer = server;
@@ -723,6 +744,7 @@ namespace UnbarWindows
                 _connecting = false;
                 _connected = false;
                 _currentServer = null;
+                NetworkIdentity.ClearVpnSession();
                 _vpnVerified = false;
                 bool unavailable = ex is VpnServiceClient.UnavailableException;
                 if (unavailable) _vpnServiceAvailable = false;
@@ -1062,6 +1084,7 @@ namespace UnbarWindows
             _connected = false;
             _connecting = false;
             _currentServer = null;
+            NetworkIdentity.ClearVpnSession();
             _vpnVerified = false;
             UpdateDisplay(CoreConnectionState.Disconnected, 0, false);
             RaiseDisplayStatusChanged();
@@ -1383,6 +1406,7 @@ namespace UnbarWindows
                 if (verified)
                 {
                     _servicePollFailures = 0;
+                    NetworkIdentity.PinVpnSession(status.PhysicalInterfaceIndex, status.AdapterInterfaceIndex);
                     if (!_vpnVerified)
                     {
                         _vpnVerified = true;
@@ -1443,6 +1467,7 @@ namespace UnbarWindows
                 _connected = false;
                 _connecting = false;
                 _currentServer = null;
+                NetworkIdentity.ClearVpnSession();
                 if (_activeKillSwitch)
                 {
                     try
@@ -1519,6 +1544,7 @@ namespace UnbarWindows
             _connected = false;
             _connecting = false;
             _currentServer = null;
+            NetworkIdentity.ClearVpnSession();
             _vpnVerified = false;
             Log("ERROR: the core died (" + reason + ").");
             if (wasVpn)
@@ -1603,7 +1629,9 @@ namespace UnbarWindows
         // disconnected: the core sidecar is started if needed and
         // the selected server's config is sent, so the scan vets
         // resolvers against that server without a tunnel. While
-        // connected the core scans on the live tunnel as before.
+        // connected the core scans on the live tunnel, after applying
+        // the requested list to it (Android setProbeResolvers), so the
+        // scan always covers the list its results are saved under.
         public async Task<bool> ScanStartAsync(StoredServer server, AppSettings settings)
         {
             if (server == null) return false;
