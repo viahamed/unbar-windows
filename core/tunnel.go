@@ -558,11 +558,21 @@ type Tunnel struct {
 	// probe completes, so Stats() shows real progress during a
 	// scan instead of a stale 0. Reset to 0 when a scan starts.
 	respondingResolvers atomic.Int32
-	// scanMu guards scanCancel.
+	// scanMu guards scanCancel, scanStartPending and
+	// scanStopPending.
 	scanMu sync.Mutex
 	// scanCancel cancels the current full scan (Stop button). Nil
 	// when no scan is running.
 	scanCancel context.CancelFunc
+	// scanStartPending is true from TestResolvers until the scan
+	// goroutine installs scanCancel (or gives up). A StopScan landing
+	// in that window sets scanStopPending, and the scan cancels
+	// itself as soon as it starts: a Stop pressed right after Start
+	// is never lost (Android re-sends stopScan after testResolvers
+	// for the same window). A Stop with no scan pending or running
+	// stays a no-op, so it can never cancel a later scan.
+	scanStartPending bool
+	scanStopPending  bool
 	// scanPaused is true while the current full scan is paused
 	// (Pause button): the probe loop waits while it is set, and
 	// Stop still wins over a pause. Reset to false when a scan
@@ -1711,6 +1721,13 @@ func (t *Tunnel) TestResolvers() {
 	if !hasList {
 		return
 	}
+	t.scanMu.Lock()
+	if t.scanCancel == nil {
+		// A new start forgets a Stop meant for an earlier one.
+		t.scanStartPending = true
+		t.scanStopPending = false
+	}
+	t.scanMu.Unlock()
 	go t.probeResolversOnce()
 }
 
@@ -1770,6 +1787,13 @@ func (t *Tunnel) probeResolversOnce() {
 	// background loop (or another test scan) is running is a no-op,
 	// and a loop tick during a test scan just skips.
 	if !t.scanRunning.CompareAndSwap(false, true) {
+		// The running scan owns the slot; this start did not happen.
+		t.scanMu.Lock()
+		if t.scanCancel != nil {
+			t.scanStartPending = false
+			t.scanStopPending = false
+		}
+		t.scanMu.Unlock()
 		return
 	}
 	defer t.scanRunning.Store(false)
@@ -1790,7 +1814,15 @@ func (t *Tunnel) probeResolversOnce() {
 	ctx, cancel := context.WithCancel(context.Background())
 	t.scanMu.Lock()
 	t.scanCancel = cancel
+	stopEarly := t.scanStopPending
+	t.scanStartPending = false
+	t.scanStopPending = false
 	t.scanMu.Unlock()
+	if stopEarly {
+		// Stop was pressed before this goroutine got here: the scan
+		// ends at once with nothing probed (not a completed scan).
+		cancel()
+	}
 	defer func() {
 		t.scanMu.Lock()
 		t.scanCancel = nil
@@ -2040,11 +2072,18 @@ func countUnique(ss []string) int {
 
 // StopScan cancels a running full scan (Stop button). In-flight
 // probes finish (at most one 2s deadline each) and no new probes
-// are launched; the partial results so far are kept. A no-op when
-// no scan is running.
+// are launched; the partial results so far are kept. A Stop that
+// lands after TestResolvers but before the scan goroutine is up is
+// remembered and ends that scan as soon as it starts. A no-op when
+// no scan is running or starting.
 func (t *Tunnel) StopScan() {
 	t.scanMu.Lock()
 	cancel := t.scanCancel
+	if cancel == nil && t.scanStartPending {
+		// Started but its goroutine has not installed scanCancel
+		// yet: remember the Stop (see scanStartPending).
+		t.scanStopPending = true
+	}
 	t.scanMu.Unlock()
 	if cancel != nil {
 		cancel()

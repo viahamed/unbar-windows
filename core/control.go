@@ -1452,8 +1452,11 @@ type scanResponse struct {
 }
 
 // scanStartRequest is the optional /v1/scan/start body. With a live
-// tunnel every field is optional and the scan runs on that tunnel
-// exactly as before (only ScanOver is applied). While disconnected
+// tunnel every field is optional and the scan runs on that tunnel:
+// ScanOver is applied, and a non-empty ResolverMode (with Resolvers
+// for CUSTOM) replaces the list the scan probes, like Android's
+// setProbeResolvers before every scan; the credentials are ignored
+// (vetting uses the connected server). While disconnected
 // the selected server's config is required — zone + pubkey for the
 // stage-2 Soar vetting, country/TCP mode as on Android — plus the
 // resolver list to scan: ResolverMode DISCOVERY/BUILTIN (or empty)
@@ -1537,6 +1540,33 @@ func (s *ControlServer) handleScanStart(w http.ResponseWriter, r *http.Request) 
 		if standalone != nil && scanRunningOn(standalone) {
 			writeError(w, http.StatusConflict, "resolver scan is running")
 			return
+		}
+		// (Android launchFullScan) A request that names the list
+		// to scan is applied to the live tunnel before the scan,
+		// exactly as Android calls setProbeResolvers on its one
+		// tunnel before every scan, connected or not. Before, the
+		// live tunnel always rescanned the session's list while
+		// the UI saved the result under the list it asked for. The
+		// probe list only feeds full scans (and the reported list
+		// size); the live session's resolvers, its 30 s probe loop
+		// and its vetting credentials are untouched, so the stage-2
+		// vetting runs against the connected server. An empty
+		// resolverMode (legacy {} body) keeps the session's list.
+		if mode := strings.ToUpper(strings.TrimSpace(req.ResolverMode)); mode != "" {
+			if scanRunningOn(live) {
+				writeError(w, http.StatusConflict, "resolver scan is running")
+				return
+			}
+			discovery := mode != "CUSTOM"
+			if !discovery && strings.TrimSpace(req.Resolvers) == "" {
+				writeError(w, http.StatusBadRequest, "no resolvers to scan")
+				return
+			}
+			resolversCSV := ""
+			if !discovery {
+				resolversCSV = req.Resolvers
+			}
+			live.SetProbeResolvers(resolversCSV, discovery)
 		}
 		if scanOver != "" {
 			live.SetScanTransport(scanOver)
