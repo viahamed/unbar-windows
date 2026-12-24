@@ -303,8 +303,11 @@ namespace UnbarWindows
                 : ConnectionMode.Proxy;
             var connection = state != null ? state.Connection : null;
             bool busy = connection != null && connection.IsBusy;
-            PaintModeSegment(ModeVpnButton, mode == ConnectionMode.Vpn, "BrandBlue");
-            PaintModeSegment(ModeProxyButton, mode == ConnectionMode.Proxy, "BrandOrange");
+            // (Android 1.0.8 HomeScreen ModeSegment) VPN = primary
+            // (#1A5BAA light / #6E9FDB dark) with onPrimary text
+            // (white / navy #0B1E36), Proxy = orange with white.
+            PaintModeSegment(ModeVpnButton, mode == ConnectionMode.Vpn, "PrimaryBrush", "OnPrimaryBrush");
+            PaintModeSegment(ModeProxyButton, mode == ConnectionMode.Proxy, "BrandOrange", "OnBrandOrange");
             bool vpnKnownUnavailable = connection != null &&
                 connection.VpnServiceAvailable == false;
             ModeVpnButton.IsEnabled = !busy && !vpnKnownUnavailable;
@@ -353,14 +356,18 @@ namespace UnbarWindows
             if (_trayModeItem != null) _trayModeItem.Enabled = !busy;
         }
 
-        private void PaintModeSegment(Button button, bool selected, string brushKey)
+        private void PaintModeSegment(Button button, bool selected, string brushKey, string foregroundKey)
         {
-            button.Background = selected
-                ? (Brush)FindResource(brushKey)
-                : Brushes.Transparent;
-            button.Foreground = selected
-                ? Brushes.White
-                : (Brush)FindResource("MutedBrush");
+            if (selected)
+            {
+                button.SetResourceReference(Control.BackgroundProperty, brushKey);
+                button.SetResourceReference(Control.ForegroundProperty, foregroundKey);
+            }
+            else
+            {
+                button.Background = Brushes.Transparent;
+                button.SetResourceReference(Control.ForegroundProperty, "MutedBrush");
+            }
         }
 
         private async void ModeButton_Click(object sender, RoutedEventArgs e)
@@ -381,7 +388,7 @@ namespace UnbarWindows
         // selector and the tray checkmark. A tray switch that fails
         // also brings the window forward, because the toast and the
         // kill-switch hold panel are invisible while hidden.
-        private async Task SwitchModeFromShellAsync(ConnectionMode target, bool fromTray)
+        internal async Task SwitchModeFromShellAsync(ConnectionMode target, bool fromTray)
         {
             var state = AppState.Current;
             if (state == null || state.Settings == null || state.Connection == null)
@@ -504,8 +511,14 @@ namespace UnbarWindows
                     kv.Value.SetResourceReference(Control.BackgroundProperty, "SurfaceVariantBrush");
                 else
                     kv.Value.ClearValue(Control.BackgroundProperty);
+                // (Android 1.0.8 FloatingTabBar) The selected page's
+                // label is orange (SemiBold), the others
+                // onSurfaceVariant; the light-blue PrimaryBrush label
+                // read as cyan on the dark sidebar. The icons are
+                // two-tone blue/orange in every state, like the
+                // Android stat icons.
                 kv.Value.SetResourceReference(Control.ForegroundProperty,
-                    selected ? "PrimaryBrush" : "TextBrush");
+                    selected ? "BrandOrange" : "MutedBrush");
             }
         }
 

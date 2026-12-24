@@ -640,14 +640,23 @@ namespace UnbarWindows.Pages
 
         private static void PaintChip(Button chip, bool selected)
         {
+            PaintChip(chip, selected, "BrandOrange", "OnBrandOrange");
+        }
+
+        // fillKey/onFillKey: the selected colours. Orange for every
+        // option chip (Android UnbarFilterChip); the transport "UDP"
+        // chip is primary/onPrimary (Android TransportSegment: UDP
+        // blue like VPN mode, UDP + TCP orange).
+        private static void PaintChip(Button chip, bool selected, string fillKey, string onFillKey)
+        {
             if (chip == null) return;
             chip.Background = selected
-                ? (Brush)chip.FindResource("BrandOrange")
+                ? (Brush)chip.FindResource(fillKey)
                 : Brushes.Transparent;
             chip.BorderBrush = selected
-                ? (Brush)chip.FindResource("BrandOrange")
+                ? (Brush)chip.FindResource(fillKey)
                 : (Brush)chip.FindResource("OutlineBrush");
-            chip.Foreground = selected ? (Brush)chip.FindResource("OnBrandOrange") : (Brush)chip.FindResource("TextBrush");
+            chip.Foreground = selected ? (Brush)chip.FindResource(onFillKey) : (Brush)chip.FindResource("TextBrush");
             // No checkmark on selected chips anywhere; selection
             // shows by colour alone, so the label (and chip width)
             // never changes. Strip any stale check from older builds.
@@ -679,7 +688,9 @@ namespace UnbarWindows.Pages
             foreach (Button chip in chips)
             {
                 string tag = chip.Tag as string;
-                PaintChip(chip, string.Equals(tag, value, StringComparison.OrdinalIgnoreCase));
+                bool selected = string.Equals(tag, value, StringComparison.OrdinalIgnoreCase);
+                if (chip == ScanUdpChip) PaintChip(chip, selected, "PrimaryBrush", "OnPrimaryBrush");
+                else PaintChip(chip, selected);
             }
         }
 

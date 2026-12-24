@@ -80,6 +80,9 @@
         <!-- Primary (preview primary token): light #1A5BAA, dark #6E9FDB;
              ThemeManager swaps it with the rest of the palette. -->
         <SolidColorBrush x:Key="PrimaryBrush" Color="#1A5BAA" />
+        <!-- Text on a PrimaryBrush fill (Android onPrimary): white in
+             light, navy #0B1E36 in dark; ThemeManager swaps it. -->
+        <SolidColorBrush x:Key="OnPrimaryBrush" Color="#FFFFFF" />
         <!-- Scrollbar thumb (design proposal 8): a blue-grey that
              reads on both surfaces; ThemeManager swaps both with
              the palette. Light #C3CFDE / hover #8FA3BC,

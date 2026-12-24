@@ -49,19 +49,9 @@ namespace UnbarWindows.Pages
         // changing on every 1 s stats tick. Other cards stay 1 s.
         private long _displayedRttMs;
         private DateTime _rttUpdatedAtUtc = DateTime.MinValue;
-        // Preview/Android status-bar state colours (both themes):
-        // disconnected = surface bar + orange Connect; connected =
-        // brand-blue bar + white Disconnect with deep-blue text.
-        private static readonly Brush ConnectedServerBrush =
-            FrozenBrush(Color.FromArgb(224, 255, 255, 255));
-        private static readonly Brush DeepBlueBrush =
-            FrozenBrush((Color)ColorConverter.ConvertFromString("#173A6B"));
-        private static readonly Brush DeepTagBrush =
-            FrozenBrush((Color)ColorConverter.ConvertFromString("#0B2E5A"));
-        private static readonly Brush TagOutlineBrush =
-            FrozenBrush(Color.FromArgb(140, 255, 255, 255));
-        private static readonly Brush ConnectedBarDarkBrush =
-            FrozenBrush((Color)ColorConverter.ConvertFromString("#26548F"));
+        // (Android 1.0.8 HomeScreen) The status card is surface in
+        // every state; only a problem state tints it: orange at 14 %
+        // composited over the surface (statusColor in HomeScreen.kt).
 
         private static Brush FrozenBrush(Color color)
         {
@@ -155,7 +145,7 @@ namespace UnbarWindows.Pages
             // Like Android's connection card, never show the zone here:
             // the selected server name only until the live server IP
             // and country arrive in ApplyStatus.
-            ServerText.Text = hasServer ? server.Name : string.Empty;
+            ShowServerNameOnly();
             _syncingCredsSwitch = true;
             try { CredsSwitch.IsChecked = settings.CredsVisible; }
             finally { _syncingCredsSwitch = false; }
@@ -242,21 +232,64 @@ namespace UnbarWindows.Pages
 
         private void UpdateStatusPill(DisplayStatus display)
         {
+            // (Android 1.0.8 StatusPill) Solid brand colours, the same
+            // in both themes: Protected = brand blue / white,
+            // attention = brand orange / white, grey = surfaceVariant
+            // with the muted text. No outline.
             StatusPillText.Text = DisplayStatusLabels.Label(display, Strings.IsPersian);
-            Brush pillBrush;
             switch (display.GetTone())
             {
-                // Protected sits on the connected blue status bar:
-                // deep blue + white outline (preview .status-tag),
-                // never brand blue on brand blue.
-                case DisplayStatusTone.Blue: pillBrush = DeepTagBrush; break;
-                case DisplayStatusTone.Orange: pillBrush = (Brush)FindResource("BrandOrange"); break;
-                default: pillBrush = (Brush)FindResource("GreyBrush"); break;
+                case DisplayStatusTone.Blue:
+                    StatusPill.SetResourceReference(Border.BackgroundProperty, "BrandBlue");
+                    StatusPillText.SetResourceReference(TextBlock.ForegroundProperty, "OnBrandBlue");
+                    break;
+                case DisplayStatusTone.Orange:
+                    StatusPill.SetResourceReference(Border.BackgroundProperty, "BrandOrange");
+                    StatusPillText.SetResourceReference(TextBlock.ForegroundProperty, "OnBrandOrange");
+                    break;
+                default:
+                    StatusPill.SetResourceReference(Border.BackgroundProperty, "SurfaceVariantBrush");
+                    StatusPillText.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+                    break;
             }
-            StatusPill.Background = pillBrush;
-            bool outlined = display.GetTone() == DisplayStatusTone.Blue;
-            StatusPill.BorderBrush = outlined ? TagOutlineBrush : Brushes.Transparent;
-            StatusPill.BorderThickness = new Thickness(outlined ? 1 : 0);
+            StatusPill.BorderThickness = new Thickness(0);
+            UpdateStatusCardTint(display);
+        }
+
+        // (Android 1.0.8) Problem states tint the card orange 14 %
+        // over the surface and the footer action turns onSurface;
+        // every other state is the plain surface with an orange
+        // footer.
+        private void UpdateStatusCardTint(DisplayStatus display)
+        {
+            bool problem = _connection != null && _connection.IsConnected && display.IsProblem();
+            if (problem)
+            {
+                Color surface = ThemeManager.Surface;
+                var orangeBrush = TryFindResource("BrandOrange") as SolidColorBrush;
+                Color orange = orangeBrush != null ? orangeBrush.Color : Color.FromRgb(0xF7, 0x85, 0x3A);
+                const double a = 0.14;
+                var tinted = new SolidColorBrush(Color.FromRgb(
+                    (byte)Math.Round(orange.R * a + surface.R * (1 - a)),
+                    (byte)Math.Round(orange.G * a + surface.G * (1 - a)),
+                    (byte)Math.Round(orange.B * a + surface.B * (1 - a))));
+                tinted.Freeze();
+                StatusBar.Background = tinted;
+                ConnectButton.SetResourceReference(Control.ForegroundProperty, "TextBrush");
+            }
+            else
+            {
+                StatusBar.SetResourceReference(Border.BackgroundProperty, "SurfaceBrush");
+                ConnectButton.SetResourceReference(Control.ForegroundProperty, "BrandOrange");
+            }
+        }
+
+        // Name only (disconnected, connecting, no live IP yet): like
+        // Android, no stale IP/country chip from an earlier session.
+        private void ShowServerNameOnly()
+        {
+            ServerText.Text = ShownServerName();
+            IpChip.Visibility = Visibility.Collapsed;
         }
 
         // Mode-aware Home: the status-bar badge (VPN blue /
@@ -268,17 +301,7 @@ namespace UnbarWindows.Pages
         {
             bool vpn = settings != null && settings.IsVpnMode;
             bool connected = _connection != null && _connection.IsConnected;
-            ModeBadge.Background = vpn && connected ? DeepTagBrush
-                : (Brush)FindResource(vpn ? "BrandBlue" : "BrandOrange");
-            ModeBadge.BorderBrush = vpn && connected
-                ? TagOutlineBrush : Brushes.Transparent;
-            ModeBadge.BorderThickness = new Thickness(vpn && connected ? 1 : 0);
-            ModeBadgeText.Text = Strings.Get(vpn ? "mode_vpn" : "mode_proxy");
-            // Custom colours: the text stays readable on the badge.
-            ModeBadgeText.Foreground = vpn && connected
-                ? Brushes.White
-                : (Brush)FindResource(vpn ? "OnBrandBlue" : "OnBrandOrange");
-            ModeBadgeText.FlowDirection = Strings.Direction;
+            PaintHomeModeSwitch(vpn);
             ProxyCard.Visibility = vpn ? Visibility.Collapsed : Visibility.Visible;
             VpnCard.Visibility = vpn ? Visibility.Visible : Visibility.Collapsed;
             VpnCardTitle.Text = Strings.Get("home_vpn_title");
@@ -333,8 +356,7 @@ namespace UnbarWindows.Pages
                 {
                     // Name only, like Android: no stale IP/country
                     // from the previous connection.
-                    ServerText.Text = _state != null && _state.SelectedServer != null
-                        ? _state.SelectedServer.Name : string.Empty;
+                    ShowServerNameOnly();
                 }
             });
         }
@@ -353,8 +375,7 @@ namespace UnbarWindows.Pages
                 {
                     HidePasswordReveal(true);
                     ClearStats();
-                    ServerText.Text = _state != null && _state.SelectedServer != null
-                        ? _state.SelectedServer.Name : string.Empty;
+                    ShowServerNameOnly();
                 }
             });
         }
@@ -367,8 +388,7 @@ namespace UnbarWindows.Pages
                 ClearStats();
                 UpdateConnectButton();
                 UpdateStatusPill(_connection != null ? _connection.CurrentDisplay : DisplayStatus.Disconnected);
-                ServerText.Text = _state != null && _state.SelectedServer != null
-                    ? _state.SelectedServer.Name : string.Empty;
+                ShowServerNameOnly();
             });
         }
 
@@ -382,36 +402,67 @@ namespace UnbarWindows.Pages
                 ? _connection.CurrentDisplay : DisplayStatus.Connecting;
             bool disconnecting = busy && connected && _connection != null &&
                 _connection.CurrentDisplay == DisplayStatus.Disconnected;
-            ConnectButton.Content = disconnecting
+            ConnectLabel.Text = disconnecting
                 ? Strings.Get("status_disconn")
                 : busy
                 ? DisplayStatusLabels.Label(busyDisplay, Strings.IsPersian)
                 : connected ? Strings.Get("tray_disconnect")
                 : Strings.Get("tray_connect");
             ConnectButton.IsEnabled = !busy;
-            // Android/preview state colours, same in light/dark and
-            // FA/EN: Connect (and Connecting) is always the orange
-            // action; once connected the whole status bar turns
-            // brand blue and Disconnect is white with deep-blue
-            // text — never grey, which read as disabled.
-            ConnectButton.Background = connected
-                ? Brushes.White : (Brush)FindResource("BrandOrange");
-            ConnectButton.Foreground = connected ? DeepBlueBrush : Brushes.White;
-            ConnectButton.Opacity = busy ? 0.65 : 1;
-            if (connected)
+            // (Android 1.0.8 status card footer) The action is the
+            // power icon + Connect / Disconnect word in orange on the
+            // surface card in every state (the card never turns blue);
+            // while busy the label shows the progress word and the
+            // power icon gives way (Android shows a spinner there).
+            ConnectPowerIcon.Visibility = busy ? Visibility.Collapsed : Visibility.Visible;
+            ConnectLabel.Margin = new Thickness(busy ? 0 : 10, 0, 0, 0);
+            bool hasServer = _state != null && _state.Servers != null && _state.Servers.Count > 0;
+            ConnectButton.Opacity = hasServer || connected || busy ? 1 : 0.4;
+            UpdateStatusCardTint(_connection != null ? _connection.CurrentDisplay : DisplayStatus.Disconnected);
+            if (_state != null) PaintHomeModeSwitch(_state.Settings != null && _state.Settings.IsVpnMode);
+        }
+
+        // (Android 1.0.8 ModeSegment) VPN | Proxy in the status-card
+        // footer: the active segment filled (VPN = primary with
+        // onPrimary text, Proxy = brand orange with onOrange text),
+        // the inactive one plain muted text. Same path as the sidebar
+        // selector and the tray (MainWindow.SwitchModeFromShellAsync).
+        private void PaintHomeModeSwitch(bool vpn)
+        {
+            HomeModeVpnButton.Content = Strings.Get("mode_vpn");
+            HomeModeProxyButton.Content = Strings.Get("mode_proxy");
+            PaintHomeSegment(HomeModeVpnButton, vpn, "PrimaryBrush", "OnPrimaryBrush");
+            PaintHomeSegment(HomeModeProxyButton, !vpn, "BrandOrange", "OnBrandOrange");
+            bool busy = _connection != null && _connection.IsBusy;
+            bool vpnUnavailable = _connection != null && _connection.VpnServiceAvailable == false;
+            HomeModeVpnButton.IsEnabled = !busy && !vpnUnavailable;
+            HomeModeProxyButton.IsEnabled = !busy;
+        }
+
+        private static void PaintHomeSegment(Button button, bool selected, string bgKey, string fgKey)
+        {
+            if (selected)
             {
-                StatusBar.Background = ThemeManager.IsDark
-                    ? ConnectedBarDarkBrush
-                    : (Brush)FindResource("BrandBlue");
-                ServerText.Foreground = ConnectedServerBrush;
+                button.SetResourceReference(Control.BackgroundProperty, bgKey);
+                button.SetResourceReference(Control.ForegroundProperty, fgKey);
             }
             else
             {
-                StatusBar.SetResourceReference(
-                    Border.BackgroundProperty, "SurfaceBrush");
-                ServerText.SetResourceReference(
-                    TextBlock.ForegroundProperty, "MutedBrush");
+                button.Background = Brushes.Transparent;
+                button.SetResourceReference(Control.ForegroundProperty, "MutedBrush");
             }
+        }
+
+        private async void HomeModeButton_Click(object sender, RoutedEventArgs e)
+        {
+            var button = sender as Button;
+            if (button == null) return;
+            var main = Window.GetWindow(this) as MainWindow;
+            if (main == null) return;
+            ConnectionMode target = ConnectionModes.Parse(button.Tag as string);
+            try { await main.SwitchModeFromShellAsync(target, false).ConfigureAwait(true); }
+            catch (Exception ex) { AppState.Current.OnLog("ERROR: mode switch failed: " + ex.Message); }
+            if (_state != null) UpdateModeUi(_state.Settings);
         }
 
         private void ClearStats()
@@ -494,28 +545,27 @@ namespace UnbarWindows.Pages
             // The session server, not the selected one: after an
             // Auto-switch move they differ, and Home must show the
             // server actually carrying the tunnel (ShownServerName).
-            if (!string.IsNullOrWhiteSpace(status.ServerIP))
+            if (status.Connected && !string.IsNullOrWhiteSpace(status.ServerIP))
             {
-                // (Android 1.0.8) The country's full name, with the
-                // server's IP beside it in the muted colour.
-                ServerText.Inlines.Clear();
-                string name = ShownServerName();
-                if (name.Length > 0) ServerText.Inlines.Add(new Run(name + " · "));
+                // (Android 1.0.8 HomeScreen) The name on its own row;
+                // under it one soft chip: the country's full name in
+                // the app language (SemiBold), a muted dot, then the
+                // IP muted and left-to-right. No country: the IP alone.
+                ServerText.Text = ShownServerName();
                 string country = CountryNames.FullName(status.ServerCountry);
-                if (country.Length > 0)
-                {
-                    var countryRun = new Run(country + "  ") { FontWeight = FontWeights.SemiBold };
-                    countryRun.SetResourceReference(TextElement.ForegroundProperty, "TextBrush");
-                    ServerText.Inlines.Add(countryRun);
-                }
-                ServerText.Inlines.Add(new Run(status.ServerIP));
+                bool hasCountry = !string.IsNullOrEmpty(country);
+                CountryText.Text = hasCountry ? country : string.Empty;
+                CountryText.Visibility = hasCountry ? Visibility.Visible : Visibility.Collapsed;
+                CountryDot.Visibility = hasCountry ? Visibility.Visible : Visibility.Collapsed;
+                IpText.Text = status.ServerIP;
+                IpChip.Visibility = Visibility.Visible;
             }
             else
             {
                 // Disconnected/connecting (or IP not known yet): name
                 // only, like Android — never the zone, and no stale
                 // IP/country left over from a previous connection.
-                ServerText.Text = ShownServerName();
+                ShowServerNameOnly();
             }
             if (!status.Connected)
             {
@@ -915,15 +965,26 @@ namespace UnbarWindows.Pages
         // selection shows by colour alone, so the label (and chip
         // width) never changes. Brushes resolve at paint time, so
         // ThemeChanged repaints (see constructor).
-        private void PaintScanChip(Button chip, bool selected)
+        // (Android 1.0.8 SettingsScreen TransportSegment) UDP chosen
+        // = primary with onPrimary text (the same blue as VPN mode),
+        // UDP + TCP chosen = brand orange with onOrange text; the
+        // unselected chip is transparent with an outline.
+        private void PaintScanChip(Button chip, bool selected, bool udp)
         {
-            chip.Background = selected
-                ? (Brush)FindResource("BrandOrange")
-                : Brushes.Transparent;
-            chip.BorderBrush = selected
-                ? (Brush)FindResource("BrandOrange")
-                : (Brush)FindResource("OutlineBrush");
-            chip.Foreground = selected ? (Brush)FindResource("OnBrandOrange") : (Brush)FindResource("TextBrush");
+            string fill = udp ? "PrimaryBrush" : "BrandOrange";
+            string onFill = udp ? "OnPrimaryBrush" : "OnBrandOrange";
+            if (selected)
+            {
+                chip.SetResourceReference(Control.BackgroundProperty, fill);
+                chip.SetResourceReference(Control.BorderBrushProperty, fill);
+                chip.SetResourceReference(Control.ForegroundProperty, onFill);
+            }
+            else
+            {
+                chip.Background = Brushes.Transparent;
+                chip.SetResourceReference(Control.BorderBrushProperty, "OutlineBrush");
+                chip.SetResourceReference(Control.ForegroundProperty, "TextBrush");
+            }
             string label = chip.Content as string ?? string.Empty;
             if (label.StartsWith("✓ ", StringComparison.Ordinal)) chip.Content = label.Substring(2);
         }
@@ -932,8 +993,8 @@ namespace UnbarWindows.Pages
         {
             if (_state == null) return;
             bool udp = !string.Equals(_state.Settings.ScanOver, "udptcp", StringComparison.OrdinalIgnoreCase);
-            PaintScanChip(ScanUdpChip, udp);
-            PaintScanChip(ScanUdpTcpChip, !udp);
+            PaintScanChip(ScanUdpChip, udp, true);
+            PaintScanChip(ScanUdpTcpChip, !udp, false);
             ScanUdpChip.IsEnabled = !_scanRunning;
             ScanUdpTcpChip.IsEnabled = !_scanRunning;
         }

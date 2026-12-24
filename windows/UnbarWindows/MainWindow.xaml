@@ -115,7 +115,13 @@
                     <Border Height="1" Margin="0,14,0,0"
                             Background="{DynamicResource OutlineBrush}" />
                 </StackPanel>
-                <!-- Nav items (design proposal 5): a 20px line icon
+                <!-- (1.0.8, Android parity) Icons are two-tone like the
+                     Android stat drawables (ic_stat_*.xml): the outline
+                     in brand blue #1A5BAA, one accent part in brand
+                     orange #F7853A (custom colours follow), in every
+                     state. The selected label is orange, the others
+                     muted (Android FloatingTabBar). Older note:
+                     Nav items (design proposal 5): a 20px line icon
                      beside each label, one stroke style throughout
                      (1.7px, round caps/joins, no fill). The icon
                      stroke binds to the button Foreground, so the
@@ -133,17 +139,14 @@
                 <StackPanel Grid.Row="2" Margin="8,12,8,0">
                     <Button x:Name="NavHome" Style="{StaticResource NavButton}" Click="NavButton_Click" Tag="home" AutomationProperties.Name="Home">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <Path Width="20" Height="20" VerticalAlignment="Center" Data="M3,10.2 L10,3.6 L17,10.2 M5.6,8.6 V16.4 H14.4 V8.6 M8.6,16.4 V12.6 H11.4 V16.4" Fill="Transparent" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                            <Grid Width="20" Height="20" VerticalAlignment="Center"><Path Data="M3,10.2 L10,3.6 L17,10.2 M5.6,8.6 V16.4 H14.4 V8.6" Fill="Transparent" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Stroke="{DynamicResource BrandBlue}" StrokeThickness="1.7" /><Path Data="M8.6,16.4 V12.6 H11.4 V16.4" Fill="Transparent" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Stroke="{DynamicResource BrandOrange}" StrokeThickness="2" /></Grid>
                             <TextBlock x:Name="NavHomeLabel" Text="Home" Margin="10,-1,0,1" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
                     <Button x:Name="NavServers" Style="{StaticResource NavButton}" Click="NavButton_Click" Tag="servers" AutomationProperties.Name="Servers">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                             <Grid Width="20" Height="20" VerticalAlignment="Center">
-                                <Path Data="M5.6,3.6 H14.4 A1.6,1.6 0 0 1 16,5.2 V7.8 A1.6,1.6 0 0 1 14.4,9.4 H5.6 A1.6,1.6 0 0 1 4,7.8 V5.2 A1.6,1.6 0 0 1 5.6,3.6 Z M5.6,10.6 H14.4 A1.6,1.6 0 0 1 16,12.2 V14.8 A1.6,1.6 0 0 1 14.4,16.4 H5.6 A1.6,1.6 0 0 1 4,14.8 V12.2 A1.6,1.6 0 0 1 5.6,10.6 Z" Fill="Transparent" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
-                                <Ellipse Width="2.2" Height="2.2" Margin="6.4, 5.4,0,0" HorizontalAlignment="Left" VerticalAlignment="Top" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
-                                <Ellipse Width="2.2" Height="2.2" Margin="6.4, 12.4,0,0" HorizontalAlignment="Left" VerticalAlignment="Top" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
-                            </Grid>
+                                <Path Data="M5.6,3.6 H14.4 A1.6,1.6 0 0 1 16,5.2 V7.8 A1.6,1.6 0 0 1 14.4,9.4 H5.6 A1.6,1.6 0 0 1 4,7.8 V5.2 A1.6,1.6 0 0 1 5.6,3.6 Z" Fill="Transparent" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Stroke="{DynamicResource BrandBlue}" StrokeThickness="1.7" /><Path Data="M5.6,10.6 H14.4 A1.6,1.6 0 0 1 16,12.2 V14.8 A1.6,1.6 0 0 1 14.4,16.4 H5.6 A1.6,1.6 0 0 1 4,14.8 V12.2 A1.6,1.6 0 0 1 5.6,10.6 Z" Fill="Transparent" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Stroke="{DynamicResource BrandOrange}" StrokeThickness="2" /><Ellipse Width="2.2" Height="2.2" Margin="6.4, 5.4,0,0" HorizontalAlignment="Left" VerticalAlignment="Top" Fill="{DynamicResource BrandBlue}" /><Ellipse Width="2.2" Height="2.2" Margin="6.4, 12.4,0,0" HorizontalAlignment="Left" VerticalAlignment="Top" Fill="{DynamicResource BrandOrange}" /></Grid>
                             <TextBlock x:Name="NavServersLabel" Text="Servers" Margin="10,-1,0,1" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
@@ -153,21 +156,21 @@
                                  20px box and 1.7px stroke as the
                                  other nav icons; symmetric, so RTL
                                  never flips it the wrong way. -->
-                            <Path Width="20" Height="20" VerticalAlignment="Center" Data="M8.14,10 A1.86,1.86 0 1 0 11.86,10 A1.86,1.86 0 1 0 8.14,10 M14.59,11.86 a1.02,1.02 0 0 0 0.2,1.13 l0.04,0.04 a1.24,1.24 0 0 1 0,1.75 1.24,1.24 0 0 1 -1.75,0 l-0.04,-0.04 a1.02,1.02 0 0 0 -1.13,-0.2 1.02,1.02 0 0 0 -0.62,0.94 V15.58 a1.24,1.24 0 0 1 -1.24,1.24 1.24,1.24 0 0 1 -1.24,-1.24 v-0.06 A1.02,1.02 0 0 0 8.14,14.59 a1.02,1.02 0 0 0 -1.13,0.2 l-0.04,0.04 a1.24,1.24 0 0 1 -1.75,0 1.24,1.24 0 0 1 0,-1.75 l0.04,-0.04 a1.02,1.02 0 0 0 0.2,-1.13 1.02,1.02 0 0 0 -0.94,-0.62 H4.42 a1.24,1.24 0 0 1 -1.24,-1.24 1.24,1.24 0 0 1 1.24,-1.24 h0.06 A1.02,1.02 0 0 0 5.41,8.14 a1.02,1.02 0 0 0 -0.2,-1.13 l-0.04,-0.04 a1.24,1.24 0 0 1 0,-1.75 1.24,1.24 0 0 1 1.75,0 l0.04,0.04 a1.02,1.02 0 0 0 1.13,0.2 H8.14 a1.02,1.02 0 0 0 0.62,-0.94 V4.42 a1.24,1.24 0 0 1 1.24,-1.24 1.24,1.24 0 0 1 1.24,1.24 v0.06 a1.02,1.02 0 0 0 0.62,0.94 1.02,1.02 0 0 0 1.13,-0.2 l0.04,-0.04 a1.24,1.24 0 0 1 1.75,0 1.24,1.24 0 0 1 0,1.75 l-0.04,0.04 a1.02,1.02 0 0 0 -0.2,1.13 V8.14 a1.02,1.02 0 0 0 0.94,0.62 H15.58 a1.24,1.24 0 0 1 1.24,1.24 1.24,1.24 0 0 1 -1.24,1.24 h-0.06 a1.02,1.02 0 0 0 -0.94,0.62 z" Fill="Transparent" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                            <Grid Width="20" Height="20" VerticalAlignment="Center"><Path Data="M14.59,11.86 a1.02,1.02 0 0 0 0.2,1.13 l0.04,0.04 a1.24,1.24 0 0 1 0,1.75 1.24,1.24 0 0 1 -1.75,0 l-0.04,-0.04 a1.02,1.02 0 0 0 -1.13,-0.2 1.02,1.02 0 0 0 -0.62,0.94 V15.58 a1.24,1.24 0 0 1 -1.24,1.24 1.24,1.24 0 0 1 -1.24,-1.24 v-0.06 A1.02,1.02 0 0 0 8.14,14.59 a1.02,1.02 0 0 0 -1.13,0.2 l-0.04,0.04 a1.24,1.24 0 0 1 -1.75,0 1.24,1.24 0 0 1 0,-1.75 l0.04,-0.04 a1.02,1.02 0 0 0 0.2,-1.13 1.02,1.02 0 0 0 -0.94,-0.62 H4.42 a1.24,1.24 0 0 1 -1.24,-1.24 1.24,1.24 0 0 1 1.24,-1.24 h0.06 A1.02,1.02 0 0 0 5.41,8.14 a1.02,1.02 0 0 0 -0.2,-1.13 l-0.04,-0.04 a1.24,1.24 0 0 1 0,-1.75 1.24,1.24 0 0 1 1.75,0 l0.04,0.04 a1.02,1.02 0 0 0 1.13,0.2 H8.14 a1.02,1.02 0 0 0 0.62,-0.94 V4.42 a1.24,1.24 0 0 1 1.24,-1.24 1.24,1.24 0 0 1 1.24,1.24 v0.06 a1.02,1.02 0 0 0 0.62,0.94 1.02,1.02 0 0 0 1.13,-0.2 l0.04,-0.04 a1.24,1.24 0 0 1 1.75,0 1.24,1.24 0 0 1 0,1.75 l-0.04,0.04 a1.02,1.02 0 0 0 -0.2,1.13 V8.14 a1.02,1.02 0 0 0 0.94,0.62 H15.58 a1.24,1.24 0 0 1 1.24,1.24 1.24,1.24 0 0 1 -1.24,1.24 h-0.06 a1.02,1.02 0 0 0 -0.94,0.62 z" Fill="Transparent" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Stroke="{DynamicResource BrandBlue}" StrokeThickness="1.7" /><Path Data="M8.14,10 A1.86,1.86 0 1 0 11.86,10 A1.86,1.86 0 1 0 8.14,10" Fill="Transparent" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Stroke="{DynamicResource BrandOrange}" StrokeThickness="2" /></Grid>
                             <TextBlock x:Name="NavSettingsLabel" Text="Settings" Margin="10,-1,0,1" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
                     <Button x:Name="NavHelp" Style="{StaticResource NavButton}" Click="NavButton_Click" Tag="help" AutomationProperties.Name="Guide">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <Path Width="20" Height="20" VerticalAlignment="Center" Data="M10,5.2 C8.1,4 5.6,3.7 3.6,4.2 V15.8 C5.6,15.3 8.1,15.6 10,16.8 C11.9,15.6 14.4,15.3 16.4,15.8 V4.2 C14.4,3.7 11.9,4 10,5.2 Z M10,5.2 V16.8" Fill="Transparent" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                            <Grid Width="20" Height="20" VerticalAlignment="Center"><Path Data="M10,5.2 C8.1,4 5.6,3.7 3.6,4.2 V15.8 C5.6,15.3 8.1,15.6 10,16.8 C11.9,15.6 14.4,15.3 16.4,15.8 V4.2 C14.4,3.7 11.9,4 10,5.2 Z" Fill="Transparent" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Stroke="{DynamicResource BrandBlue}" StrokeThickness="1.7" /><Path Data="M10,5.2 V16.8" Fill="Transparent" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Stroke="{DynamicResource BrandOrange}" StrokeThickness="2" /></Grid>
                             <TextBlock x:Name="NavHelpLabel" Text="Guide" Margin="10,-1,0,1" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
                     <Button x:Name="NavAbout" Style="{StaticResource NavButton}" Click="NavButton_Click" Tag="about" AutomationProperties.Name="About">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                             <Grid Width="20" Height="20" VerticalAlignment="Center">
-                                <Path Data="M2.6,10 A7.4,7.4 0 1 0 17.4,10 A7.4,7.4 0 1 0 2.6,10 M10,9.6 V13.8" Fill="Transparent" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
-                                <Ellipse Width="2.2" Height="2.2" Margin="9, 5.1,0,0" HorizontalAlignment="Left" VerticalAlignment="Top" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                                <Path Data="M2.6,10 A7.4,7.4 0 1 0 17.4,10 A7.4,7.4 0 1 0 2.6,10" Fill="Transparent" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Stroke="{DynamicResource BrandBlue}" StrokeThickness="1.7" /><Path Data="M10,9.6 V13.8" Fill="Transparent" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Stroke="{DynamicResource BrandOrange}" StrokeThickness="2" />
+                                <Ellipse Width="2.4" Height="2.4" Margin="8.8, 5,0,0" HorizontalAlignment="Left" VerticalAlignment="Top" Fill="{DynamicResource BrandOrange}" />
                             </Grid>
                             <TextBlock x:Name="NavAboutLabel" Text="About" Margin="10,-1,0,1" VerticalAlignment="Center" />
                         </StackPanel>

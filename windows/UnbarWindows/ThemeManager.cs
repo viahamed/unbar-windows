@@ -88,6 +88,9 @@ namespace UnbarWindows
                 SetBrush(app.Resources, "SurfaceVariantBrush", SurfaceVariant);
                 SetBrush(app.Resources, "SurfaceLowBrush", SurfaceLow);
                 SetBrush(app.Resources, "PrimaryBrush", ColorFrom(dark ? "#6E9FDB" : "#1A5BAA"));
+                // Android onPrimary: white on #1A5BAA (light), navy
+                // #0B1E36 on #6E9FDB (dark); custom colours below.
+                SetBrush(app.Resources, "OnPrimaryBrush", ColorFrom(dark ? "#0B1E36" : "#FFFFFF"));
                 SetBrush(app.Resources, "TextBrush", Text);
                 SetBrush(app.Resources, "MutedBrush", Muted);
                 SetBrush(app.Resources, "OutlineBrush", Outline);
@@ -239,6 +242,7 @@ namespace UnbarWindows
             ThemeManager.SetBrush(resources, "BrandBlue", main);
             ThemeManager.SetBrush(resources, "BrandBlueLight", main);
             ThemeManager.SetBrush(resources, "PrimaryBrush", main);
+            ThemeManager.SetBrush(resources, "OnPrimaryBrush", ReadableOn(main));
             ThemeManager.SetBrush(resources, "BrandOrange", accent);
             ThemeManager.SetBrush(resources, "TagBlueBg", Color.FromArgb(0x29, main.R, main.G, main.B));
             ThemeManager.SetBrush(resources, "OnBrandBlue", ReadableOn(main));
