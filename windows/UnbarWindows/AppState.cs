@@ -45,6 +45,9 @@ namespace UnbarWindows
         public ConnectionService Connection { get; private set; }
         // The manual resolver scan, shared by Home and Settings.
         public ScanTracker Scans { get; private set; }
+        // Saves the connected session's verified resolvers into the
+        // pool pinned at connect (Android syncVerifiedResolvers).
+        public SessionPoolSaver PoolSaver { get; private set; }
         // Records every session to history.json from app start (see
         // HistoryRecorder); the History page only renders the list.
         public HistoryRecorder History { get; private set; }
@@ -142,7 +145,15 @@ namespace UnbarWindows
             Connection = new ConnectionService(dispatcher);
             Connection.LogLine += (sender, line) => OnLog(line);
             Scans = new ScanTracker(this, dispatcher);
-            Connection.ConnectionChanged += (sender, connected) => { /* pages listen via Connection events */ };
+            PoolSaver = new SessionPoolSaver(this);
+            // Pages listen via Connection events; here only the session
+            // pool saver: pin at connect, flush at disconnect.
+            Connection.ConnectionChanged += (sender, connected) =>
+            {
+                if (connected) PoolSaver.Begin(Connection.SessionPoolKey, Connection.SessionProbeResolvers);
+                else PoolSaver.End();
+            };
+            Connection.StatusUpdated += (sender, status) => PoolSaver.OnStatus(status);
             // Auto-switch: judge every status poll against the
             // core's shared failover policy (see EvaluateFailoverAsync).
             Connection.StatusUpdated += OnStatusForFailover;
@@ -396,6 +407,15 @@ namespace UnbarWindows
             // background thread while the JSON writer enumerates it.
             try { ServerStore.Save(ServersSnapshot()); LastSaveError = null; return true; }
             catch (Exception ex) { LastSaveError = ex.Message; OnLog("ERROR: could not save servers: " + ex.Message); return false; }
+        }
+
+        // Writes settings.json without SettingsChanged: for background
+        // writes (the session pool saver every 30 s at most) that must
+        // not repaint the Settings page and reset an edit in progress.
+        public bool SaveSettingsQuiet()
+        {
+            try { SettingsStore.Save(Settings); LastSaveError = null; return true; }
+            catch (Exception ex) { LastSaveError = ex.Message; OnLog("ERROR: could not save settings: " + ex.Message); return false; }
         }
 
         public bool SaveSettings()

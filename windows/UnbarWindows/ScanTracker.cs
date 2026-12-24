@@ -223,9 +223,21 @@ namespace UnbarWindows
             List<ScanResolver> rows = Ranked(scan.Verified);
             if (key != null && rows.Count > 0)
             {
-                var addrs = new List<string>();
-                foreach (ScanResolver r in rows) addrs.Add(r.Addr);
-                ResolverLists.SavePool(s, key, addrs);
+                // With each row's ping, loss and transport, so the
+                // session pool saver can rank and age them like
+                // Android's pool rows.
+                long nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                var entries = new List<PoolEntry>();
+                foreach (ScanResolver r in rows)
+                    entries.Add(new PoolEntry
+                    {
+                        Addr = r.Addr,
+                        RttMs = r.RttMs > 0 ? r.RttMs : -1,
+                        Loss = r.Loss > 0 ? r.Loss : (double?)null,
+                        Transport = r.Transport ?? string.Empty,
+                        CheckedAtMs = nowMs
+                    });
+                ResolverLists.SavePoolEntries(s, key, entries);
             }
             if (key != null)
             {
@@ -310,6 +322,13 @@ namespace UnbarWindows
                 StatusKey = null;
                 StatusText = null;
             }
+            Raise();
+        }
+
+        // A pool was written outside a scan (the connected session's
+        // saver): Home and Settings repaint their scan card and box.
+        public void NotifyPoolChanged()
+        {
             Raise();
         }
 

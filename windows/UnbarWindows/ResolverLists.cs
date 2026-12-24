@@ -148,6 +148,13 @@ namespace UnbarWindows
             if (addrs != null) list.AddRange(addrs);
             s.SavedPools.Remove(key);
             s.SavedPools[key] = string.Join(",", list.ToArray());
+            // Rows no longer in this pool lose their measurements.
+            List<PoolEntry> meta;
+            if (s.PoolMeta != null && s.PoolMeta.TryGetValue(key, out meta) && meta != null)
+            {
+                var keep = new HashSet<string>(list, StringComparer.OrdinalIgnoreCase);
+                meta.RemoveAll(e => e == null || e.Addr == null || !keep.Contains(e.Addr));
+            }
             if (key.StartsWith(NetworkPoolPrefix, StringComparison.Ordinal))
             {
                 // Oldest network dropped first (the order is kept in
@@ -161,12 +168,71 @@ namespace UnbarWindows
                     s.NetworkPoolOrder.RemoveAt(0);
                 }
             }
+            PruneMeta(s);
+        }
+
+        // Saves pool rows with their measurements (best first, as
+        // given): the list into SavedPools, the rows into PoolMeta.
+        public static void SavePoolEntries(AppSettings s, string key, List<PoolEntry> entries)
+        {
+            if (key == null) return;
+            var addrs = new List<string>();
+            var rows = new List<PoolEntry>();
+            if (entries != null)
+                foreach (PoolEntry e in entries)
+                    if (e != null && !string.IsNullOrWhiteSpace(e.Addr))
+                    {
+                        addrs.Add(e.Addr);
+                        rows.Add(e);
+                    }
+            if (s.PoolMeta == null) s.PoolMeta = new Dictionary<string, List<PoolEntry>>();
+            s.PoolMeta[key] = rows;
+            SavePool(s, key, addrs);
+        }
+
+        // The pool stored under key exactly as saved (no Network-mode
+        // filter), best first, each row with its measurements when
+        // known (RttMs -1 / CheckedAtMs 0 otherwise).
+        public static List<PoolEntry> PoolEntries(AppSettings s, string key)
+        {
+            var result = new List<PoolEntry>();
+            string csv;
+            if (key == null || s.SavedPools == null || !s.SavedPools.TryGetValue(key, out csv) ||
+                string.IsNullOrWhiteSpace(csv))
+                return result;
+            var meta = new Dictionary<string, PoolEntry>(StringComparer.OrdinalIgnoreCase);
+            List<PoolEntry> rows;
+            if (s.PoolMeta != null && s.PoolMeta.TryGetValue(key, out rows) && rows != null)
+                foreach (PoolEntry e in rows)
+                    if (e != null && !string.IsNullOrEmpty(e.Addr)) meta[e.Addr] = e;
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (string part in csv.Split(','))
+            {
+                string addr = part.Trim();
+                if (addr.Length == 0 || !seen.Add(addr)) continue;
+                PoolEntry m;
+                result.Add(meta.TryGetValue(addr, out m)
+                    ? new PoolEntry { Addr = addr, RttMs = m.RttMs, Loss = m.Loss, Transport = m.Transport ?? string.Empty, CheckedAtMs = m.CheckedAtMs }
+                    : new PoolEntry { Addr = addr, RttMs = -1, Loss = null, Transport = string.Empty, CheckedAtMs = 0 });
+            }
+            return result;
+        }
+
+        // Measurements of pools that no longer exist go.
+        private static void PruneMeta(AppSettings s)
+        {
+            if (s.PoolMeta == null) return;
+            var drop = new List<string>();
+            foreach (string k in s.PoolMeta.Keys)
+                if (s.SavedPools == null || !s.SavedPools.ContainsKey(k)) drop.Add(k);
+            foreach (string k in drop) s.PoolMeta.Remove(k);
         }
 
         public static void ClearPool(AppSettings s)
         {
             string key = PoolKey(s);
             if (key != null && s.SavedPools != null) s.SavedPools.Remove(key);
+            PruneMeta(s);
         }
 
         // (Android 1.0.8 dropOtherListsOfMode) Custom / Import: a manual
@@ -181,6 +247,7 @@ namespace UnbarWindows
             foreach (string k in s.SavedPools.Keys)
                 if (KindOf(k) == kind && k != keepKey) drop.Add(k);
             foreach (string k in drop) s.SavedPools.Remove(k);
+            PruneMeta(s);
         }
 
         // (Android 1.0.8 clearModePools) Custom / Import Clear: delete
@@ -196,6 +263,7 @@ namespace UnbarWindows
                     if (KindOf(k) == kind) drop.Add(k);
                 foreach (string k in drop) s.SavedPools.Remove(k);
             }
+            PruneMeta(s);
             if (s.LastScans != null) s.LastScans.Remove(kind);
         }
 

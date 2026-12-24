@@ -143,6 +143,13 @@ namespace UnbarWindows
         public bool SystemProxyOn { get; private set; }
         public DisplayStatus CurrentDisplay { get { return _statusTracker.Current; } }
         public StoredServer CurrentServer { get { return _currentServer; } }
+        // (Android pinSessionPool) The pool the live session saves its
+        // verified resolvers into, pinned when its connect request was
+        // built (ResolverLists.PoolKey; null = none, e.g. Network mode
+        // without a network), and the probe list handed to the core at
+        // that connect. Set before ConnectionChanged(true) is raised.
+        public string SessionPoolKey { get; private set; }
+        public string SessionProbeResolvers { get; private set; }
         // Last /v1/status seen (poll or one-off fetch); Settings
         // reads the core's effective Auto values from it.
         public ControlApiClient.StatusInfo LastStatus { get; private set; }
@@ -536,9 +543,11 @@ namespace UnbarWindows
             // here with a clear message, before anything starts
             // (before the VPN service is touched, in VPN mode too).
             ControlApiClient.ConnectRequest proxyRequest;
+            string sessionPoolKey;
             try
             {
                 proxyRequest = server.ToConnectRequest(settings, proxyUser, proxyPass, mode);
+                sessionPoolKey = ResolverLists.PoolKey(settings);
             }
             catch (InvalidOperationException ex)
             {
@@ -661,6 +670,8 @@ namespace UnbarWindows
                         (_activeKillSwitch ? "active" : "off") + ").");
                 }
 
+                SessionPoolKey = sessionPoolKey;
+                SessionProbeResolvers = proxyRequest.ProbeResolvers ?? string.Empty;
                 _connected = true;
                 _connecting = false;
                 _currentServer = server;

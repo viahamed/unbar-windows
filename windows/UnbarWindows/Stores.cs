@@ -215,6 +215,7 @@ namespace UnbarWindows
             if (s.ImportFileName == null) { s.ImportFileName = string.Empty; changed = true; }
             if (s.NetworkPoolOrder == null) { s.NetworkPoolOrder = new List<string>(); changed = true; }
             if (s.LastScans == null) { s.LastScans = new Dictionary<string, CompletedScan>(); changed = true; }
+            if (s.PoolMeta == null) { s.PoolMeta = new Dictionary<string, List<PoolEntry>>(); changed = true; }
             if (s.NetworkSettingsList == null) { s.NetworkSettingsList = new List<NetworkSettings>(); changed = true; }
             if (string.IsNullOrEmpty(s.ColorMode)) { s.ColorMode = "unbar"; changed = true; }
             if (s.ColorMain == null) { s.ColorMain = string.Empty; changed = true; }
@@ -279,6 +280,7 @@ namespace UnbarWindows
                 s.SavedPools.Clear();
                 s.NetworkPoolOrder.Clear();
                 s.LastScans.Clear();
+                s.PoolMeta.Clear();
             }
             if (s.SettingsVersion < AppSettings.CurrentSettingsVersion)
             {

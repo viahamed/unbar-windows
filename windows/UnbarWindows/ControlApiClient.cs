@@ -118,6 +118,26 @@ namespace UnbarWindows
             [DataMember(Name = "lan")] public bool Lan { get; set; }
             [DataMember(Name = "bindHost")] public string BindHost { get; set; }
             [DataMember(Name = "auth")] public bool Auth { get; set; }
+            // The live session's resolver lists (core Stats(), null on
+            // an older core): its Soar-verified paths, the 30 s probe
+            // loop's current list (a resolver handed at connect and
+            // missing here was evicted) and the session's network DNS,
+            // which never enter a pool. Read by SessionPoolSaver.
+            [DataMember(Name = "verifiedResolvers")] public List<VerifiedResolver> VerifiedResolvers { get; set; }
+            [DataMember(Name = "probeResolvers")] public List<string> ProbeResolvers { get; set; }
+            [DataMember(Name = "networkResolvers")] public List<string> NetworkResolvers { get; set; }
+        }
+
+        // One /v1/status verifiedResolvers row. Loss is null when the
+        // core had too few outcomes to measure it (omitted on the
+        // wire), 0 when measured clean, like Android's VerifiedResolver.
+        [DataContract]
+        public sealed class VerifiedResolver
+        {
+            [DataMember(Name = "addr")] public string Addr { get; set; }
+            [DataMember(Name = "rttMs")] public long RttMs { get; set; }
+            [DataMember(Name = "loss")] public double? Loss { get; set; }
+            [DataMember(Name = "transport")] public string Transport { get; set; }
         }
 
         // POST /v1/connect response: {ok, mode, vpnSocksPort}.

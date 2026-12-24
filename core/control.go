@@ -452,6 +452,15 @@ type statsSnapshot struct {
 	ScanDone           bool               `json:"scanDone"`
 	EffectiveMaxAnswer int                `json:"effectiveMaxAnswer"`
 	EffectiveMtu       int                `json:"effectiveMtu"`
+	// VerifiedResolvers is the live session's Soar-verified paths,
+	// ProbeResolvers the 30 s background loop's current list (a
+	// handed resolver missing from it was evicted) and
+	// NetworkResolvers the session's network DNS (never stored in a
+	// pool). The UI's session-pool saver reads them from /v1/status,
+	// like Android's stats loop (TunnelManager.syncVerifiedResolvers).
+	VerifiedResolvers []verifiedResolver `json:"verifiedResolvers"`
+	ProbeResolvers    []string           `json:"probeResolvers"`
+	NetworkResolvers  []string           `json:"networkResolvers"`
 }
 
 func parseStats(jsonStr string) (statsSnapshot, error) {
@@ -529,6 +538,21 @@ type statusResponse struct {
 	// connect. Both let Settings show what Auto measured/set.
 	EffectiveMaxAnswer int `json:"effectiveMaxAnswer"`
 	EffectiveMtu       int `json:"effectiveMtu"`
+	// VerifiedResolvers / ProbeResolvers / NetworkResolvers: the
+	// session's resolver lists from Stats() (see statsSnapshot), for
+	// the UI's session-pool saver. Always JSON arrays, empty while
+	// disconnected or when the core has none.
+	VerifiedResolvers []verifiedResolver `json:"verifiedResolvers"`
+	ProbeResolvers    []string           `json:"probeResolvers"`
+	NetworkResolvers  []string           `json:"networkResolvers"`
+}
+
+// setResolverLists copies the session's resolver lists into resp,
+// never leaving a nil slice (which would encode as null).
+func (resp *statusResponse) setResolverLists(snap statsSnapshot) {
+	resp.VerifiedResolvers = append([]verifiedResolver{}, snap.VerifiedResolvers...)
+	resp.ProbeResolvers = append([]string{}, snap.ProbeResolvers...)
+	resp.NetworkResolvers = append([]string{}, snap.NetworkResolvers...)
 }
 
 func (s *ControlServer) handleStatus(w http.ResponseWriter, r *http.Request) {
@@ -560,6 +584,7 @@ func (s *ControlServer) handleStatus(w http.ResponseWriter, r *http.Request) {
 		ResolverErrAgoMs: -1,
 		EffectiveMtu:     measuredAutoMTU(),
 	}
+	resp.setResolverLists(statsSnapshot{})
 	if tun == nil {
 		writeJSON(w, http.StatusOK, resp)
 		return
@@ -587,6 +612,7 @@ func (s *ControlServer) handleStatus(w http.ResponseWriter, r *http.Request) {
 	resp.RawUp = snap.RawUp
 	resp.RawDown = snap.RawDown
 	resp.EffectiveMaxAnswer = snap.EffectiveMaxAnswer
+	resp.setResolverLists(snap)
 	if snap.EffectiveMtu > 0 {
 		resp.EffectiveMtu = snap.EffectiveMtu
 	}

@@ -523,6 +523,15 @@ namespace UnbarWindows
         // keeps its stepper and box and an unscanned tab stays empty.
         [DataMember(Name = "lastScans")] public Dictionary<string, CompletedScan> LastScans { get; set; }
 
+        // (Android ResolverHealthStore rows) What the pool rows in
+        // SavedPools were measured at: pool key -> one entry per saved
+        // resolver (ping, loss, transport, when last verified), so the
+        // connected session's saver (SessionPoolSaver) can merge and
+        // rank like Android's mergeVerified. SavedPools stays the list
+        // of record; an address without an entry here is a pool row
+        // saved before this field existed (unknown ping).
+        [DataMember(Name = "poolMeta", EmitDefaultValue = false)] public Dictionary<string, List<PoolEntry>> PoolMeta { get; set; }
+
         // Settings saved per network by the Network test ("Use for
         // this network"), keyed by NetworkIdentity key. At most 16.
         [DataMember(Name = "networkSettings")] public List<NetworkSettings> NetworkSettingsList { get; set; }
@@ -589,6 +598,7 @@ namespace UnbarWindows
             ImportFileName = string.Empty;
             NetworkPoolOrder = new List<string>();
             LastScans = new Dictionary<string, CompletedScan>();
+            PoolMeta = new Dictionary<string, List<PoolEntry>>();
             NetworkSettingsList = new List<NetworkSettings>();
             ColorMode = "unbar";
             ColorMain = string.Empty;
@@ -649,6 +659,19 @@ namespace UnbarWindows
         [DataMember(Name = "responding")] public int Responding { get; set; }
         [DataMember(Name = "verified")] public int Verified { get; set; }
         [DataMember(Name = "rows")] public List<ScanResolver> Rows { get; set; }
+    }
+
+    // (Android RememberedResolver) One saved pool row: RttMs -1 =
+    // unknown (a row saved before PoolMeta), Loss null = not measured,
+    // CheckedAtMs = Unix ms of the last Soar verdict (0 = unknown).
+    [DataContract]
+    public sealed class PoolEntry
+    {
+        [DataMember(Name = "addr")] public string Addr { get; set; }
+        [DataMember(Name = "rttMs")] public int RttMs { get; set; }
+        [DataMember(Name = "loss", EmitDefaultValue = false)] public double? Loss { get; set; }
+        [DataMember(Name = "transport", EmitDefaultValue = false)] public string Transport { get; set; }
+        [DataMember(Name = "checkedAtMs")] public long CheckedAtMs { get; set; }
     }
 
     [DataContract]

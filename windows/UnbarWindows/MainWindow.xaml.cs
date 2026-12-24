@@ -874,6 +874,9 @@ namespace UnbarWindows
             }
             AppState.Current.OnLog("App exiting (tray Exit).");
             if (AppState.Current.Usage != null) AppState.Current.Usage.Flush();
+            // A parked session pool write is saved before the core stops.
+            try { if (AppState.Current.PoolSaver != null) AppState.Current.PoolSaver.Flush(); }
+            catch (Exception) { }
             await connection.ShutdownAsync().ConfigureAwait(false);
             connection.Dispose();
             Dispatcher.Invoke(() =>
