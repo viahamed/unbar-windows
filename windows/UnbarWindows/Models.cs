@@ -83,6 +83,42 @@ namespace UnbarWindows
             return true;
         }
 
+        // (1.0.8-beta2) A restored Android backup may carry up to 5000
+        // bypass entries with no syntax check, while the core accepts
+        // at most 512 domains / IPs / CIDRs and refuses the connect for
+        // one bad entry. Keeps what TryNormalizeBypassList would accept
+        // (same split, normalisation and de-duplication), drops the
+        // rest and stops at MaxBypassEntries; dropped counts the
+        // invalid entries and the ones past the cap.
+        public static string NormalizeBypassListLenient(string list, out int count, out int dropped)
+        {
+            count = 0;
+            dropped = 0;
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            var entries = new List<string>();
+            string[] fields = (list ?? string.Empty).Split(
+                new[] { ',', ';', ' ', '\t', '\r', '\n' },
+                StringSplitOptions.RemoveEmptyEntries);
+            foreach (string field in fields)
+            {
+                string entry = field.Trim().ToLowerInvariant();
+                if (entry.StartsWith("*.", StringComparison.Ordinal))
+                    entry = entry.Substring(2);
+                if (entry.EndsWith(".", StringComparison.Ordinal))
+                    entry = entry.Substring(0, entry.Length - 1);
+                if (entry.Length == 0 || seen.Contains(entry)) continue;
+                seen.Add(entry);
+                if (entry.Length > 253 || !IsValidBypassEntry(entry) || entries.Count >= MaxBypassEntries)
+                {
+                    dropped++;
+                    continue;
+                }
+                entries.Add(entry);
+            }
+            count = entries.Count;
+            return string.Join("\n", entries.ToArray());
+        }
+
         private static bool IsValidBypassEntry(string entry)
         {
             int slash = entry.IndexOf('/');

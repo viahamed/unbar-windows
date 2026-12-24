@@ -2046,6 +2046,12 @@ namespace UnbarWindows.Pages
                 string text = Strings.F("backup_restored", "a", Strings.FaNum(result.ServersAdded.ToString(inv)),
                     "s", Strings.FaNum(result.ServersSkipped.ToString(inv)),
                     "u", Strings.FaNum(result.SubscriptionsAdded.ToString(inv)));
+                if (result.BypassDropped > 0)
+                {
+                    text += " " + Strings.F("backup_bypass_dropped", "n", Strings.FaNum(result.BypassDropped.ToString(inv)));
+                    _state.OnLog("Backup restore: " + result.BypassDropped.ToString(inv) +
+                        " custom bypass entries left out (invalid or past the 512-entry cap).");
+                }
                 if (_connection != null && _connection.IsConnected)
                 {
                     text += " " + Strings.Get("backup_restored_reconnect");

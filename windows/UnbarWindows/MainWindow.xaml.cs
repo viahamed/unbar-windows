@@ -182,6 +182,15 @@ namespace UnbarWindows
             if (coreCrash != null)
                 Dispatcher.BeginInvoke(new Action(() => CoreCrashReport.Show(this, coreCrash)),
                     System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            // (1.0.8-beta2) Upgrading from 1.0.6 turned diagnostic logs
+            // off (Android's default): say so once, so a bug report
+            // does not arrive without a log.
+            if (SettingsStore.LastLoadLogsTurnedOff)
+            {
+                AppState.Current.OnLog("Diagnostic logs were turned off by the upgrade (the new default); turn them on in Settings to keep unbar.log.");
+                Dispatcher.BeginInvoke(new Action(() => Toast.ShowKey("logs_off_after_upgrade")),
+                    System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            }
             _ = EnsureCoreInBackgroundAsync();
             // Discover a kill-switch hold left by a previous run
             // (crash, service restart) so the blocked state and

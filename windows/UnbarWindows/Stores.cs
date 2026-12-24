@@ -186,6 +186,10 @@ namespace UnbarWindows
         // or a missing field got its default); the caller saves.
         public static bool LastLoadMigrated { get; private set; }
 
+        // True when this load's upgrade turned diagnostic logs off
+        // (a pre-1.0.8 file with logs on): the app says so once.
+        public static bool LastLoadLogsTurnedOff { get; private set; }
+
         public static AppSettings Load()
         {
             AppSettings settings = JsonStore.Load<AppSettings>(AppDataPaths.SettingsFile);
@@ -244,6 +248,9 @@ namespace UnbarWindows
                 // a stored "on" was only the old default.
                 bool from106 = s.ConnectionMode != null;
                 if (!from106) s.AutoSwitch = false;
+                // Android's default (off) is kept; the app tells the
+                // user once that logs went off (1.0.6: null meant on).
+                if (s.LogsEnabled != false) LastLoadLogsTurnedOff = true;
                 s.LogsEnabled = false;
                 string imported;
                 if (string.IsNullOrEmpty(s.ImportedResolvers) &&
@@ -290,9 +297,16 @@ namespace UnbarWindows
             return changed;
         }
 
+        // One writer at a time (a save queued to the UI thread can meet
+        // one made at exit on another thread).
+        private static readonly object SaveLock = new object();
+
         public static void Save(AppSettings settings)
         {
-            JsonStore.Save(AppDataPaths.SettingsFile, settings);
+            lock (SaveLock)
+            {
+                JsonStore.Save(AppDataPaths.SettingsFile, settings);
+            }
         }
     }
 }

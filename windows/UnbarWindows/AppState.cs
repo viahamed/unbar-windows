@@ -412,14 +412,38 @@ namespace UnbarWindows
         // Writes settings.json without SettingsChanged: for background
         // writes (the session pool saver every 30 s at most) that must
         // not repaint the Settings page and reset an edit in progress.
+        // (1.0.8-beta2) Settings are saved on the UI thread only. The UI
+        // thread mutates Settings' dictionaries (SavedPools, LastScans,
+        // PoolMeta...) without a lock, so a save from a thread-pool
+        // thread (Fastest's pick after ConfigureAwait(false)) could
+        // enumerate one while it changes ("Collection was modified")
+        // and lose the save. A call from another thread is queued to
+        // the UI thread (and reports true: the save is on its way).
+        private bool MarshalSaveToUi(Action save)
+        {
+            System.Windows.Threading.Dispatcher d = _dispatcher;
+            if (d == null || d.CheckAccess() || d.HasShutdownStarted) return false;
+            try
+            {
+                d.BeginInvoke(save);
+                return true;
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+        }
+
         public bool SaveSettingsQuiet()
         {
+            if (MarshalSaveToUi(() => SaveSettingsQuiet())) return true;
             try { SettingsStore.Save(Settings); LastSaveError = null; return true; }
             catch (Exception ex) { LastSaveError = ex.Message; OnLog("ERROR: could not save settings: " + ex.Message); return false; }
         }
 
         public bool SaveSettings()
         {
+            if (MarshalSaveToUi(() => SaveSettings())) return true;
             bool ok;
             try { SettingsStore.Save(Settings); LastSaveError = null; ok = true; }
             catch (Exception ex) { LastSaveError = ex.Message; OnLog("ERROR: could not save settings: " + ex.Message); ok = false; }
@@ -731,6 +755,14 @@ namespace UnbarWindows
                     foreach (var s in Subscriptions) if (s.Id == id) stillExists = true;
                     if (!stillExists)
                         return new SubscriptionRefreshResult { Success = false, Error = "deleted" };
+                    // Checked under the lock that merges: a link edited
+                    // after the last fetch (or still changing after
+                    // three) never gets the old link's servers.
+                    if (!string.Equals(sub.Url, fetchUrl, StringComparison.Ordinal))
+                    {
+                        OnLog("Subscription link changed during the refresh; nothing was stored.");
+                        return new SubscriptionRefreshResult { Success = false, Error = Strings.Get("sub_link_changed") };
+                    }
 
                     var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                     foreach (var server in Servers)
@@ -764,12 +796,12 @@ namespace UnbarWindows
                             existing.ResolversCsv = cfg.ResolversCsv ?? string.Empty;
                             existing.Country = string.IsNullOrWhiteSpace(cfg.Country) ? "IR" : cfg.Country;
                             existing.IsSubscription = true;
-                            existing.SubscriptionUrl = sub.Url;
+                            existing.SubscriptionUrl = fetchUrl;
                             accepted.Add(existing);
                         }
                         else
                         {
-                            accepted.Add(StoredServer.FromConfig(cfg, 0, true, sub.Url, id));
+                            accepted.Add(StoredServer.FromConfig(cfg, 0, true, fetchUrl, id));
                         }
                     }
 
@@ -798,6 +830,17 @@ namespace UnbarWindows
                 int selectedBefore;
                 lock (_lock)
                 {
+                    // Again after the disconnect await: the merge below
+                    // must belong to the link that was fetched.
+                    bool gone = true;
+                    foreach (var s in Subscriptions) if (s.Id == id) gone = false;
+                    if (gone)
+                        return new SubscriptionRefreshResult { Success = false, Error = "deleted" };
+                    if (!string.Equals(sub.Url, fetchUrl, StringComparison.Ordinal))
+                    {
+                        OnLog("Subscription link changed during the refresh; nothing was stored.");
+                        return new SubscriptionRefreshResult { Success = false, Error = Strings.Get("sub_link_changed") };
+                    }
                     selectedBefore = SelectedServerId;
                     var kept = new List<StoredServer>();
                     foreach (var server in Servers)
@@ -1020,11 +1063,15 @@ namespace UnbarWindows
         public async Task<StoredServer> MeasureAndPickFastestAsync()
         {
             if (Settings == null || !Settings.Fastest) return null;
+            // Captured before waiting on the gate: a manual pick (or an
+            // off toggle) made while an earlier round still holds the
+            // gate cancels this round too, instead of being folded into
+            // the generation it then reads.
+            int generation = Volatile.Read(ref _fastestGeneration);
             await _fastestGate.WaitAsync().ConfigureAwait(false);
             try
             {
                 if (!Settings.Fastest) return null;
-                int generation = Volatile.Read(ref _fastestGeneration);
                 Func<bool> stillWanted = () => Settings.Fastest &&
                     Volatile.Read(ref _fastestGeneration) == generation;
                 if (ServersSnapshot().Count > 0)

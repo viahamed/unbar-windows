@@ -89,6 +89,9 @@ namespace UnbarWindows
             public int ServersSkipped;
             public int SubscriptionsAdded;
             public int SubscriptionsSkipped;
+            // Custom bypass entries left out of the restore (invalid,
+            // or past the core's 512-entry cap).
+            public int BypassDropped;
         }
 
         public static string DefaultFileName()
@@ -206,7 +209,7 @@ namespace UnbarWindows
             if (!string.IsNullOrWhiteSpace(s.ImportFileName)) o["import_file_name"] = s.ImportFileName.Trim();
             if (s.ImportedAtTicks > 0) o["imported_at_ms"] = TicksToMs(s.ImportedAtTicks);
             if (!string.IsNullOrWhiteSpace(s.ProxyUser)) o["socks_username"] = s.ProxyUser.Trim();
-            string bypass = NormalizeBypass(s.BypassList);
+            string bypass = NormalizeBypass(s.BypassList, out _);
             if (bypass.Length > 0) o["custom_bypass_list"] = bypass;
             if (string.Equals(s.Language, "en", StringComparison.OrdinalIgnoreCase)) o["language"] = "ENGLISH";
             else if (string.Equals(s.Language, "fa", StringComparison.OrdinalIgnoreCase)) o["language"] = "PERSIAN";
@@ -377,7 +380,7 @@ namespace UnbarWindows
             }
             int selectId = state.RestoreServersAndSubscriptions(backup, ValidSubscriptionUrls(backup),
                 lastUpdatedByUrl, result);
-            ApplySettings(state.Settings, backup.Settings);
+            result.BypassDropped = ApplySettings(state.Settings, backup.Settings);
             state.SaveSettings();
             if (selectId > 0) state.SelectServer(selectId);
             ThemeManager.Apply(state.Settings.Theme);
@@ -397,8 +400,10 @@ namespace UnbarWindows
         // reset to its default, then the file's valid values are written
         // (clamped and checked like the setters do). Unknown names and
         // wrong types are ignored. The proxy password is never touched.
-        private static void ApplySettings(AppSettings s, Dictionary<string, object> v)
+        // Returns how many custom bypass entries were left out.
+        private static int ApplySettings(AppSettings s, Dictionary<string, object> v)
         {
+            int bypassDropped = 0;
             if (v == null) v = new Dictionary<string, object>();
             var d = new AppSettings();
             s.TcpMode = SettingBool(v, "tcp_mode") == true ? "on" : d.TcpMode;
@@ -436,7 +441,7 @@ namespace UnbarWindows
             string user = SettingStr(v, "socks_username");
             if (user != null && user.Trim().Length > 0) s.ProxyUser = Truncate(user.Trim(), 255);
             string bypass = SettingStr(v, "custom_bypass_list");
-            s.BypassList = bypass == null ? string.Empty : NormalizeBypass(bypass);
+            s.BypassList = bypass == null ? string.Empty : NormalizeBypass(bypass, out bypassDropped);
             string lang = SettingStr(v, "language");
             s.Language = lang == "ENGLISH" ? "en" : lang == "PERSIAN" ? "fa" : "system";
             string theme = SettingStr(v, "theme_mode");
@@ -452,6 +457,7 @@ namespace UnbarWindows
             s.ColorMain = main != null && Regex.IsMatch(main, "^#[0-9A-Fa-f]{6}$") ? main : string.Empty;
             s.ColorAccent = accent != null && Regex.IsMatch(accent, "^#[0-9A-Fa-f]{6}$") ? accent : string.Empty;
             if (s.SocksPort == s.HttpPort) s.HttpPort = s.SocksPort == 8080 ? 8081 : 8080;
+            return bypassDropped;
         }
 
         private static int NormalizeMaxAnswer(int value)
@@ -459,18 +465,13 @@ namespace UnbarWindows
             return AnswerSize.Normalize(value);
         }
 
-        private static string NormalizeBypass(string raw)
+        // Android keeps up to 5000 bypass lines with no syntax check;
+        // the core takes at most 512 domains / IPs / CIDRs and refuses
+        // every connect for one bad entry. Keep only what it accepts.
+        private static string NormalizeBypass(string raw, out int dropped)
         {
-            if (string.IsNullOrEmpty(raw)) return string.Empty;
-            var lines = new List<string>();
-            foreach (string part in raw.Replace("\r", "\n").Split('\n'))
-            {
-                string t = part.Trim();
-                if (t.Length == 0 || t.Length > 253) continue;
-                lines.Add(t);
-                if (lines.Count >= 5000) break;
-            }
-            return string.Join("\n", lines.ToArray());
+            int count;
+            return RoutingSettingsValidator.NormalizeBypassListLenient(raw, out count, out dropped);
         }
 
         private static int CountLines(string raw)
