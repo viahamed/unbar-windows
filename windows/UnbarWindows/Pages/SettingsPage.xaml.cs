@@ -1581,28 +1581,37 @@ namespace UnbarWindows.Pages
             string tag = TransportTag(row.Transport);
             if (!string.IsNullOrEmpty(tag))
             {
-                // Android TransportTag colours (SettingsScreen.kt):
-                // UDP = blue 16% bg + blue text; TCP = orange 20% bg +
-                // orange text; UDP·TCP = blue 16% bg + ORANGE text —
-                // the tag means both transports (blue is UDP, orange
-                // is TCP), so Android itself mixes them by design; the
-                // bug was the all-grey tag (and the preview's brown
-                // text, a colour Android never uses for these tags).
-                // Radius 8, padding 6/1, SemiBold. Blue text is
-                // BrandBlue in light, BrandBlueLight in dark (plain
-                // BrandBlue would be unreadable on the dark tinted bg).
-                TransportTagColors(row.Transport, out Brush tagBg, out Brush tagFg);
-                var tagBorder = new Border
+                // (1.0.8-beta3) Android 1.0.8 TransportTag
+                // (SettingsScreen.kt): a small text label with no
+                // background capsule — "UDP" in blue, "TCP" in orange,
+                // and in "UDP·TCP" each part keeps its own colour with
+                // a neutral dot. labelSmall (11) SemiBold, 6px from
+                // the address. Blue is PrimaryBrush (BrandBlue light,
+                // BrandBlueLight dark), like Android's primary.
+                var tagText = new TextBlock
                 {
-                    CornerRadius = new CornerRadius(8),
-                    Background = tagBg,
-                    Padding = new Thickness(7, 0, 7, 2),
-                    Margin = new Thickness(8, 0, 8, 0),
-                    VerticalAlignment = VerticalAlignment.Center
+                    FontSize = TypeScale.Caption,
+                    FontWeight = FontWeights.SemiBold,
+                    FlowDirection = FlowDirection.LeftToRight,
+                    TextAlignment = TextAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Margin = new Thickness(6, 0, 8, 0)
                 };
-                tagBorder.Child = new TextBlock { Text = tag, FontSize = TypeScale.Caption, FontWeight = FontWeights.Bold, Foreground = tagFg, FlowDirection = FlowDirection.LeftToRight, VerticalAlignment = VerticalAlignment.Center };
-                Grid.SetColumn(tagBorder, 1);
-                grid.Children.Add(tagBorder);
+                Brush blue = (Brush)FindResource("PrimaryBrush");
+                Brush orange = (Brush)FindResource("BrandOrange");
+                Brush neutral = (Brush)FindResource("MutedBrush");
+                if (tag == "UDP·TCP")
+                {
+                    tagText.Inlines.Add(new System.Windows.Documents.Run("UDP") { Foreground = blue });
+                    tagText.Inlines.Add(new System.Windows.Documents.Run("·") { Foreground = neutral });
+                    tagText.Inlines.Add(new System.Windows.Documents.Run("TCP") { Foreground = orange });
+                }
+                else
+                {
+                    tagText.Inlines.Add(new System.Windows.Documents.Run(tag) { Foreground = tag == "TCP" ? orange : blue });
+                }
+                Grid.SetColumn(tagText, 1);
+                grid.Children.Add(tagText);
             }
 
             var ms = new TextBlock
@@ -1638,34 +1647,6 @@ namespace UnbarWindows.Pages
             if (t == "tcp") return "TCP";
             if (t == "udp+tcp" || t == "udp/tcp" || t == "both") return "UDP·TCP";
             return transport;
-        }
-
-        // Background + text brush for a resolver transport tag, per
-        // Android's TransportTag (see BuildResolverRow). Unknown
-        // transports fall through to the UDP (blue) pair; callers only
-        // call this when TransportTag returned a non-empty label.
-        // TCP is solid logo orange with white text, like Android's
-        // orange buttons — not orange text on a peach tint. UDP·TCP
-        // keeps Android's own pair (orange text on the blue bg: blue
-        // is UDP, orange is TCP).
-        private void TransportTagColors(string transport, out Brush bg, out Brush fg)
-        {
-            string t = (transport ?? string.Empty).Trim().ToLowerInvariant();
-            if (t == "tcp")
-            {
-                bg = (Brush)FindResource("BrandOrange");
-                fg = (Brush)FindResource("OnBrandOrange");
-            }
-            else if (t == "udp+tcp" || t == "udp/tcp" || t == "both")
-            {
-                bg = (Brush)FindResource("TagBlueBg");
-                fg = (Brush)FindResource("BrandOrange");
-            }
-            else
-            {
-                bg = (Brush)FindResource("TagBlueBg");
-                fg = (Brush)FindResource(ThemeManager.IsDark ? "BrandBlueLight" : "BrandBlue");
-            }
         }
 
         private void ResolverCopy_Click(object sender, RoutedEventArgs e)

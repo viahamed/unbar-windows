@@ -41,7 +41,7 @@
                 </Grid>
 
                 <!-- Connection-mode selector (Android classic small
-                     selector): label + 248x27 segmented control
+                     selector): label + 248x28 segmented control
                      under the logo, visible on every screen. VPN
                      is brand blue, Proxy brand orange, white text
                      on the selected segment. Disabled while
@@ -57,7 +57,10 @@
                     <TextBlock x:Name="ConnectionModeLabel" Text="Connection mode"
                                FontSize="{StaticResource Type12}" FontWeight="SemiBold"
                                Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,6" />
-                    <Border Width="248" Height="27" CornerRadius="13"
+                    <!-- (1.0.8-beta3) Android ModeSegment switch: 10px track,
+                         2px inset, 24px segments with 8px corners
+                         (nested-radius rule), never a capsule. -->
+                    <Border Width="248" Height="28" CornerRadius="10" Padding="2"
                             Background="{DynamicResource SurfaceVariantBrush}"
                             HorizontalAlignment="Left">
                         <Grid>

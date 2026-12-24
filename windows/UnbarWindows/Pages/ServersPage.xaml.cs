@@ -167,18 +167,19 @@ namespace UnbarWindows.Pages
             Grid.SetColumn(dot, 0);
             header.Children.Add(dot);
 
+            // (1.0.8-beta3) Shared capsule styles (App.xaml): fixed
+            // height, text centred both ways, no optical offset.
             var countryBadge = new Border
             {
+                Style = (Style)FindResource("CapsuleSmall"),
                 Background = (Brush)FindResource("SurfaceVariantBrush"),
-                CornerRadius = new CornerRadius(6),
-                Padding = new Thickness(8, 1, 8, 3),
-                Margin = new Thickness(8, 0, 0, 0),
-                VerticalAlignment = VerticalAlignment.Center
+                Margin = new Thickness(8, 0, 0, 0)
             };
             countryBadge.Child = new TextBlock
             {
+                Style = (Style)FindResource("CapsuleSmallText"),
                 Text = string.IsNullOrWhiteSpace(server.Country) ? "IR" : server.Country.ToUpperInvariant(),
-                FontSize = TypeScale.Caption, FontWeight = FontWeights.Bold, Foreground = (Brush)FindResource("TextBrush"), FlowDirection = FlowDirection.LeftToRight, VerticalAlignment = VerticalAlignment.Center
+                Foreground = (Brush)FindResource("TextBrush"), FlowDirection = FlowDirection.LeftToRight
             };
             Grid.SetColumn(countryBadge, 1);
             header.Children.Add(countryBadge);
@@ -201,40 +202,54 @@ namespace UnbarWindows.Pages
             {
                 // Android ServersScreen badge: like the Android orange
                 // buttons, solid logo orange (#F7853A) with white text
-                // in both themes (radius 6, padding 6/2) — never
-                // orange or brown text on a peach tint.
+                // in both themes (radius 6, padding 6/2, labelSmall) —
+                // never orange or brown text on a peach tint.
                 var subBadge = new Border
                 {
+                    Style = (Style)FindResource("CapsuleSmall"),
                     Background = (Brush)FindResource("BrandOrange"),
-                    CornerRadius = new CornerRadius(6),
-                    Padding = new Thickness(8, 1, 8, 3),
-                    Margin = new Thickness(8, 0, 0, 0),
-                    VerticalAlignment = VerticalAlignment.Center
+                    Margin = new Thickness(8, 0, 0, 0)
                 };
                 subBadge.Child = new TextBlock
                 {
-                    Text = Strings.Get("sub_badge"), FontSize = TypeScale.Caption, FontWeight = FontWeights.Bold, Foreground = (Brush)Application.Current.FindResource("OnBrandOrange"), VerticalAlignment = VerticalAlignment.Center
+                    Style = (Style)FindResource("CapsuleSmallText"),
+                    Text = Strings.Get("sub_badge"), FontWeight = FontWeights.Medium,
+                    Foreground = (Brush)Application.Current.FindResource("OnBrandOrange")
                 };
                 Grid.SetColumn(subBadge, 3);
                 header.Children.Add(subBadge);
             }
 
+            // (Android 1.0.8 ServersScreen) A measured latency is a
+            // light-blue pill: primary at 12 % behind primary text,
+            // labelMedium Bold, radius 12 (= half its 24px height),
+            // padding 10. Untested keeps the same box, unfilled and
+            // muted, so the row does not jump when a test finishes.
+            bool measured = server.LatencyMs >= 0;
+            Brush primary = (Brush)FindResource("PrimaryBrush");
+            Brush tint = Brushes.Transparent;
+            var primaryColor = primary as SolidColorBrush;
+            if (measured && primaryColor != null)
+            {
+                Color c = primaryColor.Color;
+                tint = new SolidColorBrush(Color.FromArgb((byte)Math.Round(255 * 0.12), c.R, c.G, c.B));
+                tint.Freeze();
+            }
             var latencyPill = new Border
             {
-                Background = (Brush)FindResource("SurfaceVariantBrush"),
+                Style = (Style)FindResource("Capsule"),
+                Background = tint,
                 CornerRadius = new CornerRadius(12),
-                Padding = new Thickness(10, 3, 10, 5),
+                Padding = new Thickness(10, 0, 10, 0),
                 MinWidth = 52,
-                MinHeight = 24,
-                Margin = new Thickness(8, 0, 0, 0),
-                VerticalAlignment = VerticalAlignment.Center
+                Margin = new Thickness(8, 0, 0, 0)
             };
             latencyPill.Child = new TextBlock
             {
-                Text = server.LatencyMs < 0 ? Strings.Get("untested") : Strings.FaNum(server.LatencyMs.ToString(System.Globalization.CultureInfo.InvariantCulture)) + " ms",
-                FontSize = TypeScale.BodyLarge, FontWeight = FontWeights.ExtraBold, FlowDirection = FlowDirection.LeftToRight,
-                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
-                Foreground = server.LatencyMs < 0 ? (Brush)FindResource("MutedBrush") : (Brush)FindResource("TextBrush")
+                Style = (Style)FindResource("CapsuleText"),
+                Text = !measured ? Strings.Get("untested") : Strings.FaNum(server.LatencyMs.ToString(System.Globalization.CultureInfo.InvariantCulture)) + " ms",
+                FontWeight = FontWeights.Bold, FlowDirection = FlowDirection.LeftToRight,
+                Foreground = measured ? primary : (Brush)FindResource("MutedBrush")
             };
             Grid.SetColumn(latencyPill, 4);
             header.Children.Add(latencyPill);

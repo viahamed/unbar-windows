@@ -270,7 +270,16 @@ namespace UnbarWindows
             process.ErrorDataReceived += (sender, e) =>
             {
                 if (e.Data == null) return;
-                lock (stderrLines) { stderrLines.AppendLine(e.Data); }
+                // (1.0.8-beta3) Only the start-up stderr is kept (for
+                // the READY-timeout message), capped at 64 KB: it used
+                // to grow for the core's whole life, one line per
+                // diagnostic event. Forwarding never blocks this
+                // reader: AppState.OnLog only queues the line.
+                lock (stderrLines)
+                {
+                    if (!ready.Task.IsCompleted && stderrLines.Length < StartupStderrCapChars)
+                        stderrLines.AppendLine(e.Data);
+                }
                 if (LogLine != null) LogLine(this, "[core:err] " + e.Data);
             };
 
@@ -373,6 +382,8 @@ namespace UnbarWindows
                 }
             }
         }
+
+        private const int StartupStderrCapChars = 64 * 1024;
 
         private IntPtr _jobHandle = IntPtr.Zero;
 

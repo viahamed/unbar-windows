@@ -114,9 +114,7 @@ namespace UnbarWindows
                 try { ThemeManager.ReapplyFromSettings(); }
                 catch (Exception) { /* keep the brand colours */ }
             }
-            AppState.Current.LogLine += (s, line) => { /* pages show the log; the shell does not keep one */ };
             AppState.Current.Connection.CoreDied += (s, reason) => OnCoreDied(reason);
-            AppState.Current.Connection.LogLine += (s, line) => { /* surfaced on the Logs page */ };
             AppState.Current.SettingsChanged += (s, args) => Dispatcher.Invoke(() =>
             {
                 ApplyShellLanguage();

@@ -2516,8 +2516,9 @@ func (t *Tunnel) dialTunnel(ctx context.Context, client *soar.Client, network, a
 	}
 	dialID := streamAllocSeq.Add(1)
 	dialStart := time.Now()
-	// (1.0.7, M8) The D4 lines are logged only with diagnostic logging
-	// on (connOpLogEnabled), like D3 and the D2 socksLog lines.
+	// (1.0.7, M8) The D4 lines are logged only with the connection
+	// trace on (connOpLogEnabled, SetConnTrace), like D3 and the D2
+	// socksLog lines.
 	diag := connOpLogEnabled.Load()
 	if diag {
 		log.Printf("event=stream_allocated dial_id=%d phase=dial_start", dialID)
@@ -2985,11 +2986,29 @@ func (t *Tunnel) SetBandwidthLimit(upBytesPerSec, downBytesPerSec int64) {
 // only a fixed error kind. The app calls this from its Diagnostic logs
 // setting before connecting; turning it on is what makes dial-error
 // entries in Stats() carry the destination again.
+//
+// (Windows 1.0.8-beta3) The per-connection trace (D2 socksLog, D3
+// logConnOp, D4 stream_allocated) no longer follows this switch. On
+// Android those lines go to logcat only (there is no Go→LogStore
+// bridge); on Windows the app forwards the core's stderr into its
+// in-app log, so the switch turned on ~6 lines per connection plus
+// every slow tunnel read — a dozen lines a second while browsing —
+// that Android's in-app log never shows. The trace is now its own
+// developer switch (SetConnTrace; unbar-core: UNBAR_CONN_TRACE=1).
+// Unconditional lines (warnings, errors, lifecycle) are unchanged.
 func (t *Tunnel) SetDiagnosticLogging(enabled bool) {
 	t.diagnosticLogs.Store(enabled)
-	// (1.0.5-beta4, battery) The D3 per-op timing lines (logConnOp)
-	// follow the same switch. Package-wide: logConnOp has no tunnel.
+}
+
+// SetConnTrace turns the per-connection trace (D2/D3/D4) on or off,
+// package-wide (logConnOp and socksLog have no tunnel). Off by default.
+func SetConnTrace(enabled bool) {
 	connOpLogEnabled.Store(enabled)
+}
+
+// ConnTraceEnabled reports whether the per-connection trace is on.
+func ConnTraceEnabled() bool {
+	return connOpLogEnabled.Load()
 }
 
 // SetScreenOn tells the core whether the phone's screen is on

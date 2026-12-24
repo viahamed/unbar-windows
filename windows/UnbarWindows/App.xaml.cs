@@ -101,6 +101,9 @@ namespace UnbarWindows
             catch (Exception) { /* exiting anyway */ }
             try { if (AppState.Current.PoolSaver != null) AppState.Current.PoolSaver.Flush(); }
             catch (Exception) { /* exiting anyway */ }
+            // Lines still queued for unbar.log (written every 250 ms).
+            try { AppState.Current.FlushLog(); }
+            catch (Exception) { /* exiting anyway */ }
             if (_singleInstanceMutex != null)
             {
                 // Only the owning instance may release; the second

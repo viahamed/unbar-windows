@@ -99,7 +99,7 @@
                                 </Grid.ColumnDefinitions>
                                 <TextBlock x:Name="CustomCheckText" Grid.Column="0" Text="" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" TextWrapping="Wrap" />
                                 <!-- (Android 1.0.8) Clear empties the list and deletes its saved resolvers. -->
-                                <Button x:Name="CustomClearButton" Grid.Column="1" Content="Clear" Style="{StaticResource OutlineButton}" Padding="10,2" MinHeight="28" FontSize="{StaticResource Type12}" Margin="8,0,0,0" Click="CustomClearButton_Click" />
+                                <Button x:Name="CustomClearButton" Grid.Column="1" Content="Clear" Style="{StaticResource CompactOutlineButton}" Margin="8,0,0,0" Click="CustomClearButton_Click" />
                             </Grid>
                             <TextBlock x:Name="CustomHintText" Text="One address per line, or comma-separated. Each entry is an IP, optionally with :port (default 53). Invalid entries are dropped on save." FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
                         </StackPanel>
@@ -118,8 +118,8 @@
                                  will be scanned, one per line; Clear empties it and
                                  deletes its saved resolvers. -->
                             <StackPanel x:Name="ImportActionsPanel" Orientation="Horizontal" Margin="0,6,0,0">
-                                <Button x:Name="ImportViewButton" Content="View list" Style="{StaticResource OutlineButton}" Padding="10,2" MinHeight="28" FontSize="{StaticResource Type12}" Click="ImportViewButton_Click" />
-                                <Button x:Name="ImportClearButton" Content="Clear" Style="{StaticResource OutlineButton}" Padding="10,2" MinHeight="28" FontSize="{StaticResource Type12}" Margin="8,0,0,0" Click="ImportClearButton_Click" />
+                                <Button x:Name="ImportViewButton" Content="View list" Style="{StaticResource CompactOutlineButton}" Click="ImportViewButton_Click" />
+                                <Button x:Name="ImportClearButton" Content="Clear" Style="{StaticResource CompactOutlineButton}" Margin="8,0,0,0" Click="ImportClearButton_Click" />
                             </StackPanel>
                             <TextBox x:Name="ImportListBox" Visibility="Collapsed" IsReadOnly="True" MaxHeight="180" Margin="0,6,0,0" Padding="12,8" FontSize="{StaticResource Type12}" FlowDirection="LeftToRight" FontFamily="Consolas, ui-monospace, monospace" TextWrapping="NoWrap" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" />
                         </StackPanel>
@@ -197,7 +197,7 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <TextBlock x:Name="SavedTitleText" Grid.Column="0" Text="Saved working resolvers" FontSize="{StaticResource Type13}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
-                                    <Button x:Name="ScanCopyAllButton" Grid.Column="1" Content="Copy all" Style="{StaticResource OutlineButton}" Padding="10,2" MinHeight="28" FontSize="{StaticResource Type12}" Click="ScanCopyAllButton_Click" />
+                                    <Button x:Name="ScanCopyAllButton" Grid.Column="1" Content="Copy all" Style="{StaticResource CompactOutlineButton}" Click="ScanCopyAllButton_Click" />
                                 </Grid>
                                 <!-- Five rows high: each row is 40 plus its 6 bottom margin. -->
                                 <ScrollViewer Style="{StaticResource OverlayScrollViewer}" Height="242" Margin="12,6,12,0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" PanningMode="VerticalOnly">
@@ -289,8 +289,8 @@
                     <StackPanel>
                         <StackPanel Orientation="Horizontal">
                             <TextBlock x:Name="ProxySectionTitle" Text="Local proxy" FontSize="{StaticResource Type14}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" />
-                            <Border CornerRadius="8" Background="{DynamicResource BrandOrange}" Padding="10,2,10,4" Margin="12,0,0,0" VerticalAlignment="Center">
-                                <TextBlock Text="SOCKS" FontSize="{StaticResource Type11}" FontWeight="Bold" Foreground="{DynamicResource OnBrandOrange}" FlowDirection="LeftToRight" VerticalAlignment="Center" />
+                            <Border Style="{StaticResource Capsule}" Background="{DynamicResource BrandOrange}" Margin="12,0,0,0">
+                                <TextBlock Text="SOCKS" Style="{StaticResource CapsuleText}" Foreground="{DynamicResource OnBrandOrange}" FlowDirection="LeftToRight" />
                             </Border>
                         </StackPanel>
                         <!-- Both ports on one line: each label sits physically left of

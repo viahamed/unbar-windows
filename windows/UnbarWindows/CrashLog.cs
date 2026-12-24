@@ -89,6 +89,8 @@ namespace UnbarWindows
                 AppState.Current.OnLog("ERROR: unhandled exception (" + source + "): " +
                     (ex != null ? ex.GetType().Name + ": " + ex.Message : "unknown") +
                     " Details in crash.log.");
+                // The process may end right after: write it now.
+                AppState.Current.FlushLog();
             }
             catch (Exception) { /* app log may not be ready yet */ }
             ShowMessage(ex, true);

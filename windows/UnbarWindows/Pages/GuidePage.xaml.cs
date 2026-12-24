@@ -590,22 +590,32 @@ namespace UnbarWindows.Pages
                             Foreground = (Brush)FindResource("TextBrush"),
                             VerticalAlignment = VerticalAlignment.Center
                         };
+                        // (1.0.8-beta3) Keycap on the shared capsule
+                        // style: fixed height, text centred. Consolas
+                        // (ascent 1521 / descent 527 per 2048) puts its
+                        // cap height ~0.08em above the line-box centre,
+                        // so the label is nudged down 1px (top margin 2
+                        // inside a centred box = 1px shift).
                         var kbd = new Border
                         {
+                            Style = (Style)FindResource("Capsule"),
                             BorderBrush = (Brush)FindResource("OutlineBrush"),
                             BorderThickness = new Thickness(1),
                             CornerRadius = new CornerRadius(4),
-                            Padding = new Thickness(8, 1, 8, 3),
+                            Padding = new Thickness(8, 0, 8, 0),
                             Margin = new Thickness(8, 0, 0, 0),
                             Background = (Brush)FindResource("SurfaceVariantBrush")
                         };
                         kbd.Child = new TextBlock
                         {
+                            Style = (Style)FindResource("CapsuleText"),
                             Text = key[0],
                             FontSize = TypeScale.Small,
+                            FontWeight = FontWeights.Normal,
                             FontFamily = new FontFamily("Consolas"),
                             Foreground = (Brush)FindResource("TextBrush"),
-                            FlowDirection = FlowDirection.LeftToRight
+                            FlowDirection = FlowDirection.LeftToRight,
+                            Margin = new Thickness(0, 2, 0, 0)
                         };
                         Grid.SetColumn(desc, 0);
                         Grid.SetColumn(kbd, 1);

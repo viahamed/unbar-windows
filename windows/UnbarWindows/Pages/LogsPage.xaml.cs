@@ -8,7 +8,7 @@ using Microsoft.Win32;
 namespace UnbarWindows.Pages
 {
     // Logs sub-page (preview renderLogs): the app log in a read-only
-    // mono area, fed live by AppState.LogLine and by the contents of
+    // mono area, fed live by AppState.LogLines (batched) and by the contents of
     // unbar.log (AppDataPaths.LogFile) when the page is shown. Copy
     // copies the view; Clear clears the file and the view. The log
     // never records destinations, the proxy password, or the server
@@ -27,18 +27,60 @@ namespace UnbarWindows.Pages
         private AppState _state;
         private readonly List<string> _lines = new List<string>();
         private bool _fileLoaded;
+        // Lines currently in LogBox. Appends go to the box directly;
+        // it is rebuilt from _lines only when it holds TrimSlack
+        // lines more than the cap (or when shown after changes made
+        // while hidden), so a busy log costs one small append per
+        // batch instead of re-laying out 1000 lines per line.
+        private const int TrimSlack = 200;
+        private int _shownLines;
+        private bool _renderPending;
 
         public LogsPage()
         {
             InitializeComponent();
             _state = AppState.Current;
-            if (_state != null) _state.LogLine += OnLogLine;
+            // (1.0.8-beta3) Batches, raised on the UI thread at
+            // Background priority at most every 250 ms.
+            if (_state != null) _state.LogLines += OnLogLines;
+            IsVisibleChanged += (sender, args) =>
+            {
+                if (IsVisible && _renderPending) Render();
+            };
         }
 
-        private void OnLogLine(object sender, string line)
+        private void OnLogLines(object sender, IList<string> lines)
         {
-            if (string.IsNullOrEmpty(line)) return;
-            Dispatcher.Invoke(() => AppendLine(line));
+            if (lines == null || lines.Count == 0) return;
+            if (!Dispatcher.CheckAccess())
+            {
+                Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background,
+                    new Action(() => OnLogLines(sender, lines)));
+                return;
+            }
+            var added = new List<string>(lines.Count);
+            foreach (string line in lines)
+                if (!string.IsNullOrEmpty(line)) added.Add(line);
+            if (added.Count == 0) return;
+            _lines.AddRange(added);
+            int over = _lines.Count - MaxLines;
+            if (over > 0) _lines.RemoveRange(0, over);
+            if (!IsVisible || _renderPending)
+            {
+                _renderPending = true;
+                RaiseLinesChanged();
+                return;
+            }
+            if (_shownLines + added.Count > MaxLines + TrimSlack)
+            {
+                Render();
+                return;
+            }
+            string text = string.Join(Environment.NewLine, added.ToArray());
+            LogBox.AppendText(_shownLines > 0 ? Environment.NewLine + text : text);
+            _shownLines += added.Count;
+            LogBox.ScrollToEnd();
+            RaiseLinesChanged();
         }
 
         public void Refresh()
@@ -75,7 +117,7 @@ namespace UnbarWindows.Pages
                 if (!File.Exists(path)) return;
                 string[] all = File.ReadAllLines(path);
                 int start = Math.Max(0, all.Length - MaxLines);
-                for (int i = start; i < all.Length; i++) AppendLine(all[i], render: false);
+                for (int i = start; i < all.Length; i++) _lines.Add(all[i]);
             }
             catch (Exception)
             {
@@ -84,31 +126,39 @@ namespace UnbarWindows.Pages
             }
         }
 
-        private void AppendLine(string line, bool render = true)
-        {
-            _lines.Add(line);
-            while (_lines.Count > MaxLines) _lines.RemoveAt(0);
-            if (render) Render();
-        }
-
         private void Render()
         {
+            _renderPending = false;
             LogBox.Text = string.Join(Environment.NewLine, _lines.ToArray());
+            _shownLines = _lines.Count;
             LogBox.ScrollToEnd();
+            RaiseLinesChanged();
+        }
+
+        private void RaiseLinesChanged()
+        {
             EventHandler changed = LinesChanged;
             if (changed != null) changed(this, EventArgs.Empty);
         }
 
+        // What the view holds (the last MaxLines lines; the box may
+        // briefly carry a few more before its next trim).
+        private string ViewText()
+        {
+            return string.Join(Environment.NewLine, _lines.ToArray());
+        }
+
         private void CopyButton_Click(object sender, RoutedEventArgs e)
         {
-            if (string.IsNullOrEmpty(LogBox.Text))
+            string viewText = ViewText();
+            if (string.IsNullOrEmpty(viewText))
             {
                 StatusText.Text = Strings.Get("copy_nothing");
                 return;
             }
             try
             {
-                Clipboard.SetText(LogBox.Text);
+                Clipboard.SetText(viewText);
                 StatusText.Text = string.Empty;
                 Toast.ShowKey("toast_copied");
             }
@@ -138,7 +188,7 @@ namespace UnbarWindows.Pages
                 // Export the whole kept log (rotated backup + current
                 // file) when it exists; the view only holds 1000 lines.
                 string path = AppDataPaths.LogFile;
-                string body = LogBox.Text;
+                string body = ViewText();
                 if (File.Exists(path))
                 {
                     body = (File.Exists(path + ".1")

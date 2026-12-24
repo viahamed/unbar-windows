@@ -6,12 +6,10 @@
              xmlns:sys="clr-namespace:System;assembly=mscorlib"
              StartupUri="MainWindow.xaml">
     <Application.Resources>
-        <!-- Pill corner radius = half the button's actual height.
-             CSS border-radius:999px (preview .btn) clamps to half the
-             height, giving semicircular ends; WPF Border does NOT
-             clamp CornerRadius=999 and draws elliptical arcs instead,
-             so short buttons read as ovals. Binding the radius to
-             ActualHeight/2 reproduces the preview pill at any height. -->
+        <!-- Button corner radius (Android 1.0.8 UnbarButtonShape):
+             12px rounded rectangles, never full pills; a button lower
+             than 24px keeps half its height so the corners never
+             overlap (PillRadiusConverter, App.xaml.cs). -->
         <local:PillRadiusConverter x:Key="PillRadius" />
         <!-- Brand colours (preview Space tokens; same both themes):
              blue #1A5BAA, orange #F7853A. No red/green anywhere. -->
@@ -554,17 +552,15 @@
             </Setter>
         </Style>
 
-        <!-- Optical centring (all button styles below): WPF centres the
-             font's LINE BOX, whose ascender space is taller than its
-             descender space, so cap-height text (Scan, Connect, Copy)
-             sits ~1.3px BELOW the visual centre of a 32px pill at
-             13px (measured on a real-Windows photo: 13.0px above the
-             glyphs, 10.4px below). The ContentPresenter margin
-             0,-1.25,0,1.25 shifts the text up by that amount without
-             changing any button size or padding; field templates do
-             the same with 0,-1,0,1 on PART_ContentHost. Horizontal /
-             vertical content alignment is set explicitly in every
-             style instead of relying on the Control defaults. -->
+        <!-- Optical centring: the 0,-1.25,0,1.25 ContentPresenter
+             offset (Dec 2026, measured with Segoe UI) is gone from the
+             text buttons, chips and mode segments (1.0.8-beta3): with
+             the embedded Inter the line box is already centred on the
+             cap height, so the offset put labels ~1.5px high (see
+             Capsule below). It stays only on the icon tiles and rows,
+             whose glyphs are not Inter, and on the field editors.
+             Horizontal / vertical content alignment is set explicitly
+             in every style instead of relying on the Control defaults. -->
         <!-- Full-width transparent row button (About link rows, donation
              header): no chrome, hover tints the row. Not a pill — a row
              is a row, and the pill styles are for actions. -->
@@ -758,12 +754,11 @@
             </Style.Triggers>
         </Style>
 
-        <!-- Small outlined action button (used on pages). Full pill
+        <!-- Small outlined action button (used on pages). 12px corners
              (Android / preview .btn-outline): 1.5px outline, surface
              background, theme text. The template Border (CornerRadius
-             bound to half its height via PillRadius) makes the pill —
-             WPF Button has no
-             CornerRadius of its own. Disabled swaps to the disabled
+             via PillRadius: 12px, at most half the height) gives the
+             shape — WPF Button has no CornerRadius of its own. Disabled swaps to the disabled
              colours AND fades to 0.5 (preview behaviour). -->
         <Style x:Key="OutlineButton" TargetType="Button">
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
@@ -783,7 +778,7 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
                         <Border x:Name="Pill" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{Binding ActualHeight, RelativeSource={RelativeSource Self}, Converter={StaticResource PillRadius}}" Padding="{TemplateBinding Padding}">
-                            <ContentPresenter Margin="0,-1.25,0,1.25" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="local:FocusGlow.IsGlowing" Value="True">
@@ -810,7 +805,44 @@
             </Style.Triggers>
         </Style>
 
-        <!-- Primary orange action button. Full pill (Android /
+        <!-- Compact outlined button (Android 1.0.8 CompactOutlinedButton,
+             e.g. the Saved box's Copy all): 32px tall, 10px corners,
+             1px outline, 10px side padding, 13px SemiBold, label
+             centred both ways. -->
+        <Style x:Key="CompactOutlineButton" TargetType="Button" BasedOn="{StaticResource OutlineButton}">
+            <Setter Property="FontSize" Value="{StaticResource Type13}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Padding" Value="10,0" />
+            <Setter Property="Height" Value="32" />
+            <Setter Property="MinHeight" Value="32" />
+            <Setter Property="Margin" Value="0" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Shell" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="10" Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="local:FocusGlow.IsGlowing" Value="True">
+                                <Setter TargetName="Shell" Property="Effect" Value="{StaticResource FocusShadow}" />
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Shell" Property="Opacity" Value="0.88" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Shell" Property="Opacity" Value="0.75" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Shell" Property="Opacity" Value="0.5" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Primary orange action button. 12px corners (Android /
              preview .btn.orange): orange #F7853A, white bold text.
              Same in both themes (brand orange never changes). -->
         <!-- One warning style for every warning and error (Android 1.0.8
@@ -860,7 +892,7 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
                         <Border x:Name="Pill" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{Binding ActualHeight, RelativeSource={RelativeSource Self}, Converter={StaticResource PillRadius}}" Padding="{TemplateBinding Padding}">
-                            <ContentPresenter Margin="0,-1.25,0,1.25" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="local:FocusGlow.IsGlowing" Value="True">
@@ -887,7 +919,7 @@
             </Style.Triggers>
         </Style>
 
-        <!-- Primary blue action button. Full pill (Android / preview
+        <!-- Primary blue action button. 12px corners (Android / preview
              .btn): blue #1A5BAA, white bold text. Same in both themes. -->
         <Style x:Key="BlueButton" TargetType="Button">
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
@@ -906,7 +938,7 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
                         <Border x:Name="Pill" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{Binding ActualHeight, RelativeSource={RelativeSource Self}, Converter={StaticResource PillRadius}}" Padding="{TemplateBinding Padding}">
-                            <ContentPresenter Margin="0,-1.25,0,1.25" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="local:FocusGlow.IsGlowing" Value="True">
@@ -934,7 +966,7 @@
         </Style>
 
         <!-- Connection-mode segment (Android classic small
-             selector, 1.0.6): one segment of the 248x27 sidebar
+             selector, 1.0.6): one 24px segment (8px corners) of the 248x28 sidebar
              selector. The selected segment is solid brand colour
              (VPN blue / Proxy orange, painted from code-behind)
              with white text; the unselected segment is
@@ -947,10 +979,11 @@
             <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
-            <Setter Property="FontSize" Value="{StaticResource Type13}" />
-            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="FontSize" Value="{StaticResource Type11}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Padding" Value="0" />
             <Setter Property="Margin" Value="0" />
+            <Setter Property="Height" Value="24" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Template">
@@ -958,13 +991,12 @@
                     <ControlTemplate TargetType="Button">
                         <Grid>
                             <Border x:Name="Segment" Background="{TemplateBinding Background}"
-                                    CornerRadius="13" RenderTransformOrigin="0.5,0.5">
+                                    CornerRadius="8" RenderTransformOrigin="0.5,0.5">
                                 <Border.RenderTransform>
                                     <ScaleTransform ScaleX="1" ScaleY="1" />
                                 </Border.RenderTransform>
                             </Border>
-                            <ContentPresenter Margin="0,-1,0,1"
-                                              HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
                                               VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
                         </Grid>
                         <ControlTemplate.Triggers>
@@ -987,32 +1019,91 @@
             </Setter>
         </Style>
 
-        <!-- Filter chip (preview .chip / Android FilterChip): 8px
-             rounded RECTANGLE, not a pill — short labels in a pill
-             read as ovals. Unselected: transparent, outline border,
+        <!-- Capsules (1.0.8-beta3): one style for every small text
+             tag, badge and chip, like Android 1.0.8, where none of
+             them is a full pill: StatusPill / UnbarChipShape are 8dp
+             rounded rectangles ("never capsules"), the Servers
+             subscription badge and the scan pill 6dp.
+             Text is centred by layout alone: the Border has a fixed
+             height and no vertical padding, the TextBlock sits in its
+             centre (VerticalAlignment/HorizontalAlignment Center) with
+             the font's own line box. The old 1-2px optical offsets
+             (asymmetric 2/4 padding, ContentPresenter -1.25px) were
+             measured for Segoe UI, whose ascender space is larger
+             than its descender space; with the embedded Inter
+             (ascent 1984 / descent 494 per 2048) the line box centre
+             is the cap-height centre to within 0.01em, so those
+             offsets put every label ~1.5px HIGH. Vazirmatn (2100 /
+             1100) centres Persian ink to within ~0.03em in its own
+             line box; the fixed capsule height keeps EN and FA tags
+             the same size even though the Persian line box is taller.
+             CapsuleText: Android StatusPill text (12 SemiBold).
+             Capsule: Android StatusPill (radius 8, 9px sides, ~23px).
+             CapsuleLarge: Android HeroChip / Home country chip
+             (radius 8, 10px sides, 28px).
+             CapsuleSmall: Android subscription badge / scan pill
+             (radius 6, 6px sides, 11px text, 18px). -->
+        <Style x:Key="CapsuleText" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="{StaticResource Type12}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="TextAlignment" Value="Center" />
+            <Setter Property="TextWrapping" Value="NoWrap" />
+            <Setter Property="LineStackingStrategy" Value="MaxHeight" />
+            <Setter Property="Margin" Value="0" />
+            <Setter Property="Padding" Value="0" />
+        </Style>
+        <Style x:Key="CapsuleSmallText" TargetType="TextBlock" BasedOn="{StaticResource CapsuleText}">
+            <Setter Property="FontSize" Value="{StaticResource Type11}" />
+        </Style>
+        <Style x:Key="Capsule" TargetType="Border">
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="9,0" />
+            <Setter Property="Height" Value="24" />
+            <Setter Property="MinWidth" Value="24" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="SnapsToDevicePixels" Value="True" />
+            <Setter Property="UseLayoutRounding" Value="True" />
+        </Style>
+        <Style x:Key="CapsuleLarge" TargetType="Border" BasedOn="{StaticResource Capsule}">
+            <Setter Property="Padding" Value="10,0" />
+            <Setter Property="Height" Value="28" />
+        </Style>
+        <Style x:Key="CapsuleSmall" TargetType="Border" BasedOn="{StaticResource Capsule}">
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Padding" Value="6,0" />
+            <Setter Property="Height" Value="18" />
+            <Setter Property="MinWidth" Value="18" />
+        </Style>
+
+        <!-- Filter chip (Android 1.0.8 UnbarFilterChip = Material 3
+             FilterChip): 8px rounded RECTANGLE (UnbarChipShape), never
+             a pill; 32px tall, 1px outline, 16px side padding, 14px
+             Medium label centred both ways (no optical offset: see
+             Capsule below). Unselected: transparent, outline border,
              theme text; selected (painted from code-behind): solid
-             brand orange, white text, white check. Metrics follow
-             the preview padding 14/7 and min-height 34, at Type13
-             (the old 13.5 folded down so the chip height holds). -->
+             brand orange, white text, no check. -->
         <Style x:Key="ChipButton" TargetType="Button">
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="HorizontalContentAlignment" Value="Center" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
-            <Setter Property="FontSize" Value="{StaticResource Type13}" />
-            <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="Padding" Value="14,7" />
-            <Setter Property="MinHeight" Value="34" />
+            <Setter Property="FontSize" Value="{StaticResource Type14}" />
+            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="Padding" Value="16,0" />
+            <Setter Property="Height" Value="32" />
+            <Setter Property="MinHeight" Value="32" />
             <Setter Property="Margin" Value="0,0,8,0" />
             <Setter Property="BorderBrush" Value="{DynamicResource OutlineBrush}" />
-            <Setter Property="BorderThickness" Value="1.5" />
+            <Setter Property="BorderThickness" Value="1" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
                         <Border x:Name="Chip" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8" Padding="{TemplateBinding Padding}">
-                            <ContentPresenter Margin="0,-1.25,0,1.25" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="local:FocusGlow.IsGlowing" Value="True">

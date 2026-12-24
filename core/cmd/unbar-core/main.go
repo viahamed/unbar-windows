@@ -34,6 +34,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 
 	"github.com/viahamed/unbar-windows/core"
@@ -100,6 +101,10 @@ func geoDir() string {
 func main() {
 	log.SetOutput(os.Stderr)
 	log.SetFlags(log.LstdFlags)
+	// The per-connection trace (one line per SOCKS event and slow tunnel
+	// read) is a developer switch, never the app's Diagnostic logs: the
+	// app forwards stderr into its in-app log.
+	core.SetConnTrace(connTraceFromEnv(os.Getenv("UNBAR_CONN_TRACE")))
 
 	var cfg stdinConfig
 	dec := json.NewDecoder(os.Stdin)
@@ -168,4 +173,14 @@ func main() {
 	}
 	srv.Disconnect()
 	os.Exit(0)
+}
+
+// connTraceFromEnv reads UNBAR_CONN_TRACE: "1", "true", "on" or "yes"
+// (any case) turn the per-connection trace on; anything else is off.
+func connTraceFromEnv(v string) bool {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "1", "true", "on", "yes":
+		return true
+	}
+	return false
 }

@@ -555,8 +555,8 @@ func (t *timedWriter) Write(p []byte) (int, error) {
 // (Logcat-only: no Go→LogStore bridge, so D2 lines never reach the
 // in-app Logs screen.)
 //
-// (1.0.7, M8) Nothing is logged unless diagnostic logging is on
-// (connOpLogEnabled, set by SetDiagnosticLogging): about six lines per
+// (1.0.7, M8) Nothing is logged unless the connection trace is on
+// (connOpLogEnabled, set by SetConnTrace): about six lines per
 // connection went to logcat unconditionally, each with a Sprintf and
 // an RFC3339 timestamp.
 func socksLog(id uint64, event, fields string) {

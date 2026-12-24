@@ -53,8 +53,8 @@
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <TextBlock x:Name="SubTitleText" Grid.Column="0" Text="Subscription" FontSize="{StaticResource Type14}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
-                            <Border x:Name="SubStatusPill" Grid.Column="1" Background="{DynamicResource BrandOrange}" CornerRadius="12" Padding="10,3,10,5" VerticalAlignment="Center" Visibility="Collapsed">
-                                <TextBlock x:Name="SubStatusPillText" FontSize="{StaticResource Type12}" FontWeight="Bold" Foreground="{DynamicResource OnBrandOrange}" FlowDirection="LeftToRight" />
+                            <Border x:Name="SubStatusPill" Grid.Column="1" Style="{StaticResource Capsule}" Background="{DynamicResource BrandOrange}" Padding="10,0" Visibility="Collapsed">
+                                <TextBlock x:Name="SubStatusPillText" Style="{StaticResource CapsuleText}" FontWeight="Medium" Foreground="{DynamicResource OnBrandOrange}" FlowDirection="LeftToRight" />
                             </Border>
                             <TextBlock x:Name="SubStatusText" Grid.Column="1" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
                         </Grid>

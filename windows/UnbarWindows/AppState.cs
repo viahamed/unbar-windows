@@ -77,8 +77,10 @@ namespace UnbarWindows
         private void RaiseServersChanged() { RaiseOnUi(ServersChanged); }
         private void RaiseSettingsChanged() { RaiseOnUi(SettingsChanged); }
         private void RaiseSelectedServerChanged() { RaiseOnUi(SelectedServerChanged); }
-        // App log lines (also written to unbar.log when logging is on).
-        public event EventHandler<string> LogLine;
+        // App log lines (also written to unbar.log when logging is on),
+        // delivered in batches on the UI thread at Background priority
+        // at most every LogFlushMs (see OnLog).
+        public event EventHandler<IList<string>> LogLines;
 
         private AppState() { }
 
@@ -473,29 +475,109 @@ namespace UnbarWindows
         // characters.
         public const int MaxLogEntryChars = 4096;
 
+        // (1.0.8-beta3) The log pipeline never runs on the caller's
+        // thread beyond formatting and queueing. Before, every line
+        // (including each core stderr line) was posted to the UI
+        // thread one by one at Normal priority — above input and
+        // rendering — and there written to unbar.log (open/append/
+        // close per line) and appended to the Logs view, which
+        // rebuilt its whole 1000-line TextBox per line. With the
+        // core's diagnostic trace (~13 lines/s) and the Logs page
+        // open, the UI thread fell behind (log stamps 10-14 s late)
+        // and never got to input or rendering: the window froze.
+        //
+        // Now: OnLog (any thread) stamps the line and queues it; a
+        // timer drains the queue every LogFlushMs on the thread
+        // pool, appends the batch to unbar.log in one write, and
+        // hands it to the UI with at most one dispatcher item in
+        // flight, at Background priority (below input and render).
+        private const int LogFlushMs = 250;
+        // Lines waiting for the flusher; beyond this the oldest are
+        // dropped (and counted) instead of growing without bound.
+        private const int MaxQueuedLogLines = 5000;
+        private readonly object _logQueueLock = new object();
+        private readonly Queue<string> _logQueue = new Queue<string>();
+        private int _logDropped;
+        private bool _logFlushScheduled;
+        private Timer _logFlushTimer;
+        private readonly object _logFlushGate = new object();
+        // Lines handed to the UI but not raised yet (at most the
+        // last MaxUiPendingLines: the view keeps 1000).
+        private const int MaxUiPendingLines = 1000;
+        private readonly object _uiLogLock = new object();
+        private readonly List<string> _uiLogPending = new List<string>();
+        private bool _uiLogPosted;
+
         public void OnLog(string message)
         {
             if (string.IsNullOrEmpty(message)) return;
             if (message.Length > MaxLogEntryChars) message = message.Substring(0, MaxLogEntryChars);
+            string line = FormatLogLine(message, DateTime.Now);
+            lock (_logQueueLock)
+            {
+                if (_logQueue.Count >= MaxQueuedLogLines)
+                {
+                    _logQueue.Dequeue();
+                    _logDropped++;
+                }
+                _logQueue.Enqueue(line);
+                if (_logFlushScheduled) return;
+                _logFlushScheduled = true;
+                try
+                {
+                    if (_logFlushTimer == null)
+                        _logFlushTimer = new Timer(_ => FlushLogQueue(deliverToUi: true), null, Timeout.Infinite, Timeout.Infinite);
+                    _logFlushTimer.Change(LogFlushMs, Timeout.Infinite);
+                }
+                catch (Exception)
+                {
+                    _logFlushScheduled = false;
+                }
+            }
+        }
+
+        internal static string FormatLogLine(string message, DateTime at)
+        {
             string level = message.StartsWith("ERROR", StringComparison.OrdinalIgnoreCase)
                 ? "ERROR"
                 : message.StartsWith("WARN", StringComparison.OrdinalIgnoreCase)
                     ? "WARN" : "INFO";
-            string line = "[" + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") +
-                          "] [" + level + "] " + message;
-            EventHandler<string> logHandler = LogLine;
-            if (logHandler != null)
+            return "[" + at.ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture) +
+                   "] [" + level + "] " + message;
+        }
+
+        // Writes what is queued now, without the UI (app exit).
+        public void FlushLog()
+        {
+            FlushLogQueue(deliverToUi: false);
+        }
+
+        private void FlushLogQueue(bool deliverToUi)
+        {
+            // One flush at a time, so batches reach the file and the
+            // UI in the order they were queued.
+            lock (_logFlushGate)
             {
-                if (_dispatcher == null || _dispatcher.CheckAccess())
+                List<string> batch;
+                lock (_logQueueLock)
                 {
-                    try { logHandler(this, line); } catch (Exception) { }
+                    _logFlushScheduled = false;
+                    if (_logQueue.Count == 0 && _logDropped == 0) return;
+                    batch = new List<string>(_logQueue.Count + 1);
+                    if (_logDropped > 0)
+                        batch.Add(FormatLogLine("WARN: " + _logDropped.ToString(System.Globalization.CultureInfo.InvariantCulture) +
+                            " log lines dropped (the log fell behind).", DateTime.Now));
+                    batch.AddRange(_logQueue);
+                    _logQueue.Clear();
+                    _logDropped = 0;
                 }
-                else
-                {
-                    try { _dispatcher.BeginInvoke(new Action(() => { try { logHandler(this, line); } catch (Exception) { } })); }
-                    catch (Exception) { }
-                }
+                try { WriteLogFile(batch); } catch (Exception) { }
+                if (deliverToUi) DeliverLogToUi(batch);
             }
+        }
+
+        private void WriteLogFile(List<string> batch)
+        {
             if (Settings == null || !Settings.LogsEnabledEffective) return;
             lock (_logLock)
             {
@@ -505,29 +587,89 @@ namespace UnbarWindows
                     if (_logBytes < 0)
                         _logBytes = System.IO.File.Exists(path)
                             ? new System.IO.FileInfo(path).Length : 0;
-                    long add = System.Text.Encoding.UTF8.GetByteCount(line) +
-                               Environment.NewLine.Length;
-                    if (_logBytes + add > MaxLogBytes)
+                    var chunk = new System.Text.StringBuilder();
+                    long chunkBytes = 0;
+                    foreach (string line in batch)
                     {
-                        string backup = path + ".1";
-                        if (System.IO.File.Exists(backup))
-                            System.IO.File.Delete(backup);
-                        if (System.IO.File.Exists(path))
-                            System.IO.File.Move(path, backup);
-                        _logBytes = 0;
+                        long add = System.Text.Encoding.UTF8.GetByteCount(line) +
+                                   Environment.NewLine.Length;
+                        if (_logBytes + chunkBytes + add > MaxLogBytes)
+                        {
+                            // Write what precedes the rotation point
+                            // into the old file, then rotate.
+                            if (chunk.Length > 0)
+                            {
+                                System.IO.File.AppendAllText(path, chunk.ToString());
+                                chunk.Clear();
+                            }
+                            string backup = path + ".1";
+                            if (System.IO.File.Exists(backup))
+                                System.IO.File.Delete(backup);
+                            if (System.IO.File.Exists(path))
+                                System.IO.File.Move(path, backup);
+                            _logBytes = 0;
+                            chunkBytes = 0;
+                        }
+                        chunk.Append(line).Append(Environment.NewLine);
+                        chunkBytes += add;
                     }
-                    System.IO.File.AppendAllText(path, line + Environment.NewLine);
-                    _logBytes += add;
+                    if (chunk.Length > 0) System.IO.File.AppendAllText(path, chunk.ToString());
+                    _logBytes += chunkBytes;
                     LastLogWriteError = null;
                 }
                 catch (Exception ex)
                 {
                     // Logging must never break the app, but the
                     // failure is recorded for the Logs page/export
-                    // instead of vanishing.
+                    // instead of vanishing. The byte counter is
+                    // re-read from the file next time.
+                    _logBytes = -1;
                     LastLogWriteError = ex.GetType().Name + ": " + ex.Message;
                 }
             }
+        }
+
+        private void DeliverLogToUi(List<string> batch)
+        {
+            if (LogLines == null) return;
+            System.Windows.Threading.Dispatcher d = _dispatcher;
+            lock (_uiLogLock)
+            {
+                _uiLogPending.AddRange(batch);
+                int over = _uiLogPending.Count - MaxUiPendingLines;
+                if (over > 0) _uiLogPending.RemoveRange(0, over);
+                if (_uiLogPosted) return;
+                _uiLogPosted = true;
+            }
+            if (d == null)
+            {
+                RaiseLogLines();
+                return;
+            }
+            try
+            {
+                if (d.HasShutdownStarted) return;
+                d.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background,
+                    new Action(RaiseLogLines));
+            }
+            catch (Exception)
+            {
+                lock (_uiLogLock) { _uiLogPosted = false; }
+            }
+        }
+
+        private void RaiseLogLines()
+        {
+            string[] lines;
+            lock (_uiLogLock)
+            {
+                lines = _uiLogPending.ToArray();
+                _uiLogPending.Clear();
+                _uiLogPosted = false;
+            }
+            EventHandler<IList<string>> handler = LogLines;
+            if (handler == null || lines.Length == 0) return;
+            try { handler(this, lines); } catch (Exception) { }
         }
 
         // After the Logs page clears the file, forget the byte

@@ -138,9 +138,10 @@ func (l *limiter) wait(up bool, n int) error {
 // shows a baseline without logging every packet.
 var connOpLogCount atomic.Int64
 
-// connOpLogEnabled gates logConnOp (1.0.5-beta4): set with the
-// diagnostic logging switch (Tunnel.SetDiagnosticLogging), off by
-// default.
+// connOpLogEnabled gates the per-connection trace (logConnOp, the D4
+// stream_allocated lines and the D2 socksLog lines): SetConnTrace, off
+// by default. (Windows 1.0.8-beta3: no longer set by
+// Tunnel.SetDiagnosticLogging.)
 var connOpLogEnabled atomic.Bool
 
 const (
@@ -164,8 +165,8 @@ const (
 // bridge, so they never reach the in-app Logs screen. The in-app
 // log carries [SoarPath], HevStats, GoStats and PipeStats.)
 //
-// (1.0.5-beta4, battery) Nothing is logged unless diagnostic logging
-// is on (SetDiagnosticLogging): a Read's time includes waiting for
+// (1.0.5-beta4, battery) Nothing is logged unless the connection trace
+// is on (SetConnTrace): a Read's time includes waiting for
 // data, so nearly every tunnel Read counted as "slow" and went to
 // logcat even with diagnostics off.
 func logConnOp(dialID int64, op string, requested int, limiterWait, soarDur, total time.Duration, written int, err error) {

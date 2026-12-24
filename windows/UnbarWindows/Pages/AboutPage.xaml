@@ -44,14 +44,14 @@
                         </StackPanel>
                     </Grid>
                     <WrapPanel Margin="0,16,0,0">
-                        <Border Background="{DynamicResource SurfaceVariantBrush}" CornerRadius="8" Padding="10,6" Margin="0,0,6,6">
-                            <TextBlock x:Name="AppChipText" Text="App 1.0.8" FontSize="{StaticResource Type12}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
+                        <Border Style="{StaticResource CapsuleLarge}" Background="{DynamicResource SurfaceVariantBrush}" Margin="0,0,6,6">
+                            <TextBlock x:Name="AppChipText" Text="App 1.0.8" Style="{StaticResource CapsuleText}" Foreground="{DynamicResource TextBrush}" />
                         </Border>
-                        <Border Background="{DynamicResource SurfaceVariantBrush}" CornerRadius="8" Padding="10,6" Margin="0,0,6,6">
-                            <TextBlock x:Name="CoreChipText" Text="Soar v0.2.6" FontSize="{StaticResource Type12}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
+                        <Border Style="{StaticResource CapsuleLarge}" Background="{DynamicResource SurfaceVariantBrush}" Margin="0,0,6,6">
+                            <TextBlock x:Name="CoreChipText" Text="Soar v0.2.6" Style="{StaticResource CapsuleText}" Foreground="{DynamicResource TextBrush}" />
                         </Border>
-                        <Border Background="{DynamicResource SurfaceVariantBrush}" CornerRadius="8" Padding="10,6" Margin="0,0,6,6">
-                            <TextBlock Text="GPL-3.0" FontSize="{StaticResource Type12}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" FlowDirection="LeftToRight" />
+                        <Border Style="{StaticResource CapsuleLarge}" Background="{DynamicResource SurfaceVariantBrush}" Margin="0,0,6,6">
+                            <TextBlock Text="GPL-3.0" Style="{StaticResource CapsuleText}" Foreground="{DynamicResource TextBrush}" FlowDirection="LeftToRight" />
                         </Border>
                     </WrapPanel>
                 </StackPanel>

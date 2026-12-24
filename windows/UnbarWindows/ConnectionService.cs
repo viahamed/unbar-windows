@@ -103,6 +103,8 @@ namespace UnbarWindows
         // ConnectionChanged: that event also drives session history
         // recording and must only fire on real connect/disconnect.
         public event EventHandler<DisplayStatus> DisplayStatusChanged;
+        // Raised on whatever thread produced the line (the core's
+        // stderr reader, a poll continuation, the UI thread).
         public event EventHandler<string> LogLine;
         public event EventHandler<string> CoreDied;
         public event EventHandler<bool> ConnectionChanged;
@@ -192,8 +194,8 @@ namespace UnbarWindows
         // a throwing subscriber can never poison the background
         // operation that raised it (a connect must not roll back
         // because a page repaint threw, and the 1 s poll must not
-        // crash the app). Log lines use BeginInvoke: they are
-        // frequent and nothing depends on their completion.
+        // crash the app). Log lines are not marshalled at all: see
+        // Log (they are frequent and nothing depends on them).
         private void RaiseOnUi(Action raise)
         {
             if (_dispatcher.CheckAccess())
@@ -211,15 +213,13 @@ namespace UnbarWindows
         {
             EventHandler<string> handler = LogLine;
             if (handler == null) return;
-            if (_dispatcher.CheckAccess())
-            {
-                try { handler(this, message); } catch (Exception) { }
-            }
-            else
-            {
-                try { _dispatcher.BeginInvoke(new Action(() => { try { handler(this, message); } catch (Exception) { } })); }
-                catch (Exception) { }
-            }
+            // (1.0.8-beta3) Raised on the caller's thread: the only
+            // subscriber (AppState.OnLog) is thread-safe and only
+            // queues the line. Posting every line to the UI thread
+            // (one dispatcher item per core stderr line, at Normal
+            // priority, above input and rendering) is what froze the
+            // window under the core's diagnostic trace.
+            try { handler(this, message); } catch (Exception) { }
         }
 
         // Log every display-state transition once (connecting,
