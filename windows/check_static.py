@@ -7,6 +7,8 @@ Verifies, against the working tree:
   * every literal Strings key referenced outside the string tables
     exists, and no table key is unreferenced (dead strings);
   * every .xaml / .csproj file is well-formed XML;
+  * every Dialogs/*.xaml root is local:DialogWindow, matching the
+    code-behind base class (a plain Window root fails WPF compile);
   * every Compile/Page/ApplicationDefinition/Resource file named in
     UnbarWindows.csproj exists, and every .cs/.xaml file under
     UnbarWindows/ is listed in the project (no orphan sources).
@@ -93,6 +95,15 @@ def main():
             ET.parse(path)
         except ET.ParseError as exc:
             errors.append(f"{path.relative_to(ROOT)}: bad XML: {exc}")
+
+    for path in sorted((APP / "Dialogs").glob("*.xaml")):
+        text = path.read_text(encoding="utf-8")
+        if not text.startswith("<local:DialogWindow "):
+            errors.append(
+                f"{path.relative_to(ROOT)}: root must be local:DialogWindow"
+            )
+        if 'xmlns:local="clr-namespace:UnbarWindows.Dialogs"' not in text:
+            errors.append(f"{path.relative_to(ROOT)}: missing local xmlns")
 
     csproj = APP / "UnbarWindows.csproj"
     tree = ET.parse(csproj)

@@ -1,7 +1,8 @@
-<Window x:Class="UnbarWindows.Dialogs.ExportDialog"
+<local:DialogWindow x:Class="UnbarWindows.Dialogs.ExportDialog"
         Icon="pack://application:,,,/Assets/unbar.ico"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:UnbarWindows.Dialogs"
         Width="520" Style="{StaticResource DialogWindowStyle}">
     <Border Style="{StaticResource DialogFrame}">
     <StackPanel Margin="16">
@@ -24,4 +25,4 @@
         </StackPanel>
     </StackPanel>
     </Border>
-</Window>
+</local:DialogWindow>

@@ -1,7 +1,8 @@
-<Window x:Class="UnbarWindows.Dialogs.ColorPickerDialog"
+<local:DialogWindow x:Class="UnbarWindows.Dialogs.ColorPickerDialog"
         Icon="pack://application:,,,/Assets/unbar.ico"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:UnbarWindows.Dialogs"
         Width="420" Style="{StaticResource DialogWindowStyle}">
     <!-- A free picker (Android ColorPickerDialog): hue,
          saturation and lightness sliders with a live preview; no
@@ -71,4 +72,4 @@
         </StackPanel>
     </StackPanel>
     </Border>
-</Window>
+</local:DialogWindow>
