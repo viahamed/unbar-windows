@@ -127,7 +127,7 @@ func main() {
 		}
 	}
 
-	// (Android 1.0.7 SetCrashFile) A fatal Go error (unrecovered panic,
+	// (Android SetCrashFile) A fatal Go error (unrecovered panic,
 	// runtime fatal error) is also written to a crash file the UI shows
 	// once on its next start; nothing is sent anywhere.
 	if path := crashFile(); path != "" {

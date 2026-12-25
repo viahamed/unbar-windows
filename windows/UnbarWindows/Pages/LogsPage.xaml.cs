@@ -4,6 +4,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using Microsoft.Win32;
+using System.Windows.Documents;
 
 namespace UnbarWindows.Pages
 {
@@ -16,7 +17,7 @@ namespace UnbarWindows.Pages
     // ConnectionService), not here.
     public partial class LogsPage : UserControl, IPageRefreshable
     {
-        // (Android 1.0.7) The log keeps the latest 1000 lines; the
+        // The log keeps the latest 1000 lines; the
         // title shows how many it holds out of 1000.
         public const int MaxLines = 1000;
 
@@ -35,12 +36,13 @@ namespace UnbarWindows.Pages
         private const int TrimSlack = 200;
         private int _shownLines;
         private bool _renderPending;
+        private bool _showDetails;
 
         public LogsPage()
         {
             InitializeComponent();
             _state = AppState.Current;
-            // (1.0.8-beta3) Batches, raised on the UI thread at
+            // Batches, raised on the UI thread at
             // Background priority at most every 250 ms.
             if (_state != null) _state.LogLines += OnLogLines;
             IsVisibleChanged += (sender, args) =>
@@ -76,9 +78,12 @@ namespace UnbarWindows.Pages
                 Render();
                 return;
             }
-            string text = string.Join(Environment.NewLine, added.ToArray());
-            LogBox.AppendText(_shownLines > 0 ? Environment.NewLine + text : text);
-            _shownLines += added.Count;
+            foreach (string line in added)
+            {
+                if (!IsDisplayed(line)) continue;
+                AppendLine(line);
+                _shownLines++;
+            }
             LogBox.ScrollToEnd();
             RaiseLinesChanged();
         }
@@ -88,6 +93,8 @@ namespace UnbarWindows.Pages
             if (_state == null) return;
             IntroText.Text = Strings.Get("logs_intro");
             OffNoteText.Text = Strings.Get("logs_off_note");
+            DetailsSwitch.Content = Strings.Get("logs_show_details");
+            EmptyText.Text = Strings.Get("logs_empty");
             CopyButton.Content = Strings.Get("copy");
             ExportButton.Content = Strings.Get("log_export");
             ClearButton.Content = Strings.Get("clear");
@@ -97,7 +104,7 @@ namespace UnbarWindows.Pages
             OffNoteText.Visibility = _state.Settings != null && _state.Settings.LogsEnabledEffective
                 ? Visibility.Collapsed : Visibility.Visible;
             if (!string.IsNullOrEmpty(_state.LastLogWriteError))
-                StatusText.Text = Strings.F("log_write_fail", "e", _state.LastLogWriteError);
+                InlineError.Show(StatusText, Strings.F("log_write_fail", "e", _state.LastLogWriteError));
             if (!_fileLoaded)
             {
                 _fileLoaded = true;
@@ -126,11 +133,67 @@ namespace UnbarWindows.Pages
             }
         }
 
+        private bool IsDisplayed(string line)
+        {
+            if (_showDetails || line == null) return true;
+            // Android hides the periodic path/stream tags by
+            // default. Windows lines carry no tag field, so match
+            // the tag words in the text (conservative: whole
+            // tokens only).
+            foreach (string token in line.Split(
+                new[] { ' ', '\t', ':', '[', ']', '(', ')', ',', '|' },
+                StringSplitOptions.RemoveEmptyEntries))
+            {
+                if (token == "SoarPath" || token == "Streams" ||
+                    token == "Stats" || token == "SoarStream")
+                    return false;
+            }
+            return true;
+        }
+
+        private Paragraph LogParagraph()
+        {
+            var doc = LogBox.Document;
+            if (doc.Blocks.FirstBlock is Paragraph paragraph) return paragraph;
+            paragraph = new Paragraph { Margin = new Thickness(0) };
+            doc.Blocks.Clear();
+            doc.Blocks.Add(paragraph);
+            return paragraph;
+        }
+
+        private void AppendLine(string line)
+        {
+            Paragraph paragraph = LogParagraph();
+            if (paragraph.Inlines.Count > 0)
+                paragraph.Inlines.Add(new LineBreak());
+            var run = new Run(line);
+            // ERROR/WARN in accent (Android level colour); the
+            // resource reference follows custom colours.
+            if (line.IndexOf("ERROR", StringComparison.Ordinal) >= 0 ||
+                line.IndexOf("WARN", StringComparison.Ordinal) >= 0)
+                run.SetResourceReference(TextElement.ForegroundProperty, "AccentBrush");
+            paragraph.Inlines.Add(run);
+        }
+
+        private void DetailsSwitch_Changed(object sender, RoutedEventArgs e)
+        {
+            _showDetails = DetailsSwitch.IsChecked == true;
+            Render();
+        }
+
         private void Render()
         {
             _renderPending = false;
-            LogBox.Text = string.Join(Environment.NewLine, _lines.ToArray());
-            _shownLines = _lines.Count;
+            LogBox.Document.Blocks.Clear();
+            _shownLines = 0;
+            foreach (string line in _lines)
+            {
+                if (!IsDisplayed(line)) continue;
+                AppendLine(line);
+                _shownLines++;
+            }
+            EmptyText.Visibility = _lines.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            LogBox.Visibility = _lines.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
             LogBox.ScrollToEnd();
             RaiseLinesChanged();
         }
@@ -153,18 +216,18 @@ namespace UnbarWindows.Pages
             string viewText = ViewText();
             if (string.IsNullOrEmpty(viewText))
             {
-                StatusText.Text = Strings.Get("copy_nothing");
+                InlineError.Show(StatusText, Strings.Get("copy_nothing"));
                 return;
             }
             try
             {
                 Clipboard.SetText(viewText);
-                StatusText.Text = string.Empty;
+                InlineError.Clear(StatusText);
                 Toast.ShowKey("toast_copied");
             }
             catch (Exception ex)
             {
-                StatusText.Text = Strings.F("copy_fail", "e", ex.Message);
+                InlineError.Show(StatusText, Strings.F("copy_fail", "e", ex.Message));
             }
         }
 
@@ -213,25 +276,21 @@ namespace UnbarWindows.Pages
                         ? "(no log lines recorded)" + Environment.NewLine
                         : body);
                 File.WriteAllText(dialog.FileName, text, System.Text.Encoding.UTF8);
-                StatusText.Text = string.Empty;
+                InlineError.Clear(StatusText);
                 Toast.Show(Strings.Get("log_exported"));
             }
             catch (Exception ex)
             {
-                StatusText.Text = Strings.F("log_export_fail", "e", ex.Message);
+                InlineError.Show(StatusText, Strings.F("log_export_fail", "e", ex.Message));
             }
         }
 
         private void ClearButton_Click(object sender, RoutedEventArgs e)
         {
-            // Destructive: confirm first, with No as the default so
-            // Enter keeps the log; YesNoCancel (not YesNo) so Esc
-            // also cancels instead of doing nothing.
-            MessageBoxResult confirm = MessageBox.Show(
-                Strings.Get("log_clear_b"), Strings.Get("log_clear_t"),
-                MessageBoxButton.YesNoCancel, MessageBoxImage.Warning,
-                MessageBoxResult.No);
-            if (confirm != MessageBoxResult.Yes) return;
+            var confirm = new UnbarWindows.Dialogs.ConfirmDialog(
+                Strings.Get("log_clear_t"), Strings.Get("log_clear_b"),
+                Strings.Get("clear")) { Owner = Window.GetWindow(this) };
+            if (confirm.ShowDialog() != true) return;
             try
             {
                 string path = AppDataPaths.LogFile;
@@ -240,13 +299,13 @@ namespace UnbarWindows.Pages
             }
             catch (Exception ex)
             {
-                StatusText.Text = Strings.F("log_clear_fail", "e", ex.Message);
+                InlineError.Show(StatusText, Strings.F("log_clear_fail", "e", ex.Message));
                 Render();
                 return;
             }
             _lines.Clear();
             if (_state != null) _state.ResetLogCounter();
-            StatusText.Text = string.Empty;
+            InlineError.Clear(StatusText);
             Toast.Show(Strings.Get("log_cleared"));
             Render();
         }

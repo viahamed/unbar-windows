@@ -9,7 +9,7 @@ using System.Windows.Media;
 
 namespace UnbarWindows.Dialogs
 {
-    // "Add this server?" / "Add this subscription?" (Android 1.0.4 H1 +
+    // "Add this server?" / "Add this subscription?" (Android H1 +
     // 1.0.8): every new server — a pasted unbar:// link or JSON, the
     // Add server form — and every new subscription is shown first and
     // added only after the user confirms. Shown: the server name, its
@@ -19,7 +19,7 @@ namespace UnbarWindows.Dialogs
     // host and every server it carries. Add selects the new server
     // (a subscription's first one), ready to connect or scan — it
     // never connects by itself. Cancel adds nothing.
-    public partial class ImportConfirmDialog : Window
+    public partial class ImportConfirmDialog : DialogWindow
     {
         private readonly ServerConfig _config;
         private readonly bool _subscription;
@@ -30,21 +30,16 @@ namespace UnbarWindows.Dialogs
             _config = config;
             InitializeComponent();
             ApplyCommonLabels();
-            Title = Strings.Get("import_confirm_t");
-            TitleText.Text = Strings.Get("import_confirm_t");
-            BodyText.Text = Strings.Get("import_confirm_b");
+            SetTitle(Strings.Get("import_confirm_t"), TitleText);
             NameLabel.Text = Strings.Get("fp_name");
             ZoneLabel.Text = Strings.Get("fp_zone");
-            CountryLabel.Text = Strings.Get("country_lbl");
             FpLabel.Text = Strings.Get("fp_fp");
             OkButton.Content = Strings.Get("import_confirm_add");
             TextAlignment valueAlign = Strings.IsPersian ? TextAlignment.Right : TextAlignment.Left;
             NameText.TextAlignment = valueAlign;
             ZoneText.TextAlignment = valueAlign;
-            CountryText.TextAlignment = valueAlign;
             NameText.Text = string.IsNullOrWhiteSpace(config.Name) ? config.Zone : config.Name;
             ZoneText.Text = config.Zone;
-            CountryText.Text = string.IsNullOrWhiteSpace(config.Country) ? "IR" : config.Country;
             FingerprintText.Text = ComputeFingerprint(config.Pubkey);
             bool changesResolvers = !string.IsNullOrWhiteSpace(config.ResolversCsv);
             ResolversNoteText.Text = Strings.Get(changesResolvers ? "import_confirm_res_change" : "import_confirm_res_same");
@@ -58,9 +53,7 @@ namespace UnbarWindows.Dialogs
             _subscription = true;
             InitializeComponent();
             ApplyCommonLabels();
-            Title = Strings.Get("sub_confirm_t");
-            TitleText.Text = Strings.Get("sub_confirm_t");
-            BodyText.Text = Strings.Get("sub_confirm_b");
+            SetTitle(Strings.Get("sub_confirm_t"), TitleText);
             OkButton.Content = Strings.Get("sub_confirm_add");
             SinglePanel.Visibility = Visibility.Collapsed;
             SubPanel.Visibility = Visibility.Visible;
@@ -84,41 +77,43 @@ namespace UnbarWindows.Dialogs
 
         private void ApplyCommonLabels()
         {
-            FlowDirection = Strings.Direction;
             CancelButton.Content = Strings.Get("cancel");
             // Safe default focused: Enter/Esc both cancel; adding
             // takes a deliberate move to the Add button.
-            Loaded += (sender, args) => CancelButton.Focus();
+            FocusOnLoaded(CancelButton);
         }
 
         private UIElement BuildRow(ServerConfig cfg)
         {
             var panel = new StackPanel { Margin = new Thickness(0, 0, 0, 10) };
-            panel.Children.Add(new TextBlock
+            var rowName = new TextBlock
             {
                 Text = string.IsNullOrWhiteSpace(cfg.Name) ? cfg.Zone : cfg.Name,
                 FontSize = TypeScale.Body,
                 FontWeight = FontWeights.SemiBold,
-                Foreground = (Brush)FindResource("TextBrush"),
                 TextTrimming = TextTrimming.CharacterEllipsis
-            });
-            panel.Children.Add(new TextBlock
+            };
+            rowName.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
+            panel.Children.Add(rowName);
+            var rowZone = new TextBlock
             {
                 Text = Strings.Get("fp_zone") + ": " + cfg.Zone,
                 FontSize = TypeScale.Caption,
-                Foreground = (Brush)FindResource("TextBrush"),
                 TextWrapping = TextWrapping.Wrap
-            });
-            panel.Children.Add(new TextBlock
+            };
+            rowZone.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
+            panel.Children.Add(rowZone);
+            var rowFp = new TextBlock
             {
                 Text = Strings.Get("fp_fp") + ": " + ComputeFingerprint(cfg.Pubkey),
                 FontSize = TypeScale.Caption,
                 FontFamily = new FontFamily("Consolas, ui-monospace, monospace"),
-                Foreground = (Brush)FindResource("MutedBrush"),
                 FlowDirection = FlowDirection.LeftToRight,
                 TextAlignment = Strings.IsPersian ? TextAlignment.Right : TextAlignment.Left,
                 TextWrapping = TextWrapping.Wrap
-            });
+            };
+            rowFp.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+            panel.Children.Add(rowFp);
             return panel;
         }
 
@@ -153,7 +148,7 @@ namespace UnbarWindows.Dialogs
                 string error = AppState.Current.ConfirmAddServer(_config);
                 if (error != null)
                 {
-                    MessageBox.Show(this, error, Strings.Get("import_error_t"), MessageBoxButton.OK, MessageBoxImage.Warning);
+                    MessageDialog.Show(this, Strings.Get("import_error_t"), error, Strings.Get("dialog_ok"));
                     DialogResult = false;
                     return;
                 }

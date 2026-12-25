@@ -39,17 +39,17 @@ namespace UnbarWindows.Pages
     // fails. The fallback is the old behaviour, unchanged:
     // - Step 1 is a real system-DNS lookup of example.com.
     // - Steps 2–3 send a real hand-built DNS query for the server's
-    //   zone to the first resolver of the current list (saved pool,
-    //   else custom list, else the system's own DNS servers) over UDP
-    //   / TCP, and pass only when a reply with a matching transaction
-    //   ID arrives. They are reachability probes, not tunnel traffic.
+    // zone to the first resolver of the current list (saved pool,
+    // else custom list, else the system's own DNS servers) over UDP
+    // / TCP, and pass only when a reply with a matching transaction
+    // ID arrives. They are reachability probes, not tunnel traffic.
     // - Step 4 NEVER claims a handshake it did not see: it passes
-    //   only when the live tunnel status (from /v1/status polling)
-    //   shows the server has authenticated. While disconnected it is
-    //   reported as not performed, not as a pass.
+    // only when the live tunnel status (from /v1/status polling)
+    // shows the server has authenticated. While disconnected it is
+    // reported as not performed, not as a pass.
     // - The suggestion is derived from the results: UDP blocked but
-    //   TCP working suggests TCP mode "on" + answer size 512; anything
-    //   else suggests TCP "auto" + answer size "auto".
+    // TCP working suggests TCP mode "on" + answer size 512; anything
+    // else suggests TCP "auto" + answer size "auto".
     public partial class NetworkTestPage : UserControl, IPageRefreshable
     {
         // Step states: 0 pending, 1 active, 2 passed, 3 failed, 4 skipped.
@@ -109,19 +109,36 @@ namespace UnbarWindows.Pages
             Step4Name.Text = "4. " + Strings.Get("nt_s4");
             ReportNoteText.Text = Strings.Get("nt_report_note");
             RunButton.Content = Strings.Get("nt_run");
-            CancelButton.Content = Strings.Get("cancel");
+            CancelButton.Content = Strings.Get("scan_stop");
             UseButton.Content = Strings.Get("nt_use");
             ForgetButton.Content = Strings.Get("nt_forget");
             CopyButton.Content = Strings.Get("nt_report");
             PaintSteps();
             UseButton.Visibility = _done && !_saved && _hasSuggestion ? Visibility.Visible : Visibility.Collapsed;
-            ForgetButton.Visibility = _done && _saved ? Visibility.Visible : Visibility.Collapsed;
+            UpdateSavedCard();
             CopyButton.Visibility = _done ? Visibility.Visible : Visibility.Collapsed;
             CancelButton.Visibility = _running ? Visibility.Visible : Visibility.Collapsed;
             RunButton.IsEnabled = !_running;
-            SavedText.Text = _saved
-                ? Strings.F("nt_saved", "n", Strings.FaNum(_state.Settings.NetProfiles.ToString(System.Globalization.CultureInfo.InvariantCulture)))
-                : string.Empty;
+        }
+
+        // Saved card whenever this network has an entry (before
+        // any test too), with Forget inside it.
+        private void UpdateSavedCard()
+        {
+            NetworkSettings entry = _state != null
+                ? NetworkSettingsStore.ForCurrentNetwork(_state.Settings) : null;
+            _saved = entry != null;
+            SavedCard.Visibility = entry != null ? Visibility.Visible : Visibility.Collapsed;
+            if (entry != null)
+            {
+                string tcp = string.IsNullOrWhiteSpace(entry.TcpMode) ||
+                    string.Equals(entry.TcpMode, "auto", StringComparison.OrdinalIgnoreCase)
+                    ? Strings.Get("nt_tcp_auto") : entry.TcpMode;
+                string size = entry.MaxAnswer > 0
+                    ? Strings.FaNum(entry.MaxAnswer.ToString(CultureInfo.InvariantCulture))
+                    : Strings.Get("nt_size_auto");
+                SavedText.Text = Strings.F("nt_saved_entry", "tcp", tcp, "size", size);
+            }
         }
 
         private async void RunButton_Click(object sender, RoutedEventArgs e)
@@ -139,7 +156,10 @@ namespace UnbarWindows.Pages
             _testedResolver = string.Empty;
             for (int i = 0; i < 4; i++) { _stepState[i] = Pending; _stepNote[i] = string.Empty; }
             SuggestionText.Text = string.Empty;
-            SavedText.Text = string.Empty;
+            VerdictText.Visibility = Visibility.Collapsed;
+            CountsText.Visibility = Visibility.Collapsed;
+            OnlyAaaaText.Visibility = Visibility.Collapsed;
+            RowsPanel.Children.Clear();
             StatusText.Text = string.Empty;
             Refresh();
 
@@ -308,8 +328,10 @@ namespace UnbarWindows.Pages
                 _suggestedSize = summary.RecMaxAnswer > 0
                     ? summary.RecMaxAnswer.ToString(CultureInfo.InvariantCulture)
                     : "auto";
-                SuggestionText.Text = Strings.F("nt_suggest", "tcp", _suggestedTcp, "size",
-                    _suggestedSize == "auto" ? Strings.Get("auto") : _suggestedSize);
+                SuggestionText.Text = Strings.F("nt_suggest",
+                    "tcp", _suggestedTcp == "auto" ? Strings.Get("nt_tcp_auto") : _suggestedTcp,
+                    "size", _suggestedSize == "auto" ? Strings.Get("nt_size_auto")
+                        : Strings.FaNum(_suggestedSize));
             }
             else
             {
@@ -339,11 +361,106 @@ namespace UnbarWindows.Pages
             {
                 StatusText.Text = Strings.Get("nt_verdict_noserver");
             }
+            else if (verdict == "ok" || summary.Verified > 0)
+            {
+                StatusText.Text = string.Empty;
+                VerdictText.Text = Strings.Get("nt_verdict_ok");
+                VerdictText.Visibility = Visibility.Visible;
+            }
             else
             {
                 StatusText.Text = string.Empty;
             }
+            if (!result.Canceled && summary.Tested > 0)
+            {
+                CountsText.Text = Strings.F("nt_counts",
+                    "n", Strings.FaNum(summary.Tested.ToString(CultureInfo.InvariantCulture)),
+                    "a", Strings.FaNum(summary.PlainWorks.ToString(CultureInfo.InvariantCulture)),
+                    "b", Strings.FaNum(summary.ZoneReach.ToString(CultureInfo.InvariantCulture)),
+                    "c", Strings.FaNum(summary.Verified.ToString(CultureInfo.InvariantCulture)));
+                CountsText.Visibility = Visibility.Visible;
+            }
+            OnlyAaaaText.Text = summary.OnlyAaaa ? Strings.Get("nt_only_aaaa") : string.Empty;
+            OnlyAaaaText.Visibility = summary.OnlyAaaa ? Visibility.Visible : Visibility.Collapsed;
+            BuildResolverRows(result.Rows);
             Refresh();
+        }
+
+        private static string StatusWord(string cell)
+        {
+            switch ((cell ?? string.Empty).Trim().ToLowerInvariant())
+            {
+                case "ok": return Strings.Get("nt_st_ok");
+                case "timeout": return Strings.Get("nt_st_timeout");
+                case "refused": return Strings.Get("nt_st_refused");
+                case "servfail": return Strings.Get("nt_st_servfail");
+                case "": return Strings.Get("nt_st_none");
+                default: return Strings.Get("nt_st_error");
+            }
+        }
+
+        // Per-resolver rows from the core endpoint data. The local
+        // fallback has no such rows and shows none (no invented
+        // data).
+        private void BuildResolverRows(List<ControlApiClient.NetTestRow> rows)
+        {
+            RowsPanel.Children.Clear();
+            if (rows == null) return;
+            foreach (ControlApiClient.NetTestRow row in rows)
+            {
+                if (row == null) continue;
+                var card = new Border
+                {
+                    CornerRadius = (CornerRadius)FindResource("InnerPanelRadius"),
+                    BorderThickness = new Thickness(1),
+                    Padding = new Thickness(12, 8, 12, 8),
+                    Margin = new Thickness(0, 0, 0, 8)
+                };
+                card.SetResourceReference(Border.BackgroundProperty, "SurfaceLowBrush");
+                card.SetResourceReference(Border.BorderBrushProperty, "OutlineBrush");
+                var body = new StackPanel();
+                var title = new TextBlock
+                {
+                    Text = (row.Resolver ?? string.Empty) +
+                        (row.System ? " · " + Strings.Get("nt_network_dns") : string.Empty),
+                    FontSize = TypeScale.Body,
+                    FontWeight = FontWeights.Bold,
+                    FontFamily = new FontFamily("Consolas, ui-monospace, monospace"),
+                    FlowDirection = FlowDirection.LeftToRight,
+                    TextAlignment = Strings.IsPersian ? TextAlignment.Right : TextAlignment.Left,
+                    TextTrimming = TextTrimming.CharacterEllipsis
+                };
+                title.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
+                body.Children.Add(title);
+                string[] lines =
+                {
+                    Strings.F("nt_row_plain", "u", StatusWord(row.PlainUdp), "t", StatusWord(row.PlainTcp)),
+                    Strings.F("nt_row_server", "u", StatusWord(row.ZoneUdp), "t", StatusWord(row.ZoneTcp)) +
+                        (string.IsNullOrEmpty(row.ZoneAaaa) ? string.Empty
+                            : Strings.F("nt_row_aaaa", "v", StatusWord(row.ZoneAaaa))),
+                    row.Verified
+                        ? Strings.F("nt_row_tunnel",
+                            "t", string.IsNullOrEmpty(row.Transport) ? "—" : row.Transport.ToUpperInvariant(),
+                            "r", string.IsNullOrEmpty(row.RecordType) ? "—" : row.RecordType.ToUpperInvariant(),
+                            "b", Strings.FaNum(row.AnswerLimit.ToString(CultureInfo.InvariantCulture)),
+                            "m", Strings.FaNum(row.TunnelRttMs.ToString(CultureInfo.InvariantCulture)))
+                        : Strings.Get("nt_row_tunnel_none")
+                };
+                foreach (string line in lines)
+                {
+                    var text = new TextBlock
+                    {
+                        Text = line,
+                        FontSize = TypeScale.Small,
+                        TextWrapping = TextWrapping.Wrap,
+                        Margin = new Thickness(0, 2, 0, 0)
+                    };
+                    text.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+                    body.Children.Add(text);
+                }
+                card.Child = body;
+                RowsPanel.Children.Add(card);
+            }
         }
 
         private static string StepNoteFromCounts(int passed, int tested)
@@ -371,7 +488,7 @@ namespace UnbarWindows.Pages
                 await _connection.NetTestStopAsync().ConfigureAwait(true);
             if (!stopped)
             {
-                Toast.ShowKey("nettest_cancel_fail");
+                Toast.ShowErrorKey("nettest_cancel_fail");
                 _pollTimer.Start();
                 return;
             }
@@ -442,7 +559,9 @@ namespace UnbarWindows.Pages
             }
             Dispatcher.Invoke(() =>
             {
-                SuggestionText.Text = Strings.F("nt_suggest", "tcp", _suggestedTcp, "size", _suggestedSize);
+                SuggestionText.Text = Strings.F("nt_suggest",
+                    "tcp", _suggestedTcp == "auto" ? Strings.Get("nt_tcp_auto") : _suggestedTcp,
+                    "size", _suggestedSize == "auto" ? Strings.Get("nt_size_auto") : Strings.FaNum(_suggestedSize));
                 Refresh();
             });
         }
@@ -540,7 +659,7 @@ namespace UnbarWindows.Pages
             _state.Settings.NetProfiles = _state.Settings.NetworkSettingsList.Count;
             if (!_state.SaveSettings())
             {
-                Toast.Show(Strings.F("save_fail", "e", _state.LastSaveError ?? string.Empty));
+                Toast.ShowError(Strings.F("save_fail", "e", _state.LastSaveError ?? string.Empty));
                 return;
             }
             _saved = true;
@@ -871,12 +990,12 @@ namespace UnbarWindows.Pages
             if (state == Passed)
             {
                 mark.Text = "✓";
-                mark.Foreground = (Brush)mark.FindResource("BrandOrange");
+                mark.SetResourceReference(TextBlock.ForegroundProperty, "IconAccentBrush");
             }
             else if (state == Active)
             {
                 mark.Text = "●";
-                mark.Foreground = (Brush)mark.FindResource("BrandOrange");
+                mark.SetResourceReference(TextBlock.ForegroundProperty, "IconAccentBrush");
             }
             else if (state == Failed)
             {

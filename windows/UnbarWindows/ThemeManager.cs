@@ -17,18 +17,20 @@ namespace UnbarWindows
     // crash). XAML therefore references the theme brushes with
     // {DynamicResource} so existing elements repaint when the
     // instance is swapped; code that resolves a brush once must
-    // re-resolve it on ThemeChanged. Brand blue #1A5BAA / orange
-    // #F7853A are the same in both themes and are never touched here.
+    // re-resolve it on ThemeChanged. Brand blue #1A5BAA is the same
+    // in both themes; the accent is #F7853A light / #F7954A dark
+    // (Android DefaultAccentLight/Dark), or the custom accent
+    // exactly as picked in both themes (ColorPalette).
     //
-    // Palettes (preview Space tokens):
-    //   Light: bg #F2F6FB, surface #FFFFFF, surface-var #E9F0F8,
-    //          surface-low #F6F9FD, text #172338, muted #5B6B82,
-    //          outline #DCE5F0, disabled #E9F0F8.
-    //   Dark:  bg #101722, surface #18212E, surface-var #202B3A,
-    //          surface-low #141C28, text #E3EAF3, muted #8FA0B6,
-    //          outline #273345, disabled #2A3646.
-    //   Grey #8A94A6 (the disconnected pill / unselected marks) is the
-    //   same in both themes: a mid grey that reads on light and dark.
+    // Palettes (preview tokens):
+    // Light: bg #F2F6FB, surface #FFFFFF, surface-var #E9F0F8,
+    // surface-low #F6F9FD, text #172338, muted #5B6B82,
+    // outline #DCE5F0, disabled #E9F0F8.
+    // Dark: bg #101722, surface #18212E, surface-var #202B3A,
+    // surface-low #141C28, text #E3EAF3, muted #8FA0B6,
+    // outline #273345, disabled #2A3646.
+    // Grey #8A94A6 (the disconnected pill / unselected marks) is the
+    // same in both themes: a mid grey that reads on light and dark.
     //
     // "system" follows Windows: AppsUseLightTheme = 0 means dark.
     // The shell re-checks on a system theme change (see App.xaml.cs).
@@ -87,23 +89,28 @@ namespace UnbarWindows
                 SetBrush(app.Resources, "SurfaceBrush", Surface);
                 SetBrush(app.Resources, "SurfaceVariantBrush", SurfaceVariant);
                 SetBrush(app.Resources, "SurfaceLowBrush", SurfaceLow);
-                SetBrush(app.Resources, "PrimaryBrush", ColorFrom(dark ? "#6E9FDB" : "#1A5BAA"));
-                // Android onPrimary: white on #1A5BAA (light), navy
-                // #0B1E36 on #6E9FDB (dark); custom colours below.
-                SetBrush(app.Resources, "OnPrimaryBrush", ColorFrom(dark ? "#0B1E36" : "#FFFFFF"));
+                Color primary = ColorFrom(dark ? "#6E9FDB" : "#1A5BAA");
+                SetBrush(app.Resources, "PrimaryBrush", primary);
+                // On-colours are white or black only, defaults
+                // included: white on #1A5BAA (light), black on
+                // #6E9FDB (dark); custom colours below.
+                SetBrush(app.Resources, "OnPrimaryBrush", ColorPalette.ReadableOn(primary));
                 SetBrush(app.Resources, "TextBrush", Text);
                 SetBrush(app.Resources, "MutedBrush", Muted);
                 SetBrush(app.Resources, "OutlineBrush", Outline);
                 SetBrush(app.Resources, "DisabledBrush", Disabled);
-                // Scrollbar thumb (design proposal 8): blue-grey
+                // Scrollbar thumb: blue-grey
                 // on both surfaces, darker/lighter on hover.
                 SetBrush(app.Resources, "ScrollThumbBrush", ColorFrom(dark ? "#36465C" : "#C3CFDE"));
                 SetBrush(app.Resources, "ScrollThumbHoverBrush", ColorFrom(dark ? "#5B6B82" : "#8FA3BC"));
                 // GreyBrush is the same colour in both themes; set it
                 // once so code that reads it never finds it missing.
                 SetBrush(app.Resources, "GreyBrush", ColorFrom("#8A94A6"));
+                // Switch off track/border (Android UnbarSwitch).
+                SetBrush(app.Resources, "SwitchOffTrackBrush", ColorFrom(dark ? "#2B3646" : "#E3E7EA"));
+                SetBrush(app.Resources, "SwitchOffBorderBrush", ColorFrom(dark ? "#465469" : "#C9D2DA"));
                 // Brand colours: Unbar's blue/orange or the user's
-                // own pair (ColorPalette, Android 1.0.8).
+                // own pair (ColorPalette, Android).
                 ColorPalette.ApplyTo(app.Resources, dark);
             }
 
@@ -158,7 +165,7 @@ namespace UnbarWindows
             if (resources == null) return;
             // Replace, never mutate: the App.xaml brushes are frozen
             // (Application resources are sealed at load), so setting
-            // .Color on the existing instance throws. Elements using
+            //.Color on the existing instance throws. Elements using
             // {DynamicResource} pick the new instance up at once.
             var brush = new SolidColorBrush(color);
             brush.Freeze();
@@ -171,20 +178,22 @@ namespace UnbarWindows
         }
     }
 
-    // Colours (Android 1.0.8 ColorsSection / UnbarPalette): Unbar (the
+    // Colours (Android ColorsSection / UnbarPalette): Unbar (the
     // brand blue and orange) or Custom, where the user picks the main
     // and the accent colour freely. One pick serves both themes and is
     // used exactly as picked; text on filled controls turns white or
-    // dark navy by itself (readableOn), and Settings warns when a pick
+    // black by itself (readableOn), and Settings warns when a pick
     // is hard to read on the cards (contrast below 3:1). Main replaces
-    // BrandBlue / BrandBlueLight / PrimaryBrush, accent replaces
-    // BrandOrange; the UDP tag tint follows the main colour.
+    // BrandBlue / PrimaryBrush, accent replaces
+    // BrandOrange; the two icon layers (IconPrimaryBrush /
+    // IconAccentBrush, Android BrandVector) follow the same pair and
+    // the UDP tag tint follows the main colour.
     public static class ColorPalette
     {
         public static readonly Color DefaultMain = Color.FromRgb(0x1A, 0x5B, 0xAA);
         public static readonly Color DefaultMainLight = Color.FromRgb(0x6E, 0x9F, 0xDB);
         public static readonly Color DefaultAccent = Color.FromRgb(0xF7, 0x85, 0x3A);
-        private static readonly Color Navy = Color.FromRgb(0x0B, 0x1E, 0x36);
+        public static readonly Color DefaultAccentDark = Color.FromRgb(0xF7, 0x95, 0x4A);
 
         private static AppSettings CurrentSettings()
         {
@@ -226,34 +235,103 @@ namespace UnbarWindows
         internal static void ApplyTo(ResourceDictionary resources, bool dark)
         {
             if (resources == null) return;
+            // The default accent is #F7853A in light and #F7954A
+            // in dark; a custom accent is used exactly as picked
+            // in both themes. Its on-colour is white or black
+            // only (black on both default oranges). The icon
+            // primary layer follows the main colour (light blue
+            // #6E9FDB in dark by default).
+            Color accent = IsCustom ? PickedAccent
+                : (dark ? DefaultAccentDark : DefaultAccent);
+            Color onAccent = ReadableOn(accent);
+            Color iconPrimary = IsCustom ? PickedMain
+                : (dark ? DefaultMainLight : DefaultMain);
             if (!IsCustom)
             {
                 ThemeManager.SetBrush(resources, "BrandBlue", DefaultMain);
-                ThemeManager.SetBrush(resources, "BrandBlueLight", DefaultMainLight);
-                ThemeManager.SetBrush(resources, "BrandOrange", DefaultAccent);
-                ThemeManager.SetBrush(resources, "TagBlueBg", Color.FromArgb(0x29, DefaultMain.R, DefaultMain.G, DefaultMain.B));
-                ThemeManager.SetBrush(resources, "OnBrandBlue", Colors.White);
-                ThemeManager.SetBrush(resources, "OnBrandOrange", Colors.White);
-                ThemeManager.SetBrush(resources, "WarningBgBrush", Color.FromArgb(0x1F, DefaultAccent.R, DefaultAccent.G, DefaultAccent.B));
-                return;
             }
-            Color main = PickedMain;
-            Color accent = PickedAccent;
-            ThemeManager.SetBrush(resources, "BrandBlue", main);
-            ThemeManager.SetBrush(resources, "BrandBlueLight", main);
-            ThemeManager.SetBrush(resources, "PrimaryBrush", main);
-            ThemeManager.SetBrush(resources, "OnPrimaryBrush", ReadableOn(main));
+            else
+            {
+                Color main = PickedMain;
+                ThemeManager.SetBrush(resources, "BrandBlue", main);
+                ThemeManager.SetBrush(resources, "PrimaryBrush", main);
+                ThemeManager.SetBrush(resources, "OnPrimaryBrush", ReadableOn(main));
+                ThemeManager.SetBrush(resources, "TagBlueBg", Color.FromArgb(0x29, main.R, main.G, main.B));
+            }
+            if (!IsCustom)
+                ThemeManager.SetBrush(resources, "TagBlueBg",
+                    Color.FromArgb(0x29, DefaultMain.R, DefaultMain.G, DefaultMain.B));
             ThemeManager.SetBrush(resources, "BrandOrange", accent);
-            ThemeManager.SetBrush(resources, "TagBlueBg", Color.FromArgb(0x29, main.R, main.G, main.B));
-            ThemeManager.SetBrush(resources, "OnBrandBlue", ReadableOn(main));
-            ThemeManager.SetBrush(resources, "OnBrandOrange", ReadableOn(accent));
-            ThemeManager.SetBrush(resources, "WarningBgBrush", Color.FromArgb(0x1F, accent.R, accent.G, accent.B));
+            ThemeManager.SetBrush(resources, "AccentBrush", accent);
+            ThemeManager.SetBrush(resources, "AccentTintBrush",
+                Color.FromArgb(0x29, accent.R, accent.G, accent.B));
+            ThemeManager.SetBrush(resources, "AccentBorderBrush",
+                Color.FromArgb(0x73, accent.R, accent.G, accent.B));
+            ThemeManager.SetBrush(resources, "IconPrimaryBrush", iconPrimary);
+            ThemeManager.SetBrush(resources, "IconAccentBrush", accent);
+            ThemeManager.SetBrush(resources, "OnAccentBrush", onAccent);
+            resources["WarningIconBrush"] = BuildWarningIcon(iconPrimary, accent, AlignmentX.Left);
+            resources["WarningIconBrushRtl"] = BuildWarningIcon(iconPrimary, accent, AlignmentX.Right);
         }
 
-        // White or dark navy, whichever reads better on bg.
+        // Two-layer warning icon (Android ic_warning): primary
+        // outline, accent exclamation. Rebuilt here because a
+        // DrawingBrush in App.xaml cannot follow DynamicResource
+        // colour swaps; WarningText references it dynamically.
+        private static DrawingBrush BuildWarningIcon(Color primary, Color accent, AlignmentX alignment)
+        {
+            var outline = new GeometryDrawing
+            {
+                Geometry = Geometry.Parse(
+                    "M12,3.8 L21,19.4 C21.35,20.05 20.88,20.8 20.14,20.8 " +
+                    "L3.86,20.8 C3.12,20.8 2.65,20.05 3,19.4 Z"),
+                Pen = new Pen(new SolidColorBrush(primary), 1.8)
+                {
+                    StartLineCap = PenLineCap.Round,
+                    EndLineCap = PenLineCap.Round,
+                    LineJoin = PenLineJoin.Round
+                }
+            };
+            var stem = new GeometryDrawing
+            {
+                Geometry = Geometry.Parse("M12,9.6 L12,14.6"),
+                Pen = new Pen(new SolidColorBrush(accent), 2.2)
+                {
+                    StartLineCap = PenLineCap.Round,
+                    EndLineCap = PenLineCap.Round
+                }
+            };
+            var dot = new GeometryDrawing
+            {
+                Geometry = new EllipseGeometry(new Point(12, 17.6), 1.25, 1.25),
+                Brush = new SolidColorBrush(accent)
+            };
+            var group = new DrawingGroup { Transform = new ScaleTransform(0.75, 0.75) };
+            group.Children.Add(outline);
+            group.Children.Add(stem);
+            group.Children.Add(dot);
+            var brush = new DrawingBrush(group)
+            {
+                Stretch = Stretch.None,
+                AlignmentX = alignment,
+                AlignmentY = AlignmentY.Top
+            };
+            brush.Freeze();
+            return brush;
+        }
+
+        // White or black only, whichever has the higher WCAG
+        // contrast on the fill (defaults and custom colours
+        // alike). The two contrasts are exactly equal when
+        // (L + 0.05)^2 = 1.05 * 0.05, i.e. at relative luminance
+        // L = sqrt - 0.05 = 0.1791287847...; black reads
+        // better above it, white at or below it.
+        private const double WhiteBlackEqualityLuminance = 0.17912878474779198;
+
         public static Color ReadableOn(Color bg)
         {
-            return Luminance(bg) > 0.40 ? Navy : Colors.White;
+            return Luminance(bg) > WhiteBlackEqualityLuminance
+                ? Colors.Black : Colors.White;
         }
 
         // WCAG contrast ratio, 1 to 21.

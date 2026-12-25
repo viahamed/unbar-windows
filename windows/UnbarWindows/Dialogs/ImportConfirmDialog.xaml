@@ -2,15 +2,18 @@
         Icon="pack://application:,,,/Assets/unbar.ico"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Add this server?" Width="520" SizeToContent="Height" ResizeMode="NoResize"
-        WindowStartupLocation="CenterOwner" Background="{DynamicResource AppBackground}" FontFamily="{StaticResource AppFontFamily}" FontWeight="Medium" TextOptions.TextFormattingMode="Display" TextOptions.TextRenderingMode="ClearType" TextOptions.TextHintingMode="Fixed">
+        Width="520" Style="{StaticResource DialogWindowStyle}">
+    <Border Style="{StaticResource DialogFrame}">
     <StackPanel Margin="16">
-        <TextBlock x:Name="TitleText" Text="Add this server?" Style="{StaticResource DialogTitleText}" />
-        <TextBlock x:Name="BodyText" Text="Check the details; the server is added only after you confirm, and it is never activated automatically." FontSize="{StaticResource Type13}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
+        <Grid>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+            <Rectangle Style="{StaticResource WarningIcon}" Margin="0,0,10,0" />
+            <TextBlock x:Name="TitleText" Grid.Column="1" Style="{StaticResource DialogTitleText}" VerticalAlignment="Center" TextWrapping="Wrap" />
+        </Grid>
 
         <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource CardRadius}" Effect="{StaticResource CardShadow}" Padding="14" Margin="0,12,0,0">
             <StackPanel>
-                <!-- Subscription mode (Android 1.0.8): the link's host,
+                <!-- Subscription mode: the link's host,
                      the server count, then every server with its zone
                      and key fingerprint; a long list scrolls here. -->
                 <StackPanel x:Name="SubPanel" Visibility="Collapsed">
@@ -27,7 +30,7 @@
                         <ColumnDefinition Width="110" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
-                    <TextBlock x:Name="NameLabel" Grid.Column="0" Text="Name" FontSize="{StaticResource Type13}" Foreground="{DynamicResource MutedBrush}" />
+                    <TextBlock x:Name="NameLabel" Grid.Column="0" FontSize="{StaticResource Type13}" Foreground="{DynamicResource MutedBrush}" />
                     <TextBlock Grid.Column="1" x:Name="NameText" FontSize="{StaticResource Type13}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" FlowDirection="LeftToRight" TextWrapping="Wrap" />
                 </Grid>
                 <Grid Margin="0,0,0,8">
@@ -35,23 +38,15 @@
                         <ColumnDefinition Width="110" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
-                    <TextBlock x:Name="ZoneLabel" Grid.Column="0" Text="Zone" FontSize="{StaticResource Type13}" Foreground="{DynamicResource MutedBrush}" />
+                    <TextBlock x:Name="ZoneLabel" Grid.Column="0" FontSize="{StaticResource Type13}" Foreground="{DynamicResource MutedBrush}" />
                     <TextBlock Grid.Column="1" x:Name="ZoneText" FontSize="{StaticResource Type13}" Foreground="{DynamicResource TextBrush}" FontFamily="Consolas, ui-monospace, monospace" FlowDirection="LeftToRight" TextWrapping="Wrap" />
-                </Grid>
-                <Grid Margin="0,0,0,8">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="110" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <TextBlock x:Name="CountryLabel" Grid.Column="0" Text="Country" FontSize="{StaticResource Type13}" Foreground="{DynamicResource MutedBrush}" />
-                    <TextBlock Grid.Column="1" x:Name="CountryText" FontSize="{StaticResource Type13}" Foreground="{DynamicResource TextBrush}" FlowDirection="LeftToRight" />
                 </Grid>
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="110" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
-                    <TextBlock x:Name="FpLabel" Grid.Column="0" Text="Fingerprint" FontSize="{StaticResource Type13}" Foreground="{DynamicResource MutedBrush}" />
+                    <TextBlock x:Name="FpLabel" Grid.Column="0" FontSize="{StaticResource Type13}" Foreground="{DynamicResource MutedBrush}" />
                     <TextBox Grid.Column="1" x:Name="FingerprintText" FontSize="{StaticResource Type12}" Foreground="{DynamicResource TextBrush}"
                              FontFamily="Consolas, ui-monospace, monospace" IsReadOnly="True" TextWrapping="Wrap" FlowDirection="LeftToRight" VerticalContentAlignment="Top"
                              BorderThickness="0" Background="Transparent" />
@@ -69,8 +64,9 @@
              and the Esc button, focused on open, so an accidental
              Enter cannot add a server whose fingerprint was not
              checked. Add needs a deliberate click or Tab+Enter. -->
-            <Button x:Name="CancelButton" Content="Cancel" Style="{StaticResource OutlineButton}" IsDefault="True" IsCancel="True" Click="CancelButton_Click" />
-            <Button x:Name="OkButton" Content="Add" Style="{StaticResource PrimaryButton}" Margin="0,0,0,0" Click="OkButton_Click" />
+            <Button x:Name="CancelButton" Style="{StaticResource CompactOutlineButton}" IsDefault="True" IsCancel="True" Click="CancelButton_Click" />
+            <Button x:Name="OkButton" Style="{StaticResource CompactPrimaryButton}" Margin="0,0,0,0" Click="OkButton_Click" />
         </StackPanel>
     </StackPanel>
+    </Border>
 </Window>

@@ -1,19 +1,19 @@
-// Package core — shared DNS response cache (1.0.3).
+// Package core — shared DNS response cache.
 //
 // One cache serves both data planes: the iOS TUN stack (tunstack.go
 // answerDNS) and the Android SOCKS5 DNS path (doh.go resolveViaDoH).
 // Before 1.0.3 each kept its own map with a fixed 60 s lifetime whose
 // expired entries were never deleted.
 //
-//   - LRU, capped at dnsCacheCap entries.
-//   - Lifetime = the response's minimum RR TTL (answer + authority, so
-//     a negative answer's SOA TTL counts), clamped to
-//     [dnsCacheMinTTL, dnsCacheMaxTTL].
-//   - A served reply has every RR TTL decremented by the time it has
-//     spent in the cache, and the caller's transaction ID stamped on it.
-//   - Serve-stale (RFC 8767): when the upstream query fails, an entry
-//     up to dnsCacheStaleWindow past expiry is served with TTL
-//     dnsCacheStaleTTL on every RR.
+// - LRU, capped at dnsCacheCap entries.
+// - Lifetime = the response's minimum RR TTL (answer + authority, so
+// a negative answer's SOA TTL counts), clamped to
+// [dnsCacheMinTTL, dnsCacheMaxTTL].
+// - A served reply has every RR TTL decremented by the time it has
+// spent in the cache, and the caller's transaction ID stamped on it.
+// - Serve-stale (RFC 8767): when the upstream query fails, an entry
+// up to dnsCacheStaleWindow past expiry is served with TTL
+// dnsCacheStaleTTL on every RR.
 //
 // Keyed by resolver + query bytes with the 2-byte transaction ID zeroed.
 package core

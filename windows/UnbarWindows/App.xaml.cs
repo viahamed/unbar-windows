@@ -9,14 +9,14 @@ using System.Windows.Input;
 namespace UnbarWindows
 {
     // Application entry. Review doc decisions:
-    //   18 — single instance (a named mutex); closing the window goes to
-    //        the tray, real exit is only from the tray menu.
-    //   22 — TLS 1.2 on Windows 7 via AppContext switches in the app
-    //        itself (no Admin, no registry writes); the installer checks
-    //        KB3140245. Never silently fall back to HTTP or old TLS.
-    //   S11 — the dirty-flag proxy restore runs at startup, BEFORE
-    //        anything else, so a crash in the previous run cannot leave
-    //        the user's internet broken.
+    // 18 — single instance (a named mutex); closing the window goes to
+    // the tray, real exit is only from the tray menu.
+    // 22 — TLS 1.2 on Windows 7 via AppContext switches in the app
+    // itself (no Admin, no registry writes); the installer checks
+    // KB3140245. Never silently fall back to HTTP or old TLS.
+    // S11 — the dirty-flag proxy restore runs at startup, BEFORE
+    // anything else, so a crash in the previous run cannot leave
+    // the user's internet broken.
     public partial class App : Application
     {
         private static Mutex _singleInstanceMutex;
@@ -38,9 +38,8 @@ namespace UnbarWindows
             _ownsSingleInstanceMutex = createdNew;
             if (!createdNew)
             {
-                MessageBox.Show(
-                    "Unbar is already running. Use the tray icon to show it.",
-                    "Unbar", MessageBoxButton.OK, MessageBoxImage.Information);
+                Dialogs.MessageDialog.Show(null, "Unbar",
+                    Strings.Get("already_running"), Strings.Get("dialog_ok"));
                 Shutdown();
                 return;
             }
@@ -135,7 +134,7 @@ namespace UnbarWindows
         {
             double height = value is double ? (double)value : 0;
             if (double.IsNaN(height) || height <= 0) return new CornerRadius(0);
-            // (Android 1.0.8) Buttons are rounded rectangles with 12 px
+            // Buttons are rounded rectangles with 12 px
             // corners, not pills; a button lower than 24 px keeps
             // half its height so the corners never overlap.
             return new CornerRadius(Math.Min(ButtonCornerRadius, height / 2));
@@ -147,8 +146,8 @@ namespace UnbarWindows
         }
     }
 
-    // Type scale for code-built text (design proposal 6): the
-    // same fixed steps as the Type11-Type28 tokens in App.xaml,
+    // Type scale for code-built text: the
+    // same fixed steps as the Type11-Type24 tokens in App.xaml,
     // which every XAML FontSize references. Keep the two lists in
     // sync; no other font size may appear anywhere, and text is
     // never scaled by a transform.
@@ -158,15 +157,10 @@ namespace UnbarWindows
         public const double Small = 12;
         public const double Body = 13;
         public const double BodyLarge = 14;
-        public const double Subtitle = 15;
-        public const double Emphasis = 16;
         public const double Heading = 18;
-        public const double DialogTitle = 20;
-        public const double PageTitle = 24;
-        public const double Display = 28;
     }
 
-    // Sidebar navigation selection (design proposal 5): the shell
+    // Sidebar navigation selection: the shell
     // marks the current page's nav button with this attached
     // property and the NavButton template paints the orange
     // selection bar at the start edge (NavigationView style) while

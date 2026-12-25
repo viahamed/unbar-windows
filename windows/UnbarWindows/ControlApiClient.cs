@@ -42,7 +42,7 @@ namespace UnbarWindows
             _httpLong.Dispose();
         }
 
-        // ---- Response shapes (DataContractJsonSerializer; .NET Framework 4.8
+        // ---- Response shapes (DataContractJsonSerializer;.NET Framework 4.8
         // has no System.Text.Json, and no NuGet dependency is wanted here). ----
 
         [DataContract]
@@ -95,7 +95,7 @@ namespace UnbarWindows
             [DataMember(Name = "wireDown")] public ulong WireDown { get; set; }
             // Every DNS byte on the network (queries, answers,
             // polls, resends, headers): what usage counts, like
-            // Android 1.0.8. 0 on an older core (then usage falls
+            // Android 0 on an older core (then usage falls
             // back to the wire payload counters).
             [DataMember(Name = "rawUp")] public ulong RawUp { get; set; }
             [DataMember(Name = "rawDown")] public ulong RawDown { get; set; }
@@ -205,7 +205,7 @@ namespace UnbarWindows
             [DataMember(Name = "total")] public int Total { get; set; }
             [DataMember(Name = "tested")] public int Tested { get; set; }
             [DataMember(Name = "done")] public bool Done { get; set; }
-            // (Android 1.0.8) The scan's own Soar-verified list, live;
+            // The scan's own Soar-verified list, live;
             // the only resolvers saved as the scanned list's pool.
             [DataMember(Name = "verified")] public List<ScanResolver> Verified { get; set; }
         }
@@ -249,7 +249,7 @@ namespace UnbarWindows
             [DataMember(Name = "proxyUser")] public string ProxyUser { get; set; }
             [DataMember(Name = "proxyPass")] public string ProxyPass { get; set; }
             // Lan: when true the core binds SOCKS + HTTP to all
-            // interfaces (0.0.0.0) so other devices on the LAN can
+            // interfaces so other devices on the LAN can
             // use the proxy; false (default) binds 127.0.0.1 only.
             [DataMember(Name = "lan")] public bool Lan { get; set; }
             // Auth: when true the core requires the shared proxy
@@ -257,9 +257,10 @@ namespace UnbarWindows
             // authentication (the stored credentials are kept, only
             // the requirement is lifted). Always sent explicitly.
             [DataMember(Name = "auth")] public bool Auth { get; set; }
-            // Mode: "proxy" | "vpn" (1.0.6). In VPN mode the
-            // user SOCKS/HTTP proxies and LAN stay off; instead
-            // the core starts an internal SOCKS bridge on an
+            // Mode: "proxy" | "vpn". In VPN mode the
+            // user SOCKS/HTTP proxies run only when Lan is on
+            // (shared with other devices); the core also starts
+            // an internal SOCKS bridge on an
             // ephemeral loopback port, authenticated with the
             // fresh per-session VpnSocksUser/VpnSocksPass, and
             // pins its physical sockets to
@@ -275,7 +276,7 @@ namespace UnbarWindows
             [DataMember(Name = "bypassList")] public string BypassList { get; set; }
             [DataMember(Name = "bwDownKBps")] public int BwDownKBps { get; set; }
             [DataMember(Name = "bwUpKBps")] public int BwUpKBps { get; set; }
-            // Session options (Android 1.0.8 parity, see
+            // Session options (Android parity, see
             // control-api.md): diagnostic logging, the resolver pool
             // lists for the core and the background probe's scan
             // transport.
@@ -419,60 +420,100 @@ namespace UnbarWindows
             }
         }
 
-        private static async Task<string> ReadErrorAsync(HttpResponseMessage response)
+        // The core's {"ok":false,"error":"..."} message, or null
+        // when the body carries none.
+        private static string ParseError(string body)
         {
             try
             {
-                string body = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
                 ApiError err = ReadJson<ApiError>(body);
-                if (!string.IsNullOrWhiteSpace(err.Error)) return err.Error;
+                if (err != null && !string.IsNullOrWhiteSpace(err.Error)) return err.Error;
             }
             catch (Exception)
             {
                 // Fall through to the status-based message.
             }
-            return "HTTP " + ((int)response.StatusCode).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            return null;
         }
 
-        // Same as ReadErrorAsync, but keeps the HTTP status (see
-        // ApiException): the nettest / geo callers need it.
-        private static async Task<ApiException> MakeApiExceptionAsync(HttpResponseMessage response)
+        private static string ErrorMessage(HttpResponseMessage response, string body)
         {
-            int code = (int)response.StatusCode;
-            return new ApiException(code, await ReadErrorAsync(response).ConfigureAwait(false));
+            return ParseError(body) ??
+                "HTTP " + ((int)response.StatusCode).ToString(
+                    System.Globalization.CultureInfo.InvariantCulture);
         }
 
-        public async Task<VersionInfo> GetVersionAsync()
+        private static async Task<string> ReadErrorAsync(HttpResponseMessage response)
         {
-            using (HttpResponseMessage response = await _http.GetAsync("v1/version").ConfigureAwait(false))
+            string body = null;
+            try { body = await response.Content.ReadAsStringAsync().ConfigureAwait(false); }
+            catch (Exception) { }
+            return ErrorMessage(response, body);
+        }
+
+        // Error path shared by every call: InvalidOperationException,
+        // or ApiException (keeps the HTTP status) for the nettest /
+        // geo callers that need it.
+        private static void ThrowIfError(HttpResponseMessage response, string body, bool apiException)
+        {
+            if (response.IsSuccessStatusCode) return;
+            string message = ErrorMessage(response, body);
+            if (apiException) throw new ApiException((int)response.StatusCode, message);
+            throw new InvalidOperationException(message);
+        }
+
+        private static async Task ThrowIfErrorAsync(HttpResponseMessage response, bool apiException)
+        {
+            if (response.IsSuccessStatusCode) return;
+            string message = await ReadErrorAsync(response).ConfigureAwait(false);
+            if (apiException) throw new ApiException((int)response.StatusCode, message);
+            throw new InvalidOperationException(message);
+        }
+
+        private async Task<T> GetJsonAsync<T>(string path, bool apiException = false)
+        {
+            using (HttpResponseMessage response = await _http.GetAsync(path).ConfigureAwait(false))
             {
                 string body = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
-                if (!response.IsSuccessStatusCode) throw new InvalidOperationException(await ReadErrorAsync(response).ConfigureAwait(false));
-                return ReadJson<VersionInfo>(body);
+                ThrowIfError(response, body, apiException);
+                return ReadJson<T>(body);
             }
         }
 
-        public async Task<StatusInfo> GetStatusAsync()
+        private async Task<TResponse> PostJsonAsync<TRequest, TResponse>(
+            string path, TRequest request, HttpClient client = null)
         {
-            using (HttpResponseMessage response = await _http.GetAsync("v1/status").ConfigureAwait(false))
+            using (var content = new StringContent(WriteJson(request), Encoding.UTF8, "application/json"))
+            using (HttpResponseMessage response = await (client ?? _http).PostAsync(path, content).ConfigureAwait(false))
             {
                 string body = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
-                if (!response.IsSuccessStatusCode) throw new InvalidOperationException(await ReadErrorAsync(response).ConfigureAwait(false));
-                return ReadJson<StatusInfo>(body);
+                ThrowIfError(response, body, false);
+                return ReadJson<TResponse>(body);
             }
         }
 
-        // Full Stats() JSON, verbatim. Returned as a string: the test build
-        // only needs a few fields (already in StatusInfo) and the raw JSON
-        // is shown in the log on demand.
-        public async Task<string> GetStatsAsync()
+        private async Task PostVoidAsync(string path, string json, bool apiException = false)
         {
-            using (HttpResponseMessage response = await _http.GetAsync("v1/stats").ConfigureAwait(false))
+            using (var content = new StringContent(json, Encoding.UTF8, "application/json"))
+            using (HttpResponseMessage response = await _http.PostAsync(path, content).ConfigureAwait(false))
             {
-                string body = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
-                if (!response.IsSuccessStatusCode) throw new InvalidOperationException(await ReadErrorAsync(response).ConfigureAwait(false));
-                return body;
+                await ThrowIfErrorAsync(response, apiException).ConfigureAwait(false);
             }
+        }
+
+        private Task PostRequestAsync<T>(string path, T request, bool apiException = false)
+        {
+            return PostVoidAsync(path, WriteJson(request), apiException);
+        }
+
+        public Task<VersionInfo> GetVersionAsync()
+        {
+            return GetJsonAsync<VersionInfo>("v1/version");
+        }
+
+        public Task<StatusInfo> GetStatusAsync()
+        {
+            return GetJsonAsync<StatusInfo>("v1/status");
         }
 
         public async Task<ConnectResult> ConnectAsync(ConnectRequest request)
@@ -481,19 +522,7 @@ namespace UnbarWindows
             using (HttpResponseMessage response = await _http.PostAsync("v1/connect", content).ConfigureAwait(false))
             {
                 string body = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
-                if (!response.IsSuccessStatusCode)
-                {
-                    string error = null;
-                    try
-                    {
-                        ApiError err = ReadJson<ApiError>(body);
-                        if (!string.IsNullOrWhiteSpace(err.Error)) error = err.Error;
-                    }
-                    catch (Exception) { }
-                    throw new InvalidOperationException(error ??
-                        "HTTP " + ((int)response.StatusCode).ToString(
-                            System.Globalization.CultureInfo.InvariantCulture));
-                }
+                ThrowIfError(response, body, false);
                 ConnectResult result = null;
                 try { result = ReadJson<ConnectResult>(body); }
                 catch (Exception) { }
@@ -505,43 +534,24 @@ namespace UnbarWindows
             }
         }
 
-        public async Task LiveSettingsAsync(LiveSettingsRequest request)
+        public Task LiveSettingsAsync(LiveSettingsRequest request)
         {
-            using (var content = new StringContent(WriteJson(request), Encoding.UTF8, "application/json"))
-            using (HttpResponseMessage response = await _http.PostAsync("v1/live-settings", content).ConfigureAwait(false))
-            {
-                if (!response.IsSuccessStatusCode) throw new InvalidOperationException(await ReadErrorAsync(response).ConfigureAwait(false));
-            }
+            return PostRequestAsync("v1/live-settings", request);
         }
 
-        public async Task DisconnectAsync()
+        public Task DisconnectAsync()
         {
-            using (var content = new StringContent("{}", Encoding.UTF8, "application/json"))
-            using (HttpResponseMessage response = await _http.PostAsync("v1/disconnect", content).ConfigureAwait(false))
-            {
-                if (!response.IsSuccessStatusCode) throw new InvalidOperationException(await ReadErrorAsync(response).ConfigureAwait(false));
-            }
+            return PostVoidAsync("v1/disconnect", "{}");
         }
 
-        public async Task<FailoverResult> FailoverAsync(FailoverRequest request)
+        public Task<FailoverResult> FailoverAsync(FailoverRequest request)
         {
-            using (var content = new StringContent(WriteJson(request), Encoding.UTF8, "application/json"))
-            using (HttpResponseMessage response = await _http.PostAsync("v1/failover", content).ConfigureAwait(false))
-            {
-                string body = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
-                if (!response.IsSuccessStatusCode) throw new InvalidOperationException(await ReadErrorAsync(response).ConfigureAwait(false));
-                return ReadJson<FailoverResult>(body);
-            }
+            return PostJsonAsync<FailoverRequest, FailoverResult>("v1/failover", request);
         }
 
-        public async Task<ScanInfo> GetScanAsync()
+        public Task<ScanInfo> GetScanAsync()
         {
-            using (HttpResponseMessage response = await _http.GetAsync("v1/scan").ConfigureAwait(false))
-            {
-                string body = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
-                if (!response.IsSuccessStatusCode) throw new InvalidOperationException(await ReadErrorAsync(response).ConfigureAwait(false));
-                return ReadJson<ScanInfo>(body);
-            }
+            return GetJsonAsync<ScanInfo>("v1/scan");
         }
 
         [DataContract]
@@ -553,140 +563,90 @@ namespace UnbarWindows
             [DataMember(Name = "error")] public string Error { get; set; }
         }
 
-        // Android-parity server test: the core starts a fresh probe
-        // tunnel with this server's config, dials through it, and
-        // measures generate_204 latency. Never probe the zone
-        // directly — it has no A records and no TCP listener, so a
-        // zone:443 connect reports working servers unreachable.
-        public async Task<TestServerResult> TestServerAsync(ScanStartRequest request)
+        // Server test: the core starts a fresh probe tunnel with
+        // this server's config, dials through it, and measures
+        // generate_204 latency. Never probe the zone directly — it
+        // has no A records and no TCP listener, so a zone:443
+        // connect reports working servers unreachable.
+        public Task<TestServerResult> TestServerAsync(ScanStartRequest request)
         {
-            using (var content = new StringContent(WriteJson(request), Encoding.UTF8, "application/json"))
-            using (HttpResponseMessage response = await _httpLong.PostAsync("v1/test-server", content).ConfigureAwait(false))
-            {
-                if (!response.IsSuccessStatusCode) throw new InvalidOperationException(await ReadErrorAsync(response).ConfigureAwait(false));
-                string body = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
-                return ReadJson<TestServerResult>(body);
-            }
+            return PostJsonAsync<ScanStartRequest, TestServerResult>(
+                "v1/test-server", request, _httpLong);
         }
 
-        public async Task ScanStartAsync(ScanStartRequest request)
+        public Task ScanStartAsync(ScanStartRequest request)
         {
-            using (var content = new StringContent(WriteJson(request), Encoding.UTF8, "application/json"))
-            using (HttpResponseMessage response = await _http.PostAsync("v1/scan/start", content).ConfigureAwait(false))
-            {
-                if (!response.IsSuccessStatusCode) throw new InvalidOperationException(await ReadErrorAsync(response).ConfigureAwait(false));
-            }
+            return PostRequestAsync("v1/scan/start", request);
         }
 
-        public async Task ScanStopAsync()
+        public Task ScanStopAsync()
         {
-            using (var content = new StringContent("{}", Encoding.UTF8, "application/json"))
-            using (HttpResponseMessage response = await _http.PostAsync("v1/scan/stop", content).ConfigureAwait(false))
-            {
-                if (!response.IsSuccessStatusCode) throw new InvalidOperationException(await ReadErrorAsync(response).ConfigureAwait(false));
-            }
+            return PostVoidAsync("v1/scan/stop", "{}");
         }
 
-        public async Task ScanPauseAsync()
+        public Task ShutdownAsync()
         {
-            using (var content = new StringContent("{}", Encoding.UTF8, "application/json"))
-            using (HttpResponseMessage response = await _http.PostAsync("v1/scan/pause", content).ConfigureAwait(false))
-            {
-                if (!response.IsSuccessStatusCode) throw new InvalidOperationException(await ReadErrorAsync(response).ConfigureAwait(false));
-            }
-        }
-
-        public async Task ScanResumeAsync()
-        {
-            using (var content = new StringContent("{}", Encoding.UTF8, "application/json"))
-            using (HttpResponseMessage response = await _http.PostAsync("v1/scan/resume", content).ConfigureAwait(false))
-            {
-                if (!response.IsSuccessStatusCode) throw new InvalidOperationException(await ReadErrorAsync(response).ConfigureAwait(false));
-            }
-        }
-
-        public async Task ShutdownAsync()
-        {
-            using (var content = new StringContent("{}", Encoding.UTF8, "application/json"))
-            using (HttpResponseMessage response = await _http.PostAsync("v1/shutdown", content).ConfigureAwait(false))
-            {
-                if (!response.IsSuccessStatusCode) throw new InvalidOperationException(await ReadErrorAsync(response).ConfigureAwait(false));
-            }
+            return PostVoidAsync("v1/shutdown", "{}");
         }
 
         // ---- Network test (core /v1/nettest/*) ----
 
         // POST /v1/nettest/start. 409 = a test is already running,
-        // 400 = bad input; both surface as ApiException (see above).
-        public async Task NetTestStartAsync(NetTestStartRequest request)
+        // 400 = bad input; both surface as ApiException.
+        public Task NetTestStartAsync(NetTestStartRequest request)
         {
-            using (var content = new StringContent(WriteJson(request), Encoding.UTF8, "application/json"))
-            using (HttpResponseMessage response = await _http.PostAsync("v1/nettest/start", content).ConfigureAwait(false))
-            {
-                if (!response.IsSuccessStatusCode) throw await MakeApiExceptionAsync(response).ConfigureAwait(false);
-            }
+            return PostRequestAsync("v1/nettest/start", request, true);
         }
 
-        // GET /v1/nettest: the core's NetTestResult JSON, verbatim.
-        public async Task<NetTestResult> GetNetTestAsync()
+        public Task<NetTestResult> GetNetTestAsync()
         {
-            using (HttpResponseMessage response = await _http.GetAsync("v1/nettest").ConfigureAwait(false))
-            {
-                string body = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
-                if (!response.IsSuccessStatusCode) throw await MakeApiExceptionAsync(response).ConfigureAwait(false);
-                return ReadJson<NetTestResult>(body);
-            }
+            return GetJsonAsync<NetTestResult>("v1/nettest", true);
         }
 
         // POST /v1/nettest/stop: idempotent, always {ok:true}.
-        public async Task NetTestStopAsync()
+        public Task NetTestStopAsync()
         {
-            using (var content = new StringContent("{}", Encoding.UTF8, "application/json"))
-            using (HttpResponseMessage response = await _http.PostAsync("v1/nettest/stop", content).ConfigureAwait(false))
-            {
-                if (!response.IsSuccessStatusCode) throw await MakeApiExceptionAsync(response).ConfigureAwait(false);
-            }
+            return PostVoidAsync("v1/nettest/stop", "{}", true);
         }
 
         // ---- Geo files (core /v1/geo*) ----
 
         // POST /v1/geo/refresh. 400 = no geo folder set, 409 = an
         // update is already running; both surface as ApiException.
-        public async Task GeoRefreshAsync()
+        public Task GeoRefreshAsync()
         {
-            using (var content = new StringContent("{}", Encoding.UTF8, "application/json"))
-            using (HttpResponseMessage response = await _http.PostAsync("v1/geo/refresh", content).ConfigureAwait(false))
-            {
-                if (!response.IsSuccessStatusCode) throw await MakeApiExceptionAsync(response).ConfigureAwait(false);
-            }
+            return PostVoidAsync("v1/geo/refresh", "{}", true);
         }
 
-        // GET /v1/geo: the core's GeoFilesInfo JSON, verbatim.
-        public async Task<GeoFilesInfo> GetGeoAsync()
+        public Task<GeoFilesInfo> GetGeoAsync()
         {
-            using (HttpResponseMessage response = await _http.GetAsync("v1/geo").ConfigureAwait(false))
-            {
-                string body = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
-                if (!response.IsSuccessStatusCode) throw await MakeApiExceptionAsync(response).ConfigureAwait(false);
-                return ReadJson<GeoFilesInfo>(body);
-            }
+            return GetJsonAsync<GeoFilesInfo>("v1/geo", true);
         }
 
         // ---- Stats paths (for the Home quality score) ----
 
-        // One Soar resolver path from /v1/stats ("pathStats"):
-        // verified / suspended / RTT (nanoseconds, time.Duration) /
-        // loss (0..1 over the recent outcome window). Only these four
-        // fields are read; the rest of the stats JSON is ignored.
+        // One Soar resolver path from /v1/stats ("pathStats"), the
+        // core's soar.PathStat JSON: resolver / transport / verified /
+        // suspended / healthy / RTT (nanoseconds, time.Duration) /
+        // loss (0..1 over the recent outcome window) / window /
+        // answer_limit / name_len / inflight. Read by the Home quality
+        // score and by Settings' path diagnostics panel (Android).
         [DataContract]
         public sealed class StatsPath
         {
+            [DataMember(Name = "resolver")] public string Resolver { get; set; }
+            [DataMember(Name = "transport")] public string Transport { get; set; }
             [DataMember(Name = "verified")] public bool Verified { get; set; }
             [DataMember(Name = "suspended")] public bool Suspended { get; set; }
+            [DataMember(Name = "healthy")] public bool Healthy { get; set; }
             [DataMember(Name = "rtt")] public long RttNs { get; set; }
             [DataMember(Name = "loss")] public double Loss { get; set; }
+            [DataMember(Name = "inflight")] public int Inflight { get; set; }
+            [DataMember(Name = "window")] public double Window { get; set; }
+            [DataMember(Name = "name_len")] public int NameLen { get; set; }
+            [DataMember(Name = "answer_limit")] public int AnswerLimit { get; set; }
             // Added by discovery and not vetted yet: does not count
-            // against redundancy until it is verified (Android 1.0.8).
+            // against redundancy until it is verified.
             [DataMember(Name = "candidate")] public bool Candidate { get; set; }
         }
 

@@ -13,10 +13,10 @@ namespace UnbarWindows
     // harness's parseLink (~/workspace/unbar-core-test/main.go).
     //
     // Accepted forms:
-    //   unbar://<base64 JSON>            (data= query param also accepted)
-    //   unbar://<zone>?pubkey=<base64>   (legacy param style)
-    //   { ...json... }                    (plain JSON)
-    //   <base64 JSON>                    (bare base64 payload)
+    // unbar://<base64 JSON> (data= query param also accepted)
+    // unbar://<zone>?pubkey=<base64> (legacy param style)
+    // {...json... } (plain JSON)
+    // <base64 JSON> (bare base64 payload)
     // JSON fields: v, name, zone, pubkey, resolverMode, resolvers[], country.
     // The link itself is never stored by this class and never logged.
     public sealed class ServerConfig
@@ -282,10 +282,10 @@ namespace UnbarWindows
 
             if (trimmed.StartsWith("unbar://", StringComparison.OrdinalIgnoreCase))
             {
-                // Manual parsing, never System.Uri: .NET would read the
+                // Manual parsing, never System.Uri:.NET would read the
                 // long base64 payload as a hostname and throw
                 // UriFormatException before the config is even looked at.
-                // Android's Uri.parse is lenient; .NET is not.
+                // Android's Uri.parse is lenient;.NET is not.
                 string rest = trimmed.Substring("unbar://".Length);
                 int fi = rest.IndexOf('#');
                 if (fi >= 0) rest = rest.Substring(0, fi); // fragment ignored

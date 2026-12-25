@@ -1,13 +1,7 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Globalization;
 using System.IO;
-using System.Net;
-using System.Net.NetworkInformation;
-using System.Net.Sockets;
-using System.Runtime.Serialization;
-using System.Runtime.Serialization.Json;
 using System.Text;
 using System.Threading.Tasks;
 using System.Windows;
@@ -19,26 +13,26 @@ using Microsoft.Win32;
 
 namespace UnbarWindows.Pages
 {
-    // Full Settings page (preview Space renderSettings): local proxy,
-    // general, connection, resolvers + the 3-stage scan, routing & bandwidth,
-    // appearance & system, logs & troubleshooting. Sub-pages (network
-    // test, logs, history, geo) are hosted inside this page; the shell
-    // opens them through ShowSubPage. "Paths" is a small built-in view
-    // in the XAML (the saved resolvers for the current list).
+    // Full Settings page, in Android order: Connection,
+    // Resolvers (+ the 3-stage scan), Protection, Routing, Local SOCKS
+    // proxy, Share connection, Bandwidth limit, Appearance & language,
+    // Backup, System & diagnostics. Sub-pages (network test, logs,
+    // history) are hosted inside this page; the shell opens them
+    // through ShowSubPage.
     //
     // Honesty notes (see also the report):
     // - The scan is the shared ScanTracker (AppState.Scans), also used
-    //   by Home: the stepper and the saved box show only on the tab
-    //   (list) that was scanned, live while it runs and final once it
-    //   finished (Android 1.0.8). There is no Pause.
+    // by Home: the stepper and the saved box show only on the tab
+    // (list) that was scanned, live while it runs and final once it
+    // finished. There is no Pause.
     // - LAN binds the proxies to all interfaces when on (the core
-    //   /v1/connect "lan" flag); the note below the toggle says so
-    //   honestly, including the password protection and the
-    //   firewall prompt. Autostart is a real HKCU Run entry
-    //   (AutostartManager); the toggle always shows the entry's
-    //   real state, not the stored preference.
+    // /v1/connect "lan" flag); the note below the toggle says so
+    // honestly, including the password protection and the
+    // firewall prompt. Autostart is a real HKCU Run entry
+    // (AutostartManager); the toggle always shows the entry's
+    // real state, not the stored preference.
     // - The geo Update button never invents a version: see
-    //   GeoUpdateHelper in GeoPage.xaml.cs.
+    // GeoUpdateHelper in GeoPage.xaml.cs.
     public partial class SettingsPage : UserControl, IPageRefreshable
     {
         private AppState _state;
@@ -46,7 +40,14 @@ namespace UnbarWindows.Pages
         private readonly Dictionary<string, UserControl> _subPages =
             new Dictionary<string, UserControl>(StringComparer.OrdinalIgnoreCase);
         private string _currentSub = string.Empty;
-        private string _releaseUrl;
+        // Path diagnostics panel (System & diagnostics): expanded state,
+        // the last fetched live paths (for Copy), and fetch bookkeeping
+        // so status ticks cannot stack up /v1/stats requests.
+        private bool _pathDiagExpanded;
+        private List<ControlApiClient.StatsPath> _pathDiagPaths;
+        private bool _pathDiagFetching;
+        private DateTime _pathDiagLastFetch = DateTime.MinValue;
+        private bool _geoInfoFetching;
 
         // A manual scan is starting or running (any list): the list and
         // transport choices are locked meanwhile.
@@ -75,10 +76,7 @@ namespace UnbarWindows.Pages
         // guard the Checked/Unchecked handlers would re-save and
         // toast "applies on the next connection" on every refresh.
         private bool _syncingToggles;
-        private bool _passwordRevealed;
-        private bool _syncingPasswordReveal;
-        private readonly DispatcherTimer _passwordRevealSafetyTimer =
-            new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
+        private readonly PasswordReveal _passwordReveal;
 
         public SettingsPage()
         {
@@ -90,10 +88,8 @@ namespace UnbarWindows.Pages
             if (_connection != null) _connection.StatusUpdated += OnStatusUpdated;
             ThemeManager.ThemeChanged += (sender, args) => Dispatcher.Invoke(PaintAllChips);
             if (_state != null && _state.Scans != null) _state.Scans.Changed += OnScanChanged;
-            _passwordRevealSafetyTimer.Tick += (sender, args) => HidePasswordReveal();
-            ProxyPassTextBox.GotKeyboardFocus += ProxyPassTextBox_GotKeyboardFocus;
-            ProxyPassTextBox.LostKeyboardFocus += PasswordReveal_LostKeyboardFocus;
-            PassEyeButton.LostKeyboardFocus += PasswordReveal_LostKeyboardFocus;
+            _passwordReveal = new PasswordReveal(ProxyPassBox, ProxyPassTextBox,
+                PassEyeButton, () => _state != null && _state.Settings != null && _state.Settings.ProxyAuthEnabled, () => IsVisible);
             Loaded += OnLoaded;
             Unloaded += OnUnloaded;
             IsVisibleChanged += OnPageVisibleChanged;
@@ -121,34 +117,29 @@ namespace UnbarWindows.Pages
 
         private void OnStatusUpdated(object sender, ControlApiClient.StatusInfo status)
         {
-            Dispatcher.Invoke(UpdateAutoValues);
+            Dispatcher.Invoke(() =>
+            {
+                UpdateAutoValues();
+                _ = RefreshPathDiagAsync(false);
+            });
         }
 
-        // Under the Auto chips, like Android's measured Auto: show
-        // the amount Auto measured/set. DNS answer size is measured
-        // on live paths, so before connecting it says so; MTU Auto
-        // is measured from the interface, so the core reports it
-        // even while disconnected. Manual chip: no value line.
+        // Live Auto lines, like Android: only a real value in use on a
+        // live connection, never a "waiting" line and never a size
+        // still being tested. Manual chip: no value line (a stored
+        // exact size shows as its own chip instead).
         private void UpdateAutoValues()
         {
             if (_state == null || _state.Settings == null) return;
             AppSettings s = _state.Settings;
             ControlApiClient.StatusInfo status = _connection != null ? _connection.LastStatus : null;
             bool dnsAuto = string.Equals(s.DnsSize, "auto", StringComparison.OrdinalIgnoreCase);
-            // A network-test exact size (e.g. 1088) matches no chip;
-            // show the stored value instead of hiding it.
-            bool dnsExact = !dnsAuto && s.DnsSize != "512" && s.DnsSize != "752" && s.DnsSize != "992";
-            DnsAutoValueText.Visibility = (dnsAuto || dnsExact) ? Visibility.Visible : Visibility.Collapsed;
-            if (dnsExact)
-                DnsAutoValueText.Text = Strings.F("auto_value", "v", s.DnsSize);
-            if (dnsAuto)
-            {
-                int v = status != null && status.Connected && _connection.IsConnected ? status.EffectiveMaxAnswer : 0;
-                DnsAutoValueText.Text = v > 0
-                    ? Strings.F("auto_value", "v", Strings.FaNum(v.ToString(CultureInfo.InvariantCulture)))
-                    : Strings.Get("auto_pending");
-            }
-            // MTU Auto (Android 1.0.6): only the value in use on a live
+            int dnsInUse = dnsAuto && status != null && status.Connected && _connection.IsConnected
+                ? status.EffectiveMaxAnswer : 0;
+            DnsAutoValueText.Visibility = dnsInUse > 0 ? Visibility.Visible : Visibility.Collapsed;
+            if (dnsInUse > 0)
+                DnsAutoValueText.Text = Strings.F("auto_value", "v", Strings.FaNum(dnsInUse.ToString(CultureInfo.InvariantCulture)));
+            // MTU Auto: only the value in use on a live
             // connection; nothing while disconnected (the "measured for
             // the next connection" line is gone).
             bool mtuAuto = string.Equals(s.Mtu, "auto", StringComparison.OrdinalIgnoreCase);
@@ -169,6 +160,7 @@ namespace UnbarWindows.Pages
                 UpdateLanNote();
                 UpdateAuthNote();
                 UpdateAutoValues();
+                _ = RefreshPathDiagAsync(true);
             });
         }
 
@@ -183,20 +175,22 @@ namespace UnbarWindows.Pages
 
             // Static labels (re-applied on every language change).
             SettingsTitleText.Text = Strings.Get("nav_settings");
-            SettingsSubText.Text = Strings.Get("settings_saved");
             SettingsSearchLabel.Text = Strings.Get("settings_search_ph");
             SettingsNoResultsText.Text = Strings.Get("settings_no_results");
             A11y.Label(SettingsSearchClearButton, Strings.Get("settings_search_clear"));
             System.Windows.Automation.AutomationProperties.SetName(
                 SettingsSearchBox, Strings.Get("settings_search_ph"));
             ProxySectionTitle.Text = Strings.Get("set_proxy");
-            VpnSectionTitle.Text = Strings.Get("set_vpn");
-            KillSwitchSwitch.Content = Strings.Get("f_kill_switch");
-            KillSwitchNoteText.Text = Strings.Get("f_kill_switch_note");
-            LanDirectSwitch.Content = Strings.Get("f_lan_direct");
-            LanDirectNoteText.Text = Strings.Get("f_lan_direct_note");
+            ProtectionSectionTitle.Text = Strings.Get("set_vpn");
+            KillSwitchLabelText.Text = Strings.Get("f_kill_switch");
+            KillSwitchSubText.Text = Strings.Get("f_kill_switch_note");
+            A11y.Label(KillSwitchSwitch, Strings.Get("f_kill_switch"));
+            LanDirectLabelText.Text = Strings.Get("f_lan_direct");
+            LanDirectSubText.Text = Strings.Get("f_lan_direct_note");
+            A11y.Label(LanDirectSwitch, Strings.Get("f_lan_direct"));
             VpnSettingsNoteText.Text = Strings.Get("vpn_settings_note");
             SocksPortLabel.Text = Strings.Get("f_port");
+            SocksPortDefaultText.Text = Strings.Get("socks_port_default");
             HttpPortLabel.Text = Strings.Get("f_hport");
             // The port grid is forced LTR so labels stay physically left of the
             // fields; the label text itself follows the UI direction for bidi.
@@ -204,29 +198,38 @@ namespace UnbarWindows.Pages
             HttpPortLabel.FlowDirection = Strings.Direction;
             ProxyUserLabel.Text = Strings.Get("f_user");
             ProxyPassLabel.Text = Strings.Get("f_pass");
-            PassEyeButton.Content = Strings.Get(_passwordRevealed ? "hide" : "show");
-            A11y.Label(PassEyeButton, Strings.Get(_passwordRevealed ? "a11y_hide_password" : "a11y_show_password"));
+            _passwordReveal.RefreshLabel();
             CredsSaveButton.Content = Strings.Get("save");
-            AuthSwitch.Content = Strings.Get("f_proxy_auth");
-            LanSwitch.Content = Strings.Get("f_lan");
+            AuthLabelText.Text = Strings.Get("f_proxy_auth");
+            AuthSubText.Text = Strings.Get("f_proxy_auth_sub");
+            A11y.Label(AuthSwitch, Strings.Get("f_proxy_auth"));
+            ShareSectionTitle.Text = Strings.Get("set_share");
+            LanLabelText.Text = Strings.Get("f_lan");
+            A11y.Label(LanSwitch, Strings.Get("f_lan"));
             UpdateLanNote();
             UpdateLanAddress();
-            AutostartSwitch.Content = Strings.Get("f_autostart");
+            AutostartLabelText.Text = Strings.Get("f_autostart");
+            A11y.Label(AutostartSwitch, Strings.Get("f_autostart"));
             AutostartNoteText.Text = _autostartFailed ? Strings.Get("f_autostart_failed") : Strings.Get("f_autostart_note");
             ConnSectionTitle.Text = Strings.Get("set_conn");
-            TcpSwitch.Content = Strings.Get("f_tcp");
-            TcpNoteText.Text = Strings.Get("f_tcp_note");
-            DnsSizeLabel.Text = Strings.Get("f_dns_size");
-            DnsAutoChip.Content = Strings.Get("auto");
-            DnsAutoNoteText.Text = Strings.Get("f_dns_note");
+            TcpLabelText.Text = Strings.Get("f_tcp");
+            TcpSubText.Text = Strings.Get("f_tcp_note");
+            A11y.Label(TcpSwitch, Strings.Get("f_tcp"));
             MtuLabel.Text = Strings.Get("f_mtu");
             MtuAutoChip.Content = Strings.Get("auto");
+            Mtu1280Chip.Content = Strings.FaNum("1280");
+            Mtu1400Chip.Content = Strings.FaNum("1400");
+            Mtu1500Chip.Content = Strings.FaNum("1500");
             MtuNoteText.Text = Strings.Get("f_mtu_note");
+            DnsSizeLabel.Text = Strings.Get("f_dns_size");
+            DnsAutoChip.Content = Strings.Get("auto");
+            Dns512Chip.Content = Strings.FaNum("512");
+            Dns1232Chip.Content = Strings.FaNum("1232");
+            DnsAutoNoteText.Text = Strings.Get("f_dns_note");
             AppliesNoteText.Text = Strings.Get("applies_note");
             NetTestRowTitle.Text = Strings.Get("nt_title");
             NetTestRowSub.Text = Strings.Get("nt_sub");
             ResSectionTitle.Text = Strings.Get("set_resolvers");
-            ResListLabel.Text = Strings.Get("res_list");
             ResModeBuiltinChip.Content = Strings.Get("res_builtin");
             ResModeCustomChip.Content = Strings.Get("res_custom");
             ResModeImportChip.Content = Strings.Get("res_import");
@@ -248,79 +251,64 @@ namespace UnbarWindows.Pages
             BackupRestoreButton.Content = Strings.Get("backup_restore");
             CustomListLabel.Text = Strings.Get("f_custom_list");
             CustomHintText.Text = Strings.Get("res_custom_hint");
-            ImportButton.Content = Strings.Get("f_import_btn");
             CustomClearButton.Content = Strings.Get("res_clear");
+            CustomViewButton.Content = Strings.Get(CustomListBox.Visibility == Visibility.Visible ? "import_hide_list" : "import_view_list");
             ImportClearButton.Content = Strings.Get("res_clear");
             ImportViewButton.Content = Strings.Get(ImportListBox.Visibility == Visibility.Visible ? "import_hide_list" : "import_view_list");
-            ScanOverLabel.Text = Strings.Get("f_scan_over");
-            ScanOverNoteText.Text = Strings.Get("scan_over_note");
-            ResRememberText.Text = Strings.Get("res_remember");
-            ScanButton.Content = Strings.Get(_state != null && _state.Scans != null && _state.Scans.Running ? "scan_stop" : "scan_btn");
-            Step1Name.Text = "1. " + Strings.Get("scan_s1");
-            Step2Name.Text = "2. " + Strings.Get("scan_s2");
-            Step3Name.Text = "3. " + Strings.Get("scan_s3");
+            ImportNoteText.Text = Strings.Get("res_import_note");
+            ImportNote2Text.Text = Strings.Get("res_import_note_kept");
+            ResRememberText.Text = Strings.Get("applies_note");
+            ScanButton.Content = Strings.Get(_state != null && _state.Scans != null && _state.Scans.Running ? "scan_stop" : "scan_btn_long");
+            Step1Name.Text = Strings.Get("scan_s1");
+            Step2Name.Text = Strings.Get("scan_s2");
+            Step3Name.Text = Strings.Get("scan_s3");
             RoutingSectionTitle.Text = Strings.Get("set_routing");
-            BypassSwitch.Content = Strings.Get("f_bypass");
-            BypassNoteText.Text = Strings.Get("f_bypass_note");
-            GeoVerLabel.Text = Strings.Get("geo_ver") + ":";
-            GeoUpdatedLabel.Text = Strings.Get("geo_updated") + ":";
+            BypassLabelText.Text = Strings.Get("f_bypass");
+            A11y.Label(BypassSwitch, Strings.Get("f_bypass"));
             GeoUpdateButton.Content = Strings.Get("geo_update_btn");
-            GeoNoteText.Text = Strings.Get("f_geo_note");
             BypassListLabel.Text = Strings.Get("f_bypass_list");
+            BypassPlaceholderText.Text = Strings.Get("f_bypass_list");
             BypassHintText.Text = Strings.Get("f_bypass_list_sub");
-            BwTitleText.Text = Strings.Get("f_bw_title");
-            BwDownLabel.Text = Strings.Get("f_bw_down");
+            BandwidthSectionTitle.Text = Strings.Get("f_bw_title");
             BwUpLabel.Text = Strings.Get("f_bw_up");
-            BwNoteText.Text = Strings.Get("f_bw_sub");
+            BwDownLabel.Text = Strings.Get("f_bw_down");
+            BwHintText.Text = Strings.Get("f_bw_sub");
             AppearanceTitle.Text = Strings.Get("set_appearance");
             LangLabel.Text = Strings.Get("f_lang");
-            LangNoteText.Text = Strings.Get("lang_system_note");
             ThemeLabel.Text = Strings.Get("f_theme");
             ThemeSystemChip.Content = Strings.Get("theme_system");
             ThemeLightChip.Content = Strings.Get("theme_light");
             ThemeDarkChip.Content = Strings.Get("theme_dark");
-            ThemeNoteText.Text = Strings.Get("theme_note");
-            SpeedTraySwitch.Content = Strings.Get("f_speed_tray");
+            SpeedTrayLabelText.Text = Strings.Get("f_speed_tray");
             SpeedTrayNoteText.Text = Strings.Get("f_speed_tray_sub");
+            A11y.Label(SpeedTraySwitch, Strings.Get("f_speed_tray"));
             LangSystemChip.Content = Strings.Get("lang_system");
-            LogsSwitch.Content = Strings.Get("f_logs");
+            LogsLabelText.Text = Strings.Get("f_logs");
             LogsNoteText.Text = Strings.Get("f_logs_sub");
-            LogsSectionTitle.Text = Strings.Get("set_logs");
-            LogsRowTitle.Text = Strings.Get("f_logs");
-            PathsRowTitle.Text = Strings.Get("saved_paths");
-            PathsRowSub.Text = Strings.Get("paths_sub");
+            A11y.Label(LogsSwitch, Strings.Get("f_logs"));
+            SystemSectionTitle.Text = Strings.Get("set_logs");
+            LogsRowTitle.Text = Strings.Get("view_logs");
             HistoryRowTitle.Text = Strings.Get("hist_title");
-            HistoryRowSub.Text = Strings.Get("hist_sub");
-            UpdateRowTitle.Text = Strings.Get("f_update");
-            UpdateRowSub.Text = Strings.F("upd_row_sub", "v", UpdateChecker.CurrentVersion);
-            OpenReleaseButton.Content = Strings.Get("upd_open");
-            GeoRowTitle.Text = Strings.Get("geo_title");
-            GeoRowSub.Text = Strings.Get("geo_row_sub");
-            PathsIntroText.Text = Strings.Get("paths_intro");
-            PathsEmptyText.Text = Strings.Get("saved_empty");
+            PathDiagTitleText.Text = Strings.Get("path_diag_title");
+            PathDiagSubText.Text = Strings.Get("path_diag_subtitle");
+            PathDiagCopyButton.Content = Strings.Get("copy");
             SavedEmptyText.Text = Strings.Get("pool_empty");
-            PathsCopyAllButton.Content = Strings.Get("copy_all");
             BackButton.Content = Strings.IsPersian ? Strings.Get("back") + " ›" : "‹ " + Strings.Get("back");
             string chevron = Strings.IsPersian ? "‹" : "›";
             NetTestChevron.Text = chevron;
             LogsChevron.Text = chevron;
-            PathsChevron.Text = chevron;
             HistoryChevron.Text = chevron;
-            UpdateChevron.Text = chevron;
-            GeoChevron.Text = chevron;
+            PathDiagChevron.Text = _pathDiagExpanded ? "⌃" : "⌄";
             // Chevron rows carry their title as accessible name +
             // tooltip (the row content is a Grid, so without this
             // a screen reader gets no name for the button).
             A11y.Label(NetTestRowButton, Strings.Get("nt_title"));
-            A11y.Label(LogsRowButton, Strings.Get("f_logs"));
-            A11y.Label(PathsRowButton, Strings.Get("saved_paths"));
+            A11y.Label(LogsRowButton, Strings.Get("view_logs"));
             A11y.Label(HistoryRowButton, Strings.Get("hist_title"));
-            A11y.Label(UpdateRowButton, Strings.Get("f_update"));
-            A11y.Label(GeoRowButton, Strings.Get("geo_title"));
+            A11y.Label(PathDiagHeaderButton, Strings.Get("path_diag_title"));
             A11y.Label(GeoUpdateButton, Strings.Get("geo_update_btn"));
             A11y.Label(BackButton, Strings.Get("back"));
             A11y.Label(ScanCopyAllButton, Strings.Get("copy_all"));
-            A11y.Label(PathsCopyAllButton, Strings.Get("copy_all"));
 
             // Do not overwrite a field the user is typing in, and
             // never overwrite unsaved credential edits just because
@@ -338,8 +326,7 @@ namespace UnbarWindows.Pages
                 }
                 finally { _syncingCreds = false; }
             }
-            PassEyeButton.Content = Strings.Get(_passwordRevealed ? "hide" : "show");
-            A11y.Label(PassEyeButton, Strings.Get(_passwordRevealed ? "a11y_hide_password" : "a11y_show_password"));
+            _passwordReveal.RefreshLabel();
             _syncingAuth = true;
             try { AuthSwitch.IsChecked = s.ProxyAuthEnabled; }
             finally { _syncingAuth = false; }
@@ -353,12 +340,8 @@ namespace UnbarWindows.Pages
                 BypassSwitch.IsChecked = s.BypassEnabled;
             }
             finally { _syncingToggles = false; }
-            // Proxy-only section hidden in VPN mode (the mode
-            // selector is always visible in the sidebar to switch
-            // back); the VPN section stays visible in both modes
-            // so it can be configured before switching.
-            ProxySection.Visibility = s.IsVpnMode
-                ? Visibility.Collapsed : Visibility.Visible;
+            // The Local SOCKS proxy card stays visible in both modes
+            // (Android), so it can be configured before switching.
             // Autostart shows the REAL state: whether the Windows
             // startup entry exists and points at this exe. If the
             // stored preference disagrees (entry removed outside
@@ -401,10 +384,10 @@ namespace UnbarWindows.Pages
             UpdateCustomCheck();
             PaintChipGroup(s.ScanOver, ScanUdpChip, ScanUdpTcpChip);
 
-            BypassWarningBox.Visibility = s.BypassEnabled ? Visibility.Visible : Visibility.Collapsed;
-            GeoVersionText.Text = string.IsNullOrWhiteSpace(s.GeoVersion) ? Strings.Get("geo_not_downloaded") : s.GeoVersion;
-            GeoUpdatedText.Text = string.IsNullOrWhiteSpace(s.GeoUpdated) ? "—" : s.GeoUpdated;
+            UpdateGeoLines();
+            _ = RefreshGeoInfoAsync();
             if (!BypassBox.IsKeyboardFocusWithin) BypassBox.Text = s.BypassList ?? string.Empty;
+            UpdateBypassPlaceholder();
             if (!BwDownBox.IsKeyboardFocusWithin) BwDownBox.Text = s.BwDown.ToString(System.Globalization.CultureInfo.InvariantCulture);
             if (!BwUpBox.IsKeyboardFocusWithin) BwUpBox.Text = s.BwUp.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
@@ -415,6 +398,11 @@ namespace UnbarWindows.Pages
             UpdateColorsPanel();
 
             RenderScan();
+            if (_pathDiagExpanded)
+            {
+                RenderPathDiag();
+                _ = RefreshPathDiagAsync(true);
+            }
 
             if (!string.IsNullOrEmpty(_currentSub))
             {
@@ -430,7 +418,7 @@ namespace UnbarWindows.Pages
             ApplySettingsSearch();
         }
 
-        // ---- Settings search (design proposal 10) ----
+        // ---- Settings search ----
 
         // One searchable section card and its keywords. Both
         // languages' terms are always in the list, so "port",
@@ -450,30 +438,36 @@ namespace UnbarWindows.Pages
         {
             return new[]
             {
-                new SettingsSection { Card = ProxySection, Keywords =
-                    "local proxy socks http port username password credentials authentication lan network telegram system proxy " +
-                    "پراکسی پروکسی محلی پورت نام کاربری رمز عبور احراز هویت شبکه محلی تلگرام پروکسی سیستم" },
-                new SettingsSection { Card = VpnSection, Keywords =
-                    "vpn protection kill switch lan direct local network service " +
-                    "محافظت کیل سوییچ شبکه محلی مستقیم سرویس" },
                 new SettingsSection { Card = ConnSection, Keywords =
                     "connection tcp dns answer size mtu network test packet " +
-                    "اتصال اندازه پاسخ تست شبکه" },
+                    "اتصال اندازه سایز پاسخ تست شبکه" },
                 new SettingsSection { Card = ResSection, Keywords =
                     "resolvers resolver scan custom import network dns saved udp list " +
-                    "ریزالور اسکن دلخواه وارد کردن شبکه ذخیره شده فهرست" },
+                    "ریزالور اسکن سفارشی وارد کردن شبکه ذخیره شده لیست فهرست" },
+                new SettingsSection { Card = ProtectionSection, Keywords =
+                    "vpn protection kill switch lan direct local network service " +
+                    "محافظت قطع اینترنت شبکه محلی مستقیم سرویس" },
                 new SettingsSection { Card = RoutingSection, Keywords =
-                    "routing bandwidth geo bypass iran download upload cap custom list " +
-                    "مسیریابی پهنای باند جغرافیایی دور زدن ایران دانلود آپلود سقف فهرست دلخواه" },
+                    "routing geo bypass iran custom list version update " +
+                    "مسیریابی جغرافیایی عبور ایران لیست سفارشی نسخه به‌روزرسانی" },
+                new SettingsSection { Card = ProxySection, Keywords =
+                    "local socks proxy http port username password credentials authentication telegram " +
+                    "پراکسی پروکسی محلی پورت نام کاربری رمز عبور احراز هویت تلگرام" },
+                new SettingsSection { Card = ShareSection, Keywords =
+                    "share connection lan local network address devices " +
+                    "اشتراک اتصال شبکه محلی آدرس دستگاه" },
+                new SettingsSection { Card = BandwidthSection, Keywords =
+                    "bandwidth limit upload download cap speed " +
+                    "پهنای باند محدودیت آپلود دانلود سقف سرعت" },
                 new SettingsSection { Card = AppearanceSection, Keywords =
-                    "appearance system language english persian theme dark light colors colours color accent tray speed logs diagnostic general autostart startup sign in windows run " +
-                    "ظاهر سیستم زبان فارسی انگلیسی تم تیره روشن رنگ رنگ‌ها تأکید سینی سرعت لاگ عمومی اجرای خودکار ورود ویندوز شروع" },
+                    "appearance language english persian theme dark light colors colours color accent " +
+                    "ظاهر زبان فارسی انگلیسی پوسته تم تیره روشن رنگ رنگ‌ها تأکید" },
                 new SettingsSection { Card = BackupSection, Keywords =
                     "backup restore export file servers subscriptions settings " +
                     "پشتیبان پشتیبان‌گیری بازگردانی فایل سرورها اشتراک تنظیمات" },
-                new SettingsSection { Card = LogsSection, Keywords =
-                    "logs troubleshooting history connection paths saved update geo version " +
-                    "لاگ عیب یابی سابقه اتصال مسیر ذخیره شده به روزرسانی جغرافیایی نسخه" },
+                new SettingsSection { Card = SystemSection, Keywords =
+                    "system diagnostics autostart startup sign in windows tray speed logs history connection paths route " +
+                    "سیستم عیب‌یابی اجرای خودکار ورود ویندوز سینی سرعت لاگ سابقه اتصال مسیر" },
             };
         }
 
@@ -515,11 +509,6 @@ namespace UnbarWindows.Pages
                         }
                     }
                 }
-                // The local-proxy section stays hidden in VPN
-                // mode even when a search would match it.
-                if (section.Card == ProxySection && _state != null &&
-                    _state.Settings != null && _state.Settings.IsVpnMode)
-                    show = false;
                 section.Card.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
                 // Highlight a match with the soft focus shadow in
                 // place of the card shadow (no layout change);
@@ -574,8 +563,6 @@ namespace UnbarWindows.Pages
             if (sub == "nettest") title = Strings.Get("nt_title");
             else if (sub == "logs") title = LogsTitle();
             else if (sub == "history") title = Strings.Get("hist_title");
-            else if (sub == "geo") title = Strings.Get("geo_title");
-            else if (sub == "paths") title = Strings.Get("saved_paths");
             else
             {
                 // Unknown sub-page: fall back to the main list rather
@@ -588,15 +575,6 @@ namespace UnbarWindows.Pages
             SubTitleText.Text = title;
             MainView.Visibility = Visibility.Collapsed;
             SubView.Visibility = Visibility.Visible;
-            if (sub == "paths")
-            {
-                SubHost.Content = null;
-                SubHost.Visibility = Visibility.Collapsed;
-                PathsView.Visibility = Visibility.Visible;
-                RefreshPathsView();
-                return;
-            }
-            PathsView.Visibility = Visibility.Collapsed;
             SubHost.Visibility = Visibility.Visible;
             UserControl page;
             if (!_subPages.TryGetValue(sub, out page))
@@ -612,7 +590,6 @@ namespace UnbarWindows.Pages
                     page = logs;
                 }
                 else if (sub == "history") page = new HistoryPage();
-                else if (sub == "geo") page = new GeoPage();
                 else page = null;
                 if (page != null) _subPages[sub] = page;
             }
@@ -637,32 +614,6 @@ namespace UnbarWindows.Pages
         }
 
         // ---- Chips ----
-
-        private static void PaintChip(Button chip, bool selected)
-        {
-            PaintChip(chip, selected, "BrandOrange", "OnBrandOrange");
-        }
-
-        // fillKey/onFillKey: the selected colours. Orange for every
-        // option chip (Android UnbarFilterChip); the transport "UDP"
-        // chip is primary/onPrimary (Android TransportSegment: UDP
-        // blue like VPN mode, UDP + TCP orange).
-        private static void PaintChip(Button chip, bool selected, string fillKey, string onFillKey)
-        {
-            if (chip == null) return;
-            chip.Background = selected
-                ? (Brush)chip.FindResource(fillKey)
-                : Brushes.Transparent;
-            chip.BorderBrush = selected
-                ? (Brush)chip.FindResource(fillKey)
-                : (Brush)chip.FindResource("OutlineBrush");
-            chip.Foreground = selected ? (Brush)chip.FindResource(onFillKey) : (Brush)chip.FindResource("TextBrush");
-            // No checkmark on selected chips anywhere; selection
-            // shows by colour alone, so the label (and chip width)
-            // never changes. Strip any stale check from older builds.
-            string label = chip.Content as string ?? string.Empty;
-            if (label.StartsWith("✓ ", StringComparison.Ordinal)) chip.Content = label.Substring(2);
-        }
 
         // Repaint every chip group from the stored settings. Needed
         // after a theme swap: chips hold brush instances resolved at
@@ -689,8 +640,11 @@ namespace UnbarWindows.Pages
             {
                 string tag = chip.Tag as string;
                 bool selected = string.Equals(tag, value, StringComparison.OrdinalIgnoreCase);
-                if (chip == ScanUdpChip) PaintChip(chip, selected, "PrimaryBrush", "OnPrimaryBrush");
-                else PaintChip(chip, selected);
+                if (chip == ScanUdpChip || chip == ColorsUnbarChip ||
+                    chip == LangSystemChip || chip == ThemeSystemChip ||
+                    chip == MtuAutoChip || chip == DnsAutoChip)
+                    ChipPaint.Primary(chip, selected);
+                else ChipPaint.Accent(chip, selected);
             }
         }
 
@@ -704,7 +658,7 @@ namespace UnbarWindows.Pages
             PaintChipGroup(CurrentListKey(), ResModeBuiltinChip, ResModeCustomChip, ResModeImportChip, ResModeNetworkChip);
         }
 
-        // DNS answer size chips (Android 1.0.6): Auto / 512 / 1232. A
+        // DNS answer size chips: Auto / 512 / 1232. A
         // stored size that is none of them (legacy 752/992, or a
         // network test class size) keeps its own selected chip so the
         // choice stays visible; tapping another chip removes it.
@@ -714,7 +668,7 @@ namespace UnbarWindows.Pages
             bool extra = !string.Equals(v, "auto", StringComparison.OrdinalIgnoreCase) && v != "512" && v != "1232";
             DnsExtraChip.Visibility = extra ? Visibility.Visible : Visibility.Collapsed;
             DnsExtraChip.Tag = extra ? v : string.Empty;
-            DnsExtraChip.Content = extra ? v + " B" : string.Empty;
+            DnsExtraChip.Content = extra ? Strings.FaNum(v) : string.Empty;
             PaintChipGroup(v, DnsAutoChip, Dns512Chip, Dns1232Chip, DnsExtraChip);
         }
 
@@ -724,10 +678,10 @@ namespace UnbarWindows.Pages
             CustomListPanel.Visibility = mode == "custom" ? Visibility.Visible : Visibility.Collapsed;
             ImportPanel.Visibility = mode == "import" ? Visibility.Visible : Visibility.Collapsed;
             NetworkPanel.Visibility = mode == "network" ? Visibility.Visible : Visibility.Collapsed;
+            // Only Built-in carries a mode note (Android); the other
+            // modes explain themselves in their own panels.
+            ResModeNoteText.Visibility = mode == "builtin" ? Visibility.Visible : Visibility.Collapsed;
             if (mode == "builtin") ResModeNoteText.Text = Strings.Get("res_mode_builtin");
-            else if (mode == "custom") ResModeNoteText.Text = Strings.Get("res_mode_custom");
-            else if (mode == "network") ResModeNoteText.Text = Strings.Get("res_mode_network");
-            else ResModeNoteText.Text = Strings.Get("res_mode_import");
             if (mode == "network")
             {
                 List<string> dns = ResolverLists.ModeList(_state.Settings);
@@ -737,26 +691,46 @@ namespace UnbarWindows.Pages
                 NetworkDnsText.Visibility = dns.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
                 NetworkNoneBox.Visibility = dns.Count > 0 ? Visibility.Collapsed : Visibility.Visible;
             }
-            if (mode == "import")
-            {
-                List<string> imported = ResolverLists.Parse(_state.Settings.ImportedResolvers);
-                ImportActionsPanel.Visibility = imported.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-                if (imported.Count == 0) ImportListBox.Visibility = Visibility.Collapsed;
-                if (imported.Count > 0 && string.IsNullOrEmpty(ImportStatusText.Text))
-                {
-                    ImportStatusText.Text = Strings.F(imported.Count == 1 ? "import_done_1" : "import_done_n",
-                        "n", Strings.FaNum(imported.Count.ToString(CultureInfo.InvariantCulture)),
-                        "f", string.IsNullOrEmpty(_state.Settings.ImportFileName) ? "—" : _state.Settings.ImportFileName,
-                        "inv", string.Empty);
-                }
-            }
+            if (mode == "import") UpdateImportPanel();
             string listName = mode == "builtin" ? Strings.Get("res_builtin") : mode == "custom" ? Strings.Get("res_custom")
                 : mode == "network" ? Strings.Get("res_network") : Strings.Get("res_import");
             SavedTitleText.Text = Strings.Get("saved_box_title");
             SavedTitleText.ToolTip = listName;
         }
 
-        // Saved box header and footer (Android 1.0.8-beta2): "Copy all
+        // Import panel (Android ResolverImportBlock): with no list, the
+        // two notes and the Choose button; with a list, the file card
+        // (name, entries · addresses, date) and Replace / View / Clear.
+        private void UpdateImportPanel()
+        {
+            List<string> imported = ResolverLists.Parse(_state.Settings.ImportedResolvers);
+            bool hasList = imported.Count > 0;
+            ImportNotesPanel.Visibility = hasList ? Visibility.Collapsed : Visibility.Visible;
+            ImportFileCard.Visibility = hasList ? Visibility.Visible : Visibility.Collapsed;
+            ImportViewButton.Visibility = hasList ? Visibility.Visible : Visibility.Collapsed;
+            ImportClearButton.Visibility = hasList ? Visibility.Visible : Visibility.Collapsed;
+            ImportButton.Content = Strings.Get(hasList ? "import_replace_file" : "f_import_btn");
+            if (!hasList)
+            {
+                ImportListBox.Visibility = Visibility.Collapsed;
+                return;
+            }
+            CultureInfo inv = CultureInfo.InvariantCulture;
+            ImportFileNameText.Text = string.IsNullOrEmpty(_state.Settings.ImportFileName)
+                ? "resolvers.txt" : _state.Settings.ImportFileName;
+            string meta = Strings.F("import_file_meta",
+                "n", Strings.FaNum(imported.Count.ToString(inv)),
+                "a", Strings.FaNum(ResolverText.AddressCount(imported).ToString(inv)));
+            if (_state.Settings.ImportedAtTicks > 0)
+            {
+                string date = new DateTime(_state.Settings.ImportedAtTicks, DateTimeKind.Utc)
+                    .ToLocalTime().ToString("yyyy-MM-dd", inv);
+                meta += " · " + Strings.FaNum(date);
+            }
+            ImportFileMetaText.Text = meta;
+        }
+
+        // Saved box header and footer: "Copy all
         // N" copies the whole pool; the box shows the best 24, and the
         // footer counts the rest.
         private void UpdateSavedBoxChrome(int count)
@@ -783,105 +757,25 @@ namespace UnbarWindows.Pages
 
         private void CredsBox_PasswordChanged(object sender, RoutedEventArgs e)
         {
-            if (_syncingCreds || _syncingPasswordReveal) return;
+            if (_syncingCreds || _passwordReveal.Syncing) return;
             _credsDirty = true;
             InlineError.Clear(CredsErrorText);
             CredsSaveButton.IsEnabled = _state != null && _state.Settings.ProxyAuthEnabled;
         }
 
-        // Show/Hide reveals the password in the same field (a
-        // plain TextBox occupying the PasswordBox's exact slot —
-        // PasswordBox itself has no reveal). No dialog. Typing a
-        // new password is dotted by default; after Show it stays
-        // visible while this field keeps keyboard focus, so the
-        // user can verify every character they type. It hides as
-        // soon as focus moves elsewhere. The one exception is the
-        // Hide button itself: focus may move there so it can be
-        // pressed, and a 30-second safety timer hides the password
-        // if the user then goes idle. Pressing Hide, leaving the
-        // page, a refresh, disconnecting, core death, or turning
-        // auth off also put the dots back and clear the plain-text
-        // copy. Auth off disables Show.
         private void PassEyeButton_Click(object sender, RoutedEventArgs e)
         {
-            if (_passwordRevealed)
-            {
-                HidePasswordReveal();
-                return;
-            }
-            if (_state == null || _state.Settings == null || !_state.Settings.ProxyAuthEnabled) return;
-            _syncingPasswordReveal = true;
-            try { ProxyPassTextBox.Text = ProxyPassBox.Password ?? string.Empty; }
-            finally { _syncingPasswordReveal = false; }
-            ProxyPassBox.Visibility = Visibility.Collapsed;
-            ProxyPassTextBox.Visibility = Visibility.Visible;
-            _passwordRevealed = true;
-            PassEyeButton.Content = Strings.Get("hide");
-            A11y.Label(PassEyeButton, Strings.Get("a11y_hide_password"));
-            _passwordRevealSafetyTimer.Stop();
-            ProxyPassTextBox.Focus();
-            ProxyPassTextBox.CaretIndex = ProxyPassTextBox.Text.Length;
-            // Focus normally lands in the revealed field, where there
-            // is deliberately no time limit. If it somehow does not,
-            // the safety timer still bounds the exposure.
-            if (!ProxyPassTextBox.IsKeyboardFocusWithin)
-                _passwordRevealSafetyTimer.Start();
-        }
-
-        private void ProxyPassTextBox_GotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
-        {
-            // Back in the field: editing may continue without a
-            // time limit until focus leaves again.
-            _passwordRevealSafetyTimer.Stop();
-        }
-
-        private void PasswordReveal_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
-        {
-            if (!_passwordRevealed) return;
-            if (e.NewFocus == ProxyPassTextBox)
-            {
-                _passwordRevealSafetyTimer.Stop();
-                return;
-            }
-            if (e.NewFocus == PassEyeButton)
-            {
-                // Let the user press Hide. If they instead go idle
-                // with focus on that button, hide after 30 seconds.
-                _passwordRevealSafetyTimer.Stop();
-                _passwordRevealSafetyTimer.Start();
-                return;
-            }
-            HidePasswordReveal();
+            _passwordReveal.Toggle();
         }
 
         private void HidePasswordReveal(bool restoreFocus = false)
         {
-            _passwordRevealSafetyTimer.Stop();
-            if (!_passwordRevealed) return;
-            bool hadFocus = ProxyPassTextBox.IsKeyboardFocusWithin;
-            _syncingPasswordReveal = true;
-            try
-            {
-                // Keep any unsaved edit made while revealed.
-                ProxyPassBox.Password = ProxyPassTextBox.Text ?? string.Empty;
-                ProxyPassTextBox.Clear();
-            }
-            finally { _syncingPasswordReveal = false; }
-            ProxyPassTextBox.Visibility = Visibility.Collapsed;
-            ProxyPassBox.Visibility = Visibility.Visible;
-            _passwordRevealed = false;
-            PassEyeButton.Content = Strings.Get("show");
-            A11y.Label(PassEyeButton, Strings.Get("a11y_show_password"));
-            if (restoreFocus && hadFocus && IsVisible) ProxyPassBox.Focus();
+            _passwordReveal.Hide(restoreFocus);
         }
 
         private void ProxyPassTextBox_TextChanged(object sender, TextChangedEventArgs e)
         {
-            if (_syncingPasswordReveal || !_passwordRevealed) return;
-            _passwordRevealSafetyTimer.Stop();
-            _syncingPasswordReveal = true;
-            try { ProxyPassBox.Password = ProxyPassTextBox.Text ?? string.Empty; }
-            finally { _syncingPasswordReveal = false; }
+            if (!_passwordReveal.HandleTextChanged()) return;
             _credsDirty = true;
             InlineError.Clear(CredsErrorText);
             CredsSaveButton.IsEnabled = _state != null && _state.Settings.ProxyAuthEnabled;
@@ -890,12 +784,12 @@ namespace UnbarWindows.Pages
         private void CredsSaveButton_Click(object sender, RoutedEventArgs e)
         {
             string user = ProxyUserBox.Text.Trim();
-            string pass = _passwordRevealed ? ProxyPassTextBox.Text : ProxyPassBox.Password;
+            string pass = _passwordReveal.CurrentPassword;
             if (string.IsNullOrWhiteSpace(user) || string.IsNullOrWhiteSpace(pass))
             {
                 InlineError.Show(CredsErrorText, Strings.Get("cred_empty"));
                 if (string.IsNullOrWhiteSpace(user)) ProxyUserBox.Focus();
-                else if (_passwordRevealed) ProxyPassTextBox.Focus();
+                else if (_passwordReveal.Revealed) ProxyPassTextBox.Focus();
                 else ProxyPassBox.Focus();
                 return;
             }
@@ -904,7 +798,7 @@ namespace UnbarWindows.Pages
             _state.Settings.ProxyPassword = pass; // DPAPI-encrypted on save.
             if (!_state.SaveSettings())
             {
-                Toast.Show(Strings.F("save_fail", "e", _state.LastSaveError ?? string.Empty));
+                Toast.ShowError(Strings.F("save_fail", "e", _state.LastSaveError ?? string.Empty));
                 return;
             }
             _credsDirty = false;
@@ -944,7 +838,7 @@ namespace UnbarWindows.Pages
             if (socks) _state.Settings.SocksPort = v; else _state.Settings.HttpPort = v;
             if (!_state.SaveSettings())
             {
-                Toast.Show(Strings.F("save_fail", "e", _state.LastSaveError ?? string.Empty));
+                Toast.ShowError(Strings.F("save_fail", "e", _state.LastSaveError ?? string.Empty));
                 return;
             }
             if (v != previous)
@@ -964,8 +858,8 @@ namespace UnbarWindows.Pages
             UpdateAuthFields();
         }
 
-        // The auth toggle greys out the credential fields when off:
-        // the stored username/password are kept (DPAPI) for
+        // The credential fields show only while the auth switch is on
+        // (Android); the stored username/password are kept (DPAPI) for
         // re-enabling, only the requirement is lifted. The note and
         // the LAN warning follow the toggle.
         private void UpdateAuthFields()
@@ -973,6 +867,7 @@ namespace UnbarWindows.Pages
             if (_state == null || _state.Settings == null) return;
             bool on = _state.Settings.ProxyAuthEnabled;
             if (!on) HidePasswordReveal();
+            if (CredsPanel != null) CredsPanel.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
             if (ProxyUserBox != null) ProxyUserBox.IsEnabled = on;
             if (ProxyPassBox != null) ProxyPassBox.IsEnabled = on;
             if (ProxyPassTextBox != null) ProxyPassTextBox.IsEnabled = on;
@@ -1054,12 +949,12 @@ namespace UnbarWindows.Pages
             if (lan && !authOn)
             {
                 note = Strings.Get("f_lan_auth_off_warn");
-                LanNoteText.Foreground = (Brush)FindResource("BrandOrange");
+                LanNoteText.SetResourceReference(TextBlock.ForegroundProperty, "AccentBrush");
             }
             else
             {
                 note = lan ? Strings.Get("f_lan_note_on") : Strings.Get("f_lan_note_off");
-                LanNoteText.Foreground = (Brush)FindResource("MutedBrush");
+                LanNoteText.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
             }
             if (_connection != null && _connection.IsConnected)
                 note += " " + Strings.Get("f_lan_reconnect");
@@ -1105,6 +1000,7 @@ namespace UnbarWindows.Pages
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 // Auto, not Star: the IP frame hugs its text like the
                 // Home SOCKS5/HTTP address frames.
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
@@ -1158,6 +1054,24 @@ namespace UnbarWindows.Pages
                 Grid.SetColumn(copy, 2);
                 row.Children.Add(copy);
 
+                // Android ShareProxyDialog for this address:
+                // Telegram / SOCKS5 QR tabs and manual values.
+                Button qr = new Button
+                {
+                    Content = Strings.Get("share_qr_button"),
+                    Style = (Style)FindResource("CompactOutlineButton"),
+                    Padding = new Thickness(11, 5, 11, 5),
+                    MinHeight = 32,
+                    FontSize = TypeScale.Small,
+                    Margin = new Thickness(8, 0, 0, 0),
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Tag = ip,
+                };
+                A11y.Label(qr, Strings.Get("share_qr_title"));
+                qr.Click += LanAddressQr_Click;
+                Grid.SetColumn(qr, 3);
+                row.Children.Add(qr);
+
                 LanAddressRows.Children.Add(row);
 
                 TextBlock endpoints = new TextBlock
@@ -1173,6 +1087,35 @@ namespace UnbarWindows.Pages
                 endpoints.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
                 LanAddressRows.Children.Add(endpoints);
             }
+        }
+
+        private void LanAddressQr_Click(object sender, RoutedEventArgs e)
+        {
+            Button button = sender as Button;
+            if (button == null || button.Tag == null || _state == null) return;
+            var settings = _state.Settings;
+            // Connected but LAN not live yet (toggled on
+            // mid-session): the QR would not work until the next
+            // connect, so say that instead of showing it.
+            var status = _connection != null ? _connection.LastStatus : null;
+            bool liveLan = _connection != null && _connection.IsConnected &&
+                status != null && status.Connected && status.Lan &&
+                (status.SocksOn || status.HttpOn);
+            if (_connection != null && _connection.IsConnected && !liveLan)
+            {
+                Toast.ShowErrorKey("f_lan_reconnect");
+                return;
+            }
+            if (_connection == null || !_connection.IsConnected)
+                Toast.ShowErrorKey("share_qr_disconnected");
+            var dialog = new UnbarWindows.Dialogs.ShareProxyDialog(
+                button.Tag.ToString(), settings.SocksPort,
+                settings.ProxyAuthEnabled, settings.ProxyUser,
+                settings.ProxyPassword)
+            {
+                Owner = Window.GetWindow(this)
+            };
+            dialog.ShowDialog();
         }
 
         private void LanAddressCopy_Click(object sender, RoutedEventArgs e)
@@ -1199,7 +1142,6 @@ namespace UnbarWindows.Pages
             if (_state == null || _syncingToggles) return;
             _state.Settings.TcpMode = TcpSwitch.IsChecked == true ? "on" : "auto";
             _state.SaveSettings();
-            AppliesNoteText.Text = Strings.F("applies_tcp", "v", _state.Settings.TcpMode == "on" ? Strings.Get("f_tcp") : Strings.Get("auto"));
         }
 
         private void DnsChip_Click(object sender, RoutedEventArgs e)
@@ -1211,7 +1153,6 @@ namespace UnbarWindows.Pages
             _state.SaveSettings();
             PaintDnsChips();
             UpdateAutoValues();
-            AppliesNoteText.Text = Strings.F("applies_dns", "v", _state.Settings.DnsSize == "auto" ? Strings.Get("auto") : _state.Settings.DnsSize);
         }
 
         private void MtuChip_Click(object sender, RoutedEventArgs e)
@@ -1222,7 +1163,6 @@ namespace UnbarWindows.Pages
             _state.SaveSettings();
             PaintChipGroup(_state.Settings.Mtu, MtuAutoChip, Mtu1280Chip, Mtu1400Chip, Mtu1500Chip);
             UpdateAutoValues();
-            AppliesNoteText.Text = Strings.F("applies_mtu", "v", _state.Settings.Mtu == "auto" ? Strings.Get("auto") : _state.Settings.Mtu);
         }
 
         private void NetTestRowButton_Click(object sender, RoutedEventArgs e)
@@ -1260,14 +1200,63 @@ namespace UnbarWindows.Pages
             UpdateCustomCheck();
         }
 
+        // Android Custom row: the expanded count ("%d resolvers", a /24
+        // counts 256, capped at the core's 5000), View list + Clear,
+        // and the ignored / range-too-large warnings.
         private void UpdateCustomCheck()
         {
             if (CustomCheckText == null) return;
             List<string> valid;
-            int invalid;
-            ResolverText.Parse(CustomBox.Text ?? string.Empty, out valid, out invalid);
-            CustomCheckText.Text = Strings.F(valid.Count == 1 ? "res_valid_1" : "res_valid_n", "n", Strings.FaNum(valid.Count.ToString(System.Globalization.CultureInfo.InvariantCulture))) +
-                (invalid > 0 ? ", " + Strings.F("res_invalid_n", "n", Strings.FaNum(invalid.ToString(System.Globalization.CultureInfo.InvariantCulture))) : "") + ".";
+            List<string> dropped;
+            ResolverText.ParseDetailed(CustomBox.Text ?? string.Empty, out valid, out dropped);
+            CultureInfo inv = CultureInfo.InvariantCulture;
+            CustomCheckText.Text = Strings.F("custom_resolvers_count", "n",
+                Strings.FaNum(ResolverText.ExpandedCount(valid).ToString(inv)));
+            bool hasText = !string.IsNullOrWhiteSpace(CustomBox.Text) ||
+                !string.IsNullOrWhiteSpace(_state != null && _state.Settings != null ? _state.Settings.CustomResolvers : null);
+            CustomViewButton.Visibility = valid.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            CustomClearButton.Visibility = hasText ? Visibility.Visible : Visibility.Collapsed;
+            if (valid.Count == 0 && CustomListBox.Visibility == Visibility.Visible)
+            {
+                CustomListBox.Visibility = Visibility.Collapsed;
+                CustomViewButton.Content = Strings.Get("import_view_list");
+            }
+            var warnings = new List<string>();
+            if (dropped.Count > 0)
+                warnings.Add(Strings.F("custom_ignored", "v", string.Join(", ", dropped.ToArray())));
+            List<string> oversize = ResolverText.OversizeRanges(valid);
+            if (oversize.Count > 0)
+                warnings.Add(Strings.F("custom_range_large", "v", string.Join(", ", oversize.ToArray())));
+            CustomWarnBox.Visibility = warnings.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            CustomWarnText.Text = string.Join(Environment.NewLine, warnings.ToArray());
+        }
+
+        private void CustomViewButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (_state == null) return;
+            bool show = CustomListBox.Visibility != Visibility.Visible;
+            if (show)
+            {
+                List<string> valid;
+                int invalid;
+                ResolverText.Parse(CustomBox.Text ?? string.Empty, out valid, out invalid);
+                CustomListBox.Text = ResolverListText(valid);
+            }
+            CustomListBox.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+            CustomViewButton.Content = Strings.Get(show ? "import_hide_list" : "import_view_list");
+        }
+
+        // The list as it will be scanned, one per line, first 200 only
+        // with a "… N more" tail (Android View list).
+        private static string ResolverListText(List<string> entries)
+        {
+            var lines = new List<string>();
+            int shown = Math.Min(200, entries.Count);
+            for (int i = 0; i < shown; i++) lines.Add(entries[i]);
+            if (entries.Count > shown)
+                lines.Add(Strings.F("import_list_more", "n",
+                    Strings.FaNum((entries.Count - shown).ToString(CultureInfo.InvariantCulture))));
+            return string.Join(Environment.NewLine, lines.ToArray());
         }
 
         private void CustomBox_LostFocus(object sender, RoutedEventArgs e)
@@ -1279,7 +1268,7 @@ namespace UnbarWindows.Pages
             _state.Settings.CustomResolvers = normalized;
             _state.SaveSettings();
             if (invalid > 0)
-                Toast.Show(Strings.F("resolver_invalid_n", "n",
+                Toast.ShowError(Strings.F("resolver_invalid_n", "n",
                     Strings.FaNum(invalid.ToString(System.Globalization.CultureInfo.InvariantCulture))));
             if (CustomBox.Text != normalized) CustomBox.Text = normalized;
             UpdateCustomCheck();
@@ -1325,13 +1314,12 @@ namespace UnbarWindows.Pages
             PaintResModeChips();
             UpdateResolverModePanels();
             RenderScan();
-            string inv = invalid > 0 ? Strings.F("import_invalid", "n", Strings.FaNum(invalid.ToString(System.Globalization.CultureInfo.InvariantCulture))) : string.Empty;
-            ImportStatusText.Text = Strings.F(valid.Count == 1 ? "import_done_1" : "import_done_n",
-                "n", Strings.FaNum(valid.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)),
-                "f", Path.GetFileName(dialog.FileName), "inv", inv);
+            ImportStatusText.Text = invalid > 0
+                ? Strings.F("import_invalid", "n", Strings.FaNum(invalid.ToString(System.Globalization.CultureInfo.InvariantCulture))).Trim()
+                : string.Empty;
         }
 
-        // ---- Custom / Import: Clear and View list (Android 1.0.8) ----
+        // ---- Custom / Import: Clear and View list ----
 
         private void CustomClearButton_Click(object sender, RoutedEventArgs e)
         {
@@ -1368,349 +1356,13 @@ namespace UnbarWindows.Pages
             if (show)
             {
                 List<string> list = ResolverLists.Parse(_state.Settings.ImportedResolvers);
-                ImportListBox.Text = string.Join(Environment.NewLine, list.ToArray());
+                ImportListBox.Text = ResolverListText(list);
             }
             ImportListBox.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
             ImportViewButton.Content = Strings.Get(show ? "import_hide_list" : "import_view_list");
         }
 
-        // ---- Scan ----
-
-        // One Scan / Stop button (Android 1.0.8-beta2, no Pause).
-        private async void ScanButton_Click(object sender, RoutedEventArgs e)
-        {
-            ScanTracker tracker = _state == null ? null : _state.Scans;
-            if (tracker == null) return;
-            if (tracker.Running)
-            {
-                ScanButton.IsEnabled = false;
-                try { await tracker.StopAsync(); }
-                finally { RenderScan(); }
-                return;
-            }
-            if (tracker.Busy) return;
-            StoredServer server = _state.SelectedServer;
-            if (server == null)
-            {
-                ScanStatusText.Text = Strings.Get("scan_no_server");
-                return;
-            }
-            // A Custom list typed but not saved yet (focus still in
-            // the box) is saved first, so the scan reads it (Android
-            // pendingCustomResolvers).
-            if (ResolverLists.Mode(_state.Settings) == "custom" && CustomBox.IsKeyboardFocusWithin)
-                CustomBox_LostFocus(CustomBox, null);
-            // Nothing to scan: say so (the list itself, never an old
-            // pool key, decides).
-            if (ResolverLists.Mode(_state.Settings) != "builtin" && ResolverLists.ModeList(_state.Settings).Count == 0)
-            {
-                ScanStatusText.Text = ResolverLists.Mode(_state.Settings) == "network"
-                    ? Strings.Get("net_mode_no_dns") : Strings.Get("res_list_empty");
-                return;
-            }
-            await tracker.StartAsync(server);
-            RenderScan();
-        }
-
-        private void OnScanChanged(object sender, EventArgs e)
-        {
-            Dispatcher.BeginInvoke(new Action(RenderScan));
-        }
-
-        // Paints the Scan button, the status line, the stepper and the
-        // saved box from the shared tracker, for the current tab only.
-        private void RenderScan()
-        {
-            if (_state == null || _state.Scans == null || ScanButton == null) return;
-            ScanTracker tracker = _state.Scans;
-            string key = ResolverLists.PoolKey(_state.Settings);
-            bool runningHere = tracker.IsRunningFor(key);
-            bool runningElsewhere = tracker.Running && !runningHere;
-            bool busy = tracker.Busy;
-            ScanButton.Content = Strings.Get(runningHere ? "scan_stop" : "scan_btn");
-            ScanButton.Style = (Style)FindResource(runningHere ? "OutlineButton" : "PrimaryButton");
-            ScanButton.IsEnabled = runningHere ? !tracker.StopRequested : !busy;
-            ScanUdpChip.Visibility = runningHere ? Visibility.Collapsed : Visibility.Visible;
-            ScanUdpTcpChip.Visibility = runningHere ? Visibility.Collapsed : Visibility.Visible;
-            ScanOverRunningText.Visibility = runningHere ? Visibility.Visible : Visibility.Collapsed;
-            if (runningHere)
-            {
-                bool tcp = string.Equals(tracker.RunningScanOver, "udptcp", StringComparison.OrdinalIgnoreCase);
-                ScanOverRunningText.Text = Strings.F("scan_running_over", "v", tcp ? "UDP + TCP" : "UDP");
-            }
-            ScanUdpChip.IsEnabled = !busy;
-            ScanUdpTcpChip.IsEnabled = !busy;
-            ResModeBuiltinChip.IsEnabled = !busy;
-            ResModeCustomChip.IsEnabled = !busy;
-            ResModeImportChip.IsEnabled = !busy;
-            ResModeNetworkChip.IsEnabled = !busy;
-            ImportButton.IsEnabled = !busy;
-            CustomClearButton.IsEnabled = !busy;
-            ImportClearButton.IsEnabled = !busy;
-
-            CompletedScan done = runningHere ? null : tracker.CompletedFor(key);
-            System.Globalization.CultureInfo inv = System.Globalization.CultureInfo.InvariantCulture;
-            if (runningHere)
-            {
-                ControlApiClient.ScanInfo live = tracker.Live ?? new ControlApiClient.ScanInfo();
-                ScanStatusText.Text = live.RespondingResolvers > 0
-                    ? Strings.F("scan_responding", "n", Strings.FaNum(live.RespondingResolvers.ToString(inv)))
-                    : Strings.Get("scan_scanning");
-                UpdateStepper(true, false, live.Stage, live.Tested, live.Total, live.RespondingResolvers, live.ScanVerifiedCount, 0);
-            }
-            else if (done != null)
-            {
-                ScanStatusText.Text = tracker.StatusFor(key) ?? string.Empty;
-                UpdateStepper(true, true, 3, done.Tested, done.Total, done.Responding, done.Verified,
-                    done.Rows == null ? 0 : done.Rows.Count);
-            }
-            else
-            {
-                ScanStatusText.Text = runningElsewhere ? Strings.Get("scan_scanning") : (tracker.StatusFor(key) ?? string.Empty);
-                UpdateStepper(false, false, 0, 0, 0, 0, 0, 0);
-            }
-            RefreshSavedList(done != null);
-        }
-
-        // Stepper states: live while this tab's scan runs (real core
-        // stage: 1 screening, 2 vetting, 3 ranking/saving), final once
-        // it finished, hidden before the tab's first scan.
-        private void UpdateStepper(bool show, bool completed, int coreStage, int tested, int total, int responding, int verified, int saved)
-        {
-            if (!show)
-            {
-                StepperPanel.Visibility = Visibility.Collapsed;
-                return;
-            }
-            StepperPanel.Visibility = Visibility.Visible;
-            int stage = completed ? 3 : (coreStage < 1 ? 1 : coreStage);
-            string s1 = completed || stage > 1 ? "done" : "active";
-            string s2 = completed || stage > 2 ? "done" : (stage == 2 ? "active" : "pending");
-            string s3 = completed ? "done" : (stage == 3 ? "active" : "pending");
-            System.Globalization.CultureInfo inv = System.Globalization.CultureInfo.InvariantCulture;
-            PaintStep(Step1Mark, Step1Name, Step1Stat, s1,
-                (total > 0
-                    ? Strings.F("st_scanned", "x", Strings.FaNum(tested.ToString(inv)), "y", Strings.FaNum(total.ToString(inv))) + " · "
-                    : string.Empty)
-                + Strings.F("st_responding", "n", Strings.FaNum(responding.ToString(inv))));
-            PaintStep(Step2Mark, Step2Name, Step2Stat, s2,
-                stage >= 2 || completed
-                    ? Strings.F("st_verified", "n", Strings.FaNum(verified.ToString(inv)))
-                    : string.Empty);
-            PaintStep(Step3Mark, Step3Name, Step3Stat, s3,
-                completed ? Strings.F(saved == 1 ? "step_saved_1" : "step_saved_n", "n", Strings.FaNum(saved.ToString(inv))) : string.Empty);
-        }
-
-        private static void PaintStep(TextBlock mark, TextBlock name, TextBlock stat, string state, string statText)
-        {
-            if (mark == null) return;
-            if (state == "done")
-            {
-                mark.Text = "✓";
-                mark.Foreground = (Brush)mark.FindResource("BrandOrange");
-                name.Foreground = (Brush)name.FindResource("TextBrush");
-                name.FontWeight = FontWeights.SemiBold;
-            }
-            else if (state == "active")
-            {
-                mark.Text = "●";
-                mark.Foreground = (Brush)mark.FindResource("BrandOrange");
-                name.Foreground = (Brush)name.FindResource("TextBrush");
-                name.FontWeight = FontWeights.SemiBold;
-            }
-            else
-            {
-                mark.Text = "○";
-                mark.Foreground = (Brush)mark.FindResource("GreyBrush");
-                name.Foreground = (Brush)name.FindResource("MutedBrush");
-                name.FontWeight = FontWeights.Medium;
-            }
-            if (stat != null) stat.Text = statText ?? string.Empty;
-        }
-
-        // ---- Saved resolvers list ----
-
-        // The saved box shows only after this tab's own scan finished
-        // (Android 1.0.8-beta2): the saved pool, best first.
-        private void RefreshSavedList(bool show)
-        {
-            if (SavedResolversPanel == null) return;
-            SavedResolversPanel.Children.Clear();
-            SavedBox.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
-            if (show)
-            {
-                List<ScanRow> rows = RowsForCurrentList();
-                SavedEmptyText.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-                int shown = Math.Min(ResolverLists.SeedCount, rows.Count);
-                for (int i = 0; i < shown; i++)
-                    SavedResolversPanel.Children.Add(BuildResolverRow(rows[i]));
-                UpdateSavedBoxChrome(rows.Count);
-            }
-            if (_currentSub == "paths") RefreshPathsView();
-        }
-
-        // This list's saved resolvers: the finished scan's rows (with
-        // RTT and transport), else the pool itself.
-        private List<ScanRow> RowsForCurrentList()
-        {
-            var rows = new List<ScanRow>();
-            if (_state == null) return rows;
-            string key = ResolverLists.PoolKey(_state.Settings);
-            CompletedScan done = _state.Scans == null ? null : _state.Scans.CompletedFor(key);
-            if (done != null && done.Rows != null && done.Rows.Count > 0)
-            {
-                foreach (ScanResolver r in done.Rows)
-                    rows.Add(new ScanRow { Addr = r.Addr, RttMs = r.RttMs, Transport = r.Transport ?? string.Empty });
-                return rows;
-            }
-            foreach (string addr in ResolverLists.Pool(_state.Settings))
-                rows.Add(new ScanRow { Addr = addr, RttMs = -1, Transport = string.Empty });
-            return rows;
-        }
-
-        private UIElement BuildResolverRow(ScanRow row)
-        {
-            var grid = new Grid { Margin = new Thickness(0, 0, 0, 6) };
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-
-            var ip = new TextBlock
-            {
-                Text = row.Addr,
-                FontFamily = new FontFamily("Consolas, ui-monospace, monospace"),
-                FontSize = TypeScale.Body,
-                Foreground = (Brush)FindResource("TextBrush"),
-                FlowDirection = FlowDirection.LeftToRight,
-                TextAlignment = Strings.IsPersian ? TextAlignment.Right : TextAlignment.Left,
-                VerticalAlignment = VerticalAlignment.Center
-            };
-            Grid.SetColumn(ip, 0);
-            grid.Children.Add(ip);
-
-            string tag = TransportTag(row.Transport);
-            if (!string.IsNullOrEmpty(tag))
-            {
-                // (1.0.8-beta3) Android 1.0.8 TransportTag
-                // (SettingsScreen.kt): a small text label with no
-                // background capsule — "UDP" in blue, "TCP" in orange,
-                // and in "UDP·TCP" each part keeps its own colour with
-                // a neutral dot. labelSmall (11) SemiBold, 6px from
-                // the address. Blue is PrimaryBrush (BrandBlue light,
-                // BrandBlueLight dark), like Android's primary.
-                var tagText = new TextBlock
-                {
-                    FontSize = TypeScale.Caption,
-                    FontWeight = FontWeights.SemiBold,
-                    FlowDirection = FlowDirection.LeftToRight,
-                    TextAlignment = TextAlignment.Center,
-                    VerticalAlignment = VerticalAlignment.Center,
-                    Margin = new Thickness(6, 0, 8, 0)
-                };
-                Brush blue = (Brush)FindResource("PrimaryBrush");
-                Brush orange = (Brush)FindResource("BrandOrange");
-                Brush neutral = (Brush)FindResource("MutedBrush");
-                if (tag == "UDP·TCP")
-                {
-                    tagText.Inlines.Add(new System.Windows.Documents.Run("UDP") { Foreground = blue });
-                    tagText.Inlines.Add(new System.Windows.Documents.Run("·") { Foreground = neutral });
-                    tagText.Inlines.Add(new System.Windows.Documents.Run("TCP") { Foreground = orange });
-                }
-                else
-                {
-                    tagText.Inlines.Add(new System.Windows.Documents.Run(tag) { Foreground = tag == "TCP" ? orange : blue });
-                }
-                Grid.SetColumn(tagText, 1);
-                grid.Children.Add(tagText);
-            }
-
-            var ms = new TextBlock
-            {
-                Text = row.RttMs >= 0 ? Strings.FaNum(row.RttMs.ToString(System.Globalization.CultureInfo.InvariantCulture)) + " ms" : "—",
-                FontSize = TypeScale.Small,
-                Foreground = (Brush)FindResource("MutedBrush"),
-                FlowDirection = FlowDirection.LeftToRight,
-                VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(0, 0, 8, 0)
-            };
-            Grid.SetColumn(ms, 2);
-            grid.Children.Add(ms);
-
-            var copy = new Button
-            {
-                Content = Strings.Get("copy"),
-                Style = (Style)FindResource("OutlineButton"),
-                Tag = row.Addr
-            };
-            A11y.Label(copy, Strings.F("a11y_copy_value", "v", row.Addr));
-            copy.Click += ResolverCopy_Click;
-            Grid.SetColumn(copy, 3);
-            grid.Children.Add(copy);
-            return grid;
-        }
-
-        private static string TransportTag(string transport)
-        {
-            if (string.IsNullOrWhiteSpace(transport)) return string.Empty;
-            string t = transport.Trim().ToLowerInvariant();
-            if (t == "udp") return "UDP";
-            if (t == "tcp") return "TCP";
-            if (t == "udp+tcp" || t == "udp/tcp" || t == "both") return "UDP·TCP";
-            return transport;
-        }
-
-        private void ResolverCopy_Click(object sender, RoutedEventArgs e)
-        {
-            Button button = sender as Button;
-            if (button == null || button.Tag == null) return;
-            ClipboardSafe.TryCopy(button.Tag.ToString());
-        }
-
-        private void ScanCopyAllButton_Click(object sender, RoutedEventArgs e)
-        {
-            CopyAllResolvers();
-        }
-
-        private void PathsCopyAllButton_Click(object sender, RoutedEventArgs e)
-        {
-            CopyAllResolvers();
-        }
-
-        private void CopyAllResolvers()
-        {
-            var lines = new List<string>();
-            foreach (ScanRow row in RowsForCurrentList()) lines.Add(row.Addr);
-            if (lines.Count == 0)
-            {
-                Toast.Show(Strings.Get("copy_nothing"));
-                return;
-            }
-            try
-            {
-                Clipboard.SetText(string.Join(Environment.NewLine, lines.ToArray()));
-                Toast.Show(Strings.F(lines.Count == 1 ? "copied_1" : "copied_n", "n", Strings.FaNum(lines.Count.ToString(System.Globalization.CultureInfo.InvariantCulture))));
-            }
-            catch (Exception ex)
-            {
-                // Toast, not ScanStatusText: from the Paths subpage
-                // that status line is hidden and the failure was
-                // invisible.
-                Toast.Show(Strings.F("copy_fail", "e", ex.Message));
-            }
-        }
-
-        private void RefreshPathsView()
-        {
-            if (PathsListPanel == null) return;
-            PathsListPanel.Children.Clear();
-            List<ScanRow> rows = RowsForCurrentList();
-            PathsEmptyText.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-            int shown = Math.Min(24, rows.Count);
-            for (int i = 0; i < shown; i++) PathsListPanel.Children.Add(BuildResolverRow(rows[i]));
-        }
-
-        // ---- (5) Routing & bandwidth ----
+        // ---- Protection / Routing ----
 
         // VPN section: only Kill switch + Local network direct.
         // Both apply at the next VPN connection (the service is
@@ -1748,12 +1400,100 @@ namespace UnbarWindows.Pages
             bool previous = _state.Settings.BypassEnabled;
             _state.Settings.BypassEnabled = BypassSwitch.IsChecked == true;
             _state.SaveSettings();
-            BypassWarningBox.Visibility = _state.Settings.BypassEnabled ? Visibility.Visible : Visibility.Collapsed;
             // Android applies the geo bypass live, without a reconnect
             // (VPN and Proxy alike, /v1/live-settings).
             if (_connection != null && _connection.IsConnected &&
                 previous != _state.Settings.BypassEnabled)
                 _ = _connection.ApplyLiveSettingsAsync(_state.Settings);
+        }
+
+        // Geo row lines (Android GeoFilesRow + the counts that used to
+        // live on the Geo details subpage): version and last-updated
+        // lines and "%d ranges · %d domains" once the lists are
+        // downloaded, else Android's not-downloaded text. The saved
+        // version/date show at once; RefreshGeoInfoAsync fills the
+        // counts (and fresher version/date) from the core.
+        private int _geoRanges = -1;
+        private int _geoDomains = -1;
+
+        private void UpdateGeoLines()
+        {
+            if (_state == null || _state.Settings == null) return;
+            AppSettings s = _state.Settings;
+            bool downloaded = !string.IsNullOrWhiteSpace(s.GeoVersion);
+            GeoVersionLineText.Visibility = downloaded ? Visibility.Visible : Visibility.Collapsed;
+            GeoUpdatedLineText.Visibility = downloaded && !string.IsNullOrWhiteSpace(s.GeoUpdated)
+                ? Visibility.Visible : Visibility.Collapsed;
+            GeoCountsText.Visibility = downloaded && _geoRanges >= 0 ? Visibility.Visible : Visibility.Collapsed;
+            GeoNoneText.Visibility = downloaded ? Visibility.Collapsed : Visibility.Visible;
+            if (downloaded)
+            {
+                GeoVersionLineText.Text = Strings.F("geo_version_line", "v", s.GeoVersion);
+                GeoUpdatedLineText.Text = Strings.F("geo_updated_line", "v", Strings.FaNum(s.GeoUpdated ?? string.Empty));
+                if (_geoRanges >= 0)
+                    GeoCountsText.Text = Strings.F("geo_counts",
+                        "ranges", Strings.FaNum(_geoRanges.ToString(CultureInfo.InvariantCulture)),
+                        "domains", Strings.FaNum(_geoDomains.ToString(CultureInfo.InvariantCulture)));
+            }
+            else
+            {
+                GeoNoneText.Text = Strings.Get("geo_none");
+            }
+        }
+
+        // GET /v1/geo, fire-and-forget from Refresh: the live version /
+        // update date / counts, saved back so the row shows them next
+        // time too. Never throws; a stopped core keeps the saved lines.
+        private async Task RefreshGeoInfoAsync()
+        {
+            if (_geoInfoFetching || _state == null || _state.Connection == null) return;
+            if (!_state.Connection.IsCoreRunning) return;
+            _geoInfoFetching = true;
+            try
+            {
+                ControlApiClient.GeoFilesInfo info = await _state.Connection.GetGeoAsync().ConfigureAwait(false);
+                if (info == null) return;
+                Dispatcher.Invoke(() =>
+                {
+                    _geoRanges = info.Ranges;
+                    _geoDomains = info.Domains;
+                    bool changed = false;
+                    if (!string.IsNullOrWhiteSpace(info.Version) && _state.Settings.GeoVersion != info.Version)
+                    {
+                        _state.Settings.GeoVersion = info.Version;
+                        changed = true;
+                    }
+                    if (info.UpdatedAt > 0)
+                    {
+                        string updated = DateTimeOffset.FromUnixTimeMilliseconds(info.UpdatedAt)
+                            .LocalDateTime.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
+                        if (_state.Settings.GeoUpdated != updated)
+                        {
+                            _state.Settings.GeoUpdated = updated;
+                            changed = true;
+                        }
+                    }
+                    if (changed) _state.SaveSettings();
+                    UpdateGeoLines();
+                });
+            }
+            catch (Exception)
+            {
+                // Old core (no /v1/geo) or a transient failure: the
+                // saved version/date stay, and the Update button says
+                // so when pressed. Never an error here.
+            }
+            finally
+            {
+                _geoInfoFetching = false;
+            }
+        }
+
+        private void UpdateBypassPlaceholder()
+        {
+            if (BypassPlaceholderText == null || BypassBox == null) return;
+            BypassPlaceholderText.Visibility = string.IsNullOrEmpty(BypassBox.Text)
+                ? Visibility.Visible : Visibility.Collapsed;
         }
 
         private async void GeoUpdateButton_Click(object sender, RoutedEventArgs e)
@@ -1783,6 +1523,7 @@ namespace UnbarWindows.Pages
         private void BypassBox_TextChanged(object sender, TextChangedEventArgs e)
         {
             InlineError.Clear(BypassErrorText);
+            UpdateBypassPlaceholder();
         }
 
         private void BypassBox_LostFocus(object sender, RoutedEventArgs e)
@@ -1898,7 +1639,7 @@ namespace UnbarWindows.Pages
             _state.OnLog("Diagnostic logging turned on (bounded, rotates at 2 MB).");
         }
 
-        // ---- Colours (Android 1.0.8) ----
+        // ---- Colours ----
 
         private void UpdateColorsPanel()
         {
@@ -1919,7 +1660,8 @@ namespace UnbarWindows.Pages
 
         private void ApplyColors()
         {
-            _state.SaveSettings();
+            if (!_state.SaveSettings())
+                Toast.ShowError(Strings.F("save_fail", "e", _state.LastSaveError ?? string.Empty));
             // Swaps the brand brushes and raises ThemeChanged, so every
             // page repaints its code-painted chips and tags too.
             ThemeManager.Apply(_state.Settings.Theme);
@@ -1961,7 +1703,7 @@ namespace UnbarWindows.Pages
             ApplyColors();
         }
 
-        // ---- Backup (Android 1.0.8 BackupManager format) ----
+        // ---- Backup (Android BackupManager format) ----
 
         private void BackupCreateButton_Click(object sender, RoutedEventArgs e)
         {
@@ -2023,13 +1765,16 @@ namespace UnbarWindows.Pages
             body.AppendLine(Strings.Get("backup_count_subscriptions") + ": " + Strings.FaNum(preview.Subscriptions.ToString(inv)));
             body.AppendLine(Strings.Get("backup_count_custom") + ": " + Strings.FaNum(preview.CustomResolvers.ToString(inv)));
             body.AppendLine(Strings.Get("backup_count_import") + ": " + Strings.FaNum(preview.ImportedResolvers.ToString(inv)));
+            body.AppendLine(Strings.Get("backup_count_bypass") + ": " + Strings.FaNum(preview.BypassDomains.ToString(inv)));
             body.AppendLine();
             body.AppendLine(Strings.Get("backup_restore_body"));
             if (_connection != null && _connection.IsConnected) body.AppendLine(Strings.Get("backup_restore_reconnect_note"));
-            MessageBoxResult answer = MessageBox.Show(Window.GetWindow(this), body.ToString(),
-                Strings.Get("backup_restore_t"), MessageBoxButton.OKCancel, MessageBoxImage.Question,
-                MessageBoxResult.Cancel);
-            if (answer != MessageBoxResult.OK) return;
+            var confirm = new UnbarWindows.Dialogs.ConfirmDialog(
+                Strings.Get("backup_restore_t"), body.ToString(), Strings.Get("backup_restore"))
+            {
+                Owner = Window.GetWindow(this)
+            };
+            if (confirm.ShowDialog() != true) return;
             try
             {
                 BackupManager.RestoreResult result = BackupManager.Restore(_state, preview.Backup);
@@ -2060,16 +1805,11 @@ namespace UnbarWindows.Pages
             }
         }
 
-        // ---- (7) Logs & troubleshooting ----
+        // ---- System & diagnostics rows ----
 
         private void LogsRowButton_Click(object sender, RoutedEventArgs e)
         {
             ShowSubPage("logs");
-        }
-
-        private void PathsRowButton_Click(object sender, RoutedEventArgs e)
-        {
-            ShowSubPage("paths");
         }
 
         private void HistoryRowButton_Click(object sender, RoutedEventArgs e)
@@ -2077,107 +1817,201 @@ namespace UnbarWindows.Pages
             ShowSubPage("history");
         }
 
-        private void GeoRowButton_Click(object sender, RoutedEventArgs e)
+        // ---- Path diagnostics (Android PathDiagnosticsPanel) ----
+        // Live per-resolver-path state from the core's /v1/stats
+        // pathStats, collapsed by default; while expanded it re-reads
+        // on status ticks (throttled to 3 s, like Android's poll) and
+        // Copy puts the Android-format report on the clipboard.
+
+        private void PathDiagHeaderButton_Click(object sender, RoutedEventArgs e)
         {
-            ShowSubPage("geo");
+            _pathDiagExpanded = !_pathDiagExpanded;
+            PathDiagPanel.Visibility = _pathDiagExpanded ? Visibility.Visible : Visibility.Collapsed;
+            PathDiagChevron.Text = _pathDiagExpanded ? "⌃" : "⌄";
+            if (_pathDiagExpanded) _ = RefreshPathDiagAsync(true);
         }
 
-        private async void UpdateRowButton_Click(object sender, RoutedEventArgs e)
+        private async Task RefreshPathDiagAsync(bool force)
         {
-            try { await RunUpdateCheckAsync().ConfigureAwait(false); }
-            catch (Exception ex)
-            {
-                Dispatcher.Invoke(() =>
-                {
-                    UpdateRowButton.IsEnabled = true;
-                    UpdateResultText.Text = Strings.F("upd_fail", "e", ex.Message);
-                });
-            }
-        }
-
-        private async Task RunUpdateCheckAsync()
-        {
-            Dispatcher.Invoke(() =>
-            {
-                UpdateRowButton.IsEnabled = false;
-                UpdateResultText.Text = Strings.Get("upd_checking");
-                OpenReleaseButton.Visibility = Visibility.Collapsed;
-            });
-            UpdateChecker.CheckResult result = await UpdateChecker.CheckAsync().ConfigureAwait(false);
-            Dispatcher.Invoke(() =>
-            {
-                UpdateRowButton.IsEnabled = true;
-                if (!string.IsNullOrEmpty(result.Error))
-                {
-                    UpdateResultText.Text = result.Error;
-                    return;
-                }
-                if (result.UpdateAvailable)
-                {
-                    _releaseUrl = result.ReleaseUrl;
-                    UpdateResultText.Text = Strings.F("upd_new", "v", result.LatestVersion);
-                    OpenReleaseButton.Visibility = Visibility.Visible;
-                }
-                else
-                {
-                    UpdateResultText.Text = Strings.F("upd_latest", "v", UpdateChecker.CurrentVersion);
-                }
-            });
-        }
-
-        private void OpenReleaseButton_Click(object sender, RoutedEventArgs e)
-        {
-            if (string.IsNullOrWhiteSpace(_releaseUrl)) return;
-            try { Process.Start(_releaseUrl); }
-            catch (Exception) { Toast.ShowKey("link_open_fail"); ClipboardSafe.TryCopy(_releaseUrl, false); }
-        }
-
-        // ---- Scan result parsing ----
-
-        // /v1/scan LastResult is the core's LastScanResult JSON:
-        // {"responding":[{"addr":"1.1.1.1:53","rttMs":24,
-        // "transport":"udp"}],"total":2462}. Returns null when the
-        // string is empty or unparseable (never throws).
-        internal static List<ScanRow> ParseScanResult(string json, out int total)
-        {
-            total = 0;
-            if (string.IsNullOrWhiteSpace(json)) return null;
+            if (!_pathDiagExpanded || _pathDiagFetching || _connection == null) return;
+            if (!force && DateTime.UtcNow - _pathDiagLastFetch < TimeSpan.FromSeconds(3)) return;
+            _pathDiagFetching = true;
+            _pathDiagLastFetch = DateTime.UtcNow;
             try
             {
-                var serializer = new DataContractJsonSerializer(typeof(ScanResultDto));
-                using (var stream = new MemoryStream(Encoding.UTF8.GetBytes(json)))
+                List<ControlApiClient.StatsPath> paths = await _connection.GetStatsPathsAsync().ConfigureAwait(false);
+                Dispatcher.Invoke(() =>
                 {
-                    var dto = (ScanResultDto)serializer.ReadObject(stream);
-                    if (dto == null || dto.Responding == null) return new List<ScanRow>();
-                    total = dto.Total;
-                    var rows = new List<ScanRow>();
-                    foreach (ScanEntryDto entry in dto.Responding)
-                    {
-                        if (entry == null || string.IsNullOrWhiteSpace(entry.Addr)) continue;
-                        rows.Add(new ScanRow { Addr = entry.Addr, RttMs = entry.RttMs, Transport = entry.Transport ?? string.Empty });
-                    }
-                    return rows;
-                }
+                    _pathDiagPaths = paths;
+                    RenderPathDiag();
+                });
             }
             catch (Exception)
             {
-                return null;
+                // Core stopped or unreachable: the empty state says so.
+                Dispatcher.Invoke(() =>
+                {
+                    _pathDiagPaths = null;
+                    RenderPathDiag();
+                });
+            }
+            finally
+            {
+                _pathDiagFetching = false;
             }
         }
 
-        [DataContract]
-        private sealed class ScanResultDto
+        private static string PathStateKey(ControlApiClient.StatsPath p)
         {
-            [DataMember(Name = "responding")] public List<ScanEntryDto> Responding { get; set; }
-            [DataMember(Name = "total")] public int Total { get; set; }
+            if (p.Suspended) return "path_state_suspended";
+            if (!p.Verified) return "path_state_unverified";
+            return p.Healthy ? "path_state_healthy" : "path_state_degraded";
         }
 
-        [DataContract]
-        private sealed class ScanEntryDto
+        private void RenderPathDiag()
         {
-            [DataMember(Name = "addr")] public string Addr { get; set; }
-            [DataMember(Name = "rttMs")] public long RttMs { get; set; }
-            [DataMember(Name = "transport")] public string Transport { get; set; }
+            if (PathDiagRows == null) return;
+            List<ControlApiClient.StatsPath> paths = _pathDiagPaths;
+            PathDiagRows.Children.Clear();
+            if (paths == null || paths.Count == 0)
+            {
+                PathDiagSummaryText.Text = Strings.Get("path_diag_empty");
+                return;
+            }
+            CultureInfo inv = CultureInfo.InvariantCulture;
+            int healthy = 0;
+            foreach (ControlApiClient.StatsPath p in paths) if (p.Healthy) healthy++;
+            PathDiagSummaryText.Text = Strings.F("path_diag_summary",
+                "n", Strings.FaNum(paths.Count.ToString(inv)),
+                "h", Strings.FaNum(healthy.ToString(inv)));
+            foreach (ControlApiClient.StatsPath p in paths)
+                PathDiagRows.Children.Add(BuildPathDiagRow(p));
+        }
+
+        private UIElement BuildPathDiagRow(ControlApiClient.StatsPath p)
+        {
+            CultureInfo inv = CultureInfo.InvariantCulture;
+            var border = new Border
+            {
+                CornerRadius = new CornerRadius(12),
+                Padding = new Thickness(12, 8, 12, 8),
+                Margin = new Thickness(0, 0, 0, 8)
+            };
+            border.SetResourceReference(Border.BackgroundProperty, "SurfaceVariantBrush");
+            var stack = new StackPanel();
+
+            var head = new Grid();
+            head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var addr = new TextBlock
+            {
+                Text = string.IsNullOrEmpty(p.Resolver) ? "—" : p.Resolver,
+                FontFamily = new FontFamily("Consolas, ui-monospace, monospace"),
+                FontSize = TypeScale.Body,
+                FontWeight = FontWeights.SemiBold,
+                FlowDirection = FlowDirection.LeftToRight,
+                TextAlignment = Strings.IsPersian ? TextAlignment.Right : TextAlignment.Left,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            addr.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
+            Grid.SetColumn(addr, 0);
+            head.Children.Add(addr);
+            var state = new TextBlock
+            {
+                Text = Strings.Get(PathStateKey(p)),
+                FontSize = TypeScale.Caption,
+                FontWeight = FontWeights.Bold,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(8, 0, 0, 0)
+            };
+            // Android colours: healthy blue (Primary), suspended /
+            // unverified orange, degraded grey.
+            state.SetResourceReference(TextBlock.ForegroundProperty,
+                p.Suspended || !p.Verified ? "AccentBrush"
+                : p.Healthy ? "PrimaryBrush" : "MutedBrush");
+            Grid.SetColumn(state, 1);
+            head.Children.Add(state);
+            stack.Children.Add(head);
+
+            long rttMs = p.RttNs / 1000000;
+            stack.Children.Add(PathMetricLine(
+                Strings.Get("path_diag_transport"), string.IsNullOrEmpty(p.Transport) ? "—" : p.Transport,
+                Strings.Get("path_diag_rtt"), Strings.FaNum(rttMs.ToString(inv)) + " ms",
+                Strings.Get("path_diag_loss"), Strings.FaNum(Math.Round(p.Loss * 100).ToString(inv)) + "%"));
+            stack.Children.Add(PathMetricLine(
+                Strings.Get("path_diag_window"), Strings.FaNum(p.Window.ToString("0.0", inv)),
+                Strings.Get("path_diag_answer_limit"), Strings.FaNum(p.AnswerLimit.ToString(inv)),
+                Strings.Get("path_diag_name_len"), Strings.FaNum(p.NameLen.ToString(inv))));
+            border.Child = stack;
+            return border;
+        }
+
+        private static UIElement PathMetricLine(string l1, string v1, string l2, string v2, string l3, string v3)
+        {
+            var grid = new Grid { Margin = new Thickness(0, 4, 0, 0) };
+            string[] labels = { l1, l2, l3 };
+            string[] values = { v1, v2, v3 };
+            for (int i = 0; i < 3; i++)
+            {
+                grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                var cell = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center };
+                var label = new TextBlock
+                {
+                    Text = labels[i],
+                    FontSize = TypeScale.Caption,
+                    HorizontalAlignment = HorizontalAlignment.Center
+                };
+                label.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+                var value = new TextBlock
+                {
+                    Text = values[i],
+                    FontFamily = new FontFamily("Consolas, ui-monospace, monospace"),
+                    FontSize = TypeScale.Small,
+                    FlowDirection = FlowDirection.LeftToRight,
+                    HorizontalAlignment = HorizontalAlignment.Center
+                };
+                value.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
+                cell.Children.Add(label);
+                cell.Children.Add(value);
+                Grid.SetColumn(cell, i);
+                grid.Children.Add(cell);
+            }
+            return grid;
+        }
+
+        private void PathDiagCopyButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (!ClipboardSafe.TryCopy(PathDiagnosticsReport(_pathDiagPaths), false)) return;
+            Toast.Show(Strings.Get("path_diag_copied"));
+        }
+
+        // The Android report format, for bug reports.
+        private static string PathDiagnosticsReport(List<ControlApiClient.StatsPath> paths)
+        {
+            CultureInfo inv = CultureInfo.InvariantCulture;
+            if (paths == null || paths.Count == 0)
+                return "Unbar " + UpdateChecker.CurrentVersion + " path diagnostics: no paths";
+            int healthy = 0;
+            foreach (ControlApiClient.StatsPath p in paths) if (p.Healthy) healthy++;
+            var lines = new List<string>
+            {
+                "Unbar " + UpdateChecker.CurrentVersion + " path diagnostics: " +
+                    paths.Count.ToString(inv) + " paths, " + healthy.ToString(inv) + " healthy"
+            };
+            foreach (ControlApiClient.StatsPath p in paths)
+            {
+                string state = p.Suspended ? "suspended" : !p.Verified ? "unverified"
+                    : p.Healthy ? "healthy" : "degraded";
+                lines.Add((p.Resolver ?? string.Empty) + " state=" + state +
+                    " transport=" + (p.Transport ?? string.Empty) +
+                    " rtt=" + (p.RttNs / 1000000).ToString(inv) + "ms" +
+                    " loss=" + p.Loss.ToString("0.00", inv) +
+                    " window=" + p.Window.ToString("0.0", inv) +
+                    " answer_limit=" + p.AnswerLimit.ToString(inv) +
+                    " name_len=" + p.NameLen.ToString(inv) +
+                    " inflight=" + p.Inflight.ToString(inv));
+            }
+            return string.Join(Environment.NewLine, lines.ToArray());
         }
 
         internal sealed class ScanRow
@@ -2190,30 +2024,97 @@ namespace UnbarWindows.Pages
 
     // Resolver-list text parsing, shared by the custom list and the
     // file import. Splits on commas, semicolons, whitespace and new
-    // lines. Each token is an IP, optionally with :port (default 53);
-    // IPv6 must be bracketed when a port is given ([2001:db8::1]:53).
-    // Invalid tokens are reported, never silently kept.
+    // lines. Each token is an IP, optionally with:port (default 53),
+    // or a CIDR range (Android parity: the core expands ranges at
+    // scan/connect, skipping ranges wider than /20 — 4096 addresses —
+    // and capping the expanded list at 5000). IPv6 must be bracketed
+    // when a port is given ([2001:db8::1]:53); an IPv6 range is
+    // written bare (2001:db8::/120). Invalid tokens are reported,
+    // never silently kept.
     internal static class ResolverText
     {
         public static void Parse(string text, out List<string> valid, out int invalid)
         {
+            List<string> dropped;
+            ParseDetailed(text, out valid, out dropped);
+            invalid = dropped.Count;
+        }
+
+        public static void ParseDetailed(string text, out List<string> valid, out List<string> dropped)
+        {
             valid = new List<string>();
-            invalid = 0;
+            dropped = new List<string>();
             if (string.IsNullOrWhiteSpace(text)) return;
             string[] parts = text.Split(new[] { ',', ';', '\r', '\n', ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var seenDropped = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (string raw in parts)
             {
-                string addr = NormalizeToken(raw.Trim());
-                if (addr == null) { invalid++; continue; }
+                string token = raw.Trim();
+                string addr = NormalizeToken(token);
+                if (addr == null)
+                {
+                    if (seenDropped.Add(token)) dropped.Add(token);
+                    continue;
+                }
                 if (seen.Add(addr)) valid.Add(addr);
             }
         }
 
-        // Returns "ip:port" (IPv6 bracketed) or null when invalid.
+        // How many addresses the entries expand to (a /24 counts 256),
+        // ranges wider than /20 counting 0 (the core skips them),
+        // capped at the core's 5000 — Android expandedResolverCount.
+        public static int ExpandedCount(List<string> entries)
+        {
+            long total = AddressCount(entries);
+            return total >= 5000 ? 5000 : (int)total;
+        }
+
+        // The uncapped expanded address count (import file card),
+        // oversize ranges counting 0 — Android resolverAddressCount.
+        public static long AddressCount(List<string> entries)
+        {
+            long total = 0;
+            if (entries == null) return 0;
+            foreach (string entry in entries)
+            {
+                int slash = entry.IndexOf('/');
+                if (slash < 0) { total += 1; continue; }
+                int prefix;
+                if (!int.TryParse(entry.Substring(slash + 1), out prefix)) continue;
+                int bits = entry.Substring(0, slash).IndexOf(':') >= 0 ? 128 : 32;
+                int hostBits = bits - prefix;
+                if (hostBits >= 0 && hostBits <= 12) total += 1L << hostBits;
+            }
+            return total;
+        }
+
+        // Ranges too large to scan (>4096 addresses): kept in the list
+        // but skipped by the core, so the UI warns (Android).
+        public static List<string> OversizeRanges(List<string> entries)
+        {
+            var result = new List<string>();
+            if (entries == null) return result;
+            foreach (string entry in entries)
+            {
+                int slash = entry.IndexOf('/');
+                if (slash < 0) continue;
+                int prefix;
+                if (!int.TryParse(entry.Substring(slash + 1), out prefix)) continue;
+                int bits = entry.Substring(0, slash).IndexOf(':') >= 0 ? 128 : 32;
+                if (bits - prefix > 12) result.Add(entry);
+            }
+            return result;
+        }
+
+        // Returns "ip:port" (IPv6 bracketed), "network/prefix" for a
+        // CIDR range, or null when invalid.
         public static string NormalizeToken(string token)
         {
             if (string.IsNullOrWhiteSpace(token)) return null;
+            token = token.Trim();
+            int slash = token.IndexOf('/');
+            if (slash >= 0) return NormalizeRange(token, slash);
             string host = token;
             int port = 53;
             if (token.StartsWith("[", StringComparison.Ordinal))
@@ -2244,6 +2145,31 @@ namespace UnbarWindows.Pages
             if (ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6)
                 return "[" + ip.ToString() + "]:" + port;
             return ip.ToString() + ":" + port;
+        }
+
+        // "5.200.14.7/24" -> "5.200.14.0/24" (host bits cleared, the
+        // range the user meant — Android cleanResolverToken). No port
+        // on a range.
+        private static string NormalizeRange(string token, int slash)
+        {
+            if (token.IndexOf('/', slash + 1) >= 0) return null;
+            string host = token.Substring(0, slash).Trim().Trim('[', ']');
+            string prefixText = token.Substring(slash + 1).Trim();
+            int prefix;
+            if (prefixText.Length == 0 || prefixText.Length > 3 ||
+                !int.TryParse(prefixText, out prefix)) return null;
+            System.Net.IPAddress ip;
+            if (!System.Net.IPAddress.TryParse(host, out ip)) return null;
+            byte[] bytes = ip.GetAddressBytes();
+            int bits = bytes.Length * 8;
+            if (prefix < 0 || prefix > bits) return null;
+            for (int i = 0; i < bytes.Length; i++)
+            {
+                int keep = prefix - i * 8;
+                if (keep <= 0) bytes[i] = 0;
+                else if (keep < 8) bytes[i] = (byte)(bytes[i] & (0xFF << (8 - keep)));
+            }
+            return new System.Net.IPAddress(bytes).ToString() + "/" + prefix;
         }
     }
 }

@@ -28,6 +28,7 @@ namespace UnbarWindows
         private int _fastestGeneration;
         private int _autoSwitchGeneration;
         private int _manualConnecting;
+        private int _manualConnectGeneration;
         private int _failoverBusy;
         private long _lastNetworkChangedTicks;
         // One Fastest measurement round at a time: a connect that
@@ -61,22 +62,9 @@ namespace UnbarWindows
         public event EventHandler SettingsChanged;
         public event EventHandler SelectedServerChanged;
 
-        private void RaiseOnUi(EventHandler handler)
-        {
-            if (handler == null) return;
-            if (_dispatcher == null || _dispatcher.CheckAccess())
-            {
-                try { handler(this, EventArgs.Empty); } catch (Exception) { }
-            }
-            else
-            {
-                try { _dispatcher.Invoke(() => { try { handler(this, EventArgs.Empty); } catch (Exception) { } }); }
-                catch (Exception) { }
-            }
-        }
-        private void RaiseServersChanged() { RaiseOnUi(ServersChanged); }
-        private void RaiseSettingsChanged() { RaiseOnUi(SettingsChanged); }
-        private void RaiseSelectedServerChanged() { RaiseOnUi(SelectedServerChanged); }
+        private void RaiseServersChanged() { UiDispatcher.Raise(_dispatcher, this, ServersChanged); }
+        private void RaiseSettingsChanged() { UiDispatcher.Raise(_dispatcher, this, SettingsChanged); }
+        private void RaiseSelectedServerChanged() { UiDispatcher.Raise(_dispatcher, this, SelectedServerChanged); }
         // App log lines (also written to unbar.log when logging is on),
         // delivered in batches on the UI thread at Background priority
         // at most every LogFlushMs (see OnLog).
@@ -166,7 +154,7 @@ namespace UnbarWindows
             // the History page is first opened (see HistoryRecorder).
             History = new HistoryRecorder(Connection);
             // Usage (session / today / month) counts every DNS byte,
-            // like Android 1.0.8; recorded from app start too.
+            // like Android; recorded from app start too.
             Usage = new UsageRecorder(Connection);
             // Android parity: with auto-update on, every subscription
             // refreshes when the app opens. Fire-and-forget but fully
@@ -335,7 +323,7 @@ namespace UnbarWindows
             RaiseSelectedServerChanged();
         }
 
-        // (Android 1.0.8) The user's own pick wins: it cancels a
+        // The user's own pick wins: it cancels a
         // running Fastest round, so the round never overrides it.
         public void SelectServerManually(int id)
         {
@@ -384,7 +372,7 @@ namespace UnbarWindows
 
         public bool RemoveServer(int id)
         {
-            // (Android 1.0.8) Deleting a server cancels a running
+            // Deleting a server cancels a running
             // Fastest round (its results include the deleted server).
             CancelFastestSelection();
             lock (_lock)
@@ -414,7 +402,7 @@ namespace UnbarWindows
         // Writes settings.json without SettingsChanged: for background
         // writes (the session pool saver every 30 s at most) that must
         // not repaint the Settings page and reset an edit in progress.
-        // (1.0.8-beta2) Settings are saved on the UI thread only. The UI
+        // Settings are saved on the UI thread only. The UI
         // thread mutates Settings' dictionaries (SavedPools, LastScans,
         // PoolMeta...) without a lock, so a save from a thread-pool
         // thread (Fastest's pick after ConfigureAwait(false)) could
@@ -471,11 +459,11 @@ namespace UnbarWindows
         // nothing to ask for and the user with no explanation.
         public string LastLogWriteError { get; private set; }
 
-        // (Android 1.0.7-beta30) One log entry carries at most 4096
+        // One log entry carries at most 4096
         // characters.
         public const int MaxLogEntryChars = 4096;
 
-        // (1.0.8-beta3) The log pipeline never runs on the caller's
+        // The log pipeline never runs on the caller's
         // thread beyond formatting and queueing. Before, every line
         // (including each core stderr line) was posted to the UI
         // thread one by one at Normal priority — above input and
@@ -737,37 +725,9 @@ namespace UnbarWindows
 
         private void RaiseSubscriptionsChanged()
         {
-            RaiseOnUi(SubscriptionsChanged);
+            UiDispatcher.Raise(_dispatcher, this, SubscriptionsChanged);
         }
 
-        // Adds a subscription, or returns the existing one when the
-        // same URL is already there (Android addOrUpdateSubscription).
-        // Returns null for an invalid URL. Does not fetch; call
-        // RefreshSubscriptionAsync next.
-        public StoredSubscription AddOrGetSubscription(string rawUrl)
-        {
-            string url = (rawUrl ?? string.Empty).Trim();
-            if (!SubscriptionClient.IsValidSubscriptionUrl(url)) return null;
-            StoredSubscription result;
-            lock (_lock)
-            {
-                foreach (var sub in Subscriptions)
-                {
-                    if (string.Equals(sub.Url, url, StringComparison.Ordinal))
-                        return sub;
-                }
-                result = new StoredSubscription
-                {
-                    Id = SubscriptionStore.NextId(Subscriptions),
-                    Url = url,
-                    CreatedTicks = DateTime.UtcNow.Ticks
-                };
-                Subscriptions.Add(result);
-            }
-            SaveSubscriptions();
-            RaiseSubscriptionsChanged();
-            return result;
-        }
 
         // Edits a subscription URL in place (same id, servers stay
         // linked until the refresh replaces them). False when the URL
@@ -866,7 +826,7 @@ namespace UnbarWindows
                 int proxyPort = connected ? Settings.HttpPort : 0;
                 string proxyUser = connected && Settings.ProxyAuthEnabled ? Settings.ProxyUser : null;
                 string proxyPass = connected && Settings.ProxyAuthEnabled ? Settings.ProxyPassword : null;
-                // (Android 1.0.8) A link edited while its refresh runs
+                // A link edited while its refresh runs
                 // is fetched again: the old link's servers never land
                 // under the new link.
                 string fetchUrl;
@@ -1155,20 +1115,20 @@ namespace UnbarWindows
 
 // ---- Fastest / Auto-switch / manual connect ----
         //
-        // Android parity, wired for real in 1.0.6-beta2:
-        //  - Fastest (off by default) tests every server on every
-        //    manual connect and connects to the fastest reachable
-        //    one; turning it on also picks once, right away.
-        //    Turning it off mid-round cancels the pick: the user's
-        //    selection is left exactly as it was.
-        //  - Auto-switch (off for a fresh install since the 1.0.8
-        //    parity work, like Android; saved settings keep their
-        //    value) feeds each status poll to
-        //    the core's FailoverPolicy: about 45 s without a signed
-        //    answer reconnects or moves the session to another
-        //    healthy server. It changes the session server only,
-        //    never the user's selected server, and turning it off
-        //    cancels any pending move.
+        // Android parity:
+        // - Fastest (off by default) tests every server on every
+        // manual connect and connects to the fastest reachable
+        // one; turning it on also picks once, right away.
+        // Turning it off mid-round cancels the pick: the user's
+        // selection is left exactly as it was.
+        // - Auto-switch (off for a fresh install since the 1.0.8
+        // parity work, like Android; saved settings keep their
+        // value) feeds each status poll to
+        // the core's FailoverPolicy: about 45 s without a signed
+        // answer reconnects or moves the session to another
+        // healthy server. It changes the session server only,
+        // never the user's selected server, and turning it off
+        // cancels any pending move.
         // Internal reconnects (mode switch, failover itself) never
         // trigger Fastest: only a manual connect does.
 
@@ -1266,21 +1226,29 @@ namespace UnbarWindows
                 return false;
             if (Interlocked.CompareExchange(ref _manualConnecting, 1, 0) != 0)
                 return false;
+            int manualGeneration = Volatile.Read(ref _manualConnectGeneration);
             try
             {
                 StoredServer server = SelectedServer;
                 if (server == null) return false;
                 CancelAutoSwitch();
-                if (Settings.Fastest && ServersSnapshot().Count > 0)
+                if (Settings.Fastest && ServersSnapshot().Count > 1)
                 {
                     StoredServer best = await MeasureAndPickFastestAsync()
                         .ConfigureAwait(false);
                     // Cancelled/off/unreachable: connect to the
                     // user's current selection, unchanged.
+                    // Disconnect during the Fastest round cancels
+                    // the whole manual connect (it must not fall
+                    // back to connecting the current selection).
+                    if (Volatile.Read(ref _manualConnectGeneration) != manualGeneration)
+                        return false;
                     server = best ?? SelectedServer;
                     if (server == null) return false;
                 }
                 await FailoverCallAsync("reset", server.Id).ConfigureAwait(false);
+                if (Volatile.Read(ref _manualConnectGeneration) != manualGeneration)
+                    return false;
                 int generation = Volatile.Read(ref _autoSwitchGeneration);
                 bool ok = await Connection.ConnectAsync(server, Settings)
                     .ConfigureAwait(false);
@@ -1290,12 +1258,13 @@ namespace UnbarWindows
                         .ConfigureAwait(false);
                     return true;
                 }
-                // (1.0.8 parity) With Auto switch on, a connect that
+                // With Auto switch on, a connect that
                 // fails moves on to the server the policy picks, each
                 // tried once per chain, until one connects, none is
                 // left, or Auto switch is turned off / the user acts.
                 StoredServer failed = server;
                 while (Settings.AutoSwitch && ServersSnapshot().Count > 1 &&
+                    Volatile.Read(ref _manualConnectGeneration) == manualGeneration &&
                     Volatile.Read(ref _autoSwitchGeneration) == generation &&
                     !Connection.IsConnected && !Connection.IsBusy)
                 {
@@ -1335,6 +1304,7 @@ namespace UnbarWindows
         // Manual disconnect cancels any pending automatic step.
         public async Task DisconnectAsync()
         {
+            Interlocked.Increment(ref _manualConnectGeneration);
             CancelFastestSelection();
             CancelAutoSwitch();
             if (Connection != null)

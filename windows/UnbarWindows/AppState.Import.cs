@@ -4,7 +4,7 @@ using System.Threading.Tasks;
 
 namespace UnbarWindows
 {
-    // Confirm-before-add (Android 1.0.8): a new server or subscription is
+    // Confirm-before-add: a new server or subscription is
     // staged, shown in ImportConfirmDialog, and only saved when the user
     // confirms. A confirmed server becomes the selected one (a
     // subscription's first server), ready to connect or scan; nothing
@@ -139,7 +139,7 @@ namespace UnbarWindows
                   added.Count + " servers; the first one is selected.");
             return added.Count;
         }
-    
+
         // Backup restore (BackupManager.Restore): merge subscriptions
         // (same URL -> skipped, its servers stay linked to the existing
         // one) and servers (invalid, or same zone + key as one already

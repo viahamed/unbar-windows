@@ -4,14 +4,14 @@
              Background="{DynamicResource AppBackground}">
     <ScrollViewer Style="{StaticResource OverlayScrollViewer}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <StackPanel Margin="14,7,14,8">
-            <!-- 1. Hero (Android 1.0.7 hero "D"): one card. Logo row (Unbar
+            <!-- 1. Hero (Android hero "D"): one card. Logo row (Unbar
                  lockup | thin rule | Break The Barriers mark, always LTR),
                  a full-width divider, the tagline with a 3 px orange accent
                  bar at its start (the second line muted), and chips "App
                  <version>", "Soar <version>", "GPL-3.0". No blue band and
                  no facts strip. The lockup and BTB tile swap for the dark
                  theme in code-behind. -->
-            <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="16" Effect="{StaticResource CardShadow}" Padding="20" Margin="0,0,0,14">
+            <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource HeroCardRadius}" Effect="{StaticResource CardShadow}" Padding="20" Margin="0,0,0,14">
                 <StackPanel>
                     <Grid FlowDirection="LeftToRight" Margin="0,0,0,16">
                         <Grid.ColumnDefinitions>
@@ -35,7 +35,7 @@
                             <ColumnDefinition Width="3" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
-                        <Border x:Name="AccentBar" Grid.Column="0" CornerRadius="2" Background="{DynamicResource BrandOrange}" />
+                        <Border x:Name="AccentBar" Grid.Column="0" CornerRadius="2" Background="{DynamicResource AccentBrush}" />
                         <StackPanel Grid.Column="1" Margin="14,0,0,0">
                             <TextBlock x:Name="TaglineText" Text="Built for total blackouts, when DNS is the only way out."
                                        FontSize="{StaticResource Type16}" FontWeight="Medium" LineHeight="22" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" />
@@ -79,17 +79,17 @@
                                      mirrors with the row. -->
                                 <Canvas Width="24" Height="24" HorizontalAlignment="Center" VerticalAlignment="Center" FlowDirection="LeftToRight">
                                     <Ellipse Canvas.Left="2" Canvas.Top="2" Width="20" Height="20" Fill="Transparent"
-                                             Stroke="{DynamicResource PrimaryBrush}" StrokeThickness="1.6" />
+                                             Stroke="{DynamicResource IconPrimaryBrush}" StrokeThickness="1.6" />
                                     <Ellipse Canvas.Left="8" Canvas.Top="2" Width="8" Height="20" Fill="Transparent"
-                                             Stroke="{DynamicResource PrimaryBrush}" StrokeThickness="1.3" />
+                                             Stroke="{DynamicResource IconPrimaryBrush}" StrokeThickness="1.3" />
                                     <Ellipse Canvas.Left="4.5" Canvas.Top="2" Width="15" Height="20" Fill="Transparent"
-                                             Stroke="{DynamicResource PrimaryBrush}" StrokeThickness="1.1" />
+                                             Stroke="{DynamicResource IconPrimaryBrush}" StrokeThickness="1.1" />
                                     <Path Data="M4.2,6.5 Q12,8.2 19.8,6.5" Fill="Transparent"
-                                          Stroke="{DynamicResource PrimaryBrush}" StrokeThickness="1.3" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                                          Stroke="{DynamicResource IconAccentBrush}" StrokeThickness="1.3" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
                                     <Path Data="M2.2,12 L21.8,12" Fill="Transparent"
-                                          Stroke="{DynamicResource PrimaryBrush}" StrokeThickness="1.3" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                                          Stroke="{DynamicResource IconAccentBrush}" StrokeThickness="1.3" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
                                     <Path Data="M4.2,17.5 Q12,15.8 19.8,17.5" Fill="Transparent"
-                                          Stroke="{DynamicResource PrimaryBrush}" StrokeThickness="1.3" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                                          Stroke="{DynamicResource IconAccentBrush}" StrokeThickness="1.3" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
                                 </Canvas>
                             </Border>
                             <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center">
@@ -127,7 +127,10 @@
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <Border Grid.Column="0" Width="36" Height="36" CornerRadius="8" Background="{DynamicResource SurfaceVariantBrush}">
-                                <TextBlock Text="&lt;/&gt;" FontSize="{StaticResource Type13}" FontWeight="Bold" Foreground="{DynamicResource BrandBlue}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                <Grid Width="24" Height="24" HorizontalAlignment="Center" VerticalAlignment="Center" FlowDirection="LeftToRight">
+                                    <Path Data="M8,6 L3.5,12 L8,18 M16,6 L20.5,12 L16,18" Fill="Transparent" Stroke="{DynamicResource IconPrimaryBrush}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+                                    <Path Data="M13.5,5 L10.5,19" Fill="Transparent" Stroke="{DynamicResource IconAccentBrush}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                                </Grid>
                             </Border>
                             <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center">
                                 <TextBlock x:Name="SourceTitle" Text="Source code" FontSize="{StaticResource Type14}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" />
@@ -146,7 +149,7 @@
                  Expanded: the preview note, then the USDT · BEP20 and
                  TON addresses in full, monospace, LTR, with round copy
                  buttons (check + blue fill for 1.5 s after copying).
-                 Only the heart is orange. -->
+                 Icons are two-layer (primary + accent). -->
             <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource CardRadius}" Effect="{StaticResource CardShadow}" Padding="18" Margin="0,0,0,14">
                 <StackPanel>
                     <Button x:Name="DonateToggleButton" Style="{StaticResource ListRowButton}" Click="DonateToggleButton_Click">
@@ -157,7 +160,10 @@
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <Border Grid.Column="0" Width="36" Height="36" CornerRadius="8" Background="{DynamicResource SurfaceVariantBrush}">
-                                <TextBlock Text="♥" FontFamily="Segoe UI Symbol" FontSize="{StaticResource Type18}" Foreground="{DynamicResource BrandOrange}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                <Grid Width="24" Height="24" HorizontalAlignment="Center" VerticalAlignment="Center" FlowDirection="LeftToRight">
+                                    <Path Data="M12,20.5 C6,16.5 3.5,13.2 3.5,9.6 C3.5,6.8 5.6,4.8 8.2,4.8 C9.8,4.8 11.2,5.6 12,6.8 C12.8,5.6 14.2,4.8 15.8,4.8 C18.4,4.8 20.5,6.8 20.5,9.6 C20.5,13.2 18,16.5 12,20.5 Z" Fill="Transparent" Stroke="{DynamicResource IconPrimaryBrush}" StrokeThickness="1.8" StrokeLineJoin="Round" />
+                                    <Path Data="M7,9.5 C7.6,8.2 8.8,7.6 10,8" Fill="Transparent" Stroke="{DynamicResource IconAccentBrush}" StrokeThickness="2.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                                </Grid>
                             </Border>
                             <TextBlock Grid.Column="1" x:Name="DonateTitleText" Text="Support Unbar" FontSize="{StaticResource Type15}" FontWeight="Bold"
                                        Foreground="{DynamicResource TextBrush}" Margin="10,0,0,0" VerticalAlignment="Center" />
@@ -181,8 +187,13 @@
                         </Grid>
                     </Button>
                     <StackPanel x:Name="DonatePanel" Margin="0,12,0,0" Visibility="Collapsed">
-                        <TextBlock x:Name="DonateNoteText" Text="Unbar is free and open source, with no ads and no subscriptions."
-                                   FontSize="{StaticResource Type13}" LineHeight="24" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+                        <!-- Selectable support text/addresses: WPF
+                             TextBlock has no text selection on.NET
+                             Framework 4.8, so these are read-only,
+                             borderless TextBoxes styled as plain text. -->
+                        <TextBox x:Name="DonateNoteText" Text="Unbar is free and open source, with no ads and no subscriptions."
+                                 IsReadOnly="True" BorderThickness="0" Background="Transparent" Padding="0" MinHeight="0"
+                                 FontWeight="Normal" FontSize="{StaticResource Type13}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
                         <TextBlock Text="USDT · BEP20" FontSize="{StaticResource Type12}" FontWeight="Bold" Foreground="{DynamicResource MutedBrush}" Margin="0,12,0,6" FlowDirection="LeftToRight" />
                         <Grid FlowDirection="LeftToRight">
                             <Grid.ColumnDefinitions>
@@ -190,7 +201,7 @@
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <Border Grid.Column="0" Background="{DynamicResource SurfaceVariantBrush}" CornerRadius="8" Padding="12,10">
-                                <TextBlock Text="0x46f872b46BFa471607ad0F0042bdFFCB2B9c702b" FontFamily="Consolas" FontSize="{StaticResource Type12}" LineHeight="18" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" />
+                                <TextBox Text="0x46f872b46BFa471607ad0F0042bdFFCB2B9c702b" IsReadOnly="True" BorderThickness="0" Background="Transparent" Padding="0" MinHeight="0" FontWeight="Normal" FontFamily="Consolas" FontSize="{StaticResource Type12}" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" />
                             </Border>
                             <Button Grid.Column="1" x:Name="CopyUsdtButton" Style="{StaticResource SquareIconButton}" Content="⧉" FontFamily="Segoe UI Symbol" Tag="0x46f872b46BFa471607ad0F0042bdFFCB2B9c702b" Click="CopyAddressButton_Click" Margin="8,0,0,0" VerticalAlignment="Center" />
                         </Grid>
@@ -201,7 +212,7 @@
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <Border Grid.Column="0" Background="{DynamicResource SurfaceVariantBrush}" CornerRadius="8" Padding="12,10">
-                                <TextBlock Text="UQBdKaKX61k56IaJMbjTTMvXd7fskpbJnzGUPlQAyZT6RJn5" FontFamily="Consolas" FontSize="{StaticResource Type12}" LineHeight="18" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" />
+                                <TextBox Text="UQBdKaKX61k56IaJMbjTTMvXd7fskpbJnzGUPlQAyZT6RJn5" IsReadOnly="True" BorderThickness="0" Background="Transparent" Padding="0" MinHeight="0" FontWeight="Normal" FontFamily="Consolas" FontSize="{StaticResource Type12}" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" />
                             </Border>
                             <Button Grid.Column="1" x:Name="CopyTonButton" Style="{StaticResource SquareIconButton}" Content="⧉" FontFamily="Segoe UI Symbol" Tag="UQBdKaKX61k56IaJMbjTTMvXd7fskpbJnzGUPlQAyZT6RJn5" Click="CopyAddressButton_Click" Margin="8,0,0,0" VerticalAlignment="Center" />
                         </Grid>
@@ -211,7 +222,7 @@
 
             <!-- 4. Honest VPN/Proxy note. -->
             <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource CardRadius}" Effect="{StaticResource CardShadow}" Padding="18" Margin="0,0,0,14"
-                    BorderBrush="{DynamicResource BrandOrange}" BorderThickness="1">
+                    BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1">
                 <TextBlock x:Name="ProxyNoteText" Text="VPN mode (all-users installation) protects the whole device; Proxy mode sets a local SOCKS5 + HTTP proxy and only protects apps that use it. Per-user and portable installs are Proxy-only."
                            FontSize="{StaticResource Type13}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" />
             </Border>
@@ -223,9 +234,9 @@
                     <TextBlock x:Name="UpdatesSubText" Text="Check-only, with a download link; there is no automatic update. Current version is 1.0.8"
                                FontSize="{StaticResource Type13}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,6,0,10" />
                     <StackPanel Orientation="Horizontal">
-                        <Button x:Name="CheckUpdatesButton" Content="Check for updates" Style="{StaticResource BlueButton}"
+                        <Button x:Name="CheckUpdatesButton" Content="Check for update" Style="{StaticResource CompactBlueButton}"
                                 Click="CheckUpdatesButton_Click" />
-                        <Button x:Name="OpenReleaseButton" Content="Open release page" Style="{StaticResource OutlineButton}"
+                        <Button x:Name="OpenReleaseButton" Content="Open release page" Style="{StaticResource CompactOutlineButton}"
                                 Margin="8,0,0,0" Visibility="Collapsed" Click="OpenReleaseButton_Click" />
                     </StackPanel>
                     <TextBlock x:Name="UpdateResultText" Text="" FontSize="{StaticResource Type13}" Foreground="{DynamicResource TextBrush}"

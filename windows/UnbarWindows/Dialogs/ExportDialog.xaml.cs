@@ -3,17 +3,20 @@ using System.Collections.Generic;
 using System.IO;
 using System.Runtime.Serialization;
 using System.Runtime.Serialization.Json;
-using System.Text;
 using System.Windows;
+using System.Windows.Controls;
 
 namespace UnbarWindows.Dialogs
 {
-    // Export dialog: shows the server's unbar:// link (rebuilt from the
+    // Export dialog (Android ExportConfigDialog): QR + link for the
+    // server config, and — when the server came from a subscription
+    // — a Subscription link mode with its own QR/note. Shows the
+    // server's unbar:// link (rebuilt from the
     // stored fields as base64url JSON, the same shape ServerLink parses:
     // {"v":1,"name":…,"zone":…,"pubkey":…,"resolverMode":…,
     // "resolvers":[…],"country":…}) in a read-only mono box with a Copy
     // button. No password anywhere in this dialog.
-    public partial class ExportDialog : Window
+    public partial class ExportDialog : DialogWindow
     {
         [DataContract]
         private sealed class ExportedConfig
@@ -27,23 +30,62 @@ namespace UnbarWindows.Dialogs
             [DataMember(Name = "country")] public string Country { get; set; }
         }
 
+        private readonly string _configLink;
+        private readonly string _subscriptionLink;
+
         public ExportDialog(StoredServer server)
         {
             if (server == null) throw new ArgumentNullException(nameof(server));
             InitializeComponent();
-            FlowDirection = Strings.Direction;
-            Title = Strings.Get("export_t");
-            NoteText.Text = Strings.Get("export_note");
+            string title = Strings.F("export_title_name", "name", server.Name);
+            SetTitle(title, TitleText);
             CloseButton.Content = Strings.Get("close");
             CopyButton.Content = Strings.Get("copy");
             A11y.Label(CopyButton, Strings.F("a11y_copy_server_link", "name", server.Name));
             A11y.Label(CloseButton, Strings.Get("close"));
-            TitleText.Text = Strings.Get("export_t") + " — " + server.Name;
-            LinkBox.Text = BuildLink(server);
+            ConfigChip.Content = Strings.Get("export_mode_config");
+            SubChip.Content = Strings.Get("export_mode_sub");
+            _configLink = BuildLink(server);
+            _subscriptionLink = string.IsNullOrWhiteSpace(server.SubscriptionUrl)
+                ? null : server.SubscriptionUrl.Trim();
+            ModeChips.Visibility = _subscriptionLink != null
+                ? Visibility.Visible : Visibility.Collapsed;
+            ShowMode("config");
             // Non-destructive primary focused: Enter copies,
             // Esc closes.
-            Loaded += (sender, args) => CopyButton.Focus();
+            FocusOnLoaded(CopyButton);
         }
+
+        private void ModeChip_Click(object sender, RoutedEventArgs e)
+        {
+            var chip = sender as Button;
+            ShowMode(chip != null ? chip.Tag as string : "config");
+        }
+
+        private void ShowMode(string mode)
+        {
+            bool subscription = mode == "subscription" && _subscriptionLink != null;
+            string text = subscription ? _subscriptionLink : _configLink;
+            LinkBox.Text = text;
+            NoteText.Text = Strings.Get(subscription ? "export_sub_note" : "export_note");
+            ChipPaint.Accent(ConfigChip, !subscription, false);
+            ChipPaint.Accent(SubChip, subscription, false);
+            // QR of the current mode's text; a too-long link keeps
+            // the copyable text and simply shows no QR.
+            try
+            {
+                bool[,] modules = QrCode.Encode(text);
+                int scale = Math.Max(2, 220 / (modules.GetLength(0) + 8));
+                QrImage.Source = QrCode.ToBitmap(modules, scale);
+                QrWrap.Visibility = Visibility.Visible;
+            }
+            catch (Exception)
+            {
+                QrImage.Source = null;
+                QrWrap.Visibility = Visibility.Collapsed;
+            }
+        }
+
 
         // Standard Android share format (ConfigShareCodec.exportToUri):
         // unbar://<base64url-no-padding of the UTF-8 JSON config>.

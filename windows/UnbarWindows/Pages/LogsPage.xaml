@@ -4,17 +4,29 @@
              Background="{DynamicResource AppBackground}">
     <ScrollViewer Style="{StaticResource OverlayScrollViewer}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <StackPanel Margin="16">
-            <TextBlock x:Name="IntroText" Text="The app log. Lines are shown as they happen and kept in unbar.log while logging is on." FontSize="{StaticResource Type13}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,12" />
-            <TextBlock x:Name="OffNoteText" Text="Logging is off. Turn it on in Settings → Appearance to keep a log file. Lines from this session are still shown below." FontSize="{StaticResource Type13}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,12" Visibility="Collapsed" />
+            <TextBlock x:Name="IntroText" Text="" FontSize="{StaticResource Type13}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,12" />
+            <TextBlock x:Name="OffNoteText" Text="" FontSize="{StaticResource Type13}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,12" Visibility="Collapsed" />
             <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource CardRadius}" Effect="{StaticResource CardShadow}" Padding="16">
                 <StackPanel>
-                    <TextBox x:Name="LogBox" Height="380" IsReadOnly="True" FontFamily="Consolas, ui-monospace, monospace" FontSize="{StaticResource Type12}" FlowDirection="LeftToRight" VerticalContentAlignment="Top" AcceptsReturn="True" TextWrapping="NoWrap" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" BorderThickness="0" Background="Transparent" />
+                    <!-- Show details (Android LogsScreen): off hides the
+                         periodic SoarPath/Streams/Stats/SoarStream
+                         lines; Copy/Export always use the full log. -->
+                    <CheckBox x:Name="DetailsSwitch" Content="Show details" FontSize="{StaticResource Type13}" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,12" Checked="DetailsSwitch_Changed" Unchecked="DetailsSwitch_Changed" />
+                    <TextBlock x:Name="EmptyText" Text="No log entries recorded." FontSize="{StaticResource Type13}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Visibility="Collapsed" />
+                    <!-- One RichTextBox, one paragraph, runs per line:
+                         ERROR/WARN in accent, 1000-line cap kept, no
+                         per-entry cards (hang risk). -->
+                    <RichTextBox x:Name="LogBox" Height="380" IsReadOnly="True" FontFamily="Consolas, ui-monospace, monospace" FontSize="{StaticResource Type12}" Foreground="{DynamicResource TextBrush}" FlowDirection="LeftToRight" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" BorderThickness="0" Background="Transparent" Padding="0">
+                        <FlowDocument PagePadding="0" />
+                    </RichTextBox>
                     <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
-                        <Button x:Name="CopyButton" Content="Copy" Style="{StaticResource OutlineButton}" Click="CopyButton_Click" />
-                        <Button x:Name="ExportButton" Content="Export" Style="{StaticResource OutlineButton}" Click="ExportButton_Click" />
-                        <Button x:Name="ClearButton" Content="Clear" Style="{StaticResource OutlineButton}" Click="ClearButton_Click" />
+                        <Button x:Name="CopyButton" Content="Copy" Style="{StaticResource CompactOutlineButton}" Click="CopyButton_Click" />
+                        <Button x:Name="ExportButton" Content="Export" Style="{StaticResource CompactOutlineButton}" Margin="8,0,0,0" Click="ExportButton_Click" />
+                        <Button x:Name="ClearButton" Content="Clear" Style="{StaticResource CompactOutlineButton}" Margin="8,0,0,0" Click="ClearButton_Click" />
                     </StackPanel>
-                    <TextBlock x:Name="StatusText" Text="" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,8,0,0" TextWrapping="Wrap" />
+                    <Border Style="{StaticResource WarningBox}" Margin="0,8,0,0" Visibility="{Binding Visibility, ElementName=StatusText}">
+                        <TextBlock x:Name="StatusText" Style="{StaticResource WarningText}" AutomationProperties.LiveSetting="Assertive" />
+                    </Border>
                 </StackPanel>
             </Border>
         </StackPanel>

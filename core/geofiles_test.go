@@ -262,9 +262,9 @@ func TestCheckGeoRejectsBroadPrefixes(t *testing.T) {
 	reject := []string{
 		"0.0.0.0/0", "::/0", // default routes
 		"1.0.0.0/8", "1.0.0.0/10", // broader than any Iranian block
-		"2001::/23",           // broader than the IPv6 floor
-		"::ffff:0.0.0.0/96",   // 0.0.0.0/0 in mapped form
-		"::ffff:1.0.0.0/104",  // 1.0.0.0/8 in mapped form
+		"2001::/23",          // broader than the IPv6 floor
+		"::ffff:0.0.0.0/96",  // 0.0.0.0/0 in mapped form
+		"::ffff:1.0.0.0/104", // 1.0.0.0/8 in mapped form
 	}
 	for _, p := range reject {
 		if _, err := checkGeo(geoRangesWith(p), domains); err == nil ||

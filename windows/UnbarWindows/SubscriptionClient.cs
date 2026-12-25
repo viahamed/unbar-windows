@@ -140,9 +140,9 @@ namespace UnbarWindows
         }
 
         // Entry extraction mirrors Android SubscriptionFetcher.parseBody:
-        //   [ {...}, {...} ]  JSON array of config objects
-        //   { ... }           single config object
-        //   unbar://...       one link per line (# comments skipped)
+        // [ {...}, {...} ] JSON array of config objects
+        // {... } single config object
+        // unbar://... one link per line (# comments skipped)
         // A JSON array may also hold link strings; those are unquoted
         // and parsed as links. Anything else is handed to
         // ServerLink.Parse, which rejects it and counts as an error.

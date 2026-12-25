@@ -18,9 +18,9 @@ namespace UnbarWindows
     // watchdog is the second layer; the Job Object is this layer.
     //
     // The core reads ONE JSON line from stdin:
-    //   {"token":"...","parentPid":1234,"controlPort":0,"socksPort":1080,"httpPort":8080}
+    // {"token":"...","parentPid":1234,"controlPort":0,"socksPort":1080,"httpPort":8080}
     // then starts the control API on 127.0.0.1:<ephemeral> and prints exactly:
-    //   READY control=127.0.0.1:PORT
+    // READY control=127.0.0.1:PORT
     // on stdout. Nothing else is ever printed on stdout; logs go to stderr.
     public sealed class CoreProcess : IDisposable
     {
@@ -30,7 +30,7 @@ namespace UnbarWindows
         // KILL_ON_JOB_CLOSE requires the EXTENDED limit information
         // class; passing it with the basic class fails with
         // ERROR_INVALID_PARAMETER (87) and the job silently never
-        // applies (seen in the beta3 field log on every start).
+        // applies (seen in the field log on every start).
         private const uint JobObjectExtendedLimitInformationClass = 9;
         private const uint JobObjectLimitKillOnJobClose = 0x2000;
 
@@ -85,7 +85,7 @@ namespace UnbarWindows
         private static extern bool CloseHandle(IntPtr hObject);
 
         // Native processor architecture, even when this UI process runs
-        // under emulation (on ARM64 Windows the .NET Framework UI is an
+        // under emulation (on ARM64 Windows the.NET Framework UI is an
         // emulated x86 process, so the process architecture and the
         // PROCESSOR_ARCHITECTURE variable both say x86; only the native
         // architecture reveals ARM64). GetNativeSystemInfo exists since
@@ -270,7 +270,7 @@ namespace UnbarWindows
             process.ErrorDataReceived += (sender, e) =>
             {
                 if (e.Data == null) return;
-                // (1.0.8-beta3) Only the start-up stderr is kept (for
+                // Only the start-up stderr is kept (for
                 // the READY-timeout message), capped at 64 KB: it used
                 // to grow for the core's whole life, one line per
                 // diagnostic event. Forwarding never blocks this

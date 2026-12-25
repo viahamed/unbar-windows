@@ -82,7 +82,7 @@ namespace UnbarWindows
 
         // One lock for every save: a UI toggle and a background
         // refresh saving at the same moment used to share one
-        // .tmp file and one of them failed (and was silently lost).
+        //.tmp file and one of them failed (and was silently lost).
         private static readonly object SaveLock = new object();
 
         public static void Save<T>(string path, T value)
@@ -98,7 +98,7 @@ namespace UnbarWindows
                         serializer.WriteObject(stream, value);
                         File.WriteAllText(tmp, Encoding.UTF8.GetString(stream.ToArray()), Encoding.UTF8);
                     }
-                    // Atomic-ish replace: the .tmp is fully written
+                    // Atomic-ish replace: the.tmp is fully written
                     // before it becomes the live file, so a crash
                     // mid-save cannot corrupt it.
                     File.Copy(tmp, path, true);
@@ -201,16 +201,16 @@ namespace UnbarWindows
         // field missing from an older file loads as null/0: give every
         // newer field its default here.
         //
-        // Version 2 (Android 1.0.6-1.0.8 parity):
-        //  - Auto switch is off until the user turns it on (Android
-        //    1.0.6). Before Windows 1.0.6 it never ran, so a stored
-        //    "on" was only the old default; a 1.0.6 file keeps its own.
-        //  - Diagnostic logs are off by default (Android 1.0.4); they
-        //    now also make the core keep dial destinations.
-        //  - The imported resolver list moves out of the scan pools
-        //    (SavedPools["import"] held both) into ImportedResolvers.
-        //  - Manual 1232 is a real answer size again (Android 1.0.6):
-        //    nothing to migrate; Auto stays Auto.
+        // Version 2:
+        // - Auto switch is off until the user turns it on (Android
+        // 1.0.6). Before Windows 1.0.6 it never ran, so a stored
+        // "on" was only the old default; a 1.0.6 file keeps its own.
+        // - Diagnostic logs are off by default; they
+        // now also make the core keep dial destinations.
+        // - The imported resolver list moves out of the scan pools
+        // (SavedPools["import"] held both) into ImportedResolvers.
+        // - Manual 1232 is a real answer size again:
+        // nothing to migrate; Auto stays Auto.
         private static bool Migrate(AppSettings s)
         {
             bool changed = false;
@@ -276,7 +276,7 @@ namespace UnbarWindows
                     s.SavedPools.Remove("import");
                 }
             }
-            // Version 4 (Android 1.0.8 UpgradeRunner clearAllPools): the
+            // Version 4 (Android UpgradeRunner clearAllPools): the
             // saved resolver pools were kept by the old scan logic (every
             // responding resolver, one Custom / Import pool for any list);
             // forget them once so the next scan saves only Soar-verified

@@ -59,7 +59,7 @@ type connectConfig struct {
 	SocksOn   bool
 	HTTPOn    bool
 	// Lan is whether the proxies of this connection listen on all
-	// interfaces (0.0.0.0) instead of loopback only; BindHost is the
+	// interfaces instead of loopback only; BindHost is the
 	// display form ("0.0.0.0" when Lan, "127.0.0.1" otherwise).
 	// Auth is whether this connection requires the shared proxy
 	// username/password; false means the proxies run without
@@ -67,7 +67,7 @@ type connectConfig struct {
 	Lan      bool
 	BindHost string
 	Auth     bool
-	// Mode is "proxy" or "vpn" (1.0.6). GeoBypass/BypassCount/
+	// Mode is "proxy" or "vpn". GeoBypass/BypassCount/
 	// BwDownKBps/BwUpKBps echo what was actually applied to the
 	// Tunnel, so the UI can prove the settings reached the core.
 	// VpnSocksPort is the internal bridge SOCKS port (VPN only).
@@ -309,7 +309,7 @@ func (s *ControlServer) Serve(ln net.Listener) error {
 // checkLoopbackAddr rejects any address whose IP is not loopback.
 // An empty host (":8080") would bind all interfaces, and a hostname
 // such as "localhost" is not an IP at all, so both are rejected; the
-// caller must pass an explicit 127.0.0.1 (or ::1) address.
+// caller must pass an explicit 127.0.0.1 (or::1) address.
 func checkLoopbackAddr(addr string) error {
 	host, _, err := net.SplitHostPort(addr)
 	if err != nil {
@@ -371,6 +371,27 @@ func writeError(w http.ResponseWriter, status int, msg string) {
 	writeJSON(w, status, map[string]any{"ok": false, "error": msg})
 }
 
+// requireMethod writes the 405 and reports false when the request
+// method is not the endpoint's one allowed method.
+func requireMethod(w http.ResponseWriter, r *http.Request, method string) bool {
+	if r.Method != method {
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return false
+	}
+	return true
+}
+
+// decodeBody decodes one bounded JSON request body; on failure it
+// writes the 400 and reports false. The body is never echoed.
+func decodeBody(w http.ResponseWriter, r *http.Request, dst any) bool {
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxConnectBody))
+	if err := dec.Decode(dst); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid request body")
+		return false
+	}
+	return true
+}
+
 // sanitizeError returns err's message unless it contains one of the
 // request's secrets (zone, pubkey, token, proxy credentials), in
 // which case it returns a generic message instead. Error strings
@@ -401,8 +422,7 @@ type versionResponse struct {
 }
 
 func (s *ControlServer) handleVersion(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+	if !requireMethod(w, r, http.MethodGet) {
 		return
 	}
 	writeJSON(w, http.StatusOK, versionResponse{
@@ -497,7 +517,7 @@ type statusResponse struct {
 	SocksPort     int    `json:"socksPort"`
 	HTTPPort      int    `json:"httpPort"`
 	// Lan reports whether the proxies listen on all interfaces
-	// (0.0.0.0) instead of loopback only; BindHost is the display
+	// instead of loopback only; BindHost is the display
 	// form ("0.0.0.0" when Lan, "127.0.0.1" otherwise, "" when no
 	// connection has ever been made in this run). Auth reports
 	// whether the live connection requires the shared proxy
@@ -527,7 +547,7 @@ type statusResponse struct {
 	WireDown         uint64 `json:"wireDown"`
 	// RawUp / RawDown count every DNS byte the network carried
 	// (queries, answers, empty polls, resends, headers): what the
-	// data plan pays. Android 1.0.8 counts usage with these; 0 when
+	// data plan pays. Android counts usage with these; 0 when
 	// the core has no raw counters.
 	RawUp   uint64 `json:"rawUp"`
 	RawDown uint64 `json:"rawDown"`
@@ -556,8 +576,7 @@ func (resp *statusResponse) setResolverLists(snap statsSnapshot) {
 }
 
 func (s *ControlServer) handleStatus(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+	if !requireMethod(w, r, http.MethodGet) {
 		return
 	}
 	tun, cfg := s.snapshot()
@@ -631,7 +650,7 @@ func (s *ControlServer) handleStatus(w http.ResponseWriter, r *http.Request) {
 //
 // evaluate takes the liveness signals from the request (the UI's
 // /v1/status poll, 1.0.6) or, when serverSilentMs is absent, reads
-// them from the live tunnel itself (1.0.8 parity); with neither the
+// them from the live tunnel itself; with neither the
 // verdict is ok. networkUp defaults to true when absent. "next" asks
 // for the policy's pick from candidates without an event.
 type failoverRequest struct {
@@ -644,7 +663,7 @@ type failoverRequest struct {
 }
 
 // failoverResponse: nextId is the policy's pick (-1 = none); next
-// carries the same value for 1.0.8-parity clients; serverSilentMs
+// carries the same value for parity clients; serverSilentMs
 // echoes the signal evaluate judged.
 type failoverResponse struct {
 	OK             bool   `json:"ok"`
@@ -659,8 +678,7 @@ type failoverResponse struct {
 const maxFailoverCandidates = 1000
 
 func (s *ControlServer) handleFailover(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+	if !requireMethod(w, r, http.MethodPost) {
 		return
 	}
 	var req failoverRequest
@@ -736,8 +754,7 @@ func (s *ControlServer) handleFailover(w http.ResponseWriter, r *http.Request) {
 // --- stats ---
 
 func (s *ControlServer) handleStats(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+	if !requireMethod(w, r, http.MethodGet) {
 		return
 	}
 	tun, _ := s.snapshot()
@@ -788,7 +805,7 @@ type connectRequest struct {
 	ProxyUser string `json:"proxyUser"`
 	ProxyPass string `json:"proxyPass"`
 	// Lan, when true, binds the SOCKS + HTTP proxies to all
-	// interfaces (0.0.0.0) so other devices on the local network
+	// interfaces so other devices on the local network
 	// can use them; false (default) binds 127.0.0.1 only. The
 	// control API itself always stays loopback-only.
 	Lan bool `json:"lan"`
@@ -805,7 +822,7 @@ type connectRequest struct {
 	// restores the stored username/password.
 	Auth *bool `json:"auth"`
 
-	// Session options (Android 1.0.8 parity). Every field is
+	// Session options. Every field is
 	// optional; an older UI that omits them gets exactly the old
 	// behaviour (no geo bypass, no extra bypass domains, no
 	// bandwidth cap, diagnostic logging off, no candidate lists).
@@ -835,7 +852,7 @@ type connectRequest struct {
 	// ("udp" | "udptcp"), like Android's setScanTransport at connect.
 	ScanOver string `json:"scanOver"`
 
-	// Mode is "proxy" (default/absent) or "vpn" (1.0.6). In VPN
+	// Mode is "proxy" (default/absent) or "vpn". In VPN
 	// mode the user SOCKS/HTTP proxies and LAN stay off; instead
 	// the core starts a dedicated internal SOCKS5 server on an
 	// ephemeral loopback port for the VPN service's hev bridge,
@@ -856,7 +873,7 @@ type connectRequest struct {
 	// BwDownKBps/BwUpKBps
 	// cap tunnel speed in KB/s (0 = unlimited; direct bypass
 	// traffic is not capped, like Android). These are the 1.0.6
-	// field names; the 1.0.8-parity names above (bypassDomains,
+	// field names; the parity names above (bypassDomains,
 	// uploadLimitBps/downloadLimitBps) are accepted too and win
 	// when both are set (see effectiveBypassList/effectiveBandwidth).
 	BypassList string `json:"bypassList"`
@@ -986,7 +1003,7 @@ func validateConnect(req *connectRequest) error {
 	// the flag (or enables auth) without credentials is refused
 	// (fail closed): an open LAN proxy must never start by
 	// accident, only by an explicit decision.
-	if strings.ToLower(strings.TrimSpace(req.Mode)) != "vpn" && req.Lan && req.ProxyUser == "" && (req.Auth == nil || *req.Auth) {
+	if req.Lan && req.ProxyUser == "" && (req.Auth == nil || *req.Auth) {
 		return errors.New("LAN mode requires proxy credentials")
 	}
 	switch strings.ToLower(strings.TrimSpace(req.Mode)) {
@@ -1051,7 +1068,7 @@ func validateBypassList(list string) error {
 // boundaries (512+48k), snaps the legacy 768/1024 values to
 // 752/992, and coerces anything else to Auto.
 func normalizeConnectMaxAnswer(n int) int {
-	// (Android 1.0.6) Manual 1232 is a real choice again: it starts
+	// Manual 1232 is a real choice again: it starts
 	// at the top size and only steps down when large answers drop,
 	// while Auto (0) probes up from 512. Anything above 1232 is Auto.
 	return normalizeMaxAnswer(n)
@@ -1131,14 +1148,11 @@ func measuredAutoMTU() int {
 }
 
 func (s *ControlServer) handleConnect(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+	if !requireMethod(w, r, http.MethodPost) {
 		return
 	}
 	var req connectRequest
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxConnectBody))
-	if err := dec.Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request body")
+	if !decodeBody(w, r, &req) {
 		return
 	}
 	if err := validateConnect(&req); err != nil {
@@ -1197,7 +1211,7 @@ func (s *ControlServer) handleConnect(w http.ResponseWriter, r *http.Request) {
 		connMode = "proxy"
 	}
 	vpn := connMode == "vpn"
-	// Routing + bandwidth, merged from the 1.0.6 and 1.0.8-parity
+	// Routing + bandwidth, merged from the 1.0.6 and parity
 	// field names (identical in VPN and Proxy modes).
 	geoOn := req.GeoBypass != nil && *req.GeoBypass
 	bypassCSV := effectiveBypassList(&req)
@@ -1226,7 +1240,7 @@ func (s *ControlServer) handleConnect(w http.ResponseWriter, r *http.Request) {
 	tun.SetDiscoveryCandidates(req.DiscoveryCandidates)
 	tun.SetUserCandidates(req.UserCandidates)
 	tun.SetDiagnosticLogging(req.DiagnosticLogs != nil && *req.DiagnosticLogs)
-	// Routing settings (1.0.6): geo bypass, the custom bypass list
+	// Routing settings: geo bypass, the custom bypass list
 	// and the bandwidth caps are connect-time settings, applied
 	// before Start so the limiter and bypass state are in place
 	// for the first dial. Identical in VPN and Proxy modes.
@@ -1275,26 +1289,34 @@ func (s *ControlServer) handleConnect(w http.ResponseWriter, r *http.Request) {
 		bindDisplay = "0.0.0.0"
 	}
 	vpnSocksPort := 0
+	// The user SOCKS/HTTP listeners run in Proxy mode (loopback, or
+	// all interfaces when LAN sharing is on) and alongside the VPN
+	// bridge only when LAN sharing is explicitly on. VPN + LAN off
+	// therefore has no user listener at all: this computer's traffic
+	// is already captured by Wintun, and no LAN device can reach a
+	// proxy the user did not ask to share. The system proxy stays
+	// off in VPN mode either way (the UI owns that).
+	userProxy := !vpn || req.Lan
 	if vpn {
-		// VPN mode: no user SOCKS/HTTP proxy, no LAN, no system
-		// proxy — only the dedicated internal SOCKS for hev.
 		port, err := tun.StartInternalSocks(req.VpnSocksUser, req.VpnSocksPass)
 		if err != nil {
 			_ = tun.Stop()
-			writeError(w, http.StatusInternalServerError, s.sanitizeError(err, req.Zone, req.Pubkey, req.VpnSocksUser, req.VpnSocksPass))
+			writeError(w, http.StatusInternalServerError, s.sanitizeError(err, req.Zone, req.Pubkey, req.ProxyUser, req.ProxyPass, req.VpnSocksUser, req.VpnSocksPass))
 			return
 		}
 		vpnSocksPort = port
-		socksPort, httpPort = 0, 0
+		if !userProxy {
+			socksPort, httpPort = 0, 0
+		}
 	}
-	if !vpn && socksPort != 0 {
+	if userProxy && socksPort != 0 {
 		if err := tun.StartSocksOn(bindHost, socksPort, req.ProxyUser, req.ProxyPass, req.Lan, auth); err != nil {
 			_ = tun.Stop()
 			writeError(w, http.StatusInternalServerError, s.sanitizeError(err, req.Zone, req.Pubkey, req.ProxyUser, req.ProxyPass))
 			return
 		}
 	}
-	if !vpn && httpPort != 0 {
+	if userProxy && httpPort != 0 {
 		if err := tun.StartHTTPProxyOn(bindHost, httpPort, req.ProxyUser, req.ProxyPass, req.Lan, auth); err != nil {
 			_ = tun.Stop()
 			writeError(w, http.StatusInternalServerError, s.sanitizeError(err, req.Zone, req.Pubkey, req.ProxyUser, req.ProxyPass))
@@ -1322,9 +1344,9 @@ func (s *ControlServer) handleConnect(w http.ResponseWriter, r *http.Request) {
 		HTTPPort:     httpPort,
 		SocksOn:      socksPort != 0,
 		HTTPOn:       httpPort != 0,
-		Lan:          req.Lan && !vpn,
+		Lan:          req.Lan && userProxy,
 		BindHost:     bindDisplay,
-		Auth:         auth,
+		Auth:         auth && userProxy,
 		Mode:         connMode,
 		GeoBypass:    geoOn,
 		BypassCount:  len(splitBypassList(bypassCSV)),
@@ -1346,14 +1368,11 @@ func (s *ControlServer) handleConnect(w http.ResponseWriter, r *http.Request) {
 // too). 409 when not connected: the UI sends the same values with the
 // next /v1/connect.
 func (s *ControlServer) handleLiveSettings(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+	if !requireMethod(w, r, http.MethodPost) {
 		return
 	}
 	var req liveSettingsRequest
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxConnectBody))
-	if err := dec.Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request body")
+	if !decodeBody(w, r, &req) {
 		return
 	}
 	tun, _ := s.snapshot()
@@ -1421,8 +1440,7 @@ func (s *ControlServer) Disconnect() {
 }
 
 func (s *ControlServer) handleDisconnect(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+	if !requireMethod(w, r, http.MethodPost) {
 		return
 	}
 	s.disconnectLocked()
@@ -1444,7 +1462,7 @@ type scanResponse struct {
 	Total  int  `json:"total"`
 	Tested int  `json:"tested"`
 	Done   bool `json:"done"`
-	// Verified (Android 1.0.8 parity) is the scan's own stage-2
+	// Verified is the scan's own stage-2
 	// list: the resolvers Soar verified against the server. The UI
 	// saves exactly these as the scanned list's pool; a scan that
 	// verified nothing saves nothing (Android refreshStatsAfterScan).
@@ -1508,8 +1526,7 @@ func validateScanStart(req *scanStartRequest) error {
 }
 
 func (s *ControlServer) handleScanStart(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+	if !requireMethod(w, r, http.MethodPost) {
 		return
 	}
 	// The body is optional (the pre-standalone UI sent {}): an empty
@@ -1622,8 +1639,7 @@ func (s *ControlServer) handleScanStart(w http.ResponseWriter, r *http.Request) 
 }
 
 func (s *ControlServer) handleScanStop(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+	if !requireMethod(w, r, http.MethodPost) {
 		return
 	}
 	if tun := s.scanTarget(); tun != nil {
@@ -1637,8 +1653,7 @@ func (s *ControlServer) handleScanStop(w http.ResponseWriter, r *http.Request) {
 // idempotence — the UI shows/hides the buttons from /v1/scan. They act
 // on the tunnel the scan ran on, so they work while disconnected too.
 func (s *ControlServer) handleScanPause(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+	if !requireMethod(w, r, http.MethodPost) {
 		return
 	}
 	if tun := s.scanTarget(); tun != nil {
@@ -1648,8 +1663,7 @@ func (s *ControlServer) handleScanPause(w http.ResponseWriter, r *http.Request) 
 }
 
 func (s *ControlServer) handleScanResume(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+	if !requireMethod(w, r, http.MethodPost) {
 		return
 	}
 	if tun := s.scanTarget(); tun != nil {
@@ -1659,8 +1673,7 @@ func (s *ControlServer) handleScanResume(w http.ResponseWriter, r *http.Request)
 }
 
 func (s *ControlServer) handleScan(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+	if !requireMethod(w, r, http.MethodGet) {
 		return
 	}
 	resp := scanResponse{LastResult: `{"responding":[],"total":0}`, Verified: []verifiedResolver{}}
@@ -1742,14 +1755,11 @@ var testServerProbe = func(req *scanStartRequest) (int64, string, error) {
 }
 
 func (s *ControlServer) handleTestServer(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+	if !requireMethod(w, r, http.MethodPost) {
 		return
 	}
 	var req scanStartRequest
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxConnectBody))
-	if err := dec.Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request body")
+	if !decodeBody(w, r, &req) {
 		return
 	}
 	if strings.TrimSpace(req.Zone) == "" || strings.TrimSpace(req.Pubkey) == "" {
@@ -1790,14 +1800,11 @@ type netTestStartRequest struct {
 // running or a resolver scan is running on the live tunnel. Errors
 // never echo the zone or pubkey.
 func (s *ControlServer) handleNetTestStart(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+	if !requireMethod(w, r, http.MethodPost) {
 		return
 	}
 	var req netTestStartRequest
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxConnectBody))
-	if err := dec.Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request body")
+	if !decodeBody(w, r, &req) {
 		return
 	}
 	zone := strings.TrimSpace(req.Zone)
@@ -1872,8 +1879,7 @@ func (s *ControlServer) handleNetTestStart(w http.ResponseWriter, r *http.Reques
 // result while running or finished, or the idle result
 // (running=false, stage=0, rows=[]) when no test ever ran.
 func (s *ControlServer) handleNetTest(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+	if !requireMethod(w, r, http.MethodGet) {
 		return
 	}
 	s.mu.RLock()
@@ -1892,8 +1898,7 @@ func (s *ControlServer) handleNetTest(w http.ResponseWriter, r *http.Request) {
 // (POST /v1/nettest/stop). Idempotent: stopping when nothing is
 // running is still {ok:true}.
 func (s *ControlServer) handleNetTestStop(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+	if !requireMethod(w, r, http.MethodPost) {
 		return
 	}
 	live, _ := s.snapshot()
@@ -1918,8 +1923,7 @@ func (s *ControlServer) handleNetTestStop(w http.ResponseWriter, r *http.Request
 // here. 400 when no geo folder is configured; 409 when an update
 // is already running.
 func (s *ControlServer) handleGeoRefresh(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+	if !requireMethod(w, r, http.MethodPost) {
 		return
 	}
 	if s.getGeoDir() == "" {
@@ -1943,8 +1947,7 @@ func (s *ControlServer) handleGeoRefresh(w http.ResponseWriter, r *http.Request)
 // state when the dir is set; with no dir at all it reports
 // loaded=false.
 func (s *ControlServer) handleGeo(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+	if !requireMethod(w, r, http.MethodGet) {
 		return
 	}
 	tun := s.geoTunnel()
@@ -1969,8 +1972,7 @@ func (s *ControlServer) requestShutdown() {
 // and exits the process from a goroutine after the response is
 // flushed.
 func (s *ControlServer) handleShutdown(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+	if !requireMethod(w, r, http.MethodPost) {
 		return
 	}
 	writeOK(w)

@@ -3,10 +3,10 @@ using System.Windows.Media;
 
 namespace UnbarWindows.Dialogs
 {
-    // Free colour picker for Settings → Colours (Android 1.0.8): HSL
+    // Free colour picker for Settings → Colours: HSL
     // sliders, a round swatch and a filled preview whose text turns
-    // white or dark by itself. Picked is the chosen colour after Apply.
-    public partial class ColorPickerDialog : Window
+    // white or black by itself. Picked is the chosen colour after Apply.
+    public partial class ColorPickerDialog : DialogWindow
     {
         private bool _ready;
 
@@ -15,12 +15,13 @@ namespace UnbarWindows.Dialogs
         public ColorPickerDialog(string title, Color initial)
         {
             InitializeComponent();
-            FlowDirection = Strings.Direction;
-            Title = title;
-            TitleText.Text = title;
+            SetTitle(title, TitleText);
             HueLabel.Text = Strings.Get("color_hue");
             SatLabel.Text = Strings.Get("color_saturation");
             LightLabel.Text = Strings.Get("color_lightness");
+            System.Windows.Automation.AutomationProperties.SetName(HueSlider, HueLabel.Text);
+            System.Windows.Automation.AutomationProperties.SetName(SatSlider, SatLabel.Text);
+            System.Windows.Automation.AutomationProperties.SetName(LightSlider, LightLabel.Text);
             CancelButton.Content = Strings.Get("cancel");
             ApplyButton.Content = Strings.Get("colors_apply");
             double h, s, l;
@@ -52,7 +53,9 @@ namespace UnbarWindows.Dialogs
             var text = new SolidColorBrush(ColorPalette.ReadableOn(c));
             text.Freeze();
             PreviewPillText.Foreground = text;
-            HexText.Text = ColorPalette.ToHex(c);
+            HueSlider.Foreground = fill;
+            SatSlider.Foreground = fill;
+            LightSlider.Foreground = fill;
         }
 
         private void ApplyButton_Click(object sender, RoutedEventArgs e)

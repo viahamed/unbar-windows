@@ -10,13 +10,13 @@ import (
 	"time"
 )
 
-// (1.0.5): the Iranian IP ranges and domains (FDeghy/Iran-v2ray-rules,
+// the Iranian IP ranges and domains (FDeghy/Iran-v2ray-rules,
 // GPL-3.0) are no longer bundled. The app starts with empty lists (only
-// the .ir rule works), downloads them after connecting with geo bypass
+// the.ir rule works), downloads them after connecting with geo bypass
 // on, refreshes a day-old copy automatically, and also offers the manual
 // "Update geo files" button (geofiles.go).
 
-// (1.0.5): limits for addresses learned from DNS answers of Iranian
+// limits for addresses learned from DNS answers of Iranian
 // domains (VPN mode only sees IPs, so a domain rule needs the answer's
 // A records). TTL is clamped so a 0-TTL answer still sticks long enough
 // for the connect that follows, and a huge TTL does not pin a re-used IP.
@@ -26,8 +26,8 @@ const (
 	geoLearnMax    = 8192
 )
 
-// geoBypass matches Iranian destinations: .ir domains, listed Iranian
-// domains, Iranian IP ranges, and (1.0.5) IPs a listed domain resolved to.
+// geoBypass matches Iranian destinations:.ir domains, listed Iranian
+// domains, Iranian IP ranges, and IPs a listed domain resolved to.
 type geoBypass struct {
 	data atomic.Pointer[geoData]
 
@@ -61,7 +61,7 @@ func (g *geoBypass) setData(d *geoData) {
 }
 
 // parseGeoRanges reads CIDRs, one per line, as plain text or as the
-// Clash payload list ("  - '2.57.3.0/24'"). Bad lines are skipped.
+// Clash payload list (" - '2.57.3.0/24'"). Bad lines are skipped.
 func parseGeoRanges(text string) []netip.Prefix {
 	var out []netip.Prefix
 	for _, line := range strings.Split(text, "\n") {
@@ -257,7 +257,7 @@ func dnsQuestionName(query []byte) (string, bool) {
 }
 
 // dnsAnswerAddrs returns the A and AAAA records in the answer section
-// and their smallest TTL. (2026-12-04): AAAA too, so an Iranian domain's
+// and their smallest TTL. AAAA too, so an Iranian domain's
 // IPv6 address is geo-bypassed like its IPv4 one.
 func dnsAnswerAddrs(resp []byte) ([]netip.Addr, uint32) {
 	if len(resp) < 12 {
@@ -306,21 +306,21 @@ func dnsAnswerAddrs(resp []byte) ([]netip.Addr, uint32) {
 	return out, minTTL
 }
 
-// isIranian reports whether host is an Iranian destination: a .ir domain,
+// isIranian reports whether host is an Iranian destination: a.ir domain,
 // or an IP inside an Iranian range.
 func (g *geoBypass) isIranian(host string) bool {
 	h := strings.ToLower(strings.Trim(strings.TrimSpace(host), "."))
 	ip, err := netip.ParseAddr(h)
 	if err != nil {
-		// (1.0.5): a name (SOCKS mode) — .ir or a listed domain.
+		// a name (SOCKS mode) — .ir or a listed domain.
 		return g.isIranianDomain(h)
 	}
 	ip = ip.Unmap()
-	// (1.0.5): an IP a listed domain resolved to (VPN mode).
+	// an IP a listed domain resolved to (VPN mode).
 	if g.isLearned(ip) {
 		return true
 	}
-	// (1.0.15): no Is4() gate — the list now carries IPv6 ranges
+	// no Is4() gate — the list now carries IPv6 ranges
 	// too, and Prefix.Contains matches the address family.
 	for _, p := range g.current().prefixes {
 		if p.Contains(ip) {

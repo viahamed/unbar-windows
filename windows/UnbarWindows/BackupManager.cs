@@ -9,16 +9,16 @@ using System.Web.Script.Serialization;
 
 namespace UnbarWindows
 {
-    // Full backup & restore (Settings → Backup), Android 1.0.8 parity.
+    // Full backup & restore (Settings → Backup), Android parity.
     // The file format is Android's BackupManager.kt, field for field, so
     // a backup moves between Windows and Android in both directions:
     //
-    //   { "format": "unbar-backup", "schema": 1,
-    //     "appVersionCode": 0, "appVersionName": "...", "createdAtMs": ...,
-    //     "servers": [ { "name", "zone", "pubkey", "subscriptionUrl"? } ],
-    //     "subscriptions": [ { "url", "lastUpdatedMs"? } ],
-    //     "activeServer": { "zone", "pubkey" }?,
-    //     "settings": { <Android DataStore key names> } }
+    // { "format": "unbar-backup", "schema": 1,
+    // "appVersionCode": 0, "appVersionName": "...", "createdAtMs":...,
+    // "servers": [ { "name", "zone", "pubkey", "subscriptionUrl"? } ],
+    // "subscriptions": [ { "url", "lastUpdatedMs"? } ],
+    // "activeServer": { "zone", "pubkey" }?,
+    // "settings": { <Android DataStore key names> } }
     //
     // Settings use Android's key names and types (only the keys whose
     // value is not the default are written, like Android writes only

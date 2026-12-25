@@ -16,14 +16,14 @@ namespace UnbarWindows
     // request and one JSON response per connection, each at most
     // 16 KiB.
     //
-    //   Request:  {op: prepare|start|stop|release|status,
-    //              killSwitch, lanDirect,
-    //              coreArch: amd64|386|arm64,
-    //              socksPort, socksUser, socksPass, mtu, hold}
-    //   Response: {ok, error,
-    //              state: idle|prepared|running|held,
-    //              physicalInterfaceIndex, adapterInterfaceIndex,
-    //              killSwitchActive, lanDirect, version}
+    // Request: {op: prepare|start|stop|release|status,
+    // killSwitch, lanDirect,
+    // coreArch: amd64|386|arm64,
+    // socksPort, socksUser, socksPass, mtu, hold}
+    // Response: {ok, error,
+    // state: idle|prepared|running|held,
+    // physicalInterfaceIndex, adapterInterfaceIndex,
+    // killSwitchActive, lanDirect, version}
     //
     // prepare installs the WFP kill/DNS hold and returns the
     // physical interface index; start is called only after the
@@ -172,7 +172,7 @@ namespace UnbarWindows
             {
                 try
                 {
-                    // ConnectAsync with a token is .NET Core only;
+                    // ConnectAsync with a token is.NET Core only;
                     // the timeout overload is the Framework form.
                     await Task.Run(() => pipe.Connect(ConnectTimeoutMs))
                         .ConfigureAwait(false);

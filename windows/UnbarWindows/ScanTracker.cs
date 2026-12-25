@@ -6,23 +6,23 @@ using System.Windows.Threading;
 
 namespace UnbarWindows
 {
-    // The one manual resolver scan of the app (Android 1.0.8
+    // The one manual resolver scan of the app (Android
     // TunnelManager launchFullScan / resolverScanStatus), shared by Home
     // and Settings, so a scan started on one page shows on the other
     // and its result is saved once.
     //
     // - The scan's pool key (ResolverLists.PoolKey) is pinned when the
-    //   scan starts: the results land in the list that was scanned,
-    //   not in whatever list is shown when the scan finishes.
+    // scan starts: the results land in the list that was scanned,
+    // not in whatever list is shown when the scan finishes.
     // - Only the scan's own Soar-verified resolvers (/v1/scan
-    //   "verified") become the pool, best first; a scan that verified
-    //   nothing saves nothing.
+    // "verified") become the pool, best first; a scan that verified
+    // nothing saves nothing.
     // - Stop asks the core to stop; the poll then sees the scan end and
-    //   keeps what it found so far, exactly like a finished scan.
+    // keeps what it found so far, exactly like a finished scan.
     // - The finished scan of each tab kind is kept in
-    //   AppSettings.LastScans (across restarts), so each Settings tab
-    //   shows its own scan only.
-    // - There is no Pause (Android 1.0.8-beta2).
+    // AppSettings.LastScans (across restarts), so each Settings tab
+    // shows its own scan only.
+    // - There is no Pause.
     //
     // Everything here runs on the UI thread; Changed is raised there.
     public sealed class ScanTracker
@@ -159,7 +159,7 @@ namespace UnbarWindows
             bool ok = _state.Connection != null && await _state.Connection.ScanStopAsync();
             if (!ok)
             {
-                Toast.ShowKey("scan_ctrl_fail");
+                Toast.ShowErrorKey("scan_ctrl_fail");
                 return false;
             }
             _stopRequested = true;

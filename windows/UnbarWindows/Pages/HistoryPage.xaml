@@ -4,12 +4,29 @@
              Background="{DynamicResource AppBackground}">
     <ScrollViewer Style="{StaticResource OverlayScrollViewer}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <StackPanel Margin="16">
-            <TextBlock x:Name="IntroText" Text="Past connections: when, how long, how much." FontSize="{StaticResource Type13}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,12" />
+            <!-- Month usage card first (Android HistoryScreen). -->
+            <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource CardRadius}" Effect="{StaticResource CardShadow}" Padding="16" Margin="0,0,0,12">
+                <StackPanel Orientation="Horizontal">
+                    <Grid Width="20" Height="20" VerticalAlignment="Center" FlowDirection="LeftToRight">
+                        <Path Data="M4,5.5 H20 V19.5 H4 Z M4,9.5 H20" Fill="Transparent" Stroke="{DynamicResource IconPrimaryBrush}" StrokeThickness="1.8" StrokeLineJoin="Round" />
+                        <Path Data="M8,3.5 V7 M16,3.5 V7" Fill="Transparent" Stroke="{DynamicResource IconAccentBrush}" StrokeThickness="2.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                    </Grid>
+                    <TextBlock x:Name="MonthLabel" Text="This month" FontSize="{StaticResource Type14}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" Margin="10,0,0,0" VerticalAlignment="Center" />
+                    <TextBlock x:Name="MonthValue" Text="0 B" FontSize="{StaticResource Type15}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" Margin="16,0,0,0" VerticalAlignment="Center" FlowDirection="LeftToRight" />
+                </StackPanel>
+            </Border>
             <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource CardRadius}" Effect="{StaticResource CardShadow}" Padding="16">
                 <StackPanel>
                     <StackPanel x:Name="HistoryPanel" />
-                    <TextBlock x:Name="EmptyText" Text="No connection history yet. Entries appear here when a connection ends." FontSize="{StaticResource Type13}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
-                    <Button x:Name="ClearButton" Content="Clear history" Style="{StaticResource OutlineButton}" HorizontalAlignment="Left" Margin="0,12,0,0" Click="ClearButton_Click" />
+                    <StackPanel x:Name="EmptyPanel" HorizontalAlignment="Center">
+                        <Grid Width="28" Height="28" HorizontalAlignment="Center" FlowDirection="LeftToRight">
+                            <Path Data="M5,12 A9,9 0 1 1 8,19.5" Fill="Transparent" Stroke="{DynamicResource IconPrimaryBrush}" StrokeThickness="1.8" StrokeStartLineCap="Round" />
+                            <Path Data="M5,6.5 V12 H10.5" Fill="Transparent" Stroke="{DynamicResource IconAccentBrush}" StrokeThickness="2.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+                            <Path Data="M14,9 V14 L17.5,16" Fill="Transparent" Stroke="{DynamicResource IconPrimaryBrush}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                        </Grid>
+                        <TextBlock x:Name="EmptyText" Text="" FontSize="{StaticResource Type13}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" TextAlignment="Center" MaxWidth="420" Margin="0,10,0,0" />
+                    </StackPanel>
+                    <Button x:Name="ClearButton" Content="Clear history" Style="{StaticResource CompactOutlineButton}" HorizontalAlignment="Left" Margin="0,12,0,0" Click="ClearButton_Click" />
                 </StackPanel>
             </Border>
         </StackPanel>

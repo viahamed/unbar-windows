@@ -132,8 +132,9 @@ fall back to TCP where they support it.
   Proxy modes; optional download/upload bandwidth caps for tunneled
   traffic.
 - Local proxy with optional username/password (on by default), optional
-  **LAN sharing** for other devices on your network, one-click
-  **Telegram proxy** setup (including a QR code for your phone).
+  **LAN sharing** for other devices on your network (in Proxy mode and
+  in VPN mode), with a **Device connection QR** window whose Telegram,
+  SOCKS5 and Manual tabs set up the other device.
 - Live status cards (speed, latency, streams, resolvers), connection
   history, logs with export.
 - Persian and English UI, light and dark themes, full in-app
@@ -339,8 +340,8 @@ WireGuard LLC است و بدون تغییر عرضه می‌شود.)
 - **دور زدن جغرافیایی ایران** و فهرست عبور سفارشی، یکسان در حالت VPN و
   پراکسی؛ سقف اختیاری سرعت دانلود و آپلود برای ترافیک تونل.
 - پراکسی محلی با نام کاربری و رمز اختیاری (پیش‌فرض روشن)، اشتراک روی
-  **شبکهٔ محلی (LAN)** و تنظیم **پراکسی تلگرام** با یک کلیک، همراه کد
-  QR برای گوشی.
+  **شبکهٔ محلی (LAN)** (در حالت پراکسی و VPN) و پنجرهٔ **QR اتصال دستگاه** با
+  زبانه‌های تلگرام، SOCKS5 و دستی برای تنظیم دستگاه دیگر.
 - کارت‌های وضعیت زنده (سرعت، تأخیر، استریم‌ها، ریزالورها)، تاریخچهٔ
   اتصال و لاگ با امکان خروجی گرفتن.
 - رابط فارسی و انگلیسی، تم روشن و تیره و **راهنمای کامل** داخل برنامه.

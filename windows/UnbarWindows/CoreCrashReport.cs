@@ -5,7 +5,7 @@ using System.Windows;
 
 namespace UnbarWindows
 {
-    // (Android 1.0.7 CrashReporter) The Go core writes a fatal error to
+    // (Android CrashReporter) The Go core writes a fatal error to
     // %APPDATA%\Unbar\core-crash.log (unbar-core SetCrashFile); a report
     // from an earlier run is kept as core-crash-pending.log when the core
     // starts again. On the next app start the report is shown once, with
@@ -52,12 +52,10 @@ namespace UnbarWindows
         {
             if (string.IsNullOrWhiteSpace(report)) return;
             AppState.Current.OnLog("WARN: the Unbar core closed unexpectedly last time; its crash report was saved to " + LastPath + ".");
-            MessageBoxResult answer = owner != null
-                ? MessageBox.Show(owner, Strings.Get("crash_report_body"), Strings.Get("crash_report_title"),
-                    MessageBoxButton.YesNo, MessageBoxImage.Warning)
-                : MessageBox.Show(Strings.Get("crash_report_body"), Strings.Get("crash_report_title"),
-                    MessageBoxButton.YesNo, MessageBoxImage.Warning);
-            if (answer == MessageBoxResult.Yes)
+            Dialogs.MessageDialogResult answer = Dialogs.MessageDialog.Show(owner,
+                Strings.Get("crash_report_title"), Strings.Get("crash_report_body"),
+                Strings.Get("dialog_yes"), Strings.Get("dialog_no"));
+            if (answer == Dialogs.MessageDialogResult.Primary)
                 ClipboardSafe.TryCopy(report);
         }
     }

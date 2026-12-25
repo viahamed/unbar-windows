@@ -52,7 +52,7 @@ func (s *service) servePipe(stop <-chan struct{}) error {
 		pipe, err := windows.CreateNamedPipe(namePtr,
 			windows.PIPE_ACCESS_DUPLEX|windows.FILE_FLAG_FIRST_PIPE_INSTANCE,
 			// Byte mode: the contract is newline-delimited JSON,
-			// which any pipe client (incl. .NET default byte mode)
+			// which any pipe client (incl..NET default byte mode)
 			// can speak without message-mode setup.
 			windows.PIPE_REJECT_REMOTE_CLIENTS,
 			1, maxMessage, maxMessage, 0, sa)

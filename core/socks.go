@@ -69,7 +69,7 @@ type socksServer struct {
 	lastUp   atomic.Int64
 	lastDown atomic.Int64
 
-	// (1.0.5) LAN sharing (hotspot): set only on the share server,
+	// LAN sharing (hotspot): set only on the share server,
 	// see share.go. lan means the listener is reachable from other
 	// devices: every connection must pass allow, HTTP proxy requests
 	// are served on the same port, UDP ASSOCIATE binds the LAN
@@ -77,14 +77,14 @@ type socksServer struct {
 	// FWD_UDP command is refused. maxSessions caps concurrent
 	// connections (0 = no cap) so shared devices can't starve the
 	// phone's own traffic of tunnel streams.
-	// (1.0.5) lanListen is the plain-LAN counterpart (Windows
+	// lanListen is the plain-LAN counterpart (Windows
 	// StartSocksOn with lan=true): the listener is reachable from
 	// the LAN, so UDP ASSOCIATE binds the address the client
 	// reached us on (like lan) — but WITHOUT the share-mode HTTP
 	// multiplexing and the FWD_UDP refusal, which stay share-only.
 	// SOCKS and HTTP keep their own ports; the proxy password
 	// still gates every connection.
-	// (1.0.5-beta48) maxSessions now counts TCP sessions only (the ones
+	// maxSessions now counts TCP sessions only (the ones
 	// that can hold a tunnel stream; a session not yet past its request
 	// counts as TCP), and maxAllSessions (0 = no cap) bounds every
 	// session, UDP included, so UDP sessions cannot pile up unbounded.
@@ -93,7 +93,7 @@ type socksServer struct {
 	allow          func(local, remote net.Addr) bool
 	maxSessions    int
 	maxAllSessions int
-	// udpDropped (1.0.5-beta48) counts UDP datagrams dropped because
+	// udpDropped counts UDP datagrams dropped because
 	// their session already had udpMaxInflight lookups running.
 	udpDropped atomic.Int64
 	// dialFn replaces tunnel.Dial in tests; nil in the app.
@@ -153,7 +153,7 @@ var socksCloseWaitTimeout = 2 * time.Second
 // was already closed, the remote conn is closed immediately instead
 // of being stored where nobody would ever close it.
 type socksSession struct {
-	// udp (1.0.5-beta43) marks a UDP session (FWD_UDP or UDP ASSOCIATE):
+	// udp marks a UDP session (FWD_UDP or UDP ASSOCIATE):
 	// it holds no tunnel stream, so the stream count leaves it out.
 	udp    atomic.Bool
 	id     uint64
@@ -263,14 +263,14 @@ func (s *socksServer) close() error {
 // activeConns returns how many SOCKS client connections are currently
 // open. Each established connection holds one tunnel stream (via
 // Tunnel.Dial), so this is the live stream count to compare against
-// the MaxStreams cap. DIAGNOSTIC (1.0.8).
+// the MaxStreams cap. DIAGNOSTIC.
 func (s *socksServer) activeConns() int {
 	s.connsMu.Lock()
 	defer s.connsMu.Unlock()
 	return len(s.sessions)
 }
 
-// activeTCPConns (1.0.5-beta43) counts the TCP sessions only, the ones that
+// activeTCPConns counts the TCP sessions only, the ones that
 // can hold a tunnel stream. Every app UDP flow (each DNS query from a fresh
 // port) is a session of its own for up to the bridge's 60 s UDP timeout, so
 // counting those showed 268 "streams" against the 256-stream cap in the
@@ -324,13 +324,13 @@ func (s *socksServer) accept() {
 			continue
 		default:
 		}
-		// (1.0.5) LAN share: refuse anything not from the hotspot/LAN
+		// LAN share: refuse anything not from the hotspot/LAN
 		// side, and anything past the session cap.
 		if s.allow != nil && !s.allow(c.LocalAddr(), c.RemoteAddr()) {
 			_ = c.Close()
 			continue
 		}
-		// (1.0.5-beta48) The stream cap counts TCP sessions only: UDP
+		// The stream cap counts TCP sessions only: UDP
 		// sessions hold no tunnel stream (see activeTCPConns). The
 		// all-sessions cap still bounds UDP sessions.
 		if s.maxSessions > 0 && s.activeTCPConns() >= s.maxSessions {
@@ -380,7 +380,7 @@ func (s *socksServer) handle(sess *socksSession, c net.Conn) {
 	defer c.Close()
 	_ = c.SetDeadline(time.Now().Add(30 * time.Second))
 	if s.lan {
-		// (1.0.5) One port for both: a SOCKS5 greeting starts with
+		// One port for both: a SOCKS5 greeting starts with
 		// 0x05, anything else is read as an HTTP proxy request.
 		pc := newPeekConn(c)
 		first, err := pc.r.Peek(1)
@@ -425,7 +425,7 @@ func (s *socksServer) handle(sess *socksSession, c net.Conn) {
 		return
 	}
 	if cmd == 0x05 {
-		// FWD_UDP (1.0.14): the bridge's UDP-in-TCP mode. The bridge keeps this
+		// FWD_UDP: the bridge's UDP-in-TCP mode. The bridge keeps this
 		// TCP connection open and sends length-prefixed datagrams
 		// over it; handleFwdUDP blocks until the TCP connection
 		// closes (or the server stops).
@@ -453,7 +453,7 @@ func (s *socksServer) handle(sess *socksSession, c net.Conn) {
 			reason = "ipv6_unavailable"
 			return
 		}
-		// DIAGNOSTIC (1.0.7): remember the failure so the app can
+		// DIAGNOSTIC: remember the failure so the app can
 		// show WHY the tunnel cannot establish the connection
 		// (timeout/DNS/refused). One entry per failed dial; Stats()
 		// exposes them and the app logs each one exactly once in
@@ -587,18 +587,18 @@ func (s *socksServer) pipe(local, remote net.Conn) {
 }
 
 // pipeGraceTimeout bounds how long pipeConn waits for the second
-// direction after the first ends cleanly (1.0.23). A keep-alive peer
+// direction after the first ends cleanly. A keep-alive peer
 // that never FINs would otherwise hold the Soar stream slot forever:
 // streams pile up to the 256 cap and every new Dial fails with
 // "soar: too many streams" while the app still shows connected. The
 // wait is idle-based, not a fixed deadline — a slow download that
 // keeps moving bytes is never cut off; only a direction that goes
 // quiet for the full grace is force-closed. Same 10s threshold as
-// the pipeStall diagnostic (1.0.12). A var, not a const, so tests
+// the pipeStall diagnostic. A var, not a const, so tests
 // can shorten it.
 var pipeGraceTimeout = 10 * time.Second
 
-// pipeGraceMin / pipeGraceMax (1.0.5-beta8) bound the auto-adapted
+// pipeGraceMin / pipeGraceMax bound the auto-adapted
 // grace: below 5s kills slow-but-alive pipes on lossy links (the
 // rate-reaper comment below: data answers arrive only ~every 5s on
 // a wedged link); above 30s lets dead streams pile toward the 256
@@ -608,7 +608,7 @@ const (
 	pipeGraceMax = 30 * time.Second
 )
 
-// adaptPipeGraceTimeout (1.0.5-beta8) scales the pipe grace with the
+// adaptPipeGraceTimeout scales the pipe grace with the
 // live link: the base (pipeGraceTimeout, 10s) plus twice the
 // round-trip time plus up to 20s for loss, clamped to
 // [pipeGraceMin, pipeGraceMax]. A clean fast link stays at ~10s; a
@@ -636,7 +636,7 @@ func adaptPipeGraceTimeout(base time.Duration, rttMs int64, loss float64) time.D
 	return grace
 }
 
-// effectivePipeGraceTimeout (1.0.5-beta8) is the grace the pipe
+// effectivePipeGraceTimeout is the grace the pipe
 // watchdog and waitPipeDone actually use: pipeGraceTimeout adapted
 // to the tunnel's live RTT and worst healthy-path loss, recomputed
 // at every use — so it takes effect on LIVE connections, no
@@ -688,7 +688,7 @@ func (s *socksServer) effectivePipeGraceTimeout() time.Duration {
 // is freed. The 10 s idle watchdog cannot catch this case: the ~609 B
 // data answer every ~5 s resets the idle timer, so a stream moving a
 // few bytes a minute is never reaped and the count climbs to the 256
-// cap. (1.0.52) The downstream-only rule also killed legitimate pure
+// cap. The downstream-only rule also killed legitimate pure
 // uploads: an uploading stream moves almost nothing downstream while
 // its upstream is fast, so it looked wedged. The reaper now also
 // requires upstream to be slow — less than pipeMinUpBytes in the same
@@ -721,12 +721,12 @@ func (a *activityWriter) Write(p []byte) (int, error) {
 	return n, err
 }
 
-// ackedBytesOf (1.0.5-beta35) returns a function reading how many
+// ackedBytesOf returns a function reading how many
 // upstream bytes the tunnel peer has acknowledged on c, or nil when c is
 // not a tunnel stream (a direct geo-bypass dial, tests). It unwraps the
 // core wrappers (countingConn, startupConn, dialTimingConn) down to the
 // soar.Conn.
-// uplinkQueuedOf (1.0.5-beta39) returns a function reporting whether the
+// uplinkQueuedOf returns a function reporting whether the
 // tunnel stream under c is waiting for an uplink slot (Soar admits a few bulk
 // uploads at a time), or nil for non-tunnel conns.
 func uplinkQueuedOf(c net.Conn) func() bool {
@@ -757,7 +757,7 @@ func ackedBytesOf(c net.Conn) func() uint64 {
 	return nil
 }
 
-// telegramBacklogMin (1.0.5-beta47) is the unacknowledged upload a closed
+// telegramBacklogMin is the unacknowledged upload a closed
 // Telegram connection must still hold for its stream to be dropped rather
 // than drained: below it the tail is cheaper to deliver than to judge.
 const telegramBacklogMin = 16 << 10
@@ -798,7 +798,7 @@ func isTelegramHost(hostport string) bool {
 	return false
 }
 
-// abortTelegramBacklog (1.0.5-beta47) drops the queued upload of a tunnel
+// abortTelegramBacklog drops the queued upload of a tunnel
 // stream to Telegram once the app has closed its side. MTProto treats a
 // closed connection's unanswered requests as lost and resends them on
 // another, so delivering the backlog only spends the uplink twice: the
@@ -820,7 +820,7 @@ func abortTelegramBacklog(c net.Conn) bool {
 	return false
 }
 
-// noteClose (1.0.5-beta38) tags the tunnel stream under c with who is
+// noteClose tags the tunnel stream under c with who is
 // closing it (a watchdog kind), so its Soar close record names the reaper
 // rather than the app. A no-op for non-tunnel conns.
 func noteClose(c net.Conn, note string) {
@@ -846,7 +846,7 @@ func (s *socksServer) pipeConn(id uint64, local, remote net.Conn) {
 	start := time.Now().UnixMilli()
 	upLast.Store(start)
 	downLast.Store(start)
-	// (1.0.5-beta35) Upload progress by ACK, not by Write return: a Write
+	// Upload progress by ACK, not by Write return: a Write
 	// blocked on a full Soar send buffer is not idle while the peer keeps
 	// acknowledging earlier bytes. upLast stamps only when io.Copy's Write
 	// returns, so on a ~55 KB/s DNS drain a pure upload looked silent and
@@ -856,7 +856,7 @@ func (s *socksServer) pipeConn(id uint64, local, remote net.Conn) {
 	// treats any newly acked byte as upstream progress.
 	ackedFn := ackedBytesOf(remote)
 	queuedFn := uplinkQueuedOf(remote)
-	// (1.0.7-beta28) The stall and trickle reapers leave Telegram alone.
+	// The stall and trickle reapers leave Telegram alone.
 	// tgnet keeps idle upload connections open and closes them itself, and
 	// when one of its upload connections drops it sends every upload part
 	// still in flight again, on all of them (2026-12-20 debug log: 416
@@ -868,7 +868,7 @@ func (s *socksServer) pipeConn(id uint64, local, remote net.Conn) {
 	go func() {
 		_, err := io.Copy(&activityWriter{w: &timedWriter{w: remote, total: &s.pipeUp, last: &s.lastUp, id: id, dir: "up"}, last: &upLast, total: &upBytes}, local)
 		if err == nil && abortTelegramBacklog(remote) {
-			// (1.0.5-beta47) Telegram closed this connection with an
+			// Telegram closed this connection with an
 			// upload still queued: it resends the part elsewhere, so
 			// the rest is dropped instead of crossing the tunnel.
 			if id != 0 {
@@ -891,8 +891,8 @@ func (s *socksServer) pipeConn(id uint64, local, remote net.Conn) {
 		}
 		downDone <- err
 	}()
-	// Downstream-stall watchdog (1.0.26): separate from waitPipeDone
-	// (1.0.23), which only runs after one direction finishes. Here
+	// Downstream-stall watchdog: separate from waitPipeDone
+	//, which only runs after one direction finishes. Here
 	// NEITHER direction has finished — both copies are blocked on
 	// Read, up waiting for app data and down waiting for a reply —
 	// so without this the pipe would sit forever holding its Soar
@@ -951,7 +951,7 @@ func (s *socksServer) pipeConn(id uint64, local, remote net.Conn) {
 						upLast.Store(ackLast)
 					}
 				}
-				// (1.0.5-beta39) A stream waiting its turn for the tunnel
+				// A stream waiting its turn for the tunnel
 				// uplink is idle because of our queue, not the destination:
 				// count the wait as progress and restart the rate window,
 				// so neither reaper judges it until it has been served.
@@ -964,7 +964,7 @@ func (s *socksServer) pipeConn(id uint64, local, remote net.Conn) {
 				if telegram {
 					continue
 				}
-				// (1.0.5-beta8): the grace is re-read every tick,
+				// the grace is re-read every tick,
 				// so a link that degrades (or recovers) changes
 				// the stall verdict on LIVE pipes, no reconnect.
 				// (1.0.7, H2) Read only after the Telegram skip: the
@@ -1000,7 +1000,7 @@ func (s *socksServer) pipeConn(id uint64, local, remote net.Conn) {
 					}
 					delivered := window[len(window)-1].down - window[0].down
 					upDelivered := window[len(window)-1].up - window[0].up
-					// (1.0.5-beta43) Upstream progress is also what the
+					// Upstream progress is also what the
 					// tunnel delivered: with a 512 KiB send buffer a part
 					// fills the buffer at once and the app then writes
 					// nothing while it drains, though it is being acked.
@@ -1212,7 +1212,7 @@ func (s *socksServer) readRequest(c net.Conn) (byte, string, error) {
 }
 
 // handleUDPAssociate implements SOCKS5 UDP ASSOCIATE (RFC 1928) for DNS
-// only (1.0.10).
+// only.
 //
 // The client (the bridge, mapdns OFF) sends app DNS queries as UDP datagrams to
 // the relay port returned in the reply. Each datagram carries a SOCKS5
@@ -1234,7 +1234,7 @@ func (s *socksServer) handleUDPAssociate(c net.Conn) {
 	bindIP := net.IPv4(127, 0, 0, 1)
 	var onlyFrom net.IP
 	if s.lan || s.lanListen {
-		// (1.0.5) LAN share / plain LAN proxy: the relay listens on
+		// LAN share / plain LAN proxy: the relay listens on
 		// the address the client reached us on, and answers only
 		// that client.
 		if la, ok := c.LocalAddr().(*net.TCPAddr); ok {
@@ -1272,7 +1272,7 @@ func (s *socksServer) handleUDPAssociate(c net.Conn) {
 func (s *socksServer) relayUDP(pc *net.UDPConn, onlyFrom net.IP, done chan struct{}) {
 	defer close(done)
 	buf := make([]byte, 65535)
-	// (1.0.5-beta48) at most udpMaxInflight lookups per association; see
+	// at most udpMaxInflight lookups per association; see
 	// udpSem.
 	sem := newUDPSem()
 	for {
@@ -1288,7 +1288,7 @@ func (s *socksServer) relayUDP(pc *net.UDPConn, onlyFrom net.IP, done chan struc
 	}
 }
 
-// udpMaxInflight (1.0.5-beta48) caps the datagrams one UDP session
+// udpMaxInflight caps the datagrams one UDP session
 // (UDP ASSOCIATE or FWD_UDP) has in flight at once. Each datagram used to
 // get its own goroutine with no bound, so a client flooding the session
 // (or a DoH stall of up to 10 s) could grow goroutines and buffered
@@ -1296,12 +1296,12 @@ func (s *socksServer) relayUDP(pc *net.UDPConn, onlyFrom net.IP, done chan struc
 // app flow needs.
 const udpMaxInflight = 32
 
-// udpSem is a per-session counting semaphore (1.0.5-beta48).
+// udpSem is a per-session counting semaphore.
 type udpSem chan struct{}
 
 func newUDPSem() udpSem { return make(udpSem, udpMaxInflight) }
 
-// goUDP (1.0.5-beta48) runs fn in its own goroutine if the session has a
+// goUDP runs fn in its own goroutine if the session has a
 // free slot, and otherwise drops the datagram (counted in udpDropped)
 // without blocking: the reader must keep draining the socket or stream,
 // and DNS clients retry a lost query anyway. Returns whether fn was
@@ -1407,7 +1407,7 @@ func (s *socksServer) handleFwdUDP(id uint64, c net.Conn) {
 		return
 	}
 	socksLog(id, "socks_reply", "cmd=5 code=0")
-	// (1.0.5-beta48) at most udpMaxInflight lookups per FWD_UDP session;
+	// at most udpMaxInflight lookups per FWD_UDP session;
 	// see udpSem.
 	sem := newUDPSem()
 	for {
@@ -1421,7 +1421,7 @@ func (s *socksServer) handleFwdUDP(id uint64, c net.Conn) {
 		// order, which DNS tolerates — the client matches answers
 		// to queries by transaction ID. A single Write carries a
 		// whole frame, so concurrent responses cannot interleave.
-		// (1.0.5-beta48) bounded per session: a full session drops
+		// bounded per session: a full session drops
 		// the datagram instead of blocking this reader (goUDP).
 		s.goUDP(sem, func() { s.handleFwdUDPDatagram(c, dst, data) })
 	}

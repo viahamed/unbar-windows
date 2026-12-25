@@ -1,6 +1,6 @@
 package core
 
-// Connection sharing over a hotspot or LAN (1.0.5).
+// Connection sharing over a hotspot or LAN.
 //
 // The phone runs one proxy port that other devices on its hotspot (or the
 // same Wi-Fi) can use: SOCKS5 and HTTP on the same port, both going out
@@ -8,33 +8,33 @@ package core
 // each device sets the proxy itself (or scans the app's QR code).
 //
 // Lessons from Every Proxy's public bug reports, built in from the start:
-//   - "Only the first SOCKS request works": every connection is its own
-//     session on the same tested SOCKS server the app already uses, and
-//     the HTTP side serves CONNECT and plain HTTP with no shared state.
-//   - "Stops when the screen is off / gets killed": the listener lives
-//     inside the VPN's foreground service, never in a separate process,
-//     and the app holds a partial wake lock only while a device is using it.
-//   - "Shows the wrong IP after a network change": the app re-reads the
-//     LAN addresses every few seconds and on every network change and
-//     hands them here; the listener itself never moves.
-//   - "With a VPN on, the device connects but no data flows": there is no
-//     second VPN to route through; the proxy dials the tunnel directly.
-//   - "Port binding broke / address in use": the listener binds the
-//     wildcard address once, and a busy port is reported, never retried
-//     in a loop.
-//   - Exposure: the wildcard bind is safe because every connection is
-//     checked before a single byte is read: it must arrive on one of the
-//     LAN addresses the app allowed (never the mobile-data or VPN side)
-//     and come from a private address. A password is required by default
-//     (1.0.5); since 1.0.5-beta9 the user may turn it off, for a hotspot
-//     or Wi-Fi they trust — Android's and iOS's own Wi-Fi proxy settings
-//     have no username/password field, so a password-protected share can
-//     never work through the system proxy, only through apps with their
-//     own proxy settings (Telegram, v2rayNG). With the password off, any
-//     device on that hotspot or Wi-Fi can use the connection, and the
-//     app warns about it wherever the switch lives. Concurrent sessions
-//     are capped so shared devices can't starve the phone's own traffic
-//     of tunnel streams.
+// - "Only the first SOCKS request works": every connection is its own
+// session on the same tested SOCKS server the app already uses, and
+// the HTTP side serves CONNECT and plain HTTP with no shared state.
+// - "Stops when the screen is off / gets killed": the listener lives
+// inside the VPN's foreground service, never in a separate process,
+// and the app holds a partial wake lock only while a device is using it.
+// - "Shows the wrong IP after a network change": the app re-reads the
+// LAN addresses every few seconds and on every network change and
+// hands them here; the listener itself never moves.
+// - "With a VPN on, the device connects but no data flows": there is no
+// second VPN to route through; the proxy dials the tunnel directly.
+// - "Port binding broke / address in use": the listener binds the
+// wildcard address once, and a busy port is reported, never retried
+// in a loop.
+// - Exposure: the wildcard bind is safe because every connection is
+// checked before a single byte is read: it must arrive on one of the
+// LAN addresses the app allowed (never the mobile-data or VPN side)
+// and come from a private address. A password is required by default
+//; since 1.0.5-beta9 the user may turn it off, for a hotspot
+// or Wi-Fi they trust — Android's and iOS's own Wi-Fi proxy settings
+// have no username/password field, so a password-protected share can
+// never work through the system proxy, only through apps with their
+// own proxy settings (Telegram, v2rayNG). With the password off, any
+// device on that hotspot or Wi-Fi can use the connection, and the
+// app warns about it wherever the switch lives. Concurrent sessions
+// are capped so shared devices can't starve the phone's own traffic
+// of tunnel streams.
 
 import (
 	"bufio"
@@ -54,21 +54,21 @@ import (
 // shareMaxSessions caps concurrent shared TCP connections, the ones that
 // can hold a tunnel stream: the tunnel's own stream cap is soarMaxStreams
 // (256) and the phone needs room too.
-// (1.0.5-beta48) 128 -> 64, and counted over TCP sessions only (see
+// 128 -> 64, and counted over TCP sessions only (see
 // socksServer.maxSessions): at 128 shared devices alone could take every
 // one of the (then 128) tunnel streams and starve the phone's own
-// traffic. (1.0.7) soarMaxStreams is 256 now; 64 still leaves the
+// traffic. soarMaxStreams is 256 now; 64 still leaves the
 // phone most of the streams.
 const shareMaxSessions = 64
 
-// shareMaxAllSessions (1.0.5-beta48) is a hard cap on all shared sessions,
+// shareMaxAllSessions is a hard cap on all shared sessions,
 // UDP ASSOCIATE included: those hold no tunnel stream, so the TCP cap
 // above leaves them out, but each still holds a UDP socket and goroutines,
 // so the share port must not accept them without bound. 128 is the old
 // all-sessions cap, so UDP use keeps the room it had.
 const shareMaxAllSessions = 128
 
-// shareMaxHTTPHeader (1.0.5-beta48) bounds the HTTP proxy request (request
+// shareMaxHTTPHeader bounds the HTTP proxy request (request
 // line plus headers) read before the Proxy-Authorization check: without
 // it a LAN client could stream an endless header pre-auth (the 30 s
 // deadline only bounds time, not memory).
@@ -139,7 +139,7 @@ func (a *shareAllowList) allows(local, remote net.Addr) bool {
 // the reverse) is refused: the proxy would look protected while accepting
 // everyone, the same trap newSocksServer guards against (1.0.4, M1).
 func (t *Tunnel) StartShare(port int, username, password, allowedLocalCSV string) error {
-	// (1.0.5-beta9) No password: both empty together. One without the
+	// No password: both empty together. One without the
 	// other is refused — with no username the handshake offers no-auth
 	// (socks.go) and HTTP Basic accepts anything (checkBasic), so the
 	// proxy would be open while looking protected.
@@ -149,7 +149,7 @@ func (t *Tunnel) StartShare(port int, username, password, allowedLocalCSV string
 	if port <= 0 || port > 65535 {
 		return errors.New("bad share port")
 	}
-	// User-chosen credentials (1.0.5): RFC 1929 carries each in one
+	// User-chosen credentials: RFC 1929 carries each in one
 	// length byte, and HTTP Basic splits user:pass on the first colon.
 	if len(username) > 255 || len(password) > 255 {
 		return errors.New("share username or password too long")
@@ -259,7 +259,7 @@ func httpError(c net.Conn, code int, extra string) {
 // connection for the next one, which keeps the proxy stateless).
 // It returns the session-close reason for the log.
 func (s *socksServer) handleHTTP(sess *socksSession, c *peekConn) string {
-	// (1.0.5-beta48) The request line and headers are read through a
+	// The request line and headers are read through a
 	// budget of shareMaxHTTPHeader bytes, so a client cannot send an
 	// unbounded header before auth. A plain io.LimitReader would also cut
 	// the body and the bytes pipelined behind a CONNECT, so the budget is
@@ -414,7 +414,7 @@ func (p *peekConn) CloseWrite() error {
 	return nil
 }
 
-// headerLimitReader (1.0.5-beta48) reads at most n bytes from r until
+// headerLimitReader reads at most n bytes from r until
 // lift() is called, then reads without limit. hit records that the
 // budget ran out, so the caller can answer 431 instead of a generic
 // request error. Used by handleHTTP only, from the session goroutine.

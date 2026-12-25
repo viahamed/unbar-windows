@@ -1,6 +1,5 @@
 using System.Reflection;
 using System.Runtime.InteropServices;
-using System.Windows;
 
 [assembly: AssemblyTitle("Unbar for Windows (test build)")]
 [assembly: AssemblyDescription("Unbar for Windows — VPN mode (all-users install) and Proxy mode (SOCKS5 + HTTP) via the unbar-core.exe sidecar.")]

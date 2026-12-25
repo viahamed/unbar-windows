@@ -7,9 +7,9 @@ using System.Windows.Media.Imaging;
 namespace UnbarWindows
 {
     // Minimal self-contained QR encoder (byte mode, error-correction
-    // level M, versions 1-10) — just enough for the Telegram proxy
-    // link shown in the Set Telegram proxy confirmation so a phone
-    // can scan it. No external dependency. The algorithm follows the
+    // level M, versions 1-10) — just enough for the Telegram and
+    // SOCKS5 links in the Device connection QR window so another
+    // device can scan them. No external dependency. The algorithm follows the
     // QR specification (Reed-Solomon over GF(256), block interleaving,
     // mask penalty evaluation); it was verified against an
     // independent encoder (identical module matrix for the same

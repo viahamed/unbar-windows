@@ -16,20 +16,20 @@ namespace UnbarWindows
     // traffic is blocked, never silently direct.
     //
     // Rules (priority top to bottom; confirmed 2026-12-09):
-    //   1. killSwitchHolding while disconnected -> BLOCKED (orange);
-    //      while connecting/connected -> RECONNECTING (orange).
-    //   2. DISCONNECTED / ERROR / DISCONNECTING -> DISCONNECTED (grey).
-    //   3. CONNECTING -> CONNECTING (grey).
-    //   4. CONNECTED, never authenticated, silent < 30s -> AUTHENTICATING (grey).
-    //   5. CONNECTED, never authenticated, silent >= 30s -> BLOCKED (orange).
-    //   6. CONNECTED, authenticated, silent >= 15s -> NOT_ANSWERING (orange),
-    //      immediate entry, no debounce.
-    //   7. CONNECTED, authenticated, silent < 15s -> PROXY_READY
-    //      (orange, Proxy mode) or PROTECTED (blue, VPN mode with
-    //      the service verified); VPN without verification ->
-    //      RECONNECTING, never PROTECTED.
-    //      Leaving NOT_ANSWERING needs 2 consecutive stats ticks with
-    //      silentMs < 10s (hysteresis: enter at 15s, exit below 10s).
+    // 1. killSwitchHolding while disconnected -> BLOCKED (orange);
+    // while connecting/connected -> RECONNECTING (orange).
+    // 2. DISCONNECTED / ERROR / DISCONNECTING -> DISCONNECTED (grey).
+    // 3. CONNECTING -> CONNECTING (grey).
+    // 4. CONNECTED, never authenticated, silent < 30s -> AUTHENTICATING (grey).
+    // 5. CONNECTED, never authenticated, silent >= 30s -> BLOCKED (orange).
+    // 6. CONNECTED, authenticated, silent >= 15s -> NOT_ANSWERING (orange),
+    // immediate entry, no debounce.
+    // 7. CONNECTED, authenticated, silent < 15s -> PROXY_READY
+    // (orange, Proxy mode) or PROTECTED (blue, VPN mode with
+    // the service verified); VPN without verification ->
+    // RECONNECTING, never PROTECTED.
+    // Leaving NOT_ANSWERING needs 2 consecutive stats ticks with
+    // silentMs < 10s (hysteresis: enter at 15s, exit below 10s).
     // Failover still fires at 45s in the core; the 15s pill warns 30s before it.
     public enum DisplayStatus
     {
@@ -225,8 +225,8 @@ namespace UnbarWindows
 
     // Pill labels (EN / FA), matching the Android strings.xml labels for the
     // same states. The tag is a rounded rectangle with 8dp corners (F1 v4),
-    // solid brand colours + white text: Protected = blue #1A5BAA, orange
-    // states = #F7853A, grey = theme token.
+    // solid brand colours + white-or-black on-colour text:
+    // Protected = blue, orange states = accent, grey = theme token.
     public static class DisplayStatusLabels
     {
         public static string Label(DisplayStatus status, bool persian)

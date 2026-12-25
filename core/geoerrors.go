@@ -1,6 +1,6 @@
 package core
 
-// (1.0.5) Geo files: a failed download is reported to the apps as a short
+// Geo files: a failed download is reported to the apps as a short
 // code (GeoFilesInfo.ErrorCode) that they turn into a localized line; the
 // raw error text stays in GeoFilesInfo.Error for the log only.
 

@@ -5,31 +5,6 @@ using System.Runtime.Serialization;
 
 namespace UnbarWindows
 {
-    // The two connection modes (1.0.6). They are never active at
-    // the same time: Proxy is the local SOCKS5 + HTTP proxy, Vpn is
-    // the full tunnel through the all-users VPN service.
-    public enum ConnectionMode
-    {
-        Proxy,
-        Vpn
-    }
-
-    public static class ConnectionModes
-    {
-        public static ConnectionMode Parse(string value)
-        {
-            return string.Equals((value ?? string.Empty).Trim(), "vpn",
-                StringComparison.OrdinalIgnoreCase)
-                ? ConnectionMode.Vpn
-                : ConnectionMode.Proxy;
-        }
-
-        public static string ToWire(ConnectionMode mode)
-        {
-            return mode == ConnectionMode.Vpn ? "vpn" : "proxy";
-        }
-    }
-
     // Client-side validation for the routing settings that are sent
     // to the core at connect (Iran geo bypass is a plain toggle;
     // the custom bypass list and the bandwidth caps are validated
@@ -83,7 +58,7 @@ namespace UnbarWindows
             return true;
         }
 
-        // (1.0.8-beta2) A restored Android backup may carry up to 5000
+        // A restored Android backup may carry up to 5000
         // bypass entries with no syntax check, while the core accepts
         // at most 512 domains / IPs / CIDRs and refuses the connect for
         // one bad entry. Keeps what TryNormalizeBypassList would accept
@@ -254,12 +229,15 @@ namespace UnbarWindows
         //
         // 1.0.6 modes: in Proxy mode proxyUser / proxyPass are the
         // stored local-proxy credentials (empty when auth is off) and
-        // the VPN fields stay empty. In VPN mode the caller passes
-        // empty proxy credentials plus the fresh per-session internal
-        // SOCKS credentials and the physical interface index from the
-        // VPN service's prepare; the user proxies, LAN and system
-        // proxy stay off. Every routing/session option above is sent
-        // in BOTH modes (identical semantics).
+        // the VPN fields stay empty. In VPN mode the caller also
+        // passes the fresh per-session internal SOCKS credentials and
+        // the physical interface index from the VPN service's
+        // prepare. The user SOCKS/HTTP proxies run in Proxy mode and,
+        // in VPN mode, only when Share LAN is on (bound to all
+        // interfaces for other devices); VPN + LAN off sends no user
+        // credentials and no user ports. The system proxy stays off
+        // in VPN mode either way. Every routing/session option above
+        // is sent in BOTH modes (identical semantics).
         public ControlApiClient.ConnectRequest ToConnectRequest(
             AppSettings settings, string proxyUser, string proxyPass,
             ConnectionMode mode = ConnectionMode.Proxy,
@@ -283,6 +261,8 @@ namespace UnbarWindows
                     "The custom bypass list is not valid.");
             }
             bool vpn = mode == ConnectionMode.Vpn;
+            bool lan = settings != null && settings.Lan;
+            bool userProxy = !vpn || lan;
             return new ControlApiClient.ConnectRequest
             {
                 Name = Name,
@@ -300,23 +280,25 @@ namespace UnbarWindows
                     : settings == null ? "auto" : settings.TcpMode,
                 // "auto" (or anything unparsable) becomes 0; the
                 // core normalizes manual values again at connect.
-                // (Android 1.0.8) The per-network size goes through the
+                // The per-network size goes through the
                 // same normalising as the global one.
                 MaxAnswer = net != null && net.MaxAnswer >= 0 ? AnswerSize.Normalize(net.MaxAnswer)
                     : settings == null ? 0 : AnswerSize.Normalize(ParseAutoInt(settings.DnsSize)),
                 Mtu = settings == null ? 0 : ParseAutoInt(settings.Mtu),
-                SocksPort = settings == null ? 1080 : settings.SocksPort,
-                HttpPort = settings == null ? 8080 : settings.HttpPort,
-                ProxyUser = vpn ? string.Empty : proxyUser,
-                ProxyPass = vpn ? string.Empty : proxyPass,
-                Lan = !vpn && settings != null && settings.Lan,
+                SocksPort = !userProxy ? 0
+                    : settings == null ? 1080 : settings.SocksPort,
+                HttpPort = !userProxy ? 0
+                    : settings == null ? 8080 : settings.HttpPort,
+                ProxyUser = userProxy ? proxyUser : string.Empty,
+                ProxyPass = userProxy ? proxyPass : string.Empty,
+                Lan = lan,
                 // The core needs the explicit flag: it is what
                 // allows LAN + no credentials (an explicit user
                 // choice); without it, empty credentials in LAN
-                // mode are refused. In VPN mode there is no user
-                // proxy at all, so auth is explicitly off with
-                // empty credentials.
-                Auth = vpn ? false
+                // mode are refused in both connection modes. With
+                // no user proxy (VPN + LAN off) auth is explicitly
+                // off with empty credentials.
+                Auth = !userProxy ? false
                     : settings == null ? true : settings.ProxyAuthEnabled,
                 Mode = ConnectionModes.ToWire(mode),
                 VpnSocksUser = vpn ? (vpnSocksUser ?? string.Empty) : string.Empty,
@@ -412,7 +394,7 @@ namespace UnbarWindows
     // App settings, persisted to settings.json (see SettingsStore). The
     // proxy password is NOT stored here in clear text: it lives in
     // ProxyPassEncrypted (DPAPI, see DpapiStore) and is decrypted on load.
-    // Defaults match the preview Space / review doc decisions.
+    // Defaults match the preview / review doc decisions.
     [DataContract]
     public sealed class AppSettings
     {
@@ -425,7 +407,7 @@ namespace UnbarWindows
         [DataMember(Name = "lan")] public bool Lan { get; set; }
         [DataMember(Name = "autostart")] public bool Autostart { get; set; }
 
-        // Connection mode (1.0.6): "proxy" | "vpn". Null in
+        // Connection mode: "proxy" | "vpn". Null in
         // settings files written before VPN existed, which means
         // Proxy (the only mode those builds had). AppState makes
         // the value explicit on first load after the upgrade.
@@ -473,7 +455,7 @@ namespace UnbarWindows
         [DataMember(Name = "autoSwitch")] public bool AutoSwitch { get; set; }
 
         // Connection: TCP mode ("auto" | "on" | "only" | "off"), DNS answer
-        // size ("auto" | "512" | "1232", Android 1.0.6; Auto probes up
+        // size ("auto" | "512" | "1232", Android; Auto probes up
         // from 512 and stays at the largest size that gets through,
         // manual 1232 starts at the top; a legacy 752/992 or a network
         // test class size is kept and shown as its own chip), MTU
@@ -542,7 +524,7 @@ namespace UnbarWindows
         // Home: whether the proxy credentials row is expanded.
         [DataMember(Name = "credsVisible")] public bool CredsVisible { get; set; }
 
-        // Import resolver list (Android 1.0.2 Import mode), kept apart
+        // Import resolver list (Android Import mode), kept apart
         // from the scan pools: CSV of the cleaned entries, the file
         // name and when it was imported (UTC ticks).
         [DataMember(Name = "importedResolvers")] public string ImportedResolvers { get; set; }
@@ -553,7 +535,7 @@ namespace UnbarWindows
         // saved (oldest first), so the 17th network drops the oldest.
         [DataMember(Name = "networkPoolOrder")] public List<string> NetworkPoolOrder { get; set; }
 
-        // (Android 1.0.8) The last finished manual scan of each tab
+        // The last finished manual scan of each tab
         // kind ("builtin", "custom", "import", "network"), with the
         // pool it was for. Kept across restarts, so a scanned tab
         // keeps its stepper and box and an unscanned tab stays empty.
@@ -572,7 +554,7 @@ namespace UnbarWindows
         // this network"), keyed by NetworkIdentity key. At most 16.
         [DataMember(Name = "networkSettings")] public List<NetworkSettings> NetworkSettingsList { get; set; }
 
-        // (Android 1.0.8) Colours: "unbar" (the brand blue and
+        // Colours: "unbar" (the brand blue and
         // orange) or "custom" (the user's own main + accent pair,
         // "#RRGGBB"). One pair serves both themes.
         [DataMember(Name = "colorMode")] public string ColorMode { get; set; }
@@ -603,7 +585,7 @@ namespace UnbarWindows
             SystemProxy = false;
             ProxyAuth = true;
             Fastest = false;
-            // Android 1.0.6+: Fastest and Auto switch are both off
+            // Android: Fastest and Auto switch are both off
             // until the user turns them on, independently.
             AutoSwitch = false;
             TcpMode = "auto";
@@ -623,7 +605,7 @@ namespace UnbarWindows
             Language = "system";
             Theme = "system";
             SpeedTray = false;
-            // Android 1.0.4+: diagnostic logs are off by default.
+            // Android: diagnostic logs are off by default.
             LogsEnabled = false;
             SubUrl = string.Empty;
             SubAuto = false;
@@ -683,7 +665,7 @@ namespace UnbarWindows
     // Settings saved for one network by the Network test (Android
     // NetworkSettingsStore): TCP mode and answer size for connects on
     // that network only. MaxAnswer -1 = not saved (use the global).
-    // (Android 1.0.8 CompletedScan) Final counts of a finished manual
+    // (Android CompletedScan) Final counts of a finished manual
     // scan, the pool it was saved to, and the Soar-verified resolvers it
     // saved (best first), shown in that tab's saved box.
     [DataContract]

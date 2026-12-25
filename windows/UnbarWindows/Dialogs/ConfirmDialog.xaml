@@ -1,0 +1,24 @@
+<Window x:Class="UnbarWindows.Dialogs.ConfirmDialog"
+        Icon="pack://application:,,,/Assets/unbar.ico"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Width="460" Style="{StaticResource DialogWindowStyle}">
+    <Border Style="{StaticResource DialogFrame}">
+    <StackPanel Margin="16">
+        <Grid>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+            <Rectangle Style="{StaticResource WarningIcon}" Margin="0,0,10,0" />
+            <TextBlock x:Name="TitleText" Grid.Column="1" Style="{StaticResource DialogTitleText}" VerticalAlignment="Center" TextWrapping="Wrap" />
+        </Grid>
+        <TextBlock x:Name="BodyText" FontSize="{StaticResource Type13}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+            <!-- Safe default: Cancel is BOTH the Enter default and the Esc
+                 button, and takes focus on open (code-behind), so neither
+                 Enter nor Esc confirms. Confirming needs a deliberate
+                 click or Tab+Enter/Space on the OK button itself. -->
+            <Button x:Name="CancelButton" Style="{StaticResource CompactOutlineButton}" IsDefault="True" IsCancel="True" Click="CancelButton_Click" />
+            <Button x:Name="OkButton" Style="{StaticResource CompactPrimaryButton}" Margin="0,0,0,0" Click="OkButton_Click" />
+        </StackPanel>
+    </StackPanel>
+    </Border>
+</Window>

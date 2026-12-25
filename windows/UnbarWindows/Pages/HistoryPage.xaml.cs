@@ -7,8 +7,9 @@ using System.Windows.Media;
 
 namespace UnbarWindows.Pages
 {
-    // Connection history sub-page (preview renderHistory): a list of
-    // past connections (date/time, server name, duration, up/down),
+    // Connection history sub-page (Android HistoryScreen): month
+    // usage card first, then past connections (name + date, zone,
+    // duration + total bytes),
     // persisted to history.json (AppDataPaths.HistoryFile). This page
     // only RENDERS the list (Refresh), re-renders when a new entry is
     // recorded, and clears it. Recording itself lives in
@@ -31,7 +32,10 @@ namespace UnbarWindows.Pages
 
         public void Refresh()
         {
-            IntroText.Text = Strings.Get("hist_sub");
+            MonthLabel.Text = Strings.Get("usage_month");
+            long month = AppState.Current != null && AppState.Current.Usage != null
+                ? AppState.Current.Usage.MonthTotal : 0;
+            MonthValue.Text = FormatBytes(month);
             EmptyText.Text = Strings.Get("hist_empty");
             ClearButton.Content = Strings.Get("hist_clear");
             A11y.Label(ClearButton, Strings.Get("hist_clear"));
@@ -41,7 +45,7 @@ namespace UnbarWindows.Pages
         private void Render(List<HistoryEntry> entries)
         {
             HistoryPanel.Children.Clear();
-            EmptyText.Visibility = entries.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            EmptyPanel.Visibility = entries.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             ClearButton.IsEnabled = entries.Count > 0;
             // Newest first.
             for (int i = entries.Count - 1; i >= 0; i--)
@@ -51,58 +55,64 @@ namespace UnbarWindows.Pages
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 var left = new StackPanel();
-                left.Children.Add(new TextBlock
+                DateTime when = new DateTime(entry.Ticks, DateTimeKind.Utc).ToLocalTime();
+                var nameText = new TextBlock
                 {
-                    Text = entry.ServerName,
+                    Text = entry.ServerName + " · " +
+                        when.ToString("yyyy-MM-dd HH:mm", CultureInfo.CurrentCulture),
                     FontSize = TypeScale.BodyLarge,
                     FontWeight = FontWeights.Bold,
-                    Foreground = (Brush)FindResource("TextBrush"),
                     FlowDirection = FlowDirection.LeftToRight,
-                    TextAlignment = Strings.IsPersian ? TextAlignment.Right : TextAlignment.Left
-                });
-                DateTime when = new DateTime(entry.Ticks, DateTimeKind.Utc).ToLocalTime();
-                left.Children.Add(new TextBlock
+                    TextAlignment = Strings.IsPersian ? TextAlignment.Right : TextAlignment.Left,
+                    TextTrimming = TextTrimming.CharacterEllipsis
+                };
+                nameText.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
+                left.Children.Add(nameText);
+                if (!string.IsNullOrWhiteSpace(entry.ServerZone))
                 {
-                    Text = when.ToString("yyyy-MM-dd HH:mm", CultureInfo.CurrentCulture) + " · " + FormatDuration(TimeSpan.FromSeconds(entry.DurationSeconds)),
+                    var zoneText = new TextBlock
+                    {
+                        Text = entry.ServerZone,
+                        FontSize = TypeScale.Small,
+                        FontFamily = new FontFamily("Consolas, ui-monospace, monospace"),
+                        FlowDirection = FlowDirection.LeftToRight,
+                        TextAlignment = Strings.IsPersian ? TextAlignment.Right : TextAlignment.Left,
+                        TextTrimming = TextTrimming.CharacterEllipsis
+                    };
+                    zoneText.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+                    left.Children.Add(zoneText);
+                }
+                var detailText = new TextBlock
+                {
+                    Text = FormatDuration(TimeSpan.FromSeconds(entry.DurationSeconds)) +
+                        " · " + FormatBytes(entry.DownBytes + entry.UpBytes),
                     FontSize = TypeScale.Small,
-                    Foreground = (Brush)FindResource("MutedBrush"),
                     FlowDirection = FlowDirection.LeftToRight,
                     TextAlignment = Strings.IsPersian ? TextAlignment.Right : TextAlignment.Left
-                });
+                };
+                detailText.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+                left.Children.Add(detailText);
                 Grid.SetColumn(left, 0);
                 row.Children.Add(left);
-                var volume = new TextBlock
-                {
-                    Text = "↓ " + FormatBytes(entry.DownBytes) + "  ↑ " + FormatBytes(entry.UpBytes),
-                    FontSize = TypeScale.Body,
-                    FontWeight = FontWeights.Bold,
-                    Foreground = (Brush)FindResource("TextBrush"),
-                    FlowDirection = FlowDirection.LeftToRight,
-                    VerticalAlignment = VerticalAlignment.Center
-                };
-                Grid.SetColumn(volume, 1);
-                row.Children.Add(volume);
                 HistoryPanel.Children.Add(row);
             }
         }
 
         private void ClearButton_Click(object sender, RoutedEventArgs e)
         {
-            // Destructive: confirm first, with No as the default so
-            // Enter keeps the history; YesNoCancel (not YesNo) so
-            // Esc also cancels instead of doing nothing.
-            MessageBoxResult confirm = MessageBox.Show(
-                Strings.Get("hist_clear_b"), Strings.Get("hist_clear_t"),
-                MessageBoxButton.YesNoCancel, MessageBoxImage.Warning,
-                MessageBoxResult.No);
-            if (confirm != MessageBoxResult.Yes) return;
+            // Destructive: the app's own confirm dialog, Cancel
+            // as the safe Enter/Esc default.
+            var confirm = new UnbarWindows.Dialogs.ConfirmDialog(
+                Strings.Get("hist_clear_t"), Strings.Get("hist_clear_b"),
+                Strings.Get("hist_clear")) { Owner = Window.GetWindow(this) };
+            if (confirm.ShowDialog() != true) return;
             try
             {
                 HistoryStore.Save(new List<HistoryEntry>());
             }
             catch (Exception ex)
             {
-                Toast.Show(Strings.F("save_fail", "e", ex.Message));
+                Toast.ShowError(Strings.F("save_fail", "e", ex.Message));
                 return;
             }
             Render(new List<HistoryEntry>());
@@ -119,10 +129,10 @@ namespace UnbarWindows.Pages
         private static string FormatBytes(long bytes)
         {
             if (bytes < 0) return "—";
-            if (bytes < 1024) return bytes + " B";
-            if (bytes < 1024 * 1024) return (bytes / 1024.0).ToString("F1", CultureInfo.InvariantCulture) + " KB";
-            if (bytes < 1024L * 1024 * 1024) return (bytes / 1048576.0).ToString("F1", CultureInfo.InvariantCulture) + " MB";
-            return (bytes / 1073741824.0).ToString("F1", CultureInfo.InvariantCulture) + " GB";
+            if (bytes < 1024) return Strings.FaNum(bytes.ToString(CultureInfo.InvariantCulture)) + " B";
+            if (bytes < 1024 * 1024) return Strings.FaNum((bytes / 1024.0).ToString("F1", CultureInfo.InvariantCulture)) + " KB";
+            if (bytes < 1024L * 1024 * 1024) return Strings.FaNum((bytes / 1048576.0).ToString("F1", CultureInfo.InvariantCulture)) + " MB";
+            return Strings.FaNum((bytes / 1073741824.0).ToString("F1", CultureInfo.InvariantCulture)) + " GB";
         }
     }
 }

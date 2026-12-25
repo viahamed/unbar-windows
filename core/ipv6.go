@@ -6,25 +6,25 @@ package core
 //
 // Two independent questions decide what IPv6 can do in a session:
 //
-//  1. Does the PHONE have IPv6 on its physical network? (deviceHasIPv6)
-//     Without it, IPv6 resolvers can never be reached, so they are
-//     left out of the Soar client's resolver and candidate lists (they
-//     would only hold Discovery slots until they time out) and the 30s
-//     background probe skips them instead of counting misses. A
-//     geo-bypassed (Iranian) IPv6 destination can only go direct with it.
+// 1. Does the PHONE have IPv6 on its physical network? (deviceHasIPv6)
+// Without it, IPv6 resolvers can never be reached, so they are
+// left out of the Soar client's resolver and candidate lists (they
+// would only hold Discovery slots until they time out) and the 30s
+// background probe skips them instead of counting misses. A
+// geo-bypassed (Iranian) IPv6 destination can only go direct with it.
 //
-//  2. Does IPv6 work THROUGH THE TUNNEL? That is the server's IPv6
-//     egress, which many servers do not have. ipv6CheckLoop answers it
-//     after connect with a real tunnelled TLS handshake to two
-//     well-known IPv6 addresses (Cloudflare and Google DNS on :443,
-//     verified against their hostnames), and re-checks on a timer and
-//     after a run of failed IPv6 dials. Only a positive answer
-//     (ipv6StateOK) lets the data planes hand out AAAA records and
-//     forward IPv6. While the answer is Unknown or No, today's
-//     fast-fail behaviour stays: AAAA gets an empty NOERROR (NODATA),
-//     an IPv6 TCP SYN gets a RST and UDP an ICMPv6 unreachable, and a
-//     SOCKS connect to an IPv6 literal fails at once — apps fall back
-//     to IPv4 immediately, nothing is black-holed.
+// 2. Does IPv6 work THROUGH THE TUNNEL? That is the server's IPv6
+// egress, which many servers do not have. ipv6CheckLoop answers it
+// after connect with a real tunnelled TLS handshake to two
+// well-known IPv6 addresses (Cloudflare and Google DNS on:443,
+// verified against their hostnames), and re-checks on a timer and
+// after a run of failed IPv6 dials. Only a positive answer
+// (ipv6StateOK) lets the data planes hand out AAAA records and
+// forward IPv6. While the answer is Unknown or No, today's
+// fast-fail behaviour stays: AAAA gets an empty NOERROR (NODATA),
+// an IPv6 TCP SYN gets a RST and UDP an ICMPv6 unreachable, and a
+// SOCKS connect to an IPv6 literal fails at once — apps fall back
+// to IPv4 immediately, nothing is black-holed.
 //
 // The no-leak rule is unchanged: IPv6 never goes around the tunnel,
 // except a geo-bypassed Iranian destination, exactly like IPv4.
@@ -154,7 +154,7 @@ func dropIPv6Resolvers(list []string, v6 bool) []string {
 
 // --- the network's own DNS servers (session-only) ---
 
-// SetNetworkResolvers (2026-12-04) hands the core the physical
+// SetNetworkResolvers hands the core the physical
 // network's own DNS servers (comma-separated "ip:53" / "[v6]:53"; a
 // link-local IPv6 keeps its zone, "[fe80::1%wlan0]:53"), for THIS
 // session only. preferredCsv is the subset a network test on this
@@ -253,14 +253,14 @@ func (t *Tunnel) mergeNetworkProbeLocked(netRes []string) {
 // list and Discovery candidates for Start from res (the explicit list
 // Start derived) and the stored candidates. Caller holds t.mu.
 //
-//   - Built-in mode (Discovery on): this session's network DNS servers
-//     join — the ones a network test found carrying the tunnel lead the
-//     explicit seed, the others lead the candidates — and Soar vets them
-//     like any other resolver.
-//   - Without an IPv6 route on the phone (v6 false) IPv6 resolvers are
-//     left out, so they neither hold a Discovery slot nor delay the
-//     start. An explicit list that is ALL IPv6 is kept as is (the client
-//     then reports the failure as before, rather than "no resolvers").
+// - Built-in mode (Discovery on): this session's network DNS servers
+// join — the ones a network test found carrying the tunnel lead the
+// explicit seed, the others lead the candidates — and Soar vets them
+// like any other resolver.
+// - Without an IPv6 route on the phone (v6 false) IPv6 resolvers are
+// left out, so they neither hold a Discovery slot nor delay the
+// start. An explicit list that is ALL IPv6 is kept as is (the client
+// then reports the failure as before, rather than "no resolvers").
 func (t *Tunnel) sessionResolverListsLocked(res []string, discoveryEnabled, v6 bool) (outRes, candidates []string) {
 	candidates = append([]string(nil), t.discoveryCandidates...)
 	if discoveryEnabled {
@@ -294,7 +294,7 @@ func mergeFront(front, rest []string) []string {
 // --- IPv6 through the tunnel: the check ---
 
 // ipv6Targets are the IPv6 endpoints the check opens a TLS session to
-// through the tunnel. Anycast DNS providers on :443 (a default server
+// through the tunnel. Anycast DNS providers on:443 (a default server
 // allows 80/443 only); the certificate is verified against the
 // hostname, so a middlebox cannot fake a pass. Either one passing means
 // IPv6 works.
@@ -409,7 +409,7 @@ func (t *Tunnel) ipv6CheckLoop() {
 	}
 	noWait := ipv6RecheckNoMin
 	// (1.0.5-beta4, battery) An unknown verdict backs off 30s -> 60s
-	// -> 120s ... capped at ipv6RecheckRetryMax, instead of a flat
+	// -> 120s... capped at ipv6RecheckRetryMax, instead of a flat
 	// 30s: unknown means the tunnel itself is struggling, and each
 	// check costs up to 4 tunnelled TLS handshakes. Any other verdict
 	// resets it; a network change restarts the tunnel and this loop.

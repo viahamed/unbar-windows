@@ -5,7 +5,7 @@ import (
 	"runtime/debug"
 )
 
-// SetCrashFile (1.0.7) makes a fatal Go error (an unrecovered panic or a
+// SetCrashFile makes a fatal Go error (an unrecovered panic or a
 // runtime fatal error) also write its report to path, in addition to stderr
 // (logcat). The app reads that file on its next start and offers the report
 // for copy or share; nothing is ever sent automatically.

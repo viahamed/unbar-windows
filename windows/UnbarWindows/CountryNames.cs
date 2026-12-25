@@ -4,7 +4,7 @@ using System.Globalization;
 
 namespace UnbarWindows
 {
-    // (Android 1.0.8) Home shows the server country's full name instead
+    // Home shows the server country's full name instead
     // of its two-letter code. English comes from RegionInfo; Persian
     // uses the table below for the usual server countries and falls
     // back to the English name.

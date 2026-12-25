@@ -1,0 +1,128 @@
+#!/usr/bin/env python3
+"""Static safety checks for the Windows UI (no WPF build needed).
+
+Verifies, against the working tree:
+  * every FA string key exists in EN and vice versa, with the same
+    {placeholder} set in both languages;
+  * every literal Strings key referenced outside the string tables
+    exists, and no table key is unreferenced (dead strings);
+  * every .xaml / .csproj file is well-formed XML;
+  * every Compile/Page/ApplicationDefinition/Resource file named in
+    UnbarWindows.csproj exists, and every .cs/.xaml file under
+    UnbarWindows/ is listed in the project (no orphan sources).
+
+Dynamic keys are safe here because every producer assigns a string
+literal (LastErrorKey, Toast.ShowKey, errorKey, ...), which this
+script sees as a reference. Exit code 0 = all checks passed.
+"""
+
+import re
+import sys
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+APP = ROOT / "windows" / "UnbarWindows"
+STRING_FILES = [APP / "Strings.cs", APP / "Strings.Parity.cs"]
+ENTRY = re.compile(r'\{\s*"([a-z0-9_]+)"\s*,\s*"((?:[^"\\]|\\.)*)"\s*\}')
+PLACEHOLDER = re.compile(r"\{([a-z]+)\}")
+
+errors = []
+
+
+def parse_tables():
+    tables = {}
+    for path in STRING_FILES:
+        text = path.read_text(encoding="utf-8")
+        for match in re.finditer(
+            r"Dictionary<string, string> (\w+)\s*=", text
+        ):
+            name = match.group(1)
+            rest = text[match.end():]
+            nxt = re.search(r"Dictionary<string, string> \w+\s*=", rest)
+            segment = rest[: nxt.start()] if nxt else rest
+            entries = dict(ENTRY.findall(segment))
+            if len(entries) != len(ENTRY.findall(segment)):
+                errors.append(f"{path.name}:{name} has duplicate keys")
+            tables[name] = entries
+    return tables
+
+
+def main():
+    tables = parse_tables()
+    fa = dict(tables.get("Fa", {}), **tables.get("FaParity", {}))
+    en = dict(tables.get("En", {}), **tables.get("EnParity", {}))
+    if set(tables.get("Fa", {})) & set(tables.get("FaParity", {})):
+        errors.append("Fa and FaParity overlap")
+    if set(tables.get("En", {})) & set(tables.get("EnParity", {})):
+        errors.append("En and EnParity overlap")
+    for key in sorted(set(fa) ^ set(en)):
+        errors.append(f"string key {key!r} missing in one language")
+    for key in sorted(set(fa) & set(en)):
+        if set(PLACEHOLDER.findall(fa[key])) != set(
+            PLACEHOLDER.findall(en[key])
+        ):
+            errors.append(f"string key {key!r} placeholders differ FA/EN")
+
+    referenced = set()
+    sources = [
+        p
+        for p in (ROOT / "windows").rglob("*")
+        if p.suffix in (".cs", ".xaml") and p not in STRING_FILES
+    ]
+    for path in sources:
+        text = path.read_text(encoding="utf-8")
+        for key in fa:
+            if f'"{key}"' in text:
+                referenced.add(key)
+        for key in re.findall(r'Strings\.(?:Get|F)\(\s*"([a-z0-9_]+)"', text):
+            if key not in fa:
+                errors.append(f"{path.relative_to(ROOT)}: unknown key {key!r}")
+        for key in re.findall(
+            r'Toast\.Show(?:Error)?Key\(\s*"([a-z0-9_]+)"', text
+        ):
+            if key not in fa:
+                errors.append(f"{path.relative_to(ROOT)}: unknown key {key!r}")
+    for key in sorted(set(fa) - referenced):
+        errors.append(f"dead string key {key!r} (no literal reference)")
+
+    for path in sorted((ROOT / "windows").rglob("*.xaml")) + sorted(
+        (ROOT / "windows").rglob("*.csproj")
+    ):
+        try:
+            ET.parse(path)
+        except ET.ParseError as exc:
+            errors.append(f"{path.relative_to(ROOT)}: bad XML: {exc}")
+
+    csproj = APP / "UnbarWindows.csproj"
+    tree = ET.parse(csproj)
+    ns = {"msb": "http://schemas.microsoft.com/developer/msbuild/2003"}
+    listed = set()
+    for tag in ("Compile", "Page", "ApplicationDefinition", "Resource"):
+        for element in tree.getroot().findall(f".//msb:{tag}", ns):
+            include = element.get("Include")
+            if not include:
+                continue
+            listed.add(include.replace("\\", "/"))
+            if not (APP / include.replace("\\", "/")).exists():
+                errors.append(f"csproj lists missing file {include}")
+    for path in sorted(APP.rglob("*")):
+        if path.suffix in (".cs", ".xaml"):
+            relative = path.relative_to(APP).as_posix()
+            if relative not in listed:
+                errors.append(f"{relative} is not listed in the csproj")
+
+    if errors:
+        for error in errors:
+            print("FAIL", error)
+        print(f"check_static: {len(errors)} failure(s)")
+        return 1
+    print(
+        f"check_static: OK ({len(fa)} string keys, "
+        f"{len(referenced)} referenced)"
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

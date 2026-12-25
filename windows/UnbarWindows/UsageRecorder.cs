@@ -5,7 +5,7 @@ using System.Runtime.Serialization;
 
 namespace UnbarWindows
 {
-    // Data usage, Android 1.0.8 parity (TunnelManager.recordUsageDelta,
+    // Data usage, Android parity (TunnelManager.recordUsageDelta,
     // "usage review 2026-12-23"): session, today and this month count
     // every DNS byte the network carried — the core's raw counters
     // (queries, answers, empty polls, resends, headers) — so they

@@ -4,38 +4,22 @@
              Background="{DynamicResource AppBackground}">
     <ScrollViewer Style="{StaticResource OverlayScrollViewer}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <StackPanel Margin="16">
-            <TextBlock x:Name="TitleText" Text="Servers" Style="{StaticResource PageTitleText}" />
-
-            <!-- Toolbar: Add + Test all (preview renderServers toolbar).
-                 Sized like the standard Home action pair (Set system /
-                 Telegram proxy: padding 16,6, min-height 36, font 13)
-                 instead of the larger Primary/Outline defaults, so the
-                 toolbar harmonises with the rest of the app. -->
-            <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
-                <Button x:Name="AddButton" Content="Add" Style="{StaticResource PrimaryButton}" Padding="16,6" MinHeight="36" FontSize="{StaticResource Type13}" Click="AddButton_Click" />
-                <Button x:Name="TestAllButton" Content="Test all" Style="{StaticResource OutlineButton}" Padding="16,6" MinHeight="36" FontSize="{StaticResource Type13}" Margin="0" Click="TestAllButton_Click" />
-            </StackPanel>
-
-            <!-- 1.0.5: Fastest + Auto-switch side by side. -->
-            <Grid Margin="0,12,0,0">
+            <!-- Android ServersScreen top row: Fastest chip |
+                 Auto switch chip (no hyphen) | orange +, all 32px
+                 tall with 8px corners, selected = blue Primary.
+                 No in-page title (the sidebar shows it) and no
+                 explanatory cards. Test all is Windows-retained. -->
+            <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="40" />
+                    <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <Border Grid.Column="0" Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource CardRadius}" Effect="{StaticResource CardShadow}" Padding="14,12" Margin="0,0,6,0">
-                    <StackPanel>
-                        <CheckBox x:Name="FastestCheck" Content="Fastest" FontSize="{StaticResource Type14}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"
-                                  Checked="FastestCheck_Changed" Unchecked="FastestCheck_Changed" />
-                        <TextBlock x:Name="FastestBody" Text="Measure all servers and pick the fastest one." FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,0" />
-                    </StackPanel>
-                </Border>
-                <Border Grid.Column="1" Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource CardRadius}" Effect="{StaticResource CardShadow}" Padding="14,12" Margin="6,0,0,0">
-                    <StackPanel>
-                        <CheckBox x:Name="AutoSwitchCheck" Content="Auto-switch" FontSize="{StaticResource Type14}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"
-                                  Checked="AutoSwitchCheck_Changed" Unchecked="AutoSwitchCheck_Changed" />
-                        <TextBlock x:Name="AutoSwitchBody" Text="If the connection drops, the core fails over to another server (about 45 s)." FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,0" />
-                    </StackPanel>
-                </Border>
+                <Button Grid.Column="0" x:Name="FastestChip" Content="Fastest" Style="{StaticResource ChipButton}" Margin="0,0,5,0" HorizontalAlignment="Stretch" Click="FastestChip_Click" />
+                <Button Grid.Column="1" x:Name="AutoSwitchChip" Content="Auto switch" Style="{StaticResource ChipButton}" Margin="5,0,5,0" HorizontalAlignment="Stretch" Click="AutoSwitchChip_Click" />
+                <Button Grid.Column="2" x:Name="AddButton" Content="+" Style="{StaticResource ScanPillButton}" Width="40" Padding="0" FontSize="{StaticResource Type16}" FontWeight="Bold" Margin="5,0,0,0" Click="AddButton_Click" />
+                <Button Grid.Column="3" x:Name="TestAllButton" Content="Test all" Style="{StaticResource CompactOutlineButton}" Foreground="{DynamicResource AccentBrush}" BorderBrush="{DynamicResource AccentBrush}" Margin="16,0,0,0" Click="TestAllButton_Click" />
             </Grid>
 
             <!-- Subscriptions (Android parity): the section exists only
@@ -45,45 +29,47 @@
                  through the Add button's three-mode dialog. -->
             <StackPanel x:Name="SubSection" Visibility="Collapsed">
                 <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource CardRadius}" Effect="{StaticResource CardShadow}" Padding="16" Margin="0,12,0,0"
-                        BorderBrush="{DynamicResource BrandOrange}" BorderThickness="1.5">
+                        BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1.5">
                     <StackPanel>
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <TextBlock x:Name="SubTitleText" Grid.Column="0" Text="Subscription" FontSize="{StaticResource Type14}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
-                            <Border x:Name="SubStatusPill" Grid.Column="1" Style="{StaticResource Capsule}" Background="{DynamicResource BrandOrange}" Padding="10,0" Visibility="Collapsed">
-                                <TextBlock x:Name="SubStatusPillText" Style="{StaticResource CapsuleText}" FontWeight="Medium" Foreground="{DynamicResource OnBrandOrange}" FlowDirection="LeftToRight" />
+                            <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                <!-- Subscription update icon: two-layer
+                                     primary/accent (custom colours). -->
+                                <Grid Width="20" Height="20" VerticalAlignment="Center" FlowDirection="LeftToRight">
+                                    <Path Data="M8,12 A4.5,4.5 0 0 1 12.5,7.5 L14,6 A4.5,4.5 0 1 1 20.4,12.4 L19,13.8" Fill="Transparent" Stroke="{DynamicResource IconPrimaryBrush}" StrokeThickness="1.9" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                                    <Path Data="M12,8 A4.5,4.5 0 0 1 7.5,12.5 L6,14 A4.5,4.5 0 1 1 -.4,7.6 L1,6.2" Fill="Transparent" Stroke="{DynamicResource IconAccentBrush}" StrokeThickness="1.9" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                                </Grid>
+                                <TextBlock x:Name="SubTitleText" Text="Subscription" FontSize="{StaticResource Type14}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" Margin="8,0,0,0" />
+                            </StackPanel>
+                            <Border x:Name="SubStatusPill" Grid.Column="1" Style="{StaticResource Capsule}" Background="{DynamicResource AccentBrush}" Padding="10,0" Visibility="Collapsed">
+                                <TextBlock x:Name="SubStatusPillText" Style="{StaticResource CapsuleText}" FontWeight="Medium" Foreground="{DynamicResource OnAccentBrush}" FlowDirection="LeftToRight" />
                             </Border>
                             <TextBlock x:Name="SubStatusText" Grid.Column="1" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
                         </Grid>
                         <CheckBox x:Name="SubAutoCheck" Content="Update automatically" FontSize="{StaticResource Type13}" Foreground="{DynamicResource MutedBrush}" Margin="0,10,0,0"
                                   Checked="SubAutoCheck_Changed" Unchecked="SubAutoCheck_Changed" />
-                        <TextBlock x:Name="SubNoteText" Text="Only https:// URLs." FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
                     </StackPanel>
                 </Border>
                 <StackPanel x:Name="SubscriptionsList" Margin="0,12,0,0" />
             </StackPanel>
 
-            <!-- Empty state (design proposal 10): icon, text and an
-                 Add button that opens the same Add window as the
-                 toolbar. The icon is the sidebar Servers line icon
-                 at a larger size, decorative only. -->
-            <!-- (Android 1.0.8) The empty-servers card has an orange outline. -->
-            <Border x:Name="EmptyState" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BrandOrange}" BorderThickness="1" CornerRadius="{StaticResource CardRadius}" Padding="24,28" Margin="0,12,0,0" Visibility="Collapsed">
+            <!-- Empty state: two-layer warning icon
+                 (no disc), exact Android title/body, orange outline
+                 card, compact orange Add button. -->
+            <Border x:Name="EmptyState" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1" CornerRadius="{StaticResource CardRadius}" Padding="24,28" Margin="0,12,0,0" Visibility="Collapsed">
                 <StackPanel HorizontalAlignment="Center">
-                    <Border Width="64" Height="64" CornerRadius="32" HorizontalAlignment="Center"
-                            Background="{DynamicResource SurfaceVariantBrush}">
-                        <Grid Width="32" Height="32" HorizontalAlignment="Center" VerticalAlignment="Center">
-                            <Path Data="M8,5 H24 A3,3 0 0 1 27,8 V12 A3,3 0 0 1 24,15 H8 A3,3 0 0 1 5,12 V8 A3,3 0 0 1 8,5 Z M8,17 H24 A3,3 0 0 1 27,20 V24 A3,3 0 0 1 24,27 H8 A3,3 0 0 1 5,24 V20 A3,3 0 0 1 8,17 Z" Fill="Transparent" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Stroke="{DynamicResource PrimaryBrush}" />
-                            <Ellipse Width="3" Height="3" Margin="8.5,8.5,0,0" HorizontalAlignment="Left" VerticalAlignment="Top" Fill="{DynamicResource PrimaryBrush}" />
-                            <Ellipse Width="3" Height="3" Margin="8.5,20.5,0,0" HorizontalAlignment="Left" VerticalAlignment="Top" Fill="{DynamicResource PrimaryBrush}" />
-                        </Grid>
-                    </Border>
-                    <TextBlock x:Name="EmptyTitleText" Text="No servers yet" FontSize="{StaticResource Type15}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" TextAlignment="Center" Margin="0,14,0,0" />
-                    <TextBlock x:Name="EmptyBodyText" Text="Add a server to connect. Paste an unbar:// link, or add a subscription above." FontSize="{StaticResource Type13}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" TextAlignment="Center" MaxWidth="420" Margin="0,6,0,0" />
-                    <Button x:Name="EmptyAddButton" Content="Add" Style="{StaticResource PrimaryButton}" Padding="22,8" MinHeight="40" FontSize="{StaticResource Type14}" Margin="0,16,0,0" HorizontalAlignment="Center" Click="AddButton_Click" />
+                    <Grid Width="32" Height="32" HorizontalAlignment="Center" FlowDirection="LeftToRight">
+                        <Path Data="M16,5 L28,26 C28.5,27 27.8,28 26.8,28 L5.2,28 C4.2,28 3.5,27 4,26 Z" Fill="Transparent" Stroke="{DynamicResource IconPrimaryBrush}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+                        <Path Data="M16,13 L16,19.5" Fill="Transparent" Stroke="{DynamicResource IconAccentBrush}" StrokeThickness="2.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                        <Ellipse Width="3.2" Height="3.2" Margin="14.4,22.4,0,0" HorizontalAlignment="Left" VerticalAlignment="Top" Fill="{DynamicResource IconAccentBrush}" />
+                    </Grid>
+                    <TextBlock x:Name="EmptyTitleText" Text="No servers added" FontSize="{StaticResource Type15}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" TextAlignment="Center" Margin="0,14,0,0" />
+                    <TextBlock x:Name="EmptyBodyText" Text="" FontSize="{StaticResource Type13}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" TextAlignment="Center" MaxWidth="420" Margin="0,6,0,0" />
+                    <Button x:Name="EmptyAddButton" Content="Add" Style="{StaticResource CompactPrimaryButton}" Margin="0,16,0,0" HorizontalAlignment="Center" Click="AddButton_Click" />
                 </StackPanel>
             </Border>
 

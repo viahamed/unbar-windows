@@ -1,0 +1,64 @@
+<Window x:Class="UnbarWindows.Dialogs.ShareProxyDialog"
+        Icon="pack://application:,,,/Assets/unbar.ico"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Width="440" Style="{StaticResource DialogWindowStyle}">
+    <Border Style="{StaticResource DialogFrame}">
+    <StackPanel Margin="16">
+        <TextBlock x:Name="TitleText" Style="{StaticResource DialogTitleText}" />
+        <!-- Android ShareProxyDialog tabs: Telegram QR,
+             SOCKS5 QR, manual values. -->
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,12,0,0">
+            <Button x:Name="TelegramChip" Style="{StaticResource ChipButton}" Tag="telegram" Click="Tab_Click" />
+            <Button x:Name="SocksChip" Style="{StaticResource ChipButton}" Tag="socks" Margin="8,0,0,0" Click="Tab_Click" />
+            <Button x:Name="ManualChip" Style="{StaticResource ChipButton}" Tag="manual" Margin="8,0,0,0" Click="Tab_Click" />
+        </StackPanel>
+
+        <StackPanel x:Name="QrPanel" Margin="0,16,0,0">
+            <Border Background="White" CornerRadius="{StaticResource InnerPanelRadius}" Padding="10" HorizontalAlignment="Center">
+                <Image x:Name="QrImage" Width="210" Height="210" Stretch="Uniform" FlowDirection="LeftToRight"
+                       RenderOptions.BitmapScalingMode="NearestNeighbor" />
+            </Border>
+            <TextBlock x:Name="QrNoteText" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" TextAlignment="Center" Margin="0,10,0,0" />
+        </StackPanel>
+
+        <StackPanel x:Name="ManualPanel" Margin="0,16,0,0" Visibility="Collapsed">
+            <Border Background="{DynamicResource SurfaceVariantBrush}" CornerRadius="{StaticResource InnerPanelRadius}" Padding="14,12">
+                <StackPanel>
+                    <Grid Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="2*" /><ColumnDefinition Width="3*" /></Grid.ColumnDefinitions>
+                        <TextBlock x:Name="TypeLabel" FontSize="{StaticResource Type13}" Foreground="{DynamicResource MutedBrush}" />
+                        <TextBlock Grid.Column="1" Text="SOCKS5 / HTTP" FontSize="{StaticResource Type13}" FontFamily="Consolas, ui-monospace, monospace" FlowDirection="LeftToRight" TextAlignment="Right" Foreground="{DynamicResource TextBrush}" />
+                    </Grid>
+                    <Grid Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="2*" /><ColumnDefinition Width="3*" /></Grid.ColumnDefinitions>
+                        <TextBlock x:Name="ServerLabel" FontSize="{StaticResource Type13}" Foreground="{DynamicResource MutedBrush}" />
+                        <TextBlock x:Name="ServerValue" Grid.Column="1" FontSize="{StaticResource Type13}" FontFamily="Consolas, ui-monospace, monospace" FlowDirection="LeftToRight" TextAlignment="Right" Foreground="{DynamicResource TextBrush}" />
+                    </Grid>
+                    <Grid Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="2*" /><ColumnDefinition Width="3*" /></Grid.ColumnDefinitions>
+                        <TextBlock x:Name="PortLabel" FontSize="{StaticResource Type13}" Foreground="{DynamicResource MutedBrush}" />
+                        <TextBlock x:Name="PortValue" Grid.Column="1" FontSize="{StaticResource Type13}" FontFamily="Consolas, ui-monospace, monospace" FlowDirection="LeftToRight" TextAlignment="Right" Foreground="{DynamicResource TextBrush}" />
+                    </Grid>
+                    <Grid x:Name="UserRow" Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="2*" /><ColumnDefinition Width="3*" /></Grid.ColumnDefinitions>
+                        <TextBlock x:Name="UserLabel" FontSize="{StaticResource Type13}" Foreground="{DynamicResource MutedBrush}" />
+                        <TextBlock x:Name="UserValue" Grid.Column="1" FontSize="{StaticResource Type13}" FontFamily="Consolas, ui-monospace, monospace" FlowDirection="LeftToRight" TextAlignment="Right" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis" />
+                    </Grid>
+                    <Grid x:Name="PassRow">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="2*" /><ColumnDefinition Width="3*" /></Grid.ColumnDefinitions>
+                        <TextBlock x:Name="PassLabel" FontSize="{StaticResource Type13}" Foreground="{DynamicResource MutedBrush}" />
+                        <TextBlock x:Name="PassValue" Grid.Column="1" FontSize="{StaticResource Type13}" FontFamily="Consolas, ui-monospace, monospace" FlowDirection="LeftToRight" TextAlignment="Right" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis" />
+                    </Grid>
+                </StackPanel>
+            </Border>
+            <TextBlock x:Name="ManualNoteText" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,10,0,0" />
+        </StackPanel>
+
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+            <Button x:Name="CloseButton" Style="{StaticResource CompactOutlineButton}" IsCancel="True" Click="CloseButton_Click" />
+            <Button x:Name="CopyButton" Style="{StaticResource CompactBlueButton}" Margin="8,0,0,0" Click="CopyButton_Click" />
+        </StackPanel>
+    </StackPanel>
+    </Border>
+</Window>

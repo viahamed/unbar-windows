@@ -15,19 +15,19 @@ namespace UnbarWindows
     // TunnelManager (resolveListForSettings, candidateListForSettings,
     // userCandidatesForSettings, probeListForSettings):
     //
-    //   Built-in: the bundled Iran list with Discovery; a saved scan
-    //     pool seeds the session with its best 24 and the rest go as
-    //     Discovery candidates.
-    //   Custom / Import: only the user's own list (no bundled list, no
-    //     Discovery); a saved pool for that list seeds it, the rest of
-    //     the pool plus the list go as user candidates.
-    //   Network (Android 1.0.7): only the current network's own DNS
-    //     servers, with a saved pool per network. Other modes no longer
-    //     add network DNS.
+    // Built-in: the bundled Iran list with Discovery; a saved scan
+    // pool seeds the session with its best 24 and the rest go as
+    // Discovery candidates.
+    // Custom / Import: only the user's own list (no bundled list, no
+    // Discovery); a saved pool for that list seeds it, the rest of
+    // the pool plus the list go as user candidates.
+    // Network: only the current network's own DNS
+    // servers, with a saved pool per network. Other modes no longer
+    // add network DNS.
     //
     // Pools are the scan results saved per list in
     // AppSettings.SavedPools: "builtin", "custom#<sig>", "import#<sig>"
-    // (Android 1.0.8: one pool per list, <sig> = 16 hex of SHA-256 over
+    // (Android: one pool per list, <sig> = 16 hex of SHA-256 over
     // the normalised, sorted list, so an edited or newly imported list
     // never reuses the old list's resolvers) and "network#<key>" (one
     // per network, at most 16, oldest dropped). A pool holds only the
@@ -229,14 +229,8 @@ namespace UnbarWindows
             foreach (string k in drop) s.PoolMeta.Remove(k);
         }
 
-        public static void ClearPool(AppSettings s)
-        {
-            string key = PoolKey(s);
-            if (key != null && s.SavedPools != null) s.SavedPools.Remove(key);
-            PruneMeta(s);
-        }
 
-        // (Android 1.0.8 dropOtherListsOfMode) Custom / Import: a manual
+        // (Android dropOtherListsOfMode) Custom / Import: a manual
         // scan of a list first deletes the saved results of every other
         // list of that mode, so a new list never shows or reuses the
         // previous list's resolvers. No-op for Built-in and Network.
@@ -251,7 +245,7 @@ namespace UnbarWindows
             PruneMeta(s);
         }
 
-        // (Android 1.0.8 clearModePools) Custom / Import Clear: delete
+        // (Android clearModePools) Custom / Import Clear: delete
         // every saved scan result of that mode (all its lists) and its
         // finished-scan record.
         public static void ClearModePools(AppSettings s, string kind)
@@ -371,9 +365,9 @@ namespace UnbarWindows
     // id, its gateways and its DNS suffix, so a pool belongs to one
     // network and a different Wi-Fi gets its own.
     //
-    // VPN mode (1.0.8-beta2): while a VPN session runs, the service
+    // VPN mode: while a VPN session runs, the service
     // routes 0.0.0.0/1 + 128.0.0.0/1 through Unbar's Wintun adapter and
-    // gives it the tunnel DNS (8.8.8.8), so GetBestInterface names
+    // gives it the tunnel DNS, so GetBestInterface names
     // Wintun. The Wintun adapter (Unbar's, by the index the service
     // reports, or any adapter whose description says Wintun) is never
     // the network, and while a VPN session is pinned (PinVpnSession,
@@ -382,7 +376,7 @@ namespace UnbarWindows
     // lists, pools (manual scans and the session pool saver) and
     // per-network settings keep using the real network while connected.
     //
-    // Cached (1.0.8-beta2): enumerating every adapter is slow, and the
+    // Cached: enumerating every adapter is slow, and the
     // Home / Settings scan cards ask on every ScanTracker tick. A value
     // is served for FreshFor; an older one is still served at once while
     // a single background refresh runs off the UI thread (up to

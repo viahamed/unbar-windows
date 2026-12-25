@@ -1,25 +1,22 @@
 using System;
-using System.Collections.Generic;
 using System.Diagnostics;
-using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Input;
 using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
-using System.Windows.Shapes;
 using System.Windows.Threading;
 
 namespace UnbarWindows.Pages
 {
-    // Home page (preview Space: densified, no scroll at 1000x650).
+    // Home page (preview: densified, no scroll at 1000x650).
     // Status bar + no-server prompt + local proxy card + action buttons
-    // + 10-stat grid + compact scan card. The honest status pill is fed
+    // + stat tiles + scan card. The honest status pill is fed
     // by ConnectionService (DisplayStatusTracker); the stats come from
-    // /v1/status on the 1 s poll. The scan card is the compact Home
-    // variant: chips + Scan/Stop/Pause only — the full 3-stage scan
-    // lives in Settings.
+    // /v1/status on the 1 s poll. The scan card shows the shared
+    // Android scan flow (chips, orange Scan/Stop pill,
+    // filling-line stepper, stage names + counts, progress +
+    // percent); the saved-resolvers frame lives in Settings.
     public partial class HomePage : UserControl, IPageRefreshable
     {
         private AppState _state;
@@ -39,26 +36,17 @@ namespace UnbarWindows.Pages
         private bool _credsDirty;
         private bool _syncingCreds;
         private bool _syncingCredsSwitch;
-        private bool _passwordRevealed;
-        private bool _syncingPasswordReveal;
-        private readonly DispatcherTimer _passwordRevealSafetyTimer =
-            new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
+        private readonly PasswordReveal _passwordReveal;
         // Android latency cadence (TunnelManager): measured once
         // right after connect, then re-measured every 30 s — the
         // displayed value is held between measurements instead of
         // changing on every 1 s stats tick. Other cards stay 1 s.
         private long _displayedRttMs;
         private DateTime _rttUpdatedAtUtc = DateTime.MinValue;
-        // (Android 1.0.8 HomeScreen) The status card is surface in
+        // (Android HomeScreen) The status card is surface in
         // every state; only a problem state tints it: orange at 14 %
         // composited over the surface (statusColor in HomeScreen.kt).
 
-        private static Brush FrozenBrush(Color color)
-        {
-            var brush = new SolidColorBrush(color);
-            brush.Freeze();
-            return brush;
-        }
 
         public HomePage()
         {
@@ -72,11 +60,9 @@ namespace UnbarWindows.Pages
                 UpdateQualityBar();
                 if (_connection != null) UpdateConnectButton();
             });
-            _passwordRevealSafetyTimer.Tick += (sender, args) => HidePasswordReveal();
             _slideTimer.Tick += (sender, args) => MoveScanSlide();
-            ProxyPassTextBox.GotKeyboardFocus += ProxyPassTextBox_GotKeyboardFocus;
-            ProxyPassTextBox.LostKeyboardFocus += PasswordReveal_LostKeyboardFocus;
-            PassEyeButton.LostKeyboardFocus += PasswordReveal_LostKeyboardFocus;
+            _passwordReveal = new PasswordReveal(ProxyPassBox, ProxyPassTextBox,
+                PassEyeButton, () => _state != null && _state.Settings.ProxyAuthEnabled, () => IsVisible);
             Loaded += OnLoaded;
             Unloaded += OnUnloaded;
             IsVisibleChanged += OnPageVisibleChanged;
@@ -170,11 +156,19 @@ namespace UnbarWindows.Pages
             ProxyPassTextBox.IsEnabled = authOn;
             PassEyeButton.IsEnabled = authOn;
             CredsSaveButton.IsEnabled = authOn && _credsDirty;
-            SocksAddrBox.Text = "socks5://127.0.0.1:" + settings.SocksPort;
-            HttpAddrBox.Text = "http://127.0.0.1:" + settings.HttpPort;
-            ProxyStateText.Text = _connection != null && _connection.IsConnected &&
-                _connection.ActiveMode == ConnectionMode.Proxy
-                ? Strings.Get("proxy_running") : Strings.Get("proxy_stopped");
+            // With Share LAN on, Home shows the address other
+            // devices actually use (best LAN adapter first, as in
+            // Settings); loopback otherwise, and as the fallback
+            // when no LAN address exists yet.
+            string proxyHost = "127.0.0.1";
+            if (settings.Lan)
+            {
+                var addresses = LanAddresses.Get();
+                if (addresses.Count > 0) proxyHost = addresses[0].Value;
+            }
+            SocksAddrBox.Text = "socks5://" + proxyHost + ":" + settings.SocksPort;
+            HttpAddrBox.Text = "http://" + proxyHost + ":" + settings.HttpPort;
+            PaintProxyState(IsProxyRunning());
             UpdateModeUi(settings);
             // Static labels (re-applied on every language change).
             NoServerText.Text = Strings.Get("no_server");
@@ -184,8 +178,7 @@ namespace UnbarWindows.Pages
             ProxyUserLabel.Text = Strings.Get("proxy_user");
             ProxyPassLabel.Text = Strings.Get("proxy_pass");
             CredsSaveButton.Content = Strings.Get("save");
-            PassEyeButton.Content = Strings.Get(_passwordRevealed ? "hide" : "show");
-            A11y.Label(PassEyeButton, Strings.Get(_passwordRevealed ? "a11y_hide_password" : "a11y_show_password"));
+            _passwordReveal.RefreshLabel();
             // Design B drops the long credentials note from the
             // card; the line appears only when authentication is
             // off, so that state stays explained (the full note
@@ -197,7 +190,8 @@ namespace UnbarWindows.Pages
             // name, in the current language.
             A11y.Label(CopySocksButton, Strings.Get("a11y_copy_socks"));
             A11y.Label(CopyHttpButton, Strings.Get("a11y_copy_http"));
-            TelegramProxyButton.Content = Strings.Get("tgproxy_set");
+            ShareQrButton.Content = Strings.Get("share_qr_button");
+            A11y.Label(ShareQrButton, Strings.Get("share_qr_title"));
             SystemProxyButton.Content = _connection != null && _connection.SystemProxyOn
                 ? Strings.Get("sysproxy_restore") : Strings.Get("sysproxy_set");
             ScanCardTitle.Text = Strings.Get("resolvers_title");
@@ -232,20 +226,20 @@ namespace UnbarWindows.Pages
 
         private void UpdateStatusPill(DisplayStatus display)
         {
-            // (Android 1.0.8 StatusPill) Solid brand colours, the same
-            // in both themes: Protected = brand blue / white,
-            // attention = brand orange / white, grey = surfaceVariant
+            // (Android StatusPill) Solid brand colours:
+            // Protected = primary, attention = accent, both with
+            // white-or-black on-colour text; grey = surfaceVariant
             // with the muted text. No outline.
             StatusPillText.Text = DisplayStatusLabels.Label(display, Strings.IsPersian);
             switch (display.GetTone())
             {
                 case DisplayStatusTone.Blue:
-                    StatusPill.SetResourceReference(Border.BackgroundProperty, "BrandBlue");
-                    StatusPillText.SetResourceReference(TextBlock.ForegroundProperty, "OnBrandBlue");
+                    StatusPill.SetResourceReference(Border.BackgroundProperty, "PrimaryBrush");
+                    StatusPillText.SetResourceReference(TextBlock.ForegroundProperty, "OnPrimaryBrush");
                     break;
                 case DisplayStatusTone.Orange:
-                    StatusPill.SetResourceReference(Border.BackgroundProperty, "BrandOrange");
-                    StatusPillText.SetResourceReference(TextBlock.ForegroundProperty, "OnBrandOrange");
+                    StatusPill.SetResourceReference(Border.BackgroundProperty, "AccentBrush");
+                    StatusPillText.SetResourceReference(TextBlock.ForegroundProperty, "OnAccentBrush");
                     break;
                 default:
                     StatusPill.SetResourceReference(Border.BackgroundProperty, "SurfaceVariantBrush");
@@ -256,7 +250,7 @@ namespace UnbarWindows.Pages
             UpdateStatusCardTint(display);
         }
 
-        // (Android 1.0.8) Problem states tint the card orange 14 %
+        // Problem states tint the card orange 14 %
         // over the surface and the footer action turns onSurface;
         // every other state is the plain surface with an orange
         // footer.
@@ -266,8 +260,8 @@ namespace UnbarWindows.Pages
             if (problem)
             {
                 Color surface = ThemeManager.Surface;
-                var orangeBrush = TryFindResource("BrandOrange") as SolidColorBrush;
-                Color orange = orangeBrush != null ? orangeBrush.Color : Color.FromRgb(0xF7, 0x85, 0x3A);
+                var orangeBrush = TryFindResource("AccentBrush") as SolidColorBrush;
+                Color orange = orangeBrush != null ? orangeBrush.Color : ColorPalette.Accent;
                 const double a = 0.14;
                 var tinted = new SolidColorBrush(Color.FromRgb(
                     (byte)Math.Round(orange.R * a + surface.R * (1 - a)),
@@ -280,7 +274,7 @@ namespace UnbarWindows.Pages
             else
             {
                 StatusBar.SetResourceReference(Border.BackgroundProperty, "SurfaceBrush");
-                ConnectButton.SetResourceReference(Control.ForegroundProperty, "BrandOrange");
+                ConnectButton.SetResourceReference(Control.ForegroundProperty, "AccentBrush");
             }
         }
 
@@ -292,28 +286,69 @@ namespace UnbarWindows.Pages
             IpChip.Visibility = Visibility.Collapsed;
         }
 
+        // True only when the core's live status says both user
+        // listeners are up (Proxy mode, or VPN + Share LAN). Before
+        // the first status poll of a fresh connect, the mode plus
+        // the LAN setting decide — the listeners start before the
+        // connection is reported up, so this cannot claim a proxy
+        // that failed to bind (that connect fails instead).
+        private bool IsProxyRunning()
+        {
+            if (_connection == null || !_connection.IsConnected) return false;
+            var status = _connection.LastStatus;
+            if (status != null && status.Connected &&
+                string.Equals(status.Mode,
+                    ConnectionModes.ToWire(_connection.ActiveMode),
+                    StringComparison.OrdinalIgnoreCase))
+                return status.SocksOn && status.HttpOn;
+            return _connection.ActiveMode == ConnectionMode.Proxy ||
+                (_state != null && _state.Settings != null && _state.Settings.Lan);
+        }
+
+        private bool HasLiveLanProxy()
+        {
+            var status = _connection != null ? _connection.LastStatus : null;
+            return _connection != null && _connection.IsConnected &&
+                status != null && status.Connected && status.Lan &&
+                (status.SocksOn || status.HttpOn);
+        }
+
         // Mode-aware Home: the status-bar badge (VPN blue /
-        // Proxy orange), the local-proxy card only in Proxy mode,
-        // the VPN card only in VPN mode. Proxy-only actions
-        // (system proxy, Telegram proxy) live inside the proxy
-        // card, so they are hidden honestly in VPN mode.
+        // Proxy orange); the VPN card in VPN mode, with the
+        // local-proxy card beside it when Share LAN is on (or a
+        // live LAN proxy from this session is still running after
+        // the toggle was turned off — it applies next connect).
+        // The system-proxy action is Proxy-mode only and stays
+        // hidden in VPN mode; Device connection QR works in both.
         private void UpdateModeUi(AppSettings settings)
         {
             bool vpn = settings != null && settings.IsVpnMode;
-            bool connected = _connection != null && _connection.IsConnected;
-            PaintHomeModeSwitch(vpn);
-            ProxyCard.Visibility = vpn ? Visibility.Collapsed : Visibility.Visible;
+            bool showProxy = !vpn || (settings != null && settings.Lan) ||
+                HasLiveLanProxy();
+            ProxyCard.Visibility = showProxy ? Visibility.Visible : Visibility.Collapsed;
             VpnCard.Visibility = vpn ? Visibility.Visible : Visibility.Collapsed;
+            SystemProxyButton.Visibility = vpn
+                ? Visibility.Collapsed : Visibility.Visible;
+            ShareQrButton.Visibility = showProxy &&
+                ((settings != null && settings.Lan) || HasLiveLanProxy())
+                ? Visibility.Visible : Visibility.Collapsed;
+            ShareQrButton.Margin = vpn
+                ? new Thickness(0) : new Thickness(8, 0, 0, 0);
             VpnCardTitle.Text = Strings.Get("home_vpn_title");
             bool running = _connection != null && _connection.IsConnected &&
                 _connection.ActiveMode == ConnectionMode.Vpn &&
                 _connection.VpnVerified;
             VpnStateText.Text = Strings.Get(running ? "home_vpn_running" : "home_vpn_stopped");
+            VpnStatePill.SetResourceReference(Border.BackgroundProperty,
+                running ? "PrimaryBrush" : "SurfaceVariantBrush");
+            VpnStateText.SetResourceReference(TextBlock.ForegroundProperty,
+                running ? "OnPrimaryBrush" : "TextBrush");
             VpnCardNote.Text = _connection != null &&
                 _connection.VpnServiceAvailable == false
                 ? Strings.Get("vpn_unavailable")
-                : Strings.Get("home_vpn_note");
-            if (vpn) HidePasswordReveal(true);
+                : Strings.Get(showProxy && vpn
+                    ? "home_vpn_lan_note" : "home_vpn_note");
+            if (!showProxy) HidePasswordReveal(true);
         }
 
         private void OnVpnStateChanged(object sender, EventArgs e)
@@ -365,9 +400,7 @@ namespace UnbarWindows.Pages
         {
             Dispatcher.Invoke(() =>
             {
-                ProxyStateText.Text = connected &&
-                    _connection.ActiveMode == ConnectionMode.Proxy
-                    ? Strings.Get("proxy_running") : Strings.Get("proxy_stopped");
+                PaintProxyState(connected && IsProxyRunning());
                 if (_state != null) UpdateModeUi(_state.Settings);
                 UpdateConnectButton();
                 UpdateStatusPill(_connection != null ? _connection.CurrentDisplay : DisplayStatus.Disconnected);
@@ -396,73 +429,42 @@ namespace UnbarWindows.Pages
         {
             bool connected = _connection != null && _connection.IsConnected;
             bool busy = _connection != null && _connection.IsBusy;
-            DisplayStatus busyDisplay = _connection != null &&
-                (_connection.CurrentDisplay == DisplayStatus.Connecting ||
-                 _connection.CurrentDisplay == DisplayStatus.Authenticating)
-                ? _connection.CurrentDisplay : DisplayStatus.Connecting;
-            bool disconnecting = busy && connected && _connection != null &&
-                _connection.CurrentDisplay == DisplayStatus.Disconnected;
+            bool disconnecting = _connection != null && _connection.IsDisconnecting;
+            bool connecting = busy && !disconnecting;
+            // While connecting the footer stays enabled as
+            // Disconnect (Android): pressing it cancels the
+            // attempt (AppState/ConnectionService roll back
+            // fail-closed). Only the disconnect teardown itself
+            // disables it.
             ConnectLabel.Text = disconnecting
                 ? Strings.Get("status_disconn")
-                : busy
-                ? DisplayStatusLabels.Label(busyDisplay, Strings.IsPersian)
-                : connected ? Strings.Get("tray_disconnect")
+                : connecting || connected ? Strings.Get("tray_disconnect")
                 : Strings.Get("tray_connect");
-            ConnectButton.IsEnabled = !busy;
-            // (Android 1.0.8 status card footer) The action is the
-            // power icon + Connect / Disconnect word in orange on the
-            // surface card in every state (the card never turns blue);
-            // while busy the label shows the progress word and the
-            // power icon gives way (Android shows a spinner there).
-            ConnectPowerIcon.Visibility = busy ? Visibility.Collapsed : Visibility.Visible;
-            ConnectLabel.Margin = new Thickness(busy ? 0 : 10, 0, 0, 0);
+            ConnectButton.IsEnabled = !disconnecting;
+            ConnectPowerIcon.Visibility = Visibility.Visible;
+            ConnectLabel.Margin = new Thickness(10, 0, 0, 0);
+            ConnectingRow.Visibility = connecting ? Visibility.Visible : Visibility.Collapsed;
+            ConnectingText.Text = Strings.Get("status_establishing");
             bool hasServer = _state != null && _state.Servers != null && _state.Servers.Count > 0;
             ConnectButton.Opacity = hasServer || connected || busy ? 1 : 0.4;
+            UpdateStatusReason();
             UpdateStatusCardTint(_connection != null ? _connection.CurrentDisplay : DisplayStatus.Disconnected);
-            if (_state != null) PaintHomeModeSwitch(_state.Settings != null && _state.Settings.IsVpnMode);
         }
 
-        // (Android 1.0.8 ModeSegment) VPN | Proxy in the status-card
-        // footer: the active segment filled (VPN = primary with
-        // onPrimary text, Proxy = brand orange with onOrange text),
-        // the inactive one plain muted text. Same path as the sidebar
-        // selector and the tray (MainWindow.SwitchModeFromShellAsync).
-        private void PaintHomeModeSwitch(bool vpn)
+        // Kill-switch hold / last error reason inside the status
+        // card too (the sidebar hold panel stays as it is).
+        private void UpdateStatusReason()
         {
-            HomeModeVpnButton.Content = Strings.Get("mode_vpn");
-            HomeModeProxyButton.Content = Strings.Get("mode_proxy");
-            PaintHomeSegment(HomeModeVpnButton, vpn, "PrimaryBrush", "OnPrimaryBrush");
-            PaintHomeSegment(HomeModeProxyButton, !vpn, "BrandOrange", "OnBrandOrange");
-            bool busy = _connection != null && _connection.IsBusy;
-            bool vpnUnavailable = _connection != null && _connection.VpnServiceAvailable == false;
-            HomeModeVpnButton.IsEnabled = !busy && !vpnUnavailable;
-            HomeModeProxyButton.IsEnabled = !busy;
-        }
-
-        private static void PaintHomeSegment(Button button, bool selected, string bgKey, string fgKey)
-        {
-            if (selected)
-            {
-                button.SetResourceReference(Control.BackgroundProperty, bgKey);
-                button.SetResourceReference(Control.ForegroundProperty, fgKey);
-            }
-            else
-            {
-                button.Background = Brushes.Transparent;
-                button.SetResourceReference(Control.ForegroundProperty, "MutedBrush");
-            }
-        }
-
-        private async void HomeModeButton_Click(object sender, RoutedEventArgs e)
-        {
-            var button = sender as Button;
-            if (button == null) return;
-            var main = Window.GetWindow(this) as MainWindow;
-            if (main == null) return;
-            ConnectionMode target = ConnectionModes.Parse(button.Tag as string);
-            try { await main.SwitchModeFromShellAsync(target, false).ConfigureAwait(true); }
-            catch (Exception ex) { AppState.Current.OnLog("ERROR: mode switch failed: " + ex.Message); }
-            if (_state != null) UpdateModeUi(_state.Settings);
+            string reason = null;
+            if (_connection != null && _connection.KillSwitchHolding)
+                reason = Strings.Get("vpn_hold_body");
+            else if (_connection != null && !_connection.IsConnected &&
+                     !_connection.IsBusy &&
+                     !string.IsNullOrEmpty(_connection.LastErrorKey))
+                reason = Strings.Get(_connection.LastErrorKey);
+            StatusReasonText.Text = reason ?? string.Empty;
+            StatusReasonText.Visibility = string.IsNullOrEmpty(reason)
+                ? Visibility.Collapsed : Visibility.Visible;
         }
 
         private void ClearStats()
@@ -477,15 +479,15 @@ namespace UnbarWindows.Pages
         }
 
         // Today / this month come from the usage store (every DNS
-        // byte, Android 1.0.8), so they stay visible while
-        // disconnected; nothing used yet shows a dash.
+        // byte, Android), so they stay visible while
+        // disconnected; Today always shows its formatted value.
         private void UpdateUsageCards()
         {
             UsageRecorder usage = _state != null ? _state.Usage : null;
             long today = usage != null ? usage.TodayTotal : 0;
             long month = usage != null ? usage.MonthTotal : 0;
-            if (today > 0) SetValue(TodayNumber, TodayUnit, today, perSecond: false);
-            else SetEmpty(TodayNumber, TodayUnit);
+            // Today is always formatted, even at 0 (Android).
+            SetValue(TodayNumber, TodayUnit, today, perSecond: false);
             if (month > 0) SetValue(MonthNumber, MonthUnit, month, perSecond: false);
             else SetEmpty(MonthNumber, MonthUnit);
         }
@@ -507,6 +509,15 @@ namespace UnbarWindows.Pages
         // score -1 (no live verified path), show "—" like the other
         // stat cards — in both themes and both languages. The
         // container height is fixed, so the card never jumps.
+        private void PaintProxyState(bool running)
+        {
+            ProxyStateText.Text = Strings.Get(running ? "proxy_running" : "proxy_stopped");
+            ProxyStatePill.SetResourceReference(Border.BackgroundProperty,
+                running ? "AccentBrush" : "SurfaceVariantBrush");
+            ProxyStateText.SetResourceReference(TextBlock.ForegroundProperty,
+                running ? "OnAccentBrush" : "TextBrush");
+        }
+
         private void UpdateQualityBar()
         {
             int score = _connection != null ? _connection.QualityScore : -1;
@@ -526,9 +537,12 @@ namespace UnbarWindows.Pages
             QualityEmptyText.Visibility = Visibility.Collapsed;
             int lit = score >= 80 ? 5 : score >= 60 ? 4 : score >= 40 ? 3 : score >= 20 ? 2 : 1;
             Border[] segs = { QualitySeg0, QualitySeg1, QualitySeg2, QualitySeg3, QualitySeg4 };
-            Brush onBrush = (Brush)FindResource("BrandOrange");
-            Brush offBrush = (Brush)FindResource("SurfaceVariantBrush");
-            for (int i = 0; i < segs.Length; i++) segs[i].Background = i < lit ? onBrush : offBrush;
+            // Lit segments are all accent/orange (Android
+            // QualityStatCard). Resource references repaint live
+            // when custom colours change.
+            for (int i = 0; i < segs.Length; i++)
+                segs[i].SetResourceReference(Border.BackgroundProperty,
+                    i < lit ? "PrimaryBrush" : "SurfaceVariantBrush");
         }
 
         // ---- Status ----
@@ -542,12 +556,14 @@ namespace UnbarWindows.Pages
         {
             DisplayStatus display = _connection.CurrentDisplay;
             UpdateStatusPill(display);
+            PaintProxyState(IsProxyRunning());
+            if (_state != null) UpdateModeUi(_state.Settings);
             // The session server, not the selected one: after an
             // Auto-switch move they differ, and Home must show the
             // server actually carrying the tunnel (ShownServerName).
             if (status.Connected && !string.IsNullOrWhiteSpace(status.ServerIP))
             {
-                // (Android 1.0.8 HomeScreen) The name on its own row;
+                // (Android HomeScreen) The name on its own row;
                 // under it one soft chip: the country's full name in
                 // the app language (SemiBold), a muted dot, then the
                 // IP muted and left-to-right. No country: the IP alone.
@@ -609,7 +625,7 @@ namespace UnbarWindows.Pages
             ResolversText.Text = Strings.FaNum(status.HealthyResolvers + " / " + status.TotalResolvers);
             UpdateQualityBar();
             // Session / today / month count every DNS byte the
-            // network carried (raw counters), like Android 1.0.8; the
+            // network carried (raw counters), like Android; the
             // speed cards above stay payload.
             long session = _state.Usage != null ? _state.Usage.SessionTotal : 0;
             if (session <= 0)
@@ -641,9 +657,10 @@ namespace UnbarWindows.Pages
             HidePasswordReveal();
             try
             {
-            if (_connection.IsConnected)
+            if (_connection.IsConnected || _connection.IsBusy)
             {
-                ConnectButton.IsEnabled = false;
+                // Connected: disconnect. Connecting: cancel the
+                // attempt (the button stays enabled for this).
                 await _state.DisconnectAsync().ConfigureAwait(false);
                 Dispatcher.Invoke(() => UpdateConnectButton());
                 return;
@@ -651,10 +668,9 @@ namespace UnbarWindows.Pages
             var server = _state.SelectedServer;
             if (server == null)
             {
-                Toast.Show(Strings.Get("no_server"));
+                Toast.ShowError(Strings.Get("no_server"));
                 return;
             }
-            ConnectButton.IsEnabled = false;
             // Manual connect goes through AppState: Fastest tests
             // every server first when it is on, the failover policy
             // resets on the chosen server, and with Auto switch on a
@@ -662,12 +678,11 @@ namespace UnbarWindows.Pages
             bool ok = await _state.ConnectAsync().ConfigureAwait(false);
             Dispatcher.Invoke(() =>
             {
-                if (!ok) ConnectButton.IsEnabled = true;
                 UpdateConnectButton();
                 if (!ok && !string.IsNullOrEmpty(_connection.LastErrorKey))
-                    Toast.Show(Strings.Get(_connection.LastErrorKey));
+                    Toast.ShowError(Strings.Get(_connection.LastErrorKey));
                 else if (ok && _connection.KillSwitchHolding)
-                    Toast.Show(Strings.Get("vpn_release_failed"));
+                    Toast.ShowError(Strings.Get("vpn_release_failed"));
             });
             }
             catch (Exception ex)
@@ -703,105 +718,25 @@ namespace UnbarWindows.Pages
 
         private void CredsBox_PasswordChanged(object sender, RoutedEventArgs e)
         {
-            if (_syncingCreds || _syncingPasswordReveal) return;
+            if (_syncingCreds || _passwordReveal.Syncing) return;
             _credsDirty = true;
             InlineError.Clear(CredsErrorText);
             CredsSaveButton.IsEnabled = _state != null && _state.Settings.ProxyAuthEnabled;
         }
 
-        // Show/Hide reveals the password in the same field (a
-        // plain TextBox occupying the PasswordBox's exact slot —
-        // PasswordBox itself has no reveal). No dialog. Typing a
-        // new password is dotted by default; after Show it stays
-        // visible while this field keeps keyboard focus, so the
-        // user can verify every character they type. It hides as
-        // soon as focus moves elsewhere. The one exception is the
-        // Hide button itself: focus may move there so it can be
-        // pressed, and a 30-second safety timer hides the password
-        // if the user then goes idle. Pressing Hide, leaving the
-        // page, a refresh, disconnecting, core death, or turning
-        // auth off also put the dots back and clear the plain-text
-        // copy. Auth off disables Show.
         private void PassEyeButton_Click(object sender, RoutedEventArgs e)
         {
-            if (_passwordRevealed)
-            {
-                HidePasswordReveal();
-                return;
-            }
-            if (_state == null || !_state.Settings.ProxyAuthEnabled) return;
-            _syncingPasswordReveal = true;
-            try { ProxyPassTextBox.Text = ProxyPassBox.Password ?? string.Empty; }
-            finally { _syncingPasswordReveal = false; }
-            ProxyPassBox.Visibility = Visibility.Collapsed;
-            ProxyPassTextBox.Visibility = Visibility.Visible;
-            _passwordRevealed = true;
-            PassEyeButton.Content = Strings.Get("hide");
-            A11y.Label(PassEyeButton, Strings.Get("a11y_hide_password"));
-            _passwordRevealSafetyTimer.Stop();
-            ProxyPassTextBox.Focus();
-            ProxyPassTextBox.CaretIndex = ProxyPassTextBox.Text.Length;
-            // Focus normally lands in the revealed field, where there
-            // is deliberately no time limit. If it somehow does not,
-            // the safety timer still bounds the exposure.
-            if (!ProxyPassTextBox.IsKeyboardFocusWithin)
-                _passwordRevealSafetyTimer.Start();
-        }
-
-        private void ProxyPassTextBox_GotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
-        {
-            // Back in the field: editing may continue without a
-            // time limit until focus leaves again.
-            _passwordRevealSafetyTimer.Stop();
-        }
-
-        private void PasswordReveal_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
-        {
-            if (!_passwordRevealed) return;
-            if (e.NewFocus == ProxyPassTextBox)
-            {
-                _passwordRevealSafetyTimer.Stop();
-                return;
-            }
-            if (e.NewFocus == PassEyeButton)
-            {
-                // Let the user press Hide. If they instead go idle
-                // with focus on that button, hide after 30 seconds.
-                _passwordRevealSafetyTimer.Stop();
-                _passwordRevealSafetyTimer.Start();
-                return;
-            }
-            HidePasswordReveal();
+            _passwordReveal.Toggle();
         }
 
         private void HidePasswordReveal(bool restoreFocus = false)
         {
-            _passwordRevealSafetyTimer.Stop();
-            if (!_passwordRevealed) return;
-            bool hadFocus = ProxyPassTextBox.IsKeyboardFocusWithin;
-            _syncingPasswordReveal = true;
-            try
-            {
-                // Keep any unsaved edit made while revealed.
-                ProxyPassBox.Password = ProxyPassTextBox.Text ?? string.Empty;
-                ProxyPassTextBox.Clear();
-            }
-            finally { _syncingPasswordReveal = false; }
-            ProxyPassTextBox.Visibility = Visibility.Collapsed;
-            ProxyPassBox.Visibility = Visibility.Visible;
-            _passwordRevealed = false;
-            PassEyeButton.Content = Strings.Get("show");
-            A11y.Label(PassEyeButton, Strings.Get("a11y_show_password"));
-            if (restoreFocus && hadFocus && IsVisible) ProxyPassBox.Focus();
+            _passwordReveal.Hide(restoreFocus);
         }
 
         private void ProxyPassTextBox_TextChanged(object sender, TextChangedEventArgs e)
         {
-            if (_syncingPasswordReveal || !_passwordRevealed) return;
-            _passwordRevealSafetyTimer.Stop();
-            _syncingPasswordReveal = true;
-            try { ProxyPassBox.Password = ProxyPassTextBox.Text ?? string.Empty; }
-            finally { _syncingPasswordReveal = false; }
+            if (!_passwordReveal.HandleTextChanged()) return;
             _credsDirty = true;
             InlineError.Clear(CredsErrorText);
             CredsSaveButton.IsEnabled = _state != null && _state.Settings.ProxyAuthEnabled;
@@ -810,12 +745,12 @@ namespace UnbarWindows.Pages
         private void CredsSaveButton_Click(object sender, RoutedEventArgs e)
         {
             string user = ProxyUserBox.Text.Trim();
-            string pass = _passwordRevealed ? ProxyPassTextBox.Text : ProxyPassBox.Password;
+            string pass = _passwordReveal.CurrentPassword;
             if (string.IsNullOrWhiteSpace(user) || string.IsNullOrWhiteSpace(pass))
             {
                 InlineError.Show(CredsErrorText, Strings.Get("cred_empty"));
                 if (string.IsNullOrWhiteSpace(user)) ProxyUserBox.Focus();
-                else if (_passwordRevealed) ProxyPassTextBox.Focus();
+                else if (_passwordReveal.Revealed) ProxyPassTextBox.Focus();
                 else ProxyPassBox.Focus();
                 return;
             }
@@ -824,13 +759,13 @@ namespace UnbarWindows.Pages
             _state.Settings.ProxyPassword = pass; // DPAPI-encrypted on save.
             if (!_state.SaveSettings())
             {
-                Toast.Show(Strings.F("save_fail", "e", _state.LastSaveError ?? string.Empty));
+                Toast.ShowError(Strings.F("save_fail", "e", _state.LastSaveError ?? string.Empty));
                 return;
             }
             _credsDirty = false;
             CredsSaveButton.IsEnabled = false;
             InlineError.Clear(CredsErrorText);
-            InlineError.Clear(TgProxyErrorText);
+            InlineError.Clear(ShareQrErrorText);
             Toast.ShowKey("toast_saved");
             _state.OnLog("Proxy credentials saved (DPAPI). They apply on the next connect.");
         }
@@ -845,7 +780,7 @@ namespace UnbarWindows.Pages
             ClipboardSafe.TryCopy("http://127.0.0.1:" + _state.Settings.HttpPort);
         }
 
-        // ---- System proxy + Telegram proxy ----
+        // ---- System proxy + Device connection QR ----
 
         private void SystemProxyButton_Click(object sender, RoutedEventArgs e)
         {
@@ -866,7 +801,7 @@ namespace UnbarWindows.Pages
             }
             bool enable = !_connection.SystemProxyOn;
             bool ok = _connection.SetSystemProxy(enable, _state.Settings.HttpPort);
-            if (!ok) Toast.ShowKey("sysproxy_fail");
+            if (!ok) Toast.ShowErrorKey("sysproxy_fail");
             if (ok)
             {
                 // Persist the preference: it is restored when
@@ -879,122 +814,53 @@ namespace UnbarWindows.Pages
             }
         }
 
-        // Telegram proxy: build the standard tg:// SOCKS5 link from
-        // the SAVED credentials and, after one confirmation, hand it
-        // to the local Telegram app via the shell. The link is never
-        // copied, logged, or sent anywhere else; the confirmation
-        // never shows the password.
-        private void TelegramProxyButton_Click(object sender, RoutedEventArgs e)
+        // Device connection QR (Android ShareProxyDialog): Telegram /
+        // SOCKS5 QR tabs and manual values, always with this
+        // computer's LAN IP — never 127.0.0.1, which on another
+        // device points at that device itself. Works in Proxy mode
+        // and in VPN mode with Share LAN on. While connected but
+        // before LAN has actually applied (toggled on mid-session),
+        // say so instead of showing a code that cannot work yet.
+        private void ShareQrButton_Click(object sender, RoutedEventArgs e)
         {
             var settings = _state.Settings;
-            if (!_connection.IsConnected) Toast.ShowKey("tgproxy_disconnected");
-            // Unsaved credential edits must not silently send the
-            // stale saved values to Telegram.
             if (settings.ProxyAuthEnabled && _credsDirty)
             {
-                InlineError.Show(TgProxyErrorText, Strings.Get("tgproxy_save_first"));
+                InlineError.Show(ShareQrErrorText, Strings.Get("tgproxy_save_first"));
                 return;
             }
-            string port = settings.SocksPort.ToString(
-                System.Globalization.CultureInfo.InvariantCulture);
-            string link = "tg://socks?server=127.0.0.1&port=" + port;
-            if (settings.ProxyAuthEnabled)
+            if (_connection.IsConnected && !HasLiveLanProxy())
             {
-                link += "&user=" + Uri.EscapeDataString(settings.ProxyUser ?? string.Empty)
-                      + "&pass=" + Uri.EscapeDataString(settings.ProxyPassword ?? string.Empty);
+                InlineError.Show(ShareQrErrorText, Strings.Get("f_lan_reconnect"));
+                return;
             }
-            // Phone QR: the same standard link with the LAN IP
-            // (127.0.0.1 is useless on a phone). Only while LAN is on
-            // and a LAN address exists; otherwise the dialog shows a
-            // note instead of a QR that could not work.
-            string qrLink = null;
-            if (settings.Lan)
+            var addresses = LanAddresses.Get();
+            if (addresses.Count == 0)
             {
-                var addresses = LanAddresses.Get();
-                if (addresses.Count > 0)
-                {
-                    qrLink = "tg://socks?server=" + addresses[0].Value + "&port=" + port;
-                    if (settings.ProxyAuthEnabled)
-                    {
-                        qrLink += "&user=" + Uri.EscapeDataString(settings.ProxyUser ?? string.Empty)
-                                + "&pass=" + Uri.EscapeDataString(settings.ProxyPassword ?? string.Empty);
-                    }
-                }
+                InlineError.Show(ShareQrErrorText, Strings.Get("f_lan_no_address"));
+                return;
             }
-            // Warn before opening tg://: if the running Telegram
-            // is a different install than the registered handler,
-            // the link opens a fresh logged-out instance. The
-            // dialog always carries the logged-out warning and
-            // the manual alternative; the registry and Telegram's
-            // data are never modified, and the password only ever
-            // travels in the local tg:// link / QR, never in an
-            // https link or a log.
-            TelegramHandler.CheckResult handler = TelegramHandler.Check();
-            var confirm = new UnbarWindows.Dialogs.TelegramProxyDialog(
-                port, qrLink, handler.Mismatch)
+            InlineError.Clear(ShareQrErrorText);
+            if (!_connection.IsConnected) Toast.ShowErrorKey("share_qr_disconnected");
+            var dialog = new UnbarWindows.Dialogs.ShareProxyDialog(
+                addresses[0].Value, settings.SocksPort,
+                settings.ProxyAuthEnabled, settings.ProxyUser,
+                settings.ProxyPassword)
             {
                 Owner = Window.GetWindow(this)
             };
-            if (confirm.ShowDialog() != true) return;
-            if (confirm.ResultChoice ==
-                UnbarWindows.Dialogs.TelegramProxyDialog.Choice.Manual)
-            {
-                MessageBox.Show(
-                    Strings.F("tgproxy_manual_body", "port", port),
-                    Strings.Get("tgproxy_manual_title"),
-                    MessageBoxButton.OK, MessageBoxImage.Information);
-                return;
-            }
-            try
-            {
-                Process.Start(new ProcessStartInfo(link) { UseShellExecute = true });
-            }
-            catch (Exception)
-            {
-                MessageBox.Show(Strings.Get("tgproxy_open_fail"),
-                    "Unbar — " + Strings.Get("tgproxy_set"),
-                    MessageBoxButton.OK, MessageBoxImage.Warning);
-            }
+            dialog.ShowDialog();
         }
 
         // ---- Scan (compact Home card) ----
 
-        // Preview .chip states, same as Settings: selected is solid
-        // brand orange; unselected is transparent with an outline
-        // border and theme text. Scan mode chips carry no checkmark;
-        // selection shows by colour alone, so the label (and chip
-        // width) never changes. Brushes resolve at paint time, so
-        // ThemeChanged repaints (see constructor).
-        // (Android 1.0.8 SettingsScreen TransportSegment) UDP chosen
-        // = primary with onPrimary text (the same blue as VPN mode),
-        // UDP + TCP chosen = brand orange with onOrange text; the
-        // unselected chip is transparent with an outline.
-        private void PaintScanChip(Button chip, bool selected, bool udp)
-        {
-            string fill = udp ? "PrimaryBrush" : "BrandOrange";
-            string onFill = udp ? "OnPrimaryBrush" : "OnBrandOrange";
-            if (selected)
-            {
-                chip.SetResourceReference(Control.BackgroundProperty, fill);
-                chip.SetResourceReference(Control.BorderBrushProperty, fill);
-                chip.SetResourceReference(Control.ForegroundProperty, onFill);
-            }
-            else
-            {
-                chip.Background = Brushes.Transparent;
-                chip.SetResourceReference(Control.BorderBrushProperty, "OutlineBrush");
-                chip.SetResourceReference(Control.ForegroundProperty, "TextBrush");
-            }
-            string label = chip.Content as string ?? string.Empty;
-            if (label.StartsWith("✓ ", StringComparison.Ordinal)) chip.Content = label.Substring(2);
-        }
 
         private void UpdateScanChips()
         {
             if (_state == null) return;
             bool udp = !string.Equals(_state.Settings.ScanOver, "udptcp", StringComparison.OrdinalIgnoreCase);
-            PaintScanChip(ScanUdpChip, udp, true);
-            PaintScanChip(ScanUdpTcpChip, !udp, false);
+            ChipPaint.Transport(ScanUdpChip, udp, true);
+            ChipPaint.Transport(ScanUdpTcpChip, !udp, false);
             ScanUdpChip.IsEnabled = !_scanRunning;
             ScanUdpTcpChip.IsEnabled = !_scanRunning;
         }
@@ -1010,7 +876,7 @@ namespace UnbarWindows.Pages
             }
         }
 
-        // One Scan / Stop button (Android 1.0.8-beta2, no Pause). The
+        // One Scan / Stop button (Android, no Pause). The
         // scan itself is the shared ScanTracker, so a scan started in
         // Settings shows here and the other way round.
         private async void ScanButton_Click(object sender, RoutedEventArgs e)
@@ -1020,18 +886,18 @@ namespace UnbarWindows.Pages
             if (tracker.Running)
             {
                 ScanButton.IsEnabled = false;
-                try { await tracker.StopAsync(); }
+                try { await tracker.StopAsync().ConfigureAwait(true); }
                 finally { ScanButton.IsEnabled = true; RenderScan(); }
                 return;
             }
             StoredServer server = _state.SelectedServer;
             if (server == null)
             {
-                Toast.Show(Strings.Get("scan_no_server"));
+                Toast.ShowError(Strings.Get("scan_no_server"));
                 return;
             }
             if (tracker.Busy) return;
-            await tracker.StartAsync(server);
+            await tracker.StartAsync(server).ConfigureAwait(true);
             RenderScan();
         }
 
@@ -1048,18 +914,14 @@ namespace UnbarWindows.Pages
             ScanTracker tracker = _state.Scans;
             string key = ResolverLists.PoolKey(_state.Settings);
             _scanRunning = tracker.Running;
-            ScanButton.Content = Strings.Get(_scanRunning ? "scan_stop" : "scan_btn");
-            ScanButton.Style = (Style)FindResource(_scanRunning ? "OutlineButton" : "PrimaryButton");
-            ScanButton.IsEnabled = !tracker.Starting && !(tracker.Running && tracker.StopRequested);
-            ScanUdpChip.Visibility = _scanRunning ? Visibility.Collapsed : Visibility.Visible;
-            ScanUdpTcpChip.Visibility = _scanRunning ? Visibility.Collapsed : Visibility.Visible;
-            ScanOverText.Visibility = _scanRunning ? Visibility.Visible : Visibility.Collapsed;
+            ScanText.PaintScanButton(ScanButton, _scanRunning,
+                !tracker.Starting && !(tracker.Running && tracker.StopRequested), false);
+            bool tcp = string.Equals(tracker.RunningScanOver, "udptcp", StringComparison.OrdinalIgnoreCase);
+            ScanText.PaintScanOver(ScanUdpChip, ScanUdpTcpChip, ScanOverText, _scanRunning, tcp);
             if (_scanRunning)
             {
-                bool tcp = string.Equals(tracker.RunningScanOver, "udptcp", StringComparison.OrdinalIgnoreCase);
-                ScanOverText.Text = Strings.F("scan_running_over", "v", tcp ? "UDP + TCP" : "UDP");
                 _lastScan = tracker.Live ?? new ControlApiClient.ScanInfo { Running = true, Stage = 1 };
-                ScanStatusText.Text = ScanStageText(_lastScan);
+                ScanStatusText.Text = ScanText.StageText(_lastScan);
             }
             else
             {
@@ -1079,36 +941,30 @@ namespace UnbarWindows.Pages
             }
             UpdateScanChips();
             UpdateScanStepper();
+            UpdateScanStageRows();
         }
 
-        // "1. DNS + RTT screening — Scanned: x / y · Responding: n",
-        // then "2. ... — Verified: n", then "3. ... — Saved: n".
-        private static string ScanStageText(ControlApiClient.ScanInfo scan)
+        // The three Android stage names with their counts, plus
+        // the progress bar + percent (stage 1 tested/total; 100 %
+        // once the scan completed).
+        private void UpdateScanStageRows()
         {
-            System.Globalization.CultureInfo inv = System.Globalization.CultureInfo.InvariantCulture;
-            string stage = Strings.Get(scan.Stage <= 1 ? "scan_s1" : scan.Stage == 2 ? "scan_s2" : "scan_s3");
-            string counts;
-            if (scan.Stage <= 1)
-            {
-                counts = scan.Total > 0
-                    ? Strings.F("st_scanned", "x", Strings.FaNum(scan.Tested.ToString(inv)), "y", Strings.FaNum(scan.Total.ToString(inv)))
-                      + " · " + Strings.F("st_responding", "n", Strings.FaNum(scan.RespondingResolvers.ToString(inv)))
-                    : Strings.F("st_responding", "n", Strings.FaNum(scan.RespondingResolvers.ToString(inv)));
-            }
-            else if (scan.Stage == 2)
-            {
-                counts = Strings.F("st_verified", "n", Strings.FaNum(scan.ScanVerifiedCount.ToString(inv)));
-            }
-            else
-            {
-                counts = Strings.F("st_saved", "n", Strings.FaNum(scan.ScanVerifiedCount.ToString(inv)));
-            }
-            return stage + " — " + counts;
+            ControlApiClient.ScanInfo scan = _lastScan ?? new ControlApiClient.ScanInfo();
+            bool completed = !_scanRunning && (scan.Done || scan.Tested > 0 ||
+                scan.RespondingResolvers > 0 || scan.ScanVerifiedCount > 0);
+            ScanStage1Text.Text = Strings.Get("scan_s1") + " — " +
+                ScanText.Stage1Counts(scan.Tested, scan.Total, scan.RespondingResolvers);
+            ScanStage2Text.Text = Strings.Get("scan_s2") + " — " +
+                ScanText.Verified(scan.ScanVerifiedCount);
+            ScanStage3Text.Text = Strings.Get("scan_s3") + " — " +
+                (completed ? ScanText.Saved(scan.ScanVerifiedCount) : "—");
+            double fraction = ScanText.Fraction(scan.Tested, scan.Total, completed);
+            ScanProgressScale.BeginAnimation(ScaleTransform.ScaleXProperty,
+                new DoubleAnimation(fraction, TimeSpan.FromMilliseconds(300)));
+            ScanPercentText.Text = ScanText.Percent(fraction);
         }
 
-        // ---- Scan stepper (Android 1.0.6-beta13 "filling line") ----
-
-        private enum StepState { Pending, Active, Done }
+        // ---- Scan stepper (Android "filling line") ----
 
         // Stage states as Android's ScanResolversCard: stage 1 is done
         // once tested reaches total (or the core moved on to stage 2),
@@ -1124,12 +980,12 @@ namespace UnbarWindows.Pages
             bool stage1Done = completed ||
                 (scan.Total > 0 && scan.Tested >= scan.Total) ||
                 (running && scan.Stage >= 2);
-            StepState s1 = stage1Done ? StepState.Done : running ? StepState.Active : StepState.Pending;
-            StepState s2 = completed ? StepState.Done : (stage1Done && running) ? StepState.Active : StepState.Pending;
-            StepState s3 = completed ? StepState.Done : StepState.Pending;
-            PaintStepNode(ScanNode1Halo, ScanNode1Ring, ScanNode1Dot, ScanNode1Check, s1);
-            PaintStepNode(ScanNode2Halo, ScanNode2Ring, ScanNode2Dot, ScanNode2Check, s2);
-            PaintStepNode(ScanNode3Halo, ScanNode3Ring, ScanNode3Dot, ScanNode3Check, s3);
+            ScanStepState s1 = stage1Done ? ScanStepState.Done : running ? ScanStepState.Active : ScanStepState.Pending;
+            ScanStepState s2 = completed ? ScanStepState.Done : (stage1Done && running) ? ScanStepState.Active : ScanStepState.Pending;
+            ScanStepState s3 = completed ? ScanStepState.Done : ScanStepState.Pending;
+            UnbarWindows.ScanStepper.PaintNode(ScanNode1Halo, ScanNode1Ring, ScanNode1Dot, ScanNode1Check, s1);
+            UnbarWindows.ScanStepper.PaintNode(ScanNode2Halo, ScanNode2Ring, ScanNode2Dot, ScanNode2Check, s2);
+            UnbarWindows.ScanStepper.PaintNode(ScanNode3Halo, ScanNode3Ring, ScanNode3Dot, ScanNode3Check, s3);
 
             double fill1 = stage1Done ? 1.0
                 : running && scan.Total > 0 ? Math.Max(0.0, Math.Min(1.0, (double)scan.Tested / scan.Total))
@@ -1137,9 +993,9 @@ namespace UnbarWindows.Pages
             ScanLine1Scale.BeginAnimation(ScaleTransform.ScaleXProperty,
                 new DoubleAnimation(fill1, TimeSpan.FromMilliseconds(300)));
             ScanLine2Scale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
-            ScanLine2Scale.ScaleX = s3 == StepState.Done ? 1.0 : 0.0;
+            ScanLine2Scale.ScaleX = s3 == ScanStepState.Done ? 1.0 : 0.0;
 
-            bool slide = s2 == StepState.Active;
+            bool slide = s2 == ScanStepState.Active;
             ScanLine2Segment.Visibility = slide ? Visibility.Visible : Visibility.Collapsed;
             if (slide && !_slideTimer.IsEnabled)
             {
@@ -1159,44 +1015,7 @@ namespace UnbarWindows.Pages
         // in RTL).
         private void MoveScanSlide()
         {
-            double w = ScanLine2.ActualWidth;
-            if (w <= 0) return;
-            double len = w * 0.35;
-            ScanLine2Segment.Width = len;
-            double t = (_slideWatch.ElapsedMilliseconds % 1200) / 1200.0;
-            ScanLine2Slide.X = -len + (w + len) * t;
-        }
-
-        // Pending = hollow grey ring; active = orange ring with an
-        // orange centre dot on a soft orange halo; done = filled
-        // orange with a check. Brushes are resource references, so
-        // theme and custom colour changes follow.
-        private static void PaintStepNode(Ellipse halo, Ellipse ring, Ellipse dot, Path check, StepState state)
-        {
-            halo.Visibility = state == StepState.Active ? Visibility.Visible : Visibility.Collapsed;
-            dot.Visibility = state == StepState.Active ? Visibility.Visible : Visibility.Collapsed;
-            check.Visibility = state == StepState.Done ? Visibility.Visible : Visibility.Collapsed;
-            switch (state)
-            {
-                case StepState.Done:
-                    ring.Width = 16; ring.Height = 16;
-                    ring.SetResourceReference(Shape.FillProperty, "BrandOrange");
-                    ring.SetResourceReference(Shape.StrokeProperty, "BrandOrange");
-                    ring.StrokeThickness = 0;
-                    break;
-                case StepState.Active:
-                    ring.Width = 13; ring.Height = 13;
-                    ring.SetResourceReference(Shape.FillProperty, "SurfaceBrush");
-                    ring.SetResourceReference(Shape.StrokeProperty, "BrandOrange");
-                    ring.StrokeThickness = 2.5;
-                    break;
-                default:
-                    ring.Width = 16; ring.Height = 16;
-                    ring.SetResourceReference(Shape.FillProperty, "SurfaceBrush");
-                    ring.SetResourceReference(Shape.StrokeProperty, "SurfaceVariantBrush");
-                    ring.StrokeThickness = 2;
-                    break;
-            }
+            UnbarWindows.ScanStepper.MoveSlide(ScanLine2, ScanLine2Segment, ScanLine2Slide, _slideWatch);
         }
 
         // ---- Helpers ----

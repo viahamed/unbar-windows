@@ -51,16 +51,32 @@
                             <TextBlock x:Name="Step4Result" Text="" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
                         </StackPanel>
                     </Grid>
+                    <TextBlock x:Name="VerdictText" Text="" FontSize="{StaticResource Type15}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" Margin="0,14,0,0" TextWrapping="Wrap" Visibility="Collapsed" />
+                    <TextBlock x:Name="CountsText" Text="" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" Visibility="Collapsed" />
+                    <Border Style="{StaticResource WarningBox}" Margin="0,4,0,0" Visibility="{Binding Visibility, ElementName=OnlyAaaaText}">
+                        <TextBlock x:Name="OnlyAaaaText" Style="{StaticResource WarningText}" Visibility="Collapsed" AutomationProperties.LiveSetting="Assertive" />
+                    </Border>
                     <TextBlock x:Name="SuggestionText" Text="" FontSize="{StaticResource Type13}" Foreground="{DynamicResource TextBrush}" Margin="0,12,0,0" TextWrapping="Wrap" />
                     <TextBlock x:Name="ReportNoteText" Text="The report lists resolver addresses only — never the server address or key, and never the proxy password." FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
                     <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
-                        <Button x:Name="RunButton" Content="Run network test" Style="{StaticResource PrimaryButton}" Click="RunButton_Click" />
-                        <Button x:Name="CancelButton" Content="Cancel" Style="{StaticResource OutlineButton}" Visibility="Collapsed" Click="CancelButton_Click" />
-                        <Button x:Name="UseButton" Content="Use these settings" Style="{StaticResource BlueButton}" Visibility="Collapsed" Click="UseButton_Click" />
-                        <Button x:Name="ForgetButton" Content="Forget" Style="{StaticResource OutlineButton}" Visibility="Collapsed" Click="ForgetButton_Click" />
-                        <Button x:Name="CopyButton" Content="Copy report" Style="{StaticResource OutlineButton}" Visibility="Collapsed" Click="CopyButton_Click" />
+                        <Button x:Name="RunButton" Content="Start test" Style="{StaticResource CompactPrimaryButton}" Click="RunButton_Click" />
+                        <Button x:Name="CancelButton" Content="Stop" Style="{StaticResource ScanStopButton}" Margin="8,0,0,0" Visibility="Collapsed" Click="CancelButton_Click" />
+                        <Button x:Name="UseButton" Content="Use for this network" Style="{StaticResource CompactOutlineButton}" Margin="8,0,0,0" Visibility="Collapsed" Click="UseButton_Click" />
+                        <Button x:Name="CopyButton" Content="Share report" Style="{StaticResource CompactOutlineButton}" Margin="8,0,0,0" Visibility="Collapsed" Click="CopyButton_Click" />
                     </StackPanel>
-                    <TextBlock x:Name="SavedText" Text="" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,8,0,0" TextWrapping="Wrap" />
+                    <!-- Saved-for-this-network card: shown whenever an
+                         entry exists, even before a test runs. -->
+                    <Border x:Name="SavedCard" Background="{DynamicResource SurfaceLowBrush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1" CornerRadius="{StaticResource InnerPanelRadius}" Padding="12,10" Margin="0,12,0,0" Visibility="Collapsed">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock x:Name="SavedText" Grid.Column="0" Text="" FontSize="{StaticResource Type12}" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                            <Button x:Name="ForgetButton" Grid.Column="1" Content="Forget" Style="{StaticResource CompactOutlineButton}" Margin="12,0,0,0" VerticalAlignment="Center" Click="ForgetButton_Click" />
+                        </Grid>
+                    </Border>
+                    <StackPanel x:Name="RowsPanel" Margin="0,12,0,0" />
                     <TextBlock x:Name="StatusText" Text="" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
                 </StackPanel>
             </Border>

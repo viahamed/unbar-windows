@@ -1,6 +1,6 @@
 package core
 
-// Network test (1.0.5): one tap answers "what gets through on THIS
+// Network test: one tap answers "what gets through on THIS
 // network?" for the DNS-only shutdown Unbar is built for. It is a
 // read-only diagnostic: it never changes the running tunnel, the
 // resolver memory or any setting. The app decides what to do with the
@@ -9,17 +9,17 @@ package core
 // Stages, each over the resolvers the app passes in (system DNS first,
 // then remembered and custom ones):
 //
-//  1. Plain DNS: an A query for example.com over UDP and TCP/53. Shows
-//     whether ordinary DNS works at all through each resolver.
-//  2. Zone reach: a TXT query for a random name under the server's
-//     zone, over UDP and TCP. The Unbar server answers such a name with
-//     NOERROR/NODATA, so an answer means the resolver forwards our
-//     queries to the server; SERVFAIL or silence means the delegation
-//     is blocked on this resolver. When TXT fails, AAAA is tried too
-//     (the record type Soar falls back to).
-//  3. Tunnel: a short Soar handshake over the resolvers that reached
-//     the zone. Each path that carries an authenticated answer reports
-//     its transport, record type, answer size and RTT.
+// 1. Plain DNS: an A query for example.com over UDP and TCP/53. Shows
+// whether ordinary DNS works at all through each resolver.
+// 2. Zone reach: a TXT query for a random name under the server's
+// zone, over UDP and TCP. The Unbar server answers such a name with
+// NOERROR/NODATA, so an answer means the resolver forwards our
+// queries to the server; SERVFAIL or silence means the delegation
+// is blocked on this resolver. When TXT fails, AAAA is tried too
+// (the record type Soar falls back to).
+// 3. Tunnel: a short Soar handshake over the resolvers that reached
+// the zone. Each path that carries an authenticated answer reports
+// its transport, record type, answer size and RTT.
 //
 // The result carries a recommendation (TCP mode and answer size) and a
 // plain-text report for sharing. The report never includes the server
@@ -49,7 +49,7 @@ const (
 	netTestMaxResolvers = 12               // stage 1-2 cap; the app sends its best first
 	netTestMaxVet       = 8                // stage 3 cap
 	netTestVetTimeout   = 45 * time.Second // whole stage 3: verify, then size search
-	// (1.0.7) Stage 3 splits in two. Verify: until every resolver has an
+	// Stage 3 splits in two. Verify: until every resolver has an
 	// authenticated path, at most netTestVerifyWait (the old 25s vet).
 	// Size: then, while some verified path has not finished its answer-
 	// size search, up to netTestSizeWait more. With a padding server
@@ -509,7 +509,7 @@ func summarizeNetTest(rows []NetTestRow, noServer bool, userMaxAnswer int) NetTe
 
 // recommendedAnswerSize maps the largest answer size a verified path
 // accepted to the Soar class it proved (512+48k), not to the nearest
-// Settings chip below it (1.0.5): rounding 1136 down to 992 threw
+// Settings chip below it: rounding 1136 down to 992 threw
 // away up to 224 bytes per answer. 1232 (the top class) suggests Auto (0), not manual forced 1232;
 // below 512 the smallest class is all that is left.
 // (1.0.5-beta5, 512 bug): a 512 limit with NO bigger size ever
@@ -721,7 +721,7 @@ func splitResolverCsv(s string) []string {
 		if p == "" {
 			continue
 		}
-		// netip (2026-12-04): accepts a zoned link-local IPv6 network
+		// netip: accepts a zoned link-local IPv6 network
 		// DNS server ("[fe80::1%wlan0]:53"), which net.ParseIP rejects.
 		if _, err := netip.ParseAddr(strings.Trim(p, "[]")); err != nil {
 			h, _, err := net.SplitHostPort(p)

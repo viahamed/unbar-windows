@@ -18,12 +18,14 @@ namespace UnbarWindows
     // time, server name, duration, and the wire up/down totals of the
     // last /v1/status poll. The file format is unchanged
     // (history.json: {"entries":[{ticks,serverName,durationSeconds,
-    // upBytes,downBytes}]}) and old files still load byte-identically.
+    // upBytes,downBytes,serverZone}]}) — serverZone is optional, so
+    // old files without it still load (zone shown only when known).
     public sealed class HistoryRecorder
     {
         private readonly ConnectionService _connection;
         private DateTime? _sessionStart;
         private string _sessionServer;
+        private string _sessionZone;
         private long _lastWireUp;
         private long _lastWireDown;
 
@@ -42,7 +44,7 @@ namespace UnbarWindows
         {
             if (status == null) return;
             // Session totals count every DNS byte (raw counters),
-            // like Android 1.0.8 usage; an older core without raw
+            // like Android usage; an older core without raw
             // counters falls back to the wire payload totals.
             bool raw = status.RawUp > 0 || status.RawDown > 0;
             _lastWireUp = (long)(raw ? status.RawUp : status.WireUp);
@@ -57,6 +59,7 @@ namespace UnbarWindows
                 StoredServer server = _connection.CurrentServer;
                 if (server == null && AppState.Current != null) server = AppState.Current.SelectedServer;
                 _sessionServer = server != null ? server.Name : "Unknown server";
+                _sessionZone = server != null ? server.Zone : null;
                 _lastWireUp = 0;
                 _lastWireDown = 0;
                 return;
@@ -67,12 +70,14 @@ namespace UnbarWindows
             {
                 Ticks = _sessionStart.Value.Ticks,
                 ServerName = _sessionServer ?? "Unknown server",
+                ServerZone = _sessionZone,
                 DurationSeconds = (long)duration.TotalSeconds,
                 UpBytes = _lastWireUp,
                 DownBytes = _lastWireDown
             };
             _sessionStart = null;
             _sessionServer = null;
+            _sessionZone = null;
             List<HistoryEntry> entries = HistoryStore.Load();
             entries.Add(entry);
             // Bounded: keep the newest 500 sessions.
@@ -88,6 +93,8 @@ namespace UnbarWindows
         // UTC ticks of the connection start.
         [DataMember(Name = "ticks")] public long Ticks { get; set; }
         [DataMember(Name = "serverName")] public string ServerName { get; set; }
+        // Optional: absent in entries recorded before this field.
+        [DataMember(Name = "serverZone", EmitDefaultValue = false)] public string ServerZone { get; set; }
         [DataMember(Name = "durationSeconds")] public long DurationSeconds { get; set; }
         [DataMember(Name = "upBytes")] public long UpBytes { get; set; }
         [DataMember(Name = "downBytes")] public long DownBytes { get; set; }

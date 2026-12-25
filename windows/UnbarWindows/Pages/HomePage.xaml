@@ -38,22 +38,29 @@
     </UserControl.Resources>
     <ScrollViewer Style="{StaticResource OverlayScrollViewer}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <StackPanel Margin="16">
-            <!-- Status card (Android 1.0.8 HomeScreen "Model B" status card,
+            <!-- Status card (Android HomeScreen "Model B" status card,
                  HomeScreen.kt): surface in every state (the connected card
                  no longer turns blue, 1.0.5-beta22); a problem state tints
                  it orange 14 %. Row 1: server name (titleSmall 14 Bold)
                  filling the row, status tag at the physical right
-                 (StatusPill: 12 SemiBold, radius 8, 9/3 padding). Row 2,
-                 only connected with a live IP: one soft chip
-                 (surfaceVariant, radius 8, padding 10/4): the country's
-                 full name (14 SemiBold), a muted dot, then the IP muted,
-                 LTR. Footer under a 1px surfaceVariant divider: the
+                 (StatusPill: 12 SemiBold, radius 8, 9/3 padding).
+                 Footer under a 1px surfaceVariant divider: the
                  Connect / Disconnect action (power icon + titleMedium 16
-                 Bold, orange) at the start and the VPN | Proxy switch at
-                 the end (10px track, 2px inset, 48x24 segments, 8px
-                 corners; VPN = primary, Proxy = orange). Radius 26
+                 Bold, orange) at the start, and — only connected with
+                 a live IP — the country + IP soft chip
+                 (surfaceVariant, radius 8, padding 10/4) on the
+                 OPPOSITE side of the same row (end-aligned, so FA
+                 RTL puts it physically left and EN LTR physically
+                 right; country/IP text stays LTR/bidi-safe). It is
+                 not under the server name. The VPN | Proxy selector
+                 lives in the sidebar only, never in this card. While
+                 connecting, a spinner + "Establishing DNS tunnel…"
+                 line shows and the footer stays enabled as Disconnect
+                 (cancels the attempt). A kill-switch hold / last
+                 error reason line also shows inside the card (the
+                 sidebar hold panel stays). Radius 26
                  (HeroCardRadius), insets 16 (top 20). -->
-            <Border x:Name="StatusBar" Background="{DynamicResource SurfaceBrush}" CornerRadius="26" Effect="{StaticResource CardShadow}" Margin="0,0,0,12">
+            <Border x:Name="StatusBar" Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource HeroCardRadius}" Effect="{StaticResource CardShadow}" Margin="0,0,0,12">
                 <StackPanel>
                     <Grid Margin="16,20,16,0" FlowDirection="LeftToRight">
                         <Grid.ColumnDefinitions>
@@ -65,21 +72,40 @@
                             <TextBlock x:Name="StatusPillText" Text="Disconnected" Style="{StaticResource CapsuleText}" Foreground="{DynamicResource MutedBrush}" />
                         </Border>
                     </Grid>
-                    <Border x:Name="IpChip" Background="{DynamicResource SurfaceVariantBrush}" CornerRadius="8" Padding="10,4" Margin="16,8,16,0" HorizontalAlignment="Left" Visibility="Collapsed">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock x:Name="CountryText" Text="" FontSize="{StaticResource Type14}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                            <TextBlock x:Name="CountryDot" Text="&#x00B7;" FontSize="{StaticResource Type14}" Foreground="{DynamicResource MutedBrush}" Opacity="0.6" Margin="6,0" VerticalAlignment="Center" />
-                            <TextBlock x:Name="IpText" Text="" FontSize="{StaticResource Type14}" FontWeight="Normal" Foreground="{DynamicResource MutedBrush}" FlowDirection="LeftToRight" VerticalAlignment="Center" />
-                        </StackPanel>
+                    <StackPanel x:Name="ConnectingRow" Orientation="Horizontal" Margin="16,10,16,0" Visibility="Collapsed">
+                        <Grid Width="18" Height="18" VerticalAlignment="Center" FlowDirection="LeftToRight">
+                            <Path Data="M9,1.5 A7.5,7.5 0 1 1 1.5,9" Fill="Transparent"
+                                  Stroke="{DynamicResource IconAccentBrush}" StrokeThickness="2.2"
+                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                  RenderTransformOrigin="0.5,0.5">
+                                <Path.RenderTransform>
+                                    <RotateTransform x:Name="ConnectingSpinnerRotate" Angle="0" />
+                                </Path.RenderTransform>
+                                <Path.Triggers>
+                                    <EventTrigger RoutedEvent="Path.Loaded">
+                                        <BeginStoryboard>
+                                            <Storyboard RepeatBehavior="Forever">
+                                                <DoubleAnimation Storyboard.TargetName="ConnectingSpinnerRotate"
+                                                                 Storyboard.TargetProperty="Angle"
+                                                                 From="0" To="360" Duration="0:0:0.9" />
+                                            </Storyboard>
+                                        </BeginStoryboard>
+                                    </EventTrigger>
+                                </Path.Triggers>
+                            </Path>
+                        </Grid>
+                        <TextBlock x:Name="ConnectingText" Text="Establishing DNS tunnel…" FontSize="{StaticResource Type13}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="10,0,0,0" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <Border Style="{StaticResource WarningBox}" Margin="16,8,16,0" Visibility="{Binding Visibility, ElementName=StatusReasonText}">
+                        <TextBlock x:Name="StatusReasonText" Style="{StaticResource WarningText}" Visibility="Collapsed" AutomationProperties.LiveSetting="Assertive" />
                     </Border>
                     <Border Height="1" Background="{DynamicResource SurfaceVariantBrush}" Margin="0,10,0,0" />
                     <Grid Margin="16,12">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <Button Grid.Column="0" x:Name="ConnectButton" Style="{StaticResource StatusFooterButton}" Foreground="{DynamicResource BrandOrange}" Click="ConnectButton_Click">
+                        <Button Grid.Column="0" x:Name="ConnectButton" Style="{StaticResource StatusFooterButton}" Foreground="{DynamicResource IconAccentBrush}" Click="ConnectButton_Click">
                             <StackPanel Orientation="Horizontal">
                                 <Viewbox x:Name="ConnectPowerIcon" Width="22" Height="22" VerticalAlignment="Center" FlowDirection="LeftToRight">
                                     <Canvas Width="24" Height="24">
@@ -90,29 +116,35 @@
                                 <TextBlock x:Name="ConnectLabel" Text="Connect" FontSize="{StaticResource Type16}" FontWeight="Bold" Margin="10,0,0,0" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
-                        <Border Grid.Column="2" x:Name="HomeModeSwitch" Background="{DynamicResource SurfaceVariantBrush}" CornerRadius="10" Padding="2" VerticalAlignment="Center">
-                            <StackPanel Orientation="Horizontal">
-                                <Button x:Name="HomeModeVpnButton" Content="VPN" Tag="vpn" Style="{StaticResource ModeSegmentButton}" Width="48" Click="HomeModeButton_Click" />
-                                <Button x:Name="HomeModeProxyButton" Content="Proxy" Tag="proxy" Style="{StaticResource ModeSegmentButton}" Width="48" Click="HomeModeButton_Click" />
-                            </StackPanel>
-                        </Border>
+                    <Border Grid.Column="1" x:Name="IpChip" Background="{DynamicResource SurfaceVariantBrush}" CornerRadius="8" Padding="10,4" Margin="16,0,0,0" HorizontalAlignment="Right" VerticalAlignment="Center" Visibility="Collapsed">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock x:Name="CountryText" FlowDirection="LeftToRight" Text="" FontSize="{StaticResource Type14}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                            <TextBlock x:Name="CountryDot" Text="&#x00B7;" FontSize="{StaticResource Type14}" Foreground="{DynamicResource MutedBrush}" Opacity="0.6" Margin="6,0" VerticalAlignment="Center" />
+                            <TextBlock x:Name="IpText" Text="" FontSize="{StaticResource Type14}" FontWeight="Normal" Foreground="{DynamicResource MutedBrush}" FlowDirection="LeftToRight" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Border>
                     </Grid>
                 </StackPanel>
             </Border>
 
             <!-- No-server prompt (only when there is no server at all). -->
-            <!-- (Android 1.0.8) "No server configured." with an orange outline. -->
-            <Border x:Name="NoServerPrompt" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BrandOrange}" BorderThickness="1" CornerRadius="{StaticResource CardRadius}" Padding="16" Margin="0,0,0,12" Visibility="Collapsed">
+            <!-- "No server configured." with an orange outline. -->
+            <Border x:Name="NoServerPrompt" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource IconAccentBrush}" BorderThickness="1" CornerRadius="{StaticResource CardRadius}" Padding="16" Margin="0,0,0,12" Visibility="Collapsed">
                 <StackPanel Orientation="Horizontal">
-                    <TextBlock x:Name="NoServerText" Text="No server configured." FontSize="{StaticResource Type14}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
-                    <Button x:Name="NoServerAddButton" Content="Add server" Style="{StaticResource PrimaryButton}" Margin="16,0,0,0" Click="AddServerButton_Click" />
+                    <Grid Width="24" Height="24" VerticalAlignment="Center" FlowDirection="LeftToRight">
+                        <Path Data="M12,3.8 L21,19.4 C21.35,20.05 20.88,20.8 20.14,20.8 L3.86,20.8 C3.12,20.8 2.65,20.05 3,19.4 Z" Fill="Transparent" Stroke="{DynamicResource IconPrimaryBrush}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+                        <Path Data="M12,9.6 L12,14.6" Fill="Transparent" Stroke="{DynamicResource IconAccentBrush}" StrokeThickness="2.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                        <Ellipse Width="2.5" Height="2.5" Margin="10.75,16.35,0,0" HorizontalAlignment="Left" VerticalAlignment="Top" Fill="{DynamicResource IconAccentBrush}" />
+                    </Grid>
+                    <TextBlock x:Name="NoServerText" Margin="12,0,0,0" Text="No server configured." FontSize="{StaticResource Type14}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
+                    <Button x:Name="NoServerAddButton" Content="Add server" Style="{StaticResource CompactPrimaryButton}" Margin="16,0,0,0" VerticalAlignment="Center" Click="AddServerButton_Click" />
                 </StackPanel>
             </Border>
 
             <!-- Local proxy card (design B): title + state tag, two
                  mini-cards (SOCKS5 | HTTP) with content-sized address
                  frames and Copy, credentials behind a switch, then
-                 the system/Telegram proxy actions inside the card.
+                 the system-proxy and Device connection QR actions inside the card.
                  Ports are editable only in Settings; no port fields
                  here. The long credentials note is gone; the note
                  line shows only when authentication is off. -->
@@ -120,7 +152,7 @@
                 <StackPanel>
                     <StackPanel Orientation="Horizontal">
                         <TextBlock x:Name="ProxyCardTitle" Text="Local proxy" FontSize="{StaticResource Type14}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
-                        <Border Style="{StaticResource Capsule}" Background="{DynamicResource SurfaceVariantBrush}" Margin="12,0,0,0">
+                        <Border x:Name="ProxyStatePill" Style="{StaticResource Capsule}" Background="{DynamicResource SurfaceVariantBrush}" Margin="12,0,0,0">
                             <TextBlock x:Name="ProxyStateText" Text="Stopped" Style="{StaticResource CapsuleText}" Foreground="{DynamicResource TextBrush}" />
                         </Border>
                     </StackPanel>
@@ -136,27 +168,27 @@
                     <StackPanel Orientation="Horizontal" Margin="-6,12,-6,0">
                         <Border Background="{DynamicResource SurfaceLowBrush}" BorderBrush="{DynamicResource OutlineBrush}" BorderThickness="1" CornerRadius="12" Padding="14" Margin="6,0">
                             <StackPanel>
-                                <Border Style="{StaticResource Capsule}" Background="{DynamicResource BrandBlue}" HorizontalAlignment="Left">
-                                    <TextBlock Text="SOCKS5" Style="{StaticResource CapsuleText}" Foreground="{DynamicResource OnBrandBlue}" FlowDirection="LeftToRight" />
+                                <Border Style="{StaticResource Capsule}" Background="{DynamicResource AccentBrush}" HorizontalAlignment="Left">
+                                    <TextBlock Text="SOCKS5" Style="{StaticResource CapsuleText}" Foreground="{DynamicResource OnAccentBrush}" FlowDirection="LeftToRight" />
                                 </Border>
                                 <StackPanel Orientation="Horizontal" FlowDirection="LeftToRight" Margin="0,10,0,0">
                                     <Border CornerRadius="8" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource OutlineBrush}" BorderThickness="1" Padding="10,7" MinHeight="34" VerticalAlignment="Center">
                                         <TextBlock x:Name="SocksAddrBox" FontSize="{StaticResource Type13}" FontWeight="Bold" FlowDirection="LeftToRight" FontFamily="Consolas, ui-monospace, monospace" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
                                     </Border>
-                                    <Button x:Name="CopySocksButton" Style="{StaticResource CopyIconButton}" Content="⧉" FontFamily="Segoe UI Symbol" Margin="8,0,0,0" VerticalAlignment="Center" Click="CopySocksButton_Click" />
+                                    <Button x:Name="CopySocksButton" Style="{StaticResource CopyIconButton}" Foreground="{DynamicResource AccentBrush}" Content="⧉" FontFamily="Segoe UI Symbol" Margin="8,0,0,0" VerticalAlignment="Center" Click="CopySocksButton_Click" />
                                 </StackPanel>
                             </StackPanel>
                         </Border>
                         <Border Background="{DynamicResource SurfaceLowBrush}" BorderBrush="{DynamicResource OutlineBrush}" BorderThickness="1" CornerRadius="12" Padding="14" Margin="6,0">
                             <StackPanel>
-                                <Border Style="{StaticResource Capsule}" Background="{DynamicResource BrandOrange}" HorizontalAlignment="Left">
-                                    <TextBlock Text="HTTP" Style="{StaticResource CapsuleText}" Foreground="{DynamicResource OnBrandOrange}" FlowDirection="LeftToRight" />
+                                <Border Style="{StaticResource Capsule}" Background="{DynamicResource IconAccentBrush}" HorizontalAlignment="Left">
+                                    <TextBlock Text="HTTP" Style="{StaticResource CapsuleText}" Foreground="{DynamicResource OnAccentBrush}" FlowDirection="LeftToRight" />
                                 </Border>
                                 <StackPanel Orientation="Horizontal" FlowDirection="LeftToRight" Margin="0,10,0,0">
                                     <Border CornerRadius="8" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource OutlineBrush}" BorderThickness="1" Padding="10,7" MinHeight="34" VerticalAlignment="Center">
                                         <TextBlock x:Name="HttpAddrBox" FontSize="{StaticResource Type13}" FontWeight="Bold" FlowDirection="LeftToRight" FontFamily="Consolas, ui-monospace, monospace" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
                                     </Border>
-                                    <Button x:Name="CopyHttpButton" Style="{StaticResource CopyIconButton}" Content="⧉" FontFamily="Segoe UI Symbol" Margin="8,0,0,0" VerticalAlignment="Center" Click="CopyHttpButton_Click" />
+                                    <Button x:Name="CopyHttpButton" Style="{StaticResource CopyIconButton}" Foreground="{DynamicResource AccentBrush}" Content="⧉" FontFamily="Segoe UI Symbol" Margin="8,0,0,0" VerticalAlignment="Center" Click="CopyHttpButton_Click" />
                                 </StackPanel>
                             </StackPanel>
                         </Border>
@@ -181,10 +213,10 @@
                                 <TextBox x:Name="ProxyPassTextBox" MinHeight="36" Padding="9,5" FontSize="{StaticResource Type12}" FlowDirection="LeftToRight" FontFamily="Consolas, ui-monospace, monospace" Visibility="Collapsed" TextChanged="ProxyPassTextBox_TextChanged" />
                             </Grid>
                         </StackPanel>
-                        <Button Grid.Column="2" x:Name="PassEyeButton" Content="Show" Style="{StaticResource OutlineButton}" Padding="14,5" MinHeight="36" FontSize="{StaticResource Type13}" Margin="0,0,8,0" VerticalAlignment="Bottom" Click="PassEyeButton_Click" />
-                        <Button Grid.Column="3" x:Name="CredsSaveButton" Content="Save" Style="{StaticResource PrimaryButton}" Padding="18,5" MinHeight="36" FontSize="{StaticResource Type13}" Margin="0" VerticalAlignment="Bottom" IsEnabled="False" Click="CredsSaveButton_Click" />
+                        <Button Grid.Column="2" x:Name="PassEyeButton" Content="Show" Style="{StaticResource OutlineButton}" Foreground="{DynamicResource AccentBrush}" BorderBrush="{DynamicResource AccentBrush}" Padding="14,5" MinHeight="36" FontSize="{StaticResource Type13}" Margin="0,0,8,0" VerticalAlignment="Bottom" Click="PassEyeButton_Click" />
+                        <Button Grid.Column="3" x:Name="CredsSaveButton" Content="Save" Style="{StaticResource BlueButton}" Padding="18,5" MinHeight="36" FontSize="{StaticResource Type13}" Margin="0" VerticalAlignment="Bottom" IsEnabled="False" Click="CredsSaveButton_Click" />
                     </Grid>
-                    <!-- Inline field errors (design proposal 9): empty
+                    <!-- Inline field errors: empty
                          credentials are reported under the fields, and an
                          unsaved-credentials Telegram attempt under the
                          action buttons — never in a modal. -->
@@ -195,28 +227,29 @@
                          Refresh); the long note no longer crowds the
                          card when authentication is on. -->
                     <TextBlock x:Name="CredsNoteText" Text="" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,10,0,0" TextWrapping="Wrap" Visibility="Collapsed" />
-                    <!-- Action buttons: system proxy + Telegram proxy
-                         (tg:// link after confirmation, with QR). -->
+                    <!-- Action buttons: system proxy (Proxy mode only) +
+                         Device connection QR (Share LAN on; its Telegram,
+                         SOCKS5 and Manual tabs serve other devices). -->
                     <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
                         <Button x:Name="SystemProxyButton" Content="Set system proxy" Style="{StaticResource BlueButton}" Padding="16,6" MinHeight="36" FontSize="{StaticResource Type13}" Click="SystemProxyButton_Click" />
-                        <Button x:Name="TelegramProxyButton" Content="Set Telegram proxy" Style="{StaticResource OutlineButton}" Padding="16,6" MinHeight="36" FontSize="{StaticResource Type13}" Margin="0" Click="TelegramProxyButton_Click" />
+                        <Button x:Name="ShareQrButton" Content="Device connection QR" Style="{StaticResource OutlineButton}" Foreground="{DynamicResource AccentBrush}" BorderBrush="{DynamicResource AccentBrush}" Padding="16,6" MinHeight="36" FontSize="{StaticResource Type13}" Margin="8,0,0,0" Visibility="Collapsed" Click="ShareQrButton_Click" />
                     </StackPanel>
-                    <Border Style="{StaticResource WarningBox}" Margin="0,8,0,0" Visibility="{Binding Visibility, ElementName=TgProxyErrorText}">
-                        <TextBlock x:Name="TgProxyErrorText" Style="{StaticResource WarningText}" Visibility="Collapsed" AutomationProperties.LiveSetting="Assertive" />
+                    <Border Style="{StaticResource WarningBox}" Margin="0,8,0,0" Visibility="{Binding Visibility, ElementName=ShareQrErrorText}">
+                        <TextBlock x:Name="ShareQrErrorText" Style="{StaticResource WarningText}" Visibility="Collapsed" AutomationProperties.LiveSetting="Assertive" />
                     </Border>
                 </StackPanel>
             </Border>
 
 
-            <!-- VPN card: replaces the local-proxy card in VPN mode.
-                 The proxy-only actions (local proxy addresses,
-                 system proxy, Telegram proxy) are hidden honestly
-                 instead of pretending they apply to the tunnel. -->
+            <!-- VPN card: always shown in VPN mode. The local-proxy
+                 card above joins it only when Share LAN is on (or a
+                 live LAN proxy is still running); the system-proxy
+                 action stays hidden in VPN mode. -->
             <Border x:Name="VpnCard" Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource CardRadius}" Effect="{StaticResource CardShadow}" Padding="16" Margin="0,0,0,12" Visibility="Collapsed">
                 <StackPanel>
                     <StackPanel Orientation="Horizontal">
                         <TextBlock x:Name="VpnCardTitle" Text="VPN" FontSize="{StaticResource Type14}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
-                        <Border Style="{StaticResource Capsule}" Background="{DynamicResource SurfaceVariantBrush}" Margin="12,0,0,0">
+                        <Border x:Name="VpnStatePill" Style="{StaticResource Capsule}" Background="{DynamicResource SurfaceVariantBrush}" Margin="12,0,0,0">
                             <TextBlock x:Name="VpnStateText" Text="Stopped" Style="{StaticResource CapsuleText}" Foreground="{DynamicResource TextBrush}" />
                         </Border>
                     </StackPanel>
@@ -224,32 +257,33 @@
                 </StackPanel>
             </Border>
 
-            <!-- Stats grid (10 cards, 5 x 2). Values are a large bold
-                 number Run + a small unit Run (preview style, e.g.
-                 "123 ms"); Streams / Active resolvers are plain
-                 numbers. Every label carries its Android Home stat icon
-                 (16px, two-tone blue/orange, exact v1.0.5 drawable
-                 geometry); Quality is a five-segment bar. (Android
-                 1.0.8: the two-tone drawables are fixed brand blue
-                 #1A5BAA + orange #F7853A in both themes, res/values/
-                 colors.xml; only the download arrow is the theme
-                 primary and the upload arrow orange.) -->
-            <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource CardRadius}" Effect="{StaticResource CardShadow}" Padding="16" Margin="0,0,0,12">
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                    </Grid.RowDefinitions>
-                    <StackPanel Grid.Row="0" Grid.Column="0"><StackPanel Orientation="Horizontal"><Viewbox Width="16" Height="16" Stretch="Uniform" VerticalAlignment="Center" FlowDirection="LeftToRight"><Canvas Width="24" Height="24"><Path Data="M20 12l-1.41-1.41L13 16.17V4h-2v12.17l-5.58-5.59L4 12l8 8 8-8z" Fill="{DynamicResource PrimaryBrush}" /></Canvas></Viewbox><TextBlock x:Name="DownLabel" Text="Download" FontSize="{StaticResource Type11}" Foreground="{DynamicResource MutedBrush}" Margin="6,0,0,0" VerticalAlignment="Center" /></StackPanel><TextBlock FontSize="{StaticResource Type15}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"><Run x:Name="DownNumber" Text="—" /><Run x:Name="DownUnit" FontSize="{StaticResource Type11}" Foreground="{DynamicResource MutedBrush}" /></TextBlock></StackPanel>
-                    <StackPanel Grid.Row="0" Grid.Column="1"><StackPanel Orientation="Horizontal"><Viewbox Width="16" Height="16" Stretch="Uniform" VerticalAlignment="Center" FlowDirection="LeftToRight"><Canvas Width="24" Height="24"><Path Data="M4 12l1.41 1.41L11 7.83V20h2V7.83l5.58 5.59L20 12l-8-8-8 8z" Fill="{DynamicResource BrandOrange}" /></Canvas></Viewbox><TextBlock x:Name="UpLabel" Text="Upload" FontSize="{StaticResource Type11}" Foreground="{DynamicResource MutedBrush}" Margin="6,0,0,0" VerticalAlignment="Center" /></StackPanel><TextBlock FontSize="{StaticResource Type15}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"><Run x:Name="UpNumber" Text="—" /><Run x:Name="UpUnit" FontSize="{StaticResource Type11}" Foreground="{DynamicResource MutedBrush}" /></TextBlock></StackPanel>
-                    <StackPanel Grid.Row="0" Grid.Column="2"><StackPanel Orientation="Horizontal"><Viewbox Width="16" Height="16" Stretch="Uniform" VerticalAlignment="Center" FlowDirection="LeftToRight"><Canvas Width="24" Height="24"><Path Data="M19.46 10 C19.259 10.296 19.233 10.679 19.39 11 C19.638 11.579 19.813 12.187 19.91 12.81 C20.167 14.42 19.927 16.071 19.22 17.54 C19.045 17.868 18.702 18.073 18.33 18.07 L5.68 18.07 C5.306 18.071 4.962 17.862 4.79 17.53 C3.488 14.888 3.746 11.732 5.46 9.336 C7.175 6.941 10.079 5.679 13 6.06 C13.726 6.145 14.437 6.334 15.11 6.62 C15.431 6.777 15.814 6.751 16.11 6.55 C16.419 6.346 16.591 5.987 16.555 5.619 C16.52 5.25 16.282 4.931 15.94 4.79 C11.988 3.095 7.366 4.131 4.514 7.349 C1.663 10.568 1.192 15.281 3.35 19 C3.705 19.614 4.361 19.996 5.07 20 L18.92 20 C19.636 20.003 20.302 19.62 20.66 19 C22.225 16.288 22.428 12.994 21.21 10.11 C21.055 9.78 20.731 9.56 20.368 9.537 C20.004 9.514 19.655 9.692 19.46 10 Z" Fill="{DynamicResource BrandBlue}" /><Path Data="M10.59 12.59 C9.814 13.366 9.814 14.644 10.59 15.42 C11.366 16.196 12.644 16.196 13.42 15.42 L19.08 6.93 Z" Fill="{DynamicResource BrandOrange}" /></Canvas></Viewbox><TextBlock x:Name="RttLabel" Text="Latency" FontSize="{StaticResource Type11}" Foreground="{DynamicResource MutedBrush}" Margin="6,0,0,0" VerticalAlignment="Center" /></StackPanel><TextBlock FontSize="{StaticResource Type15}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"><Run x:Name="RttNumber" Text="—" /><Run x:Name="RttUnit" FontSize="{StaticResource Type11}" Foreground="{DynamicResource MutedBrush}" /></TextBlock></StackPanel>
-                    <StackPanel Grid.Row="0" Grid.Column="3"><StackPanel Orientation="Horizontal"><Viewbox Width="16" Height="16" Stretch="Uniform" VerticalAlignment="Center" FlowDirection="LeftToRight"><Canvas Width="24" Height="24"><Path Data="M5 3 L19 3 C20.1 3 21 3.9 21 5 L21 9 C21 10.1 20.1 11 19 11 L5 11 C3.9 11 3 10.1 3 9 L3 5 C3 3.9 3.9 3 5 3 Z" Fill="Transparent" Stroke="{DynamicResource BrandBlue}" StrokeThickness="1.8" StrokeLineJoin="Round" /><Path Data="M5 13 L19 13 C20.1 13 21 13.9 21 15 L21 19 C21 20.1 20.1 21 19 21 L5 21 C3.9 21 3 20.1 3 19 L3 15 C3 13.9 3.9 13 5 13 Z" Fill="Transparent" Stroke="{DynamicResource BrandOrange}" StrokeThickness="2.2" StrokeLineJoin="Round" /><Path Data="M7 7 m-1.4 0 a1.4 1.4 0 1 0 2.8 0 a1.4 1.4 0 1 0 -2.8 0" Fill="{DynamicResource BrandBlue}" /><Path Data="M7 17 m-1.4 0 a1.4 1.4 0 1 0 2.8 0 a1.4 1.4 0 1 0 -2.8 0" Fill="{DynamicResource BrandOrange}" /></Canvas></Viewbox><TextBlock x:Name="ResolversLabel" Text="Active resolvers" FontSize="{StaticResource Type11}" Foreground="{DynamicResource MutedBrush}" Margin="6,0,0,0" VerticalAlignment="Center" /></StackPanel><TextBlock x:Name="ResolversText" Text="—" FontSize="{StaticResource Type15}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" /></StackPanel>
-                    <StackPanel Grid.Row="0" Grid.Column="4">
-                        <StackPanel Orientation="Horizontal">
-                            <Viewbox Width="16" Height="16" Stretch="Uniform" VerticalAlignment="Center" FlowDirection="LeftToRight"><Canvas Width="24" Height="24"><Path Data="M4.5,14 H6.1 Q7.1,14 7.1,15 V19.5 Q7.1,20.5 6.1,20.5 H4.5 Q3.5,20.5 3.5,19.5 V15 Q3.5,14 4.5,14 Z" Fill="{DynamicResource BrandBlue}" /><Path Data="M9.6,10.5 H11.2 Q12.2,10.5 12.2,11.5 V19.5 Q12.2,20.5 11.2,20.5 H9.6 Q8.6,20.5 8.6,19.5 V11.5 Q8.6,10.5 9.6,10.5 Z" Fill="{DynamicResource BrandBlue}" /><Path Data="M14.7,7 H16.3 Q17.3,7 17.3,8 V19.5 Q17.3,20.5 16.3,20.5 H14.7 Q13.7,20.5 13.7,19.5 V8 Q13.7,7 14.7,7 Z" Fill="{DynamicResource BrandBlue}" /><Path Data="M19.8,3.5 H21.4 Q22.4,3.5 22.4,4.5 V19.5 Q22.4,20.5 21.4,20.5 H19.8 Q18.8,20.5 18.8,19.5 V4.5 Q18.8,3.5 19.8,3.5 Z" Fill="{DynamicResource BrandOrange}" /></Canvas></Viewbox><TextBlock x:Name="QualityLabel" Margin="6,0,0,0" Text="Quality" FontSize="{StaticResource Type11}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+            <!-- Stats (Android HomeScreen order, pairs):
+                 Download | Upload, Latency | Quality, Active
+                 resolvers (the Scan card follows below), Today |
+                 Session total, Connection time | Streams, and
+                 Month last (Windows-retained). Each stat is its
+                 own 20px tile. Download arrow primary, upload
+                 accent; quality segments all accent when lit. -->
+            <Grid Margin="-6,0,-6,6">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                    <Border Grid.Row="0" Grid.Column="0" Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource StatCardRadius}" Effect="{StaticResource CardShadow}" Padding="12" Margin="6">
+                        <StackPanel><StackPanel Orientation="Horizontal"><Viewbox Width="16" Height="16" Stretch="Uniform" VerticalAlignment="Center" FlowDirection="LeftToRight"><Canvas Width="24" Height="24"><Path Data="M11 4h2v9.17h-2z" Fill="{DynamicResource IconAccentBrush}" /><Path Data="M20 12l-1.41-1.41L13 16.17V12h-2v4.17l-5.58-5.59L4 12l8 8 8-8z" Fill="{DynamicResource IconPrimaryBrush}" /></Canvas></Viewbox><TextBlock x:Name="DownLabel" Text="Download" FontSize="{StaticResource Type11}" Foreground="{DynamicResource MutedBrush}" Margin="6,0,0,0" VerticalAlignment="Center" /></StackPanel><TextBlock FontSize="{StaticResource Type15}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"><Run x:Name="DownNumber" Text="—" /><Run x:Name="DownUnit" FontSize="{StaticResource Type11}" Foreground="{DynamicResource MutedBrush}" /></TextBlock></StackPanel>
+                    </Border>
+                    <Border Grid.Row="0" Grid.Column="1" Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource StatCardRadius}" Effect="{StaticResource CardShadow}" Padding="12" Margin="6">
+                        <StackPanel><StackPanel Orientation="Horizontal"><Viewbox Width="16" Height="16" Stretch="Uniform" VerticalAlignment="Center" FlowDirection="LeftToRight"><Canvas Width="24" Height="24"><Path Data="M11 11h2v9h-2z" Fill="{DynamicResource IconPrimaryBrush}" /><Path Data="M4 12l1.41 1.41L11 7.83V11h2V7.83l5.58 5.59L20 12l-8-8-8 8z" Fill="{DynamicResource IconAccentBrush}" /></Canvas></Viewbox><TextBlock x:Name="UpLabel" Text="Upload" FontSize="{StaticResource Type11}" Foreground="{DynamicResource MutedBrush}" Margin="6,0,0,0" VerticalAlignment="Center" /></StackPanel><TextBlock FontSize="{StaticResource Type15}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"><Run x:Name="UpNumber" Text="—" /><Run x:Name="UpUnit" FontSize="{StaticResource Type11}" Foreground="{DynamicResource MutedBrush}" /></TextBlock></StackPanel>
+                    </Border>
+                    <Border Grid.Row="0" Grid.Column="2" Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource StatCardRadius}" Effect="{StaticResource CardShadow}" Padding="12" Margin="6">
+                        <StackPanel><StackPanel Orientation="Horizontal"><Viewbox Width="16" Height="16" Stretch="Uniform" VerticalAlignment="Center" FlowDirection="LeftToRight"><Canvas Width="24" Height="24"><Path Data="M19.46 10 C19.259 10.296 19.233 10.679 19.39 11 C19.638 11.579 19.813 12.187 19.91 12.81 C20.167 14.42 19.927 16.071 19.22 17.54 C19.045 17.868 18.702 18.073 18.33 18.07 L5.68 18.07 C5.306 18.071 4.962 17.862 4.79 17.53 C3.488 14.888 3.746 11.732 5.46 9.336 C7.175 6.941 10.079 5.679 13 6.06 C13.726 6.145 14.437 6.334 15.11 6.62 C15.431 6.777 15.814 6.751 16.11 6.55 C16.419 6.346 16.591 5.987 16.555 5.619 C16.52 5.25 16.282 4.931 15.94 4.79 C11.988 3.095 7.366 4.131 4.514 7.349 C1.663 10.568 1.192 15.281 3.35 19 C3.705 19.614 4.361 19.996 5.07 20 L18.92 20 C19.636 20.003 20.302 19.62 20.66 19 C22.225 16.288 22.428 12.994 21.21 10.11 C21.055 9.78 20.731 9.56 20.368 9.537 C20.004 9.514 19.655 9.692 19.46 10 Z" Fill="{DynamicResource IconPrimaryBrush}" /><Path Data="M10.59 12.59 C9.814 13.366 9.814 14.644 10.59 15.42 C11.366 16.196 12.644 16.196 13.42 15.42 L19.08 6.93 Z" Fill="{DynamicResource IconAccentBrush}" /></Canvas></Viewbox><TextBlock x:Name="RttLabel" Text="Latency" FontSize="{StaticResource Type11}" Foreground="{DynamicResource MutedBrush}" Margin="6,0,0,0" VerticalAlignment="Center" /></StackPanel><TextBlock FontSize="{StaticResource Type15}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"><Run x:Name="RttNumber" Text="—" /><Run x:Name="RttUnit" FontSize="{StaticResource Type11}" Foreground="{DynamicResource MutedBrush}" /></TextBlock></StackPanel>
+                    </Border>
+                    <Border Grid.Row="0" Grid.Column="3" Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource StatCardRadius}" Effect="{StaticResource CardShadow}" Padding="12" Margin="6">
+                        <StackPanel><StackPanel Orientation="Horizontal">
+                            <Viewbox Width="16" Height="16" Stretch="Uniform" VerticalAlignment="Center" FlowDirection="LeftToRight"><Canvas Width="24" Height="24"><Path Data="M4.5,14 H6.1 Q7.1,14 7.1,15 V19.5 Q7.1,20.5 6.1,20.5 H4.5 Q3.5,20.5 3.5,19.5 V15 Q3.5,14 4.5,14 Z" Fill="{DynamicResource IconPrimaryBrush}" /><Path Data="M9.6,10.5 H11.2 Q12.2,10.5 12.2,11.5 V19.5 Q12.2,20.5 11.2,20.5 H9.6 Q8.6,20.5 8.6,19.5 V11.5 Q8.6,10.5 9.6,10.5 Z" Fill="{DynamicResource IconPrimaryBrush}" /><Path Data="M14.7,7 H16.3 Q17.3,7 17.3,8 V19.5 Q17.3,20.5 16.3,20.5 H14.7 Q13.7,20.5 13.7,19.5 V8 Q13.7,7 14.7,7 Z" Fill="{DynamicResource IconPrimaryBrush}" /><Path Data="M19.8,3.5 H21.4 Q22.4,3.5 22.4,4.5 V19.5 Q22.4,20.5 21.4,20.5 H19.8 Q18.8,20.5 18.8,19.5 V4.5 Q18.8,3.5 19.8,3.5 Z" Fill="{DynamicResource IconAccentBrush}" /></Canvas></Viewbox><TextBlock x:Name="QualityLabel" Margin="6,0,0,0" Text="Quality" FontSize="{StaticResource Type11}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
                         </StackPanel>
                         <Grid Margin="0,5,0,0" Height="16" VerticalAlignment="Top">
                             <!-- Collapsed until connected with a live
@@ -267,34 +301,53 @@
                                 <Border Grid.Column="4" x:Name="QualitySeg4" CornerRadius="8" Background="{DynamicResource SurfaceVariantBrush}" />
                             </Grid>
                             <TextBlock x:Name="QualityEmptyText" Text="—" FontSize="{StaticResource Type15}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
-                        </Grid>
-                    </StackPanel>
-                    <StackPanel Grid.Row="1" Grid.Column="0" Margin="0,12,0,0"><StackPanel Orientation="Horizontal"><Viewbox Width="16" Height="16" Stretch="Uniform" VerticalAlignment="Center" FlowDirection="LeftToRight"><Canvas Width="24" Height="24"><Path Data="M8 6 L21 6" Fill="Transparent" Stroke="{DynamicResource BrandBlue}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" /><Path Data="M8 12 L21 12" Fill="Transparent" Stroke="{DynamicResource BrandOrange}" StrokeThickness="2.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" /><Path Data="M8 18 L21 18" Fill="Transparent" Stroke="{DynamicResource BrandBlue}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" /><Path Data="M4.5 6 m-1.4 0 a1.4 1.4 0 1 0 2.8 0 a1.4 1.4 0 1 0 -2.8 0" Fill="{DynamicResource BrandBlue}" /><Path Data="M4.5 12 m-1.4 0 a1.4 1.4 0 1 0 2.8 0 a1.4 1.4 0 1 0 -2.8 0" Fill="{DynamicResource BrandOrange}" /><Path Data="M4.5 18 m-1.4 0 a1.4 1.4 0 1 0 2.8 0 a1.4 1.4 0 1 0 -2.8 0" Fill="{DynamicResource BrandBlue}" /></Canvas></Viewbox><TextBlock x:Name="SessionLabel" Text="Session total" FontSize="{StaticResource Type11}" Foreground="{DynamicResource MutedBrush}" Margin="6,0,0,0" VerticalAlignment="Center" /></StackPanel><TextBlock FontSize="{StaticResource Type15}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"><Run x:Name="SessionNumber" Text="—" /><Run x:Name="SessionUnit" FontSize="{StaticResource Type11}" Foreground="{DynamicResource MutedBrush}" /></TextBlock></StackPanel>
-                    <StackPanel Grid.Row="1" Grid.Column="1" Margin="0,12,0,0"><StackPanel Orientation="Horizontal"><Viewbox Width="16" Height="16" Stretch="Uniform" VerticalAlignment="Center" FlowDirection="LeftToRight"><Canvas Width="24" Height="24"><Path Data="M12 6 C16.14 6 19.5 9.36 19.5 13.5 C19.5 17.64 16.14 21 12 21 C7.86 21 4.5 17.64 4.5 13.5 C4.5 9.36 7.86 6 12 6 Z" Fill="Transparent" Stroke="{DynamicResource BrandBlue}" StrokeThickness="1.8" /><Path Data="M12 2.5 L12 6" Fill="Transparent" Stroke="{DynamicResource BrandBlue}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" /><Path Data="M9.5 2.5 L14.5 2.5" Fill="Transparent" Stroke="{DynamicResource BrandOrange}" StrokeThickness="2.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" /><Path Data="M12 13.5 L12 8.5" Fill="Transparent" Stroke="{DynamicResource BrandBlue}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" /><Path Data="M12 13.5 L15.8 15.8" Fill="Transparent" Stroke="{DynamicResource BrandBlue}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" /><Path Data="M12 13.5 m-1.1 0 a1.1 1.1 0 1 0 2.2 0 a1.1 1.1 0 1 0 -2.2 0" Fill="{DynamicResource BrandBlue}" /></Canvas></Viewbox><TextBlock x:Name="UptimeLabel" Text="Connection time" FontSize="{StaticResource Type11}" Foreground="{DynamicResource MutedBrush}" Margin="6,0,0,0" VerticalAlignment="Center" /></StackPanel><TextBlock x:Name="UptimeText" Text="—" FontSize="{StaticResource Type15}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" /></StackPanel>
-                    <StackPanel Grid.Row="1" Grid.Column="2" Margin="0,12,0,0"><StackPanel Orientation="Horizontal"><Viewbox Width="16" Height="16" Stretch="Uniform" VerticalAlignment="Center" FlowDirection="LeftToRight"><Canvas Width="24" Height="24"><Path Data="M20.65 8.65 L17.87 5.86 C17.56 5.54 17.02 5.77 17.02 6.21 L17.02 8 L11 8 C10.45 8 10 8.45 10 9 C10 9.55 10.45 10 11 10 L17.01 10 L17.01 11.79 C17.01 12.24 17.55 12.46 17.86 12.14 L20.64 9.35 C20.84 9.16 20.84 8.84 20.65 8.65 Z" Fill="{DynamicResource BrandBlue}" /><Path Data="M6.14 11.86 L3.36 14.65 C3.17 14.85 3.17 15.16 3.36 15.36 L6.14 18.15 C6.45 18.47 6.99 18.24 6.99 17.8 L6.99 16 L13 16 C13.55 16 14 15.55 14 15 C14 14.45 13.55 14 13 14 L6.99 14 L6.99 12.21 C6.99 11.76 6.45 11.54 6.14 11.86 Z" Fill="{DynamicResource BrandOrange}" /></Canvas></Viewbox><TextBlock x:Name="StreamsLabel" Text="Streams" FontSize="{StaticResource Type11}" Foreground="{DynamicResource MutedBrush}" Margin="6,0,0,0" VerticalAlignment="Center" /></StackPanel><TextBlock x:Name="StreamsText" Text="—" FontSize="{StaticResource Type15}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" /></StackPanel>
-                    <StackPanel Grid.Row="1" Grid.Column="3" Margin="0,12,0,0"><StackPanel Orientation="Horizontal"><Viewbox Width="16" Height="16" Stretch="Uniform" VerticalAlignment="Center" FlowDirection="LeftToRight"><Canvas Width="24" Height="24"><Path Data="M10.94 18.92 C7.95 18.49 5.52 16.06 5.08 13.08 C4.54 9.48 6.74 6.31 9.91 5.32 C10.55 5.13 11 4.56 11 3.89 L11 3.87 C11 2.87 10.03 2.14 9.07 2.43 C4.56 3.81 1.41 8.29 2.09 13.39 C2.68 17.77 6.22 21.31 10.6 21.9 C13.74 22.32 16.64 21.29 18.73 19.37 C19.47 18.69 19.34 17.48 18.47 16.98 C17.89 16.64 17.17 16.75 16.67 17.2 C15.2 18.54 13.16 19.25 10.94 18.92 Z" Fill="{DynamicResource BrandBlue}" /><Path Data="M13 3.87 L13 3.89 C13 4.56 13.45 5.12 14.08 5.32 C16.93 6.21 19 8.86 19 12 C19 12.52 18.94 13.01 18.83 13.49 C18.69 14.13 18.95 14.79 19.52 15.13 L19.53 15.14 C20.39 15.64 21.51 15.19 21.74 14.23 C21.91 13.51 22 12.76 22 12 C22 7.5 19.02 3.68 14.92 2.43 C13.97 2.14 13 2.87 13 3.87 Z" Fill="{DynamicResource BrandOrange}" /></Canvas></Viewbox><TextBlock x:Name="TodayLabel" Text="Usage today" FontSize="{StaticResource Type11}" Foreground="{DynamicResource MutedBrush}" Margin="6,0,0,0" VerticalAlignment="Center" /></StackPanel><TextBlock FontSize="{StaticResource Type15}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"><Run x:Name="TodayNumber" Text="—" /><Run x:Name="TodayUnit" FontSize="{StaticResource Type11}" Foreground="{DynamicResource MutedBrush}" /></TextBlock></StackPanel>
-                    <StackPanel Grid.Row="1" Grid.Column="4" Margin="0,12,0,0"><StackPanel Orientation="Horizontal"><Viewbox Width="16" Height="16" Stretch="Uniform" VerticalAlignment="Center" FlowDirection="LeftToRight"><Canvas Width="24" Height="24"><Path Data="M10.94 18.92 C7.95 18.49 5.52 16.06 5.08 13.08 C4.54 9.48 6.74 6.31 9.91 5.32 C10.55 5.13 11 4.56 11 3.89 L11 3.87 C11 2.87 10.03 2.14 9.07 2.43 C4.56 3.81 1.41 8.29 2.09 13.39 C2.68 17.77 6.22 21.31 10.6 21.9 C13.74 22.32 16.64 21.29 18.73 19.37 C19.47 18.69 19.34 17.48 18.47 16.98 C17.89 16.64 17.17 16.75 16.67 17.2 C15.2 18.54 13.16 19.25 10.94 18.92 Z" Fill="{DynamicResource BrandBlue}" /><Path Data="M13 3.87 L13 3.89 C13 4.56 13.45 5.12 14.08 5.32 C16.93 6.21 19 8.86 19 12 C19 12.52 18.94 13.01 18.83 13.49 C18.69 14.13 18.95 14.79 19.52 15.13 L19.53 15.14 C20.39 15.64 21.51 15.19 21.74 14.23 C21.91 13.51 22 12.76 22 12 C22 7.5 19.02 3.68 14.92 2.43 C13.97 2.14 13 2.87 13 3.87 Z" Fill="{DynamicResource BrandOrange}" /></Canvas></Viewbox><TextBlock x:Name="MonthLabel" Text="Usage this month" FontSize="{StaticResource Type11}" Foreground="{DynamicResource MutedBrush}" Margin="6,0,0,0" VerticalAlignment="Center" /></StackPanel><TextBlock FontSize="{StaticResource Type15}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"><Run x:Name="MonthNumber" Text="—" /><Run x:Name="MonthUnit" FontSize="{StaticResource Type11}" Foreground="{DynamicResource MutedBrush}" /></TextBlock></StackPanel>
-                </Grid>
-            </Border>
+                        </Grid></StackPanel>
+                    </Border>
+                    <Border Grid.Row="0" Grid.Column="4" Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource StatCardRadius}" Effect="{StaticResource CardShadow}" Padding="12" Margin="6">
+                        <StackPanel><StackPanel Orientation="Horizontal"><Viewbox Width="16" Height="16" Stretch="Uniform" VerticalAlignment="Center" FlowDirection="LeftToRight"><Canvas Width="24" Height="24"><Path Data="M5 3 L19 3 C20.1 3 21 3.9 21 5 L21 9 C21 10.1 20.1 11 19 11 L5 11 C3.9 11 3 10.1 3 9 L3 5 C3 3.9 3.9 3 5 3 Z" Fill="Transparent" Stroke="{DynamicResource IconPrimaryBrush}" StrokeThickness="1.8" StrokeLineJoin="Round" /><Path Data="M5 13 L19 13 C20.1 13 21 13.9 21 15 L21 19 C21 20.1 20.1 21 19 21 L5 21 C3.9 21 3 20.1 3 19 L3 15 C3 13.9 3.9 13 5 13 Z" Fill="Transparent" Stroke="{DynamicResource IconAccentBrush}" StrokeThickness="2.2" StrokeLineJoin="Round" /><Path Data="M7 7 m-1.4 0 a1.4 1.4 0 1 0 2.8 0 a1.4 1.4 0 1 0 -2.8 0" Fill="{DynamicResource IconPrimaryBrush}" /><Path Data="M7 17 m-1.4 0 a1.4 1.4 0 1 0 2.8 0 a1.4 1.4 0 1 0 -2.8 0" Fill="{DynamicResource IconAccentBrush}" /></Canvas></Viewbox><TextBlock x:Name="ResolversLabel" Text="Active resolvers" FontSize="{StaticResource Type11}" Foreground="{DynamicResource MutedBrush}" Margin="6,0,0,0" VerticalAlignment="Center" /></StackPanel><TextBlock x:Name="ResolversText" Text="—" FontSize="{StaticResource Type15}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" /></StackPanel>
+                    </Border>
+                    <Border Grid.Row="1" Grid.Column="0" Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource StatCardRadius}" Effect="{StaticResource CardShadow}" Padding="12" Margin="6">
+                        <StackPanel><StackPanel Orientation="Horizontal"><Viewbox Width="16" Height="16" Stretch="Uniform" VerticalAlignment="Center" FlowDirection="LeftToRight"><Canvas Width="24" Height="24"><Path Data="M10.94 18.92 C7.95 18.49 5.52 16.06 5.08 13.08 C4.54 9.48 6.74 6.31 9.91 5.32 C10.55 5.13 11 4.56 11 3.89 L11 3.87 C11 2.87 10.03 2.14 9.07 2.43 C4.56 3.81 1.41 8.29 2.09 13.39 C2.68 17.77 6.22 21.31 10.6 21.9 C13.74 22.32 16.64 21.29 18.73 19.37 C19.47 18.69 19.34 17.48 18.47 16.98 C17.89 16.64 17.17 16.75 16.67 17.2 C15.2 18.54 13.16 19.25 10.94 18.92 Z" Fill="{DynamicResource IconPrimaryBrush}" /><Path Data="M13 3.87 L13 3.89 C13 4.56 13.45 5.12 14.08 5.32 C16.93 6.21 19 8.86 19 12 C19 12.52 18.94 13.01 18.83 13.49 C18.69 14.13 18.95 14.79 19.52 15.13 L19.53 15.14 C20.39 15.64 21.51 15.19 21.74 14.23 C21.91 13.51 22 12.76 22 12 C22 7.5 19.02 3.68 14.92 2.43 C13.97 2.14 13 2.87 13 3.87 Z" Fill="{DynamicResource IconAccentBrush}" /></Canvas></Viewbox><TextBlock x:Name="TodayLabel" Text="Usage today" FontSize="{StaticResource Type11}" Foreground="{DynamicResource MutedBrush}" Margin="6,0,0,0" VerticalAlignment="Center" /></StackPanel><TextBlock FontSize="{StaticResource Type15}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"><Run x:Name="TodayNumber" Text="—" /><Run x:Name="TodayUnit" FontSize="{StaticResource Type11}" Foreground="{DynamicResource MutedBrush}" /></TextBlock></StackPanel>
+                    </Border>
+                    <Border Grid.Row="1" Grid.Column="1" Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource StatCardRadius}" Effect="{StaticResource CardShadow}" Padding="12" Margin="6">
+                        <StackPanel><StackPanel Orientation="Horizontal"><Viewbox Width="16" Height="16" Stretch="Uniform" VerticalAlignment="Center" FlowDirection="LeftToRight"><Canvas Width="24" Height="24"><Path Data="M8 6 L21 6" Fill="Transparent" Stroke="{DynamicResource IconPrimaryBrush}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" /><Path Data="M8 12 L21 12" Fill="Transparent" Stroke="{DynamicResource IconAccentBrush}" StrokeThickness="2.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" /><Path Data="M8 18 L21 18" Fill="Transparent" Stroke="{DynamicResource IconPrimaryBrush}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" /><Path Data="M4.5 6 m-1.4 0 a1.4 1.4 0 1 0 2.8 0 a1.4 1.4 0 1 0 -2.8 0" Fill="{DynamicResource IconPrimaryBrush}" /><Path Data="M4.5 12 m-1.4 0 a1.4 1.4 0 1 0 2.8 0 a1.4 1.4 0 1 0 -2.8 0" Fill="{DynamicResource IconAccentBrush}" /><Path Data="M4.5 18 m-1.4 0 a1.4 1.4 0 1 0 2.8 0 a1.4 1.4 0 1 0 -2.8 0" Fill="{DynamicResource IconPrimaryBrush}" /></Canvas></Viewbox><TextBlock x:Name="SessionLabel" Text="Session total" FontSize="{StaticResource Type11}" Foreground="{DynamicResource MutedBrush}" Margin="6,0,0,0" VerticalAlignment="Center" /></StackPanel><TextBlock FontSize="{StaticResource Type15}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"><Run x:Name="SessionNumber" Text="—" /><Run x:Name="SessionUnit" FontSize="{StaticResource Type11}" Foreground="{DynamicResource MutedBrush}" /></TextBlock></StackPanel>
+                    </Border>
+                    <Border Grid.Row="1" Grid.Column="2" Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource StatCardRadius}" Effect="{StaticResource CardShadow}" Padding="12" Margin="6">
+                        <StackPanel><StackPanel Orientation="Horizontal"><Viewbox Width="16" Height="16" Stretch="Uniform" VerticalAlignment="Center" FlowDirection="LeftToRight"><Canvas Width="24" Height="24"><Path Data="M12 6 C16.14 6 19.5 9.36 19.5 13.5 C19.5 17.64 16.14 21 12 21 C7.86 21 4.5 17.64 4.5 13.5 C4.5 9.36 7.86 6 12 6 Z" Fill="Transparent" Stroke="{DynamicResource IconPrimaryBrush}" StrokeThickness="1.8" /><Path Data="M12 2.5 L12 6" Fill="Transparent" Stroke="{DynamicResource IconPrimaryBrush}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" /><Path Data="M9.5 2.5 L14.5 2.5" Fill="Transparent" Stroke="{DynamicResource IconAccentBrush}" StrokeThickness="2.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" /><Path Data="M12 13.5 L12 8.5" Fill="Transparent" Stroke="{DynamicResource IconPrimaryBrush}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" /><Path Data="M12 13.5 L15.8 15.8" Fill="Transparent" Stroke="{DynamicResource IconPrimaryBrush}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" /><Path Data="M12 13.5 m-1.1 0 a1.1 1.1 0 1 0 2.2 0 a1.1 1.1 0 1 0 -2.2 0" Fill="{DynamicResource IconPrimaryBrush}" /></Canvas></Viewbox><TextBlock x:Name="UptimeLabel" Text="Connection time" FontSize="{StaticResource Type11}" Foreground="{DynamicResource MutedBrush}" Margin="6,0,0,0" VerticalAlignment="Center" /></StackPanel><TextBlock x:Name="UptimeText" Text="—" FontSize="{StaticResource Type15}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" /></StackPanel>
+                    </Border>
+                    <Border Grid.Row="1" Grid.Column="3" Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource StatCardRadius}" Effect="{StaticResource CardShadow}" Padding="12" Margin="6">
+                        <StackPanel><StackPanel Orientation="Horizontal"><Viewbox Width="16" Height="16" Stretch="Uniform" VerticalAlignment="Center" FlowDirection="LeftToRight"><Canvas Width="24" Height="24"><Path Data="M20.65 8.65 L17.87 5.86 C17.56 5.54 17.02 5.77 17.02 6.21 L17.02 8 L11 8 C10.45 8 10 8.45 10 9 C10 9.55 10.45 10 11 10 L17.01 10 L17.01 11.79 C17.01 12.24 17.55 12.46 17.86 12.14 L20.64 9.35 C20.84 9.16 20.84 8.84 20.65 8.65 Z" Fill="{DynamicResource IconPrimaryBrush}" /><Path Data="M6.14 11.86 L3.36 14.65 C3.17 14.85 3.17 15.16 3.36 15.36 L6.14 18.15 C6.45 18.47 6.99 18.24 6.99 17.8 L6.99 16 L13 16 C13.55 16 14 15.55 14 15 C14 14.45 13.55 14 13 14 L6.99 14 L6.99 12.21 C6.99 11.76 6.45 11.54 6.14 11.86 Z" Fill="{DynamicResource IconAccentBrush}" /></Canvas></Viewbox><TextBlock x:Name="StreamsLabel" Text="Streams" FontSize="{StaticResource Type11}" Foreground="{DynamicResource MutedBrush}" Margin="6,0,0,0" VerticalAlignment="Center" /></StackPanel><TextBlock x:Name="StreamsText" Text="—" FontSize="{StaticResource Type15}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" /></StackPanel>
+                    </Border>
+                    <Border Grid.Row="1" Grid.Column="4" Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource StatCardRadius}" Effect="{StaticResource CardShadow}" Padding="12" Margin="6">
+                        <StackPanel><StackPanel Orientation="Horizontal"><Viewbox Width="16" Height="16" Stretch="Uniform" VerticalAlignment="Center" FlowDirection="LeftToRight"><Canvas Width="24" Height="24"><Path Data="M10.94 18.92 C7.95 18.49 5.52 16.06 5.08 13.08 C4.54 9.48 6.74 6.31 9.91 5.32 C10.55 5.13 11 4.56 11 3.89 L11 3.87 C11 2.87 10.03 2.14 9.07 2.43 C4.56 3.81 1.41 8.29 2.09 13.39 C2.68 17.77 6.22 21.31 10.6 21.9 C13.74 22.32 16.64 21.29 18.73 19.37 C19.47 18.69 19.34 17.48 18.47 16.98 C17.89 16.64 17.17 16.75 16.67 17.2 C15.2 18.54 13.16 19.25 10.94 18.92 Z" Fill="{DynamicResource IconPrimaryBrush}" /><Path Data="M13 3.87 L13 3.89 C13 4.56 13.45 5.12 14.08 5.32 C16.93 6.21 19 8.86 19 12 C19 12.52 18.94 13.01 18.83 13.49 C18.69 14.13 18.95 14.79 19.52 15.13 L19.53 15.14 C20.39 15.64 21.51 15.19 21.74 14.23 C21.91 13.51 22 12.76 22 12 C22 7.5 19.02 3.68 14.92 2.43 C13.97 2.14 13 2.87 13 3.87 Z" Fill="{DynamicResource IconAccentBrush}" /></Canvas></Viewbox><TextBlock x:Name="MonthLabel" Text="Usage this month" FontSize="{StaticResource Type11}" Foreground="{DynamicResource MutedBrush}" Margin="6,0,0,0" VerticalAlignment="Center" /></StackPanel><TextBlock FontSize="{StaticResource Type15}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"><Run x:Name="MonthNumber" Text="—" /><Run x:Name="MonthUnit" FontSize="{StaticResource Type11}" Foreground="{DynamicResource MutedBrush}" /></TextBlock></StackPanel>
+                    </Border>
+            </Grid>
 
-            <!-- Scan card (compact, Home): title + one Scan/Stop button + UDP/UDP+TCP
-                 chips (a "Scanning over ..." line while a scan runs; no Pause).
-                 No stage timeline and no saved-resolver list here — the full
-                 3-stage scan lives in Settings only. -->
-            <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource CardRadius}" Effect="{StaticResource CardShadow}" Padding="16" Margin="0,0,0,12">
+            <!-- Scan card (Android scan flow, shared with
+                 Settings): title + magnifier, UDP (blue Primary) /
+                 UDP+TCP (orange accent) chips, orange Scan pill /
+                 orange-tint Stop pill (a "Scanning over..." line
+                 while a scan runs; no Pause), the filling-line
+                 3-stage stepper, then the three stage names with
+                 counts and a progress bar + percent. -->
+            <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource StatCardRadius}" Effect="{StaticResource CardShadow}" Padding="16" Margin="0,0,0,12">
                 <StackPanel>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock x:Name="ScanCardTitle" Text="Resolvers" FontSize="{StaticResource Type14}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
+                    <Grid Width="20" Height="20" VerticalAlignment="Center" FlowDirection="LeftToRight">
+                        <Path Data="M8.5,3.5 A5,5 0 1 0 8.5,13.5 A5,5 0 1 0 8.5,3.5" Fill="Transparent" Stroke="{DynamicResource IconPrimaryBrush}" StrokeThickness="1.8" />
+                        <Path Data="M12.2,12.2 L16.8,16.8" Fill="Transparent" Stroke="{DynamicResource IconAccentBrush}" StrokeThickness="2.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                    </Grid>
+                    <TextBlock x:Name="ScanCardTitle" Text="Resolvers" FontSize="{StaticResource Type14}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" Margin="8,0,0,0" />
                     <Button x:Name="ScanUdpChip" Content="UDP" Style="{StaticResource ChipButton}" Margin="16,0,8,0" VerticalAlignment="Center" Click="ScanChip_Click" Tag="udp" />
                     <Button x:Name="ScanUdpTcpChip" Content="UDP + TCP" Style="{StaticResource ChipButton}" Margin="0" VerticalAlignment="Center" Click="ScanChip_Click" Tag="udptcp" />
                     <!-- Fixed spacer so the Scan button sits a clear step away
                          from the UDP + TCP chip in both LTR and RTL. -->
                     <Border Width="28" />
-                    <Button x:Name="ScanButton" Content="Scan" Style="{StaticResource PrimaryButton}" Padding="14,4" MinHeight="32" FontSize="{StaticResource Type13}" Margin="0" VerticalAlignment="Center" Click="ScanButton_Click" />
+                    <Button x:Name="ScanButton" Content="Scan" Style="{StaticResource ScanPillButton}" Margin="0" VerticalAlignment="Center" Click="ScanButton_Click" />
                     <TextBlock x:Name="ScanOverText" Text="" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="12,0,0,0" Visibility="Collapsed" />
                     <TextBlock x:Name="ScanStatusText" Text="" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="12,0,12,0" />
                 </StackPanel>
-                <!-- (Android 1.0.6-beta13, design 1 "filling line") 3-stage
+                <!-- (Android, design 1 "filling line") 3-stage
                      stepper: hollow grey ring = pending, orange ring + dot on
                      a soft halo = active, filled orange with a check = done.
                      Line 1 fills with stage 1's real progress (tested/total);
@@ -309,42 +362,60 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <Grid x:Name="ScanNode1" Grid.Column="0" Width="18" Height="18" VerticalAlignment="Center">
-                        <Ellipse x:Name="ScanNode1Halo" Width="18" Height="18" Fill="{DynamicResource BrandOrange}" Opacity="0.18" Visibility="Collapsed" />
+                        <Ellipse x:Name="ScanNode1Halo" Width="18" Height="18" Fill="{DynamicResource IconAccentBrush}" Opacity="0.18" Visibility="Collapsed" />
                         <Ellipse x:Name="ScanNode1Ring" Width="16" Height="16" Fill="{DynamicResource SurfaceBrush}" Stroke="{DynamicResource SurfaceVariantBrush}" StrokeThickness="2" />
-                        <Ellipse x:Name="ScanNode1Dot" Width="5" Height="5" Fill="{DynamicResource BrandOrange}" Visibility="Collapsed" />
-                        <Path x:Name="ScanNode1Check" Data="M 0,3 L 2.6,5.6 L 7.5,0.6" Stroke="{DynamicResource OnBrandOrange}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
+                        <Ellipse x:Name="ScanNode1Dot" Width="5" Height="5" Fill="{DynamicResource IconAccentBrush}" Visibility="Collapsed" />
+                        <Path x:Name="ScanNode1Check" Data="M 0,3 L 2.6,5.6 L 7.5,0.6" Stroke="{DynamicResource OnAccentBrush}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
                     </Grid>
                     <Grid x:Name="ScanLine1" Grid.Column="1" Height="3" Margin="2,0" VerticalAlignment="Center" ClipToBounds="True">
                         <Border Background="{DynamicResource SurfaceVariantBrush}" CornerRadius="1.5" />
-                        <Border x:Name="ScanLine1Fill" Background="{DynamicResource BrandOrange}" CornerRadius="1.5" RenderTransformOrigin="0,0.5">
+                        <Border x:Name="ScanLine1Fill" Background="{DynamicResource IconAccentBrush}" CornerRadius="1.5" RenderTransformOrigin="0,0.5">
                             <Border.RenderTransform><ScaleTransform x:Name="ScanLine1Scale" ScaleX="0" /></Border.RenderTransform>
                         </Border>
-                        <Border x:Name="ScanLine1Segment" Background="{DynamicResource BrandOrange}" Opacity="0.45" CornerRadius="1.5" HorizontalAlignment="Left" Width="0" Visibility="Collapsed">
+                        <Border x:Name="ScanLine1Segment" Background="{DynamicResource IconAccentBrush}" Opacity="0.45" CornerRadius="1.5" HorizontalAlignment="Left" Width="0" Visibility="Collapsed">
                             <Border.RenderTransform><TranslateTransform x:Name="ScanLine1Slide" X="0" /></Border.RenderTransform>
                         </Border>
                     </Grid>
                     <Grid x:Name="ScanNode2" Grid.Column="2" Width="18" Height="18" VerticalAlignment="Center">
-                        <Ellipse x:Name="ScanNode2Halo" Width="18" Height="18" Fill="{DynamicResource BrandOrange}" Opacity="0.18" Visibility="Collapsed" />
+                        <Ellipse x:Name="ScanNode2Halo" Width="18" Height="18" Fill="{DynamicResource IconAccentBrush}" Opacity="0.18" Visibility="Collapsed" />
                         <Ellipse x:Name="ScanNode2Ring" Width="16" Height="16" Fill="{DynamicResource SurfaceBrush}" Stroke="{DynamicResource SurfaceVariantBrush}" StrokeThickness="2" />
-                        <Ellipse x:Name="ScanNode2Dot" Width="5" Height="5" Fill="{DynamicResource BrandOrange}" Visibility="Collapsed" />
-                        <Path x:Name="ScanNode2Check" Data="M 0,3 L 2.6,5.6 L 7.5,0.6" Stroke="{DynamicResource OnBrandOrange}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
+                        <Ellipse x:Name="ScanNode2Dot" Width="5" Height="5" Fill="{DynamicResource IconAccentBrush}" Visibility="Collapsed" />
+                        <Path x:Name="ScanNode2Check" Data="M 0,3 L 2.6,5.6 L 7.5,0.6" Stroke="{DynamicResource OnAccentBrush}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
                     </Grid>
                     <Grid x:Name="ScanLine2" Grid.Column="3" Height="3" Margin="2,0" VerticalAlignment="Center" ClipToBounds="True">
                         <Border Background="{DynamicResource SurfaceVariantBrush}" CornerRadius="1.5" />
-                        <Border x:Name="ScanLine2Fill" Background="{DynamicResource BrandOrange}" CornerRadius="1.5" RenderTransformOrigin="0,0.5">
+                        <Border x:Name="ScanLine2Fill" Background="{DynamicResource IconAccentBrush}" CornerRadius="1.5" RenderTransformOrigin="0,0.5">
                             <Border.RenderTransform><ScaleTransform x:Name="ScanLine2Scale" ScaleX="0" /></Border.RenderTransform>
                         </Border>
-                        <Border x:Name="ScanLine2Segment" Background="{DynamicResource BrandOrange}" Opacity="0.45" CornerRadius="1.5" HorizontalAlignment="Left" Width="0" Visibility="Collapsed">
+                        <Border x:Name="ScanLine2Segment" Background="{DynamicResource IconAccentBrush}" Opacity="0.45" CornerRadius="1.5" HorizontalAlignment="Left" Width="0" Visibility="Collapsed">
                             <Border.RenderTransform><TranslateTransform x:Name="ScanLine2Slide" X="0" /></Border.RenderTransform>
                         </Border>
                     </Grid>
                     <Grid x:Name="ScanNode3" Grid.Column="4" Width="18" Height="18" VerticalAlignment="Center">
-                        <Ellipse x:Name="ScanNode3Halo" Width="18" Height="18" Fill="{DynamicResource BrandOrange}" Opacity="0.18" Visibility="Collapsed" />
+                        <Ellipse x:Name="ScanNode3Halo" Width="18" Height="18" Fill="{DynamicResource IconAccentBrush}" Opacity="0.18" Visibility="Collapsed" />
                         <Ellipse x:Name="ScanNode3Ring" Width="16" Height="16" Fill="{DynamicResource SurfaceBrush}" Stroke="{DynamicResource SurfaceVariantBrush}" StrokeThickness="2" />
-                        <Ellipse x:Name="ScanNode3Dot" Width="5" Height="5" Fill="{DynamicResource BrandOrange}" Visibility="Collapsed" />
-                        <Path x:Name="ScanNode3Check" Data="M 0,3 L 2.6,5.6 L 7.5,0.6" Stroke="{DynamicResource OnBrandOrange}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
+                        <Ellipse x:Name="ScanNode3Dot" Width="5" Height="5" Fill="{DynamicResource IconAccentBrush}" Visibility="Collapsed" />
+                        <Path x:Name="ScanNode3Check" Data="M 0,3 L 2.6,5.6 L 7.5,0.6" Stroke="{DynamicResource OnAccentBrush}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
                     </Grid>
                 </Grid>
+                <StackPanel x:Name="ScanStageRows" Margin="0,12,0,0">
+                    <TextBlock x:Name="ScanStage1Text" FontSize="{StaticResource Type12}" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" />
+                    <TextBlock x:Name="ScanStage2Text" FontSize="{StaticResource Type12}" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                    <TextBlock x:Name="ScanStage3Text" FontSize="{StaticResource Type12}" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                    <Grid Margin="0,10,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Grid Grid.Column="0" Height="6" VerticalAlignment="Center" ClipToBounds="True">
+                            <Border Background="{DynamicResource SurfaceVariantBrush}" CornerRadius="3" />
+                            <Border x:Name="ScanProgressFill" Background="{DynamicResource IconAccentBrush}" CornerRadius="3" RenderTransformOrigin="0,0.5">
+                                <Border.RenderTransform><ScaleTransform x:Name="ScanProgressScale" ScaleX="0" /></Border.RenderTransform>
+                            </Border>
+                        </Grid>
+                        <TextBlock Grid.Column="1" x:Name="ScanPercentText" Text="0%" FontSize="{StaticResource Type12}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="10,0,0,0" VerticalAlignment="Center" />
+                    </Grid>
+                </StackPanel>
                 </StackPanel>
             </Border>
         </StackPanel>

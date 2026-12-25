@@ -1,11 +1,10 @@
 using System;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Media;
 
 namespace UnbarWindows.Dialogs
 {
-    // The Servers "Add" window (user correction 2026-12-11): the Add
+    // The Servers "Add" window: the Add
     // button stays in its place on the Servers page and opens this
     // one window holding all THREE add modes, switched by chips —
     // Import config (paste an unbar:// link or JSON, parsed here;
@@ -19,12 +18,12 @@ namespace UnbarWindows.Dialogs
     // Constructed with a StoredSubscription it opens straight on
     // the subscription mode, chips hidden, to edit that
     // subscription's URL (Android edit pencil).
-    public partial class AddDialog : Window
+    public partial class AddDialog : DialogWindow
     {
         // SubscriptionPending: a NEW link was fetched and nothing was
         // saved; the caller shows "Add this subscription?" with
-        // PendingSubscription (Android 1.0.8 confirm-before-add).
-        // Manual: a server entered by hand (1.0.6).
+        // PendingSubscription (Android confirm-before-add).
+        // Manual: a server entered by hand.
         public enum Choice { None, Config, Subscription, SubscriptionPending, Manual }
 
         public AppState.SubscriptionPreview PendingSubscription { get; private set; }
@@ -43,9 +42,7 @@ namespace UnbarWindows.Dialogs
         public AddDialog()
         {
             InitializeComponent();
-            FlowDirection = Strings.Direction;
-            Title = Strings.Get("add_title");
-            TitleText.Text = Strings.Get("add_title");
+            SetTitle(Strings.Get("add_title"), TitleText);
             ConfigChip.Content = Strings.Get("add_import_t");
             SubChip.Content = Strings.Get("add_sub_t");
             ConfigHintText.Text = Strings.Get("add_import_s");
@@ -59,7 +56,7 @@ namespace UnbarWindows.Dialogs
             SubCancelButton.Content = Strings.Get("cancel");
             SubOkButton.Content = Strings.Get("add");
             ManualChip.Content = Strings.Get("manual_server");
-            ManualHintText.Text = Strings.Get("manual_hint");
+            ManualHintText.Text = Strings.Get("add_server_s");
             ManualNameLabel.Text = Strings.Get("manual_name_optional");
             ManualZoneLabel.Text = Strings.Get("manual_zone");
             ManualPubkeyLabel.Text = Strings.Get("manual_pubkey");
@@ -83,8 +80,7 @@ namespace UnbarWindows.Dialogs
         {
             if (subscription == null) throw new ArgumentNullException(nameof(subscription));
             _editSubscription = subscription;
-            Title = Strings.Get("sub_title");
-            TitleText.Text = Strings.Get("sub_title");
+            SetTitle(Strings.Get("sub_title"), TitleText);
             SubOkButton.Content = Strings.Get("save");
             SubUrlBox.Text = subscription.Url ?? string.Empty;
             ModeChips.Visibility = Visibility.Collapsed;
@@ -117,31 +113,14 @@ namespace UnbarWindows.Dialogs
             SubCancelButton.IsCancel = subscription;
             ManualOkButton.IsDefault = manual;
             ManualCancelButton.IsCancel = manual;
-            PaintChip(ConfigChip, !subscription && !manual);
-            PaintChip(SubChip, subscription);
-            PaintChip(ManualChip, manual);
+            ChipPaint.Accent(ConfigChip, !subscription && !manual);
+            ChipPaint.Accent(SubChip, subscription);
+            ChipPaint.Accent(ManualChip, manual);
             if (subscription) SubUrlBox.Focus();
             else if (manual) ManualNameBox.Focus();
             else ConfigInputBox.Focus();
         }
 
-        // Same selected-chip painting as Settings (solid brand
-        // orange, white text, no checkmark).
-        private static void PaintChip(Button chip, bool selected)
-        {
-            if (chip == null) return;
-            chip.Background = selected
-                ? (Brush)chip.FindResource("BrandOrange")
-                : Brushes.Transparent;
-            chip.BorderBrush = selected
-                ? (Brush)chip.FindResource("BrandOrange")
-                : (Brush)chip.FindResource("OutlineBrush");
-            chip.Foreground = selected ? (Brush)chip.FindResource("OnBrandOrange") : (Brush)chip.FindResource("TextBrush");
-            // No checkmark on selected chips anywhere; selection
-            // shows by colour alone. Strip any stale check.
-            string label = chip.Content as string ?? string.Empty;
-            if (label.StartsWith("✓ ", StringComparison.Ordinal)) chip.Content = label.Substring(2);
-        }
 
         private void ConfigPasteButton_Click(object sender, RoutedEventArgs e)
         {
@@ -149,7 +128,7 @@ namespace UnbarWindows.Dialogs
             if (pasted != null)
             {
                 if (string.IsNullOrWhiteSpace(pasted))
-                    Toast.ShowKey("paste_empty");
+                    Toast.ShowErrorKey("paste_empty");
                 else
                     ConfigInputBox.Text = pasted.Trim();
             }
@@ -281,7 +260,7 @@ namespace UnbarWindows.Dialogs
             if (pasted != null)
             {
                 if (string.IsNullOrWhiteSpace(pasted))
-                    Toast.ShowKey("paste_empty");
+                    Toast.ShowErrorKey("paste_empty");
                 else
                     SubUrlBox.Text = pasted.Trim();
             }

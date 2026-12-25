@@ -601,13 +601,13 @@ func processAliveWithImage(pid int, path string) bool {
 // recoverOnStartup reconciles the journal with reality after a
 // service (re)start. Persistent WFP survives us; the journal says
 // what it should represent. Fail closed throughout:
-//   - running + hev alive + adapter present: adopt as running.
-//   - running + hev gone: routes/DNS/tun-permit cleanup; held if
-//     kill switch (reinstall WFP if the block-all filter vanished),
-//     else remove WFP and go idle.
-//   - prepared/held: keep state; if kill-switch filters vanished,
-//     reinstall them; if DNS-only filters vanished, go idle
-//     (nothing to protect, no tunnel was up).
+// - running + hev alive + adapter present: adopt as running.
+// - running + hev gone: routes/DNS/tun-permit cleanup; held if
+// kill switch (reinstall WFP if the block-all filter vanished),
+// else remove WFP and go idle.
+// - prepared/held: keep state; if kill-switch filters vanished,
+// reinstall them; if DNS-only filters vanished, go idle
+// (nothing to protect, no tunnel was up).
 func (s *service) recoverOnStartup() {
 	s.mu.Lock()
 	defer s.mu.Unlock()

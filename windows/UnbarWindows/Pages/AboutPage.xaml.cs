@@ -35,7 +35,7 @@ namespace UnbarWindows.Pages
 
         public void Refresh()
         {
-            // Hero chips (Android 1.0.7): live app version + live core
+            // Hero chips: live app version + live core
             // version; only the Latin version is isolated LTR, so in
             // Persian the label word still reads first.
             AppChipText.Text = Strings.F("about_chip_app", "v", "\u2066" + UpdateChecker.CurrentVersion + "\u2069");
@@ -61,7 +61,7 @@ namespace UnbarWindows.Pages
             ProxyNoteText.Text = Strings.Get("about_proxy_note");
             UpdatesTitleText.Text = Strings.Get("upd_title");
             UpdatesSubText.Text = Strings.F("f_update_sub", "v", UpdateChecker.CurrentVersion);
-            CheckUpdatesButton.Content = Strings.Get("f_update");
+            CheckUpdatesButton.Content = Strings.Get("upd_check");
             OpenReleaseButton.Content = Strings.Get("upd_open");
             A11y.Label(CopyUsdtButton, Strings.Get("a11y_copy_usdt"));
             A11y.Label(CopyTonButton, Strings.Get("a11y_copy_ton"));
@@ -86,7 +86,7 @@ namespace UnbarWindows.Pages
             BtbImage.Height = dark ? 60 : 70;
         }
 
-        // "core: 1.0.5 (Soar v0.2.6, go-legacy-win7 ...)" → the
+        // "core: 1.0.5 (Soar v0.2.6, go-legacy-win7...)" → the
         // facts-strip value "v0.2.6". Falls back to the static value
         // when the core has not started or the format is unexpected.
         private static string CoreVersionFromLive()
@@ -118,7 +118,7 @@ namespace UnbarWindows.Pages
                 }
                 catch (Exception)
                 {
-                    Toast.ShowKey("link_open_fail");
+                    Toast.ShowErrorKey("link_open_fail");
                     ClipboardSafe.TryCopy(url, false);
                 }
             }
@@ -134,8 +134,8 @@ namespace UnbarWindows.Pages
             RestoreCopyButton();
             _copyingButton = button;
             button.Content = "✓";
-            button.Background = (Brush)FindResource("BrandBlue");
-            button.Foreground = Brushes.White;
+            button.SetResourceReference(Button.BackgroundProperty, "PrimaryBrush");
+            button.SetResourceReference(Button.ForegroundProperty, "OnPrimaryBrush");
             A11y.Label(button, Strings.Get("copied"));
             if (_copyTimer == null)
             {
@@ -176,7 +176,7 @@ namespace UnbarWindows.Pages
         {
             if (string.IsNullOrWhiteSpace(_releaseUrl)) return;
             try { Process.Start(new ProcessStartInfo(_releaseUrl) { UseShellExecute = true }); }
-            catch (Exception) { Toast.ShowKey("link_open_fail"); ClipboardSafe.TryCopy(_releaseUrl, false); }
+            catch (Exception) { Toast.ShowErrorKey("link_open_fail"); ClipboardSafe.TryCopy(_releaseUrl, false); }
         }
 
         private async void CheckUpdatesButton_Click(object sender, RoutedEventArgs e)
@@ -186,7 +186,7 @@ namespace UnbarWindows.Pages
             UpdateResultText.Text = Strings.Get("upd_checking");
             try
             {
-                var result = await UpdateChecker.CheckAsync();
+                var result = await UpdateChecker.CheckAsync().ConfigureAwait(true);
                 if (!string.IsNullOrWhiteSpace(result.Error))
                 {
                     UpdateResultText.Text = result.Error;

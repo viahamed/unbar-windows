@@ -1,30 +1,30 @@
 package core
 
-// (1.0.5) Geo files: the Iranian IP ranges and domain list for geo bypass
+// Geo files: the Iranian IP ranges and domain list for geo bypass
 // are downloaded from FDeghy/Iran-v2ray-rules (GPL-3.0) instead of being
 // bundled, which keeps the app small. The app gives the core a private
 // folder (SetGeoDir); the core keeps the lists there.
 //
-//   - Automatic: with the Iran bypass on and the tunnel connected, the
-//     core downloads the lists when none are on disk or the saved copy is
-//     at least a day old (through the tunnel, so it also works when only
-//     DNS gets out). A successful download is not repeated for a day
-//     (the saved copy is fresh); a failed or interrupted attempt retries
-//     after a bounded backoff (30m, 2h, 6h, then 12h), never in a loop
-//     and never direct. Until the first download succeeds only the .ir
-//     rule works.
-//   - Manual: "Update geo files" (UpdateGeoFiles) is not rate-limited.
-//     Through the tunnel when connected or connecting (connecting waits
-//     for the tunnel, then refuses rather than going direct; never
-//     retried outside it). Direct only when the tunnel is stopped, by
-//     design: the user tapped update while disconnected. If connecting
-//     starts during a direct download, the download is aborted instead
-//     of continuing outside the tunnel.
-//   - A download is checked (size cap, every list parses, entry-count
-//     bounds, and no overly broad prefixes or excessive total coverage:
-//     see checkGeo) before it replaces the lists on disk, so a bad,
-//     cut-off or poisoned download never empties or widens a working
-//     copy. The same check runs when loading from disk.
+// - Automatic: with the Iran bypass on and the tunnel connected, the
+// core downloads the lists when none are on disk or the saved copy is
+// at least a day old (through the tunnel, so it also works when only
+// DNS gets out). A successful download is not repeated for a day
+// (the saved copy is fresh); a failed or interrupted attempt retries
+// after a bounded backoff (30m, 2h, 6h, then 12h), never in a loop
+// and never direct. Until the first download succeeds only the.ir
+// rule works.
+// - Manual: "Update geo files" (UpdateGeoFiles) is not rate-limited.
+// Through the tunnel when connected or connecting (connecting waits
+// for the tunnel, then refuses rather than going direct; never
+// retried outside it). Direct only when the tunnel is stopped, by
+// design: the user tapped update while disconnected. If connecting
+// starts during a direct download, the download is aborted instead
+// of continuing outside the tunnel.
+// - A download is checked (size cap, every list parses, entry-count
+// bounds, and no overly broad prefixes or excessive total coverage:
+// see checkGeo) before it replaces the lists on disk, so a bad,
+// cut-off or poisoned download never empties or widens a working
+// copy. The same check runs when loading from disk.
 
 import (
 	"context"
@@ -46,7 +46,7 @@ import (
 var (
 	geoRangesURL  = "https://raw.githubusercontent.com/FDeghy/Iran-v2ray-rules/release/clash/ipcidr/ir.txt"
 	geoDomainsURL = "https://raw.githubusercontent.com/FDeghy/Iran-v2ray-rules/release/ir.txt"
-	// geoLatestURL redirects to .../releases/tag/<tag>; the tag names the version.
+	// geoLatestURL redirects to.../releases/tag/<tag>; the tag names the version.
 	geoLatestURL = "https://github.com/FDeghy/Iran-v2ray-rules/releases/latest"
 )
 
@@ -536,7 +536,7 @@ func checkGeo(ranges, domains string) (*geoData, error) {
 		return nil, geoErrWith(geoErrBadFile, fmt.Errorf("domains list too long (%d)", len(d.domains)))
 	}
 	// Normalize IPv4-mapped IPv6 prefixes (::ffff:1.2.3.0/120) to the
-	// IPv4 prefix they mean, so ::ffff:0.0.0.0/96 cannot smuggle in
+	// IPv4 prefix they mean, so::ffff:0.0.0.0/96 cannot smuggle in
 	// 0.0.0.0/0 past the breadth checks (and so matching, which
 	// unmaps addresses, sees the same prefix that was validated).
 	for i, p := range d.prefixes {

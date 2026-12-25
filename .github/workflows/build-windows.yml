@@ -38,7 +38,41 @@ env:
   WINTUN_SHA256: '07c256185d6ee3652e09fa55c0b673e2624b565e02c4b9091c79ca7d2f24ef51'
 
 jobs:
+  # Safety net before any packaging: Go vet/tests, the static
+  # string/XAML/project checks, and (in the build job) the C#
+  # pure-logic tests. A failure here blocks the release build.
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: core/go.mod
+          cache-dependency-path: core/go.sum
+
+      - name: Go format
+        working-directory: core
+        run: test -z "$(gofmt -l .)"
+
+      - name: Go vet
+        working-directory: core
+        run: go vet ./...
+
+      - name: Go tests
+        working-directory: core
+        run: go test ./...
+
+      - name: Static UI checks (strings, XAML, project files)
+        run: python3 windows/check_static.py
+
   build:
+    needs: checks
     runs-on: windows-latest
     permissions:
       contents: write
@@ -77,6 +111,17 @@ jobs:
           Set-Content -Path $path -Value $stamped -NoNewline -Encoding utf8
           Select-String -Path $path -Pattern 'Label = '
           Write-Host "Version label: $label"
+
+      # Pure-logic C# tests (.NET Framework 4.8, no packages):
+      # connection-mode parsing, the display-status state machine
+      # and the share-link builders.
+      - name: Build and run C# pure-logic tests
+        shell: pwsh
+        run: |
+          msbuild windows/UnbarWindows.Tests/UnbarWindows.Tests.csproj /p:Configuration=Release /p:Platform=AnyCPU /m /nologo
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & windows/UnbarWindows.Tests/bin/Release/UnbarWindows.Tests.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Build WPF UI (.NET Framework 4.8)
         run: msbuild windows/UnbarWindows/UnbarWindows.csproj /p:Configuration=Release /p:Platform=AnyCPU /m /nologo
@@ -473,6 +518,21 @@ jobs:
           **More info → Run anyway**. This build calls itself $label (About,
           logs), and its update check reports the final release once it ships.
 
+          ## New in this beta
+
+          - Full Android 1.0.8 parity pass: Home, Servers, Settings order,
+            Guide, About, dialogs and errors now follow the Android design.
+          - Share LAN and Device connection QR (Telegram / SOCKS5 / Manual)
+            now also work in VPN mode; the system proxy stays off in VPN.
+          - Two-layer icons and logo on Home follow the custom main/accent
+            colours; the About logo keeps the brand colours. Button text is
+            white or black by contrast, and the switch knob stays white.
+          - Set system proxy restores the previous LAN/RAS, PAC and
+            auto-detect settings per connection. Fastest and Auto switch
+            match Android and are both off by default on a fresh install.
+          - Code cleanup with new CI checks: Go vet/tests, static string and
+            XAML checks, and C# pure-logic tests gate every build.
+
           ## Fixed in this beta
 
           - VPN mode: the Network resolver mode, its saved pools and
@@ -515,6 +575,12 @@ jobs:
             the resolver tab, Stop mid-scan, restart the app.
           - Upgrade from 1.0.6, then scan and connect in VPN and Proxy mode.
           - Restore an Android backup; Persian (right-to-left) layout.
+          - VPN mode with Share LAN on: connect a phone by Device connection
+            QR; check the Windows Firewall prompt and that the system proxy
+            stays off. In Proxy mode, Set system proxy on and off and check
+            the previous Windows proxy/PAC settings come back.
+          - Custom colours (Hue) in light and dark, Persian and English:
+            icons, logo, dialogs, switch knob and button text.
 
           ---
 
@@ -532,6 +598,21 @@ jobs:
             به نصب برای همهٔ کاربران نیاز دارد.
           - **$zipName** — نسخهٔ قابل‌حمل و فقط پراکسی.
           - **$sumsName** — هش‌های SHA-256.
+
+          ## تازه‌های این بتا
+
+          - هماهنگی کامل با اندروید 1.0.8: خانه، سرورها، ترتیب تنظیمات،
+            راهنما، درباره، دیالوگ‌ها و خطاها از طراحی اندروید پیروی می‌کنند.
+          - اشتراک شبکهٔ محلی و QR اتصال دستگاه (تلگرام / SOCKS5 / دستی)
+            حالا در حالت VPN هم کار می‌کنند؛ پراکسی سیستم در VPN خاموش می‌ماند.
+          - آیکن‌ها و لوگوی دولایهٔ خانه تابع رنگ اصلی و تأکیدی سفارشی‌اند؛
+            لوگوی درباره رنگ برند را نگه می‌دارد. متن دکمه بر اساس کنتراست
+            سفید یا مشکی است و دایرهٔ سوییچ همیشه سفید می‌ماند.
+          - تنظیم پراکسی سیستم، تنظیم قبلی LAN/RAS و PAC و تشخیص خودکار را
+            برای هر اتصال برمی‌گرداند. سریع‌ترین و تعویض خودکار مثل اندرویدند
+            و در نصب تازه هر دو خاموش‌اند.
+          - پاک‌سازی کد با بررسی‌های تازهٔ CI: تست و vet در Go، بررسی ایستای
+            رشته و XAML و تست منطق خالص C# پیش از هر ساخت.
 
           ## رفع‌شده در این بتا
 

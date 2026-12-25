@@ -12,12 +12,12 @@ namespace UnbarWindows
     // (decision 14) — that is the caller's job, not this class's.
     //
     // S11 failure modes this class handles:
-    //   - WinINet settings are per-connection (LAN and each dial-up/RAS
-    //     entry separately). SetForAllConnections applies to the LAN entry
-    //     and to every RAS entry RasEnumEntries returns; if enumeration
-    //     fails it applies to the LAN only and reports that.
-    //   - The exact-match restore rule lives in ProxyRestoreStore, which
-    //     uses GetCurrent below to compare before restoring.
+    // - WinINet settings are per-connection (LAN and each dial-up/RAS
+    // entry separately). SetForAllConnections applies to the LAN entry
+    // and to every RAS entry RasEnumEntries returns; if enumeration
+    // fails it applies to the LAN only and reports that.
+    // - The exact-match restore rule lives in ProxyRestoreStore, which
+    // uses GetCurrent below to compare before restoring.
     public static class SystemProxy
     {
         private const int InternetOptionPerConnectionOption = 75;
@@ -27,13 +27,15 @@ namespace UnbarWindows
         private const int InternetPerConnFlags = 1;
         private const int InternetPerConnProxyServer = 2;
         private const int InternetPerConnProxyBypass = 3;
+        private const int InternetPerConnAutoConfigUrl = 4;
+        private const int InternetPerConnAutoDiscoveryFlags = 5;
 
         private const int ProxyTypeDirect = 0x00000001;
         private const int ProxyTypeProxy = 0x00000002;
 
         // The proxy string WinINet expects for per-protocol proxies.
         // Decision 14: http/https on 127.0.0.1:8080, local bypass
-        // (<local>, 127.0.0.1, ::1).
+        // (<local>, 127.0.0.1,::1).
         public static string ProxyServerForPort(int httpPort)
         {
             return "http=127.0.0.1:" + httpPort + ";https=127.0.0.1:" + httpPort;
@@ -46,18 +48,26 @@ namespace UnbarWindows
             public bool Enabled { get; set; }
             public string ProxyServer { get; set; } // Empty when disabled.
             public string Bypass { get; set; }      // Empty when disabled.
+            public int Flags { get; set; }
+            public string AutoConfigUrl { get; set; }
+            public int AutoDiscoveryFlags { get; set; }
 
             public bool EqualsExactly(ProxySetting other)
             {
                 if (other == null) return false;
-                return Enabled == other.Enabled &&
+                int flags = Flags != 0 ? Flags : (Enabled ? ProxyTypeProxy : ProxyTypeDirect);
+                int otherFlags = other.Flags != 0 ? other.Flags : (other.Enabled ? ProxyTypeProxy : ProxyTypeDirect);
+                return Enabled == other.Enabled && flags == otherFlags &&
+                    AutoDiscoveryFlags == other.AutoDiscoveryFlags &&
                     string.Equals(ProxyServer ?? string.Empty, other.ProxyServer ?? string.Empty, StringComparison.Ordinal) &&
-                    string.Equals(Bypass ?? string.Empty, other.Bypass ?? string.Empty, StringComparison.Ordinal);
+                    string.Equals(Bypass ?? string.Empty, other.Bypass ?? string.Empty, StringComparison.Ordinal) &&
+                    string.Equals(AutoConfigUrl ?? string.Empty, other.AutoConfigUrl ?? string.Empty, StringComparison.Ordinal);
             }
 
             public override string ToString()
             {
-                return Enabled ? ("proxy=" + ProxyServer + " bypass=" + Bypass) : "direct";
+                return "flags=" + Flags + " proxy=" + ProxyServer + " bypass=" + Bypass +
+                    " autoconfig=" + AutoConfigUrl;
             }
         }
 
@@ -163,14 +173,16 @@ namespace UnbarWindows
         public static ProxySetting GetCurrent(string connectionName)
         {
             int optionSize = Marshal.SizeOf(typeof(InternetPerConnOption));
-            IntPtr optionsPtr = Marshal.AllocHGlobal(optionSize * 3);
+            IntPtr optionsPtr = Marshal.AllocHGlobal(optionSize * 5);
             try
             {
-                var options = new InternetPerConnOption[3];
+                var options = new InternetPerConnOption[5];
                 options[0].dwOption = InternetPerConnFlags;
                 options[1].dwOption = InternetPerConnProxyServer;
                 options[2].dwOption = InternetPerConnProxyBypass;
-                for (int i = 0; i < 3; i++)
+                options[3].dwOption = InternetPerConnAutoConfigUrl;
+                options[4].dwOption = InternetPerConnAutoDiscoveryFlags;
+                for (int i = 0; i < 5; i++)
                 {
                     IntPtr p = new IntPtr(optionsPtr.ToInt64() + i * optionSize);
                     Marshal.StructureToPtr(options[i], p, false);
@@ -179,7 +191,7 @@ namespace UnbarWindows
                 {
                     dwSize = Marshal.SizeOf(typeof(InternetPerConnOptionList)),
                     pszConnection = connectionName == null ? IntPtr.Zero : Marshal.StringToHGlobalAuto(connectionName),
-                    dwOptionCount = 3,
+                    dwOptionCount = 5,
                     dwOptionError = 0,
                     pOptions = optionsPtr
                 };
@@ -193,13 +205,15 @@ namespace UnbarWindows
                     var result = new ProxySetting();
                     IntPtr serverString = IntPtr.Zero;
                     IntPtr bypassString = IntPtr.Zero;
-                    for (int i = 0; i < 3; i++)
+                    IntPtr autoConfigString = IntPtr.Zero;
+                    for (int i = 0; i < 5; i++)
                     {
                         IntPtr p = new IntPtr(optionsPtr.ToInt64() + i * optionSize);
                         var opt = (InternetPerConnOption)Marshal.PtrToStructure(p, typeof(InternetPerConnOption));
                         switch (opt.dwOption)
                         {
                             case InternetPerConnFlags:
+                                result.Flags = opt.Value.dwValue;
                                 result.Enabled = (opt.Value.dwValue & ProxyTypeProxy) != 0;
                                 break;
                             case InternetPerConnProxyServer:
@@ -212,11 +226,20 @@ namespace UnbarWindows
                                 result.Bypass = bypassString != IntPtr.Zero
                                     ? Marshal.PtrToStringAuto(bypassString) : string.Empty;
                                 break;
+                            case InternetPerConnAutoConfigUrl:
+                                autoConfigString = opt.Value.pszValue;
+                                result.AutoConfigUrl = autoConfigString != IntPtr.Zero
+                                    ? Marshal.PtrToStringAuto(autoConfigString) : string.Empty;
+                                break;
+                            case InternetPerConnAutoDiscoveryFlags:
+                                result.AutoDiscoveryFlags = opt.Value.dwValue;
+                                break;
                         }
                     }
                     // WinINet allocated these strings; free them.
                     if (serverString != IntPtr.Zero) GlobalFree(serverString);
                     if (bypassString != IntPtr.Zero) GlobalFree(bypassString);
+                    if (autoConfigString != IntPtr.Zero) GlobalFree(autoConfigString);
                     return result;
                 }
                 finally
@@ -238,21 +261,28 @@ namespace UnbarWindows
         {
             win32Error = 0;
             int optionSize = Marshal.SizeOf(typeof(InternetPerConnOption));
-            IntPtr optionsPtr = Marshal.AllocHGlobal(optionSize * 3);
+            IntPtr optionsPtr = Marshal.AllocHGlobal(optionSize * 5);
             IntPtr serverPtr = IntPtr.Zero;
             IntPtr bypassPtr = IntPtr.Zero;
+            IntPtr autoConfigPtr = IntPtr.Zero;
             try
             {
                 serverPtr = Marshal.StringToHGlobalAuto(setting.ProxyServer ?? string.Empty);
                 bypassPtr = Marshal.StringToHGlobalAuto(setting.Bypass ?? string.Empty);
-                var options = new InternetPerConnOption[3];
+                autoConfigPtr = Marshal.StringToHGlobalAuto(setting.AutoConfigUrl ?? string.Empty);
+                var options = new InternetPerConnOption[5];
                 options[0].dwOption = InternetPerConnFlags;
-                options[0].Value.dwValue = setting.Enabled ? ProxyTypeProxy : ProxyTypeDirect;
+                options[0].Value.dwValue = setting.Flags != 0 ? setting.Flags
+                    : (setting.Enabled ? ProxyTypeProxy : ProxyTypeDirect);
                 options[1].dwOption = InternetPerConnProxyServer;
                 options[1].Value.pszValue = serverPtr;
                 options[2].dwOption = InternetPerConnProxyBypass;
                 options[2].Value.pszValue = bypassPtr;
-                for (int i = 0; i < 3; i++)
+                options[3].dwOption = InternetPerConnAutoConfigUrl;
+                options[3].Value.pszValue = autoConfigPtr;
+                options[4].dwOption = InternetPerConnAutoDiscoveryFlags;
+                options[4].Value.dwValue = setting.AutoDiscoveryFlags;
+                for (int i = 0; i < 5; i++)
                 {
                     IntPtr p = new IntPtr(optionsPtr.ToInt64() + i * optionSize);
                     Marshal.StructureToPtr(options[i], p, false);
@@ -261,7 +291,7 @@ namespace UnbarWindows
                 {
                     dwSize = Marshal.SizeOf(typeof(InternetPerConnOptionList)),
                     pszConnection = connectionName == null ? IntPtr.Zero : Marshal.StringToHGlobalAuto(connectionName),
-                    dwOptionCount = 3,
+                    dwOptionCount = 5,
                     dwOptionError = 0,
                     pOptions = optionsPtr
                 };
@@ -289,6 +319,7 @@ namespace UnbarWindows
             {
                 if (serverPtr != IntPtr.Zero) Marshal.FreeHGlobal(serverPtr);
                 if (bypassPtr != IntPtr.Zero) Marshal.FreeHGlobal(bypassPtr);
+                if (autoConfigPtr != IntPtr.Zero) Marshal.FreeHGlobal(autoConfigPtr);
                 Marshal.FreeHGlobal(optionsPtr);
             }
         }

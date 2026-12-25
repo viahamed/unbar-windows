@@ -6,23 +6,37 @@
              xmlns:sys="clr-namespace:System;assembly=mscorlib"
              StartupUri="MainWindow.xaml">
     <Application.Resources>
-        <!-- Button corner radius (Android 1.0.8 UnbarButtonShape):
+        <!-- Button corner radius (Android UnbarButtonShape):
              12px rounded rectangles, never full pills; a button lower
              than 24px keeps half its height so the corners never
              overlap (PillRadiusConverter, App.xaml.cs). -->
         <local:PillRadiusConverter x:Key="PillRadius" />
-        <!-- Brand colours (preview Space tokens; same both themes):
+        <!-- Brand colours (preview tokens; same both themes):
              blue #1A5BAA, orange #F7853A. No red/green anywhere. -->
         <SolidColorBrush x:Key="BrandBlue" Color="#1A5BAA" />
-        <SolidColorBrush x:Key="BrandBlueLight" Color="#6E9FDB" />
         <SolidColorBrush x:Key="BrandOrange" Color="#F7853A" />
-        <!-- Text on filled brand controls: white with Unbar's colours;
-             with custom colours (Settings → Appearance → Colours,
-             Android 1.0.8) white or dark navy, whichever reads better
-             (ColorPalette swaps them with the brand brushes). -->
-        <SolidColorBrush x:Key="OnBrandBlue" Color="#FFFFFF" />
-        <SolidColorBrush x:Key="OnBrandOrange" Color="#FFFFFF" />
-        <SolidColorBrush x:Key="WarningBgBrush" Color="#1FF7853A" />
+        <!-- Two-layer icon colours (Android BrandVector): every
+             nav/stat/settings icon is drawn as a primary layer plus an
+             accent layer. ColorPalette swaps both with the user's custom
+             main/accent pair, so the layers always change together. -->
+        <SolidColorBrush x:Key="IconPrimaryBrush" Color="#1A5BAA" />
+        <SolidColorBrush x:Key="IconAccentBrush" Color="#F7853A" />
+        <!-- Accent role (Android secondary): light #F7853A, dark
+             #F7954A; custom accent exactly as picked in both themes.
+             AccentTint/Border are its 16%/45% forms (scan Stop). -->
+        <SolidColorBrush x:Key="AccentBrush" Color="#F7853A" />
+        <SolidColorBrush x:Key="AccentTintBrush" Color="#29F7853A" />
+        <SolidColorBrush x:Key="AccentBorderBrush" Color="#73F7853A" />
+        <!-- Switch off track/border (Android UnbarSwitch):
+             light #E3E7EA/#C9D2DA, dark #2B3646/#465469. -->
+        <SolidColorBrush x:Key="SwitchOffTrackBrush" Color="#E3E7EA" />
+        <SolidColorBrush x:Key="SwitchOffBorderBrush" Color="#C9D2DA" />
+        <!-- Text on filled brand controls: white or black only,
+             whichever has the higher contrast on the fill —
+             defaults included (white on the blue, black on the
+             orange; ColorPalette swaps them with the brand
+             brushes, custom colours included). -->
+        <SolidColorBrush x:Key="OnAccentBrush" Color="#000000" />
         <!-- Telegram logo: white paper plane (the Android About
              drawable's path) centred in the Telegram-blue circle.
              One shared vector drawing so About and Guide show the
@@ -60,8 +74,8 @@
              exactly like Android's copy(alpha) over the surface. UDP
              bg = blue 16% (#29). TCP and the Subscription badge are
              NOT tonal: like Android's orange buttons they are solid
-             logo orange (#F7853A) with white text in both themes —
-             never orange or brown text on a peach tint. UDP·TCP keeps
+             logo orange (#F7853A) with black text in both themes —
+             never orange text on a peach tint. UDP·TCP keeps
              Android's own pair: orange text on the blue bg (blue is
              UDP, orange is TCP). -->
         <SolidColorBrush x:Key="TagBlueBg" Color="#291A5BAA" />
@@ -80,17 +94,18 @@
         <!-- Primary (preview primary token): light #1A5BAA, dark #6E9FDB;
              ThemeManager swaps it with the rest of the palette. -->
         <SolidColorBrush x:Key="PrimaryBrush" Color="#1A5BAA" />
-        <!-- Text on a PrimaryBrush fill (Android onPrimary): white in
-             light, navy #0B1E36 in dark; ThemeManager swaps it. -->
+        <!-- Text on a PrimaryBrush fill: white or black only —
+             white on #1A5BAA in light, black on #6E9FDB in dark;
+             ThemeManager swaps it. -->
         <SolidColorBrush x:Key="OnPrimaryBrush" Color="#FFFFFF" />
-        <!-- Scrollbar thumb (design proposal 8): a blue-grey that
+        <!-- Scrollbar thumb: a blue-grey that
              reads on both surfaces; ThemeManager swaps both with
              the palette. Light #C3CFDE / hover #8FA3BC,
              dark #36465C / hover #5B6B82. -->
         <SolidColorBrush x:Key="ScrollThumbBrush" Color="#C3CFDE" />
         <SolidColorBrush x:Key="ScrollThumbHoverBrush" Color="#8FA3BC" />
 
-        <!-- Option 7 (user decision 2026-12-11): soft card shadow +
+        <!-- Soft card shadow +
              ONE uniform card corner radius everywhere, and keyboard
              focus shown as a soft neutral-grey shadow instead of
              a focus ring (option 1's ring was rejected in favour of
@@ -101,7 +116,7 @@
              light and the dark surface; the focus shadow is pure
              grey at zero depth so it softly elevates the focused
              element without any blue halo or outline. -->
-        <!-- App fonts (user request 2026-12-15): embedded Inter 4.1 first
+        <!-- App fonts: embedded Inter 4.1 first
              for English/Latin text and Latin digits, then embedded
              Vazirmatn 33.003 for Persian/Arabic script (Inter has
              no Arabic glyphs, so WPF falls through to Vazirmatn per
@@ -117,7 +132,7 @@
              Monospace address/log fields and Segoe UI Symbol copy
              glyphs keep their local families on purpose. -->
         <FontFamily x:Key="AppFontFamily">pack://application:,,,/Assets/Fonts/#Inter, pack://application:,,,/Assets/Fonts/#Vazirmatn, Segoe UI Variable Text, Segoe UI, Tahoma</FontFamily>
-        <!-- Type scale (design proposal 6): the ONLY font sizes in
+        <!-- Type scale: the ONLY font sizes in
              the app. Fixed steps 11-28, no fractional sizes
              anywhere; every FontSize in XAML references one of
              these tokens and code-built text uses the matching
@@ -131,11 +146,11 @@
              the search field -> 14. Page titles grew 20 -> 24 and
              dialog titles 18 -> 20. Text is never scaled by a
              transform; these tokens are the size, full stop.
-               Type11 caption/tag    Type16 icon/emphasis
-               Type12 small/mono     Type18 heading/chevron
-               Type13 body           Type20 dialog title
-               Type14 body large     Type24 page title
-               Type15 subtitle/stat  Type28 display (reserved) -->
+               Type11 caption/tag Type16 icon/emphasis
+               Type12 small/mono Type18 heading/chevron
+               Type13 body Type20 dialog title
+               Type14 body large Type24 page title
+               Type15 subtitle/stat -->
         <sys:Double x:Key="Type11">11</sys:Double>
         <sys:Double x:Key="Type12">12</sys:Double>
         <sys:Double x:Key="Type13">13</sys:Double>
@@ -145,7 +160,6 @@
         <sys:Double x:Key="Type18">18</sys:Double>
         <sys:Double x:Key="Type20">20</sys:Double>
         <sys:Double x:Key="Type24">24</sys:Double>
-        <sys:Double x:Key="Type28">28</sys:Double>
         <!-- Page title (24) and dialog title (20): the two title
              steps of the scale as ready styles, theme text. -->
         <Style x:Key="PageTitleText" TargetType="TextBlock">
@@ -158,7 +172,12 @@
             <Setter Property="FontWeight" Value="Bold" />
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
         </Style>
-        <CornerRadius x:Key="CardRadius">16</CornerRadius>
+        <!-- Android radii: outer cards 24, Home stat/scan tiles 20,
+             hero/status card 26, inner panels 8. -->
+        <CornerRadius x:Key="CardRadius">24</CornerRadius>
+        <CornerRadius x:Key="StatCardRadius">20</CornerRadius>
+        <CornerRadius x:Key="HeroCardRadius">26</CornerRadius>
+        <CornerRadius x:Key="InnerPanelRadius">8</CornerRadius>
         <DropShadowEffect x:Key="CardShadow" presentation:Freeze="True"
                           Color="#172338" BlurRadius="16" ShadowDepth="2"
                           Direction="270" Opacity="0.14"
@@ -172,7 +191,7 @@
              still win over these; they only fill in what a page leaves
              unset, so a dark theme does not leave white boxes with
              black text behind. No implicit TextBlock style on purpose:
-             it would override the white text of the orange/blue buttons
+             it would override the on-colour text of the orange/blue buttons
              (a style setter beats the inherited Button.Foreground). -->
         <!-- Input fields (preview .textfield / .cred-input / .port-in):
              transparent fill (never the big grey Windows box), 1.5px
@@ -330,17 +349,90 @@
                 </Trigger>
             </Style.Triggers>
         </Style>
+        <!-- Switch (Android UnbarSwitch): every CheckBox is the
+             46x28 switch — grey track/border off, primary (blue /
+             custom main) on, 21px thumb inset 2px, thumb ALWAYS
+             white on and off in every theme/custom colour (user
+             2026-12-25; the white/black split is text-only), thumb
+             at the end side when on (RTL
+             mirrors it). Content, when present, sits after it. -->
         <Style TargetType="CheckBox">
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
             <Setter Property="FontWeight" Value="Medium" />
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
-            <Style.Triggers>
-                <Trigger Property="local:FocusGlow.IsGlowing" Value="True">
-                    <Setter Property="Effect" Value="{StaticResource FocusShadow}" />
-                </Trigger>
-            </Style.Triggers>
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="CheckBox">
+                        <Grid Background="Transparent">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Border x:Name="Track" Grid.Column="0" Width="46" Height="28"
+                                    CornerRadius="14" BorderThickness="1.5"
+                                    Background="{DynamicResource SwitchOffTrackBrush}"
+                                    BorderBrush="{DynamicResource SwitchOffBorderBrush}"
+                                    VerticalAlignment="Center" SnapsToDevicePixels="True">
+                                <Ellipse x:Name="Thumb" Width="21" Height="21"
+                                         HorizontalAlignment="Left" VerticalAlignment="Center"
+                                         Margin="2,0,23,0" Fill="White"
+                                         Effect="{StaticResource CardShadow}" />
+                            </Border>
+                            <ContentPresenter x:Name="Label" Grid.Column="1" Margin="10,0,0,0"
+                                              VerticalAlignment="Center"
+                                              HorizontalAlignment="Left"
+                                              RecognizesAccessKey="True" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="Content" Value="{x:Null}">
+                                <Setter TargetName="Label" Property="Margin" Value="0" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Track" Property="Background" Value="{DynamicResource PrimaryBrush}" />
+                                <Setter TargetName="Track" Property="BorderBrush" Value="{DynamicResource PrimaryBrush}" />
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <ThicknessAnimation Storyboard.TargetName="Thumb"
+                                                Storyboard.TargetProperty="Margin"
+                                                To="23,0,2,0" Duration="0:0:0.2" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.EnterActions>
+                                <Trigger.ExitActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <ThicknessAnimation Storyboard.TargetName="Thumb"
+                                                Storyboard.TargetProperty="Margin"
+                                                To="2,0,23,0" Duration="0:0:0.2" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.ExitActions>
+                            </Trigger>
+                            <!-- Accent-role switches (TCP mode, SOCKS
+                                 auth, share/LAN — Android accent=true)
+                                 turn accent when on; thumb stays white. -->
+                            <MultiTrigger>
+                                <MultiTrigger.Conditions>
+                                    <Condition Property="IsChecked" Value="True" />
+                                    <Condition Property="Tag" Value="accent" />
+                                </MultiTrigger.Conditions>
+                                <Setter TargetName="Track" Property="Background" Value="{DynamicResource AccentBrush}" />
+                                <Setter TargetName="Track" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                            </MultiTrigger>
+                            <Trigger Property="local:FocusGlow.IsGlowing" Value="True">
+                                <Setter TargetName="Track" Property="Effect" Value="{StaticResource FocusShadow}" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.45" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
 
         <!-- App font everywhere (user request 2026-12-11, whole-app
@@ -378,7 +470,7 @@
         <!-- Cards carry the soft CardShadow above (option 7);
              no implicit Border style pins Effect any more. -->
 
-        <!-- Scrollbar (design proposal 8): thin, rounded,
+        <!-- Scrollbar: thin, rounded,
              Windows 11 style. The bar reserves a fixed 12px
              track, so nothing ever shifts: the thumb visual is
              6px at rest and widens to 10px inside that reserved
@@ -518,7 +610,7 @@
             <Setter Property="PanningMode" Value="Both" />
         </Style>
 
-        <!-- Page-level viewers (design proposal 8): overlay-like.
+        <!-- Page-level viewers: overlay-like.
              The content keeps the full width and the bar floats
              over the page margin at the end edge (the visual
              left in RTL, through the same mirroring), so the
@@ -557,7 +649,7 @@
 
         <!-- Optical centring: the 0,-1.25,0,1.25 ContentPresenter
              offset (Dec 2026, measured with Segoe UI) is gone from the
-             text buttons, chips and mode segments (1.0.8-beta3): with
+             text buttons, chips and mode segments: with
              the embedded Inter the line box is already centred on the
              cap height, so the offset put labels ~1.5px high (see
              Capsule below). It stays only on the icon tiles and rows,
@@ -614,7 +706,7 @@
         <!-- Neutral round icon button (About donation copy buttons):
              44x44 circle, surface-variant background, theme text —
              the preview/Android filled-tonal copy button. The copied
-             state (solid brand blue, white check) is set in code. -->
+             state (solid primary, on-colour check) is set in code. -->
         <Style x:Key="SquareIconButton" TargetType="Button">
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="HorizontalContentAlignment" Value="Center" />
@@ -732,7 +824,7 @@
                                 <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
                             </Border>
                             <Border x:Name="SelectionBar" Width="4" Height="20" CornerRadius="2"
-                                    Background="{DynamicResource BrandOrange}" Opacity="0"
+                                    Background="{DynamicResource PrimaryBrush}" Opacity="0"
                                     HorizontalAlignment="Left" VerticalAlignment="Center"
                                     Margin="5,0,0,0" IsHitTestVisible="False" />
                         </Grid>
@@ -808,7 +900,7 @@
             </Style.Triggers>
         </Style>
 
-        <!-- Compact outlined button (Android 1.0.8 CompactOutlinedButton,
+        <!-- Compact outlined button (Android CompactOutlinedButton,
              e.g. the Saved box's Copy all): 32px tall, 10px corners,
              1px outline, 10px side padding, 13px SemiBold, label
              centred both ways. -->
@@ -846,25 +938,66 @@
         </Style>
 
         <!-- Primary orange action button. 12px corners (Android /
-             preview .btn.orange): orange #F7853A, white bold text.
-             Same in both themes (brand orange never changes). -->
-        <!-- One warning style for every warning and error (Android 1.0.8
+             preview .btn.orange): accent fill with its white-or-
+             black on-colour (black on the default orange), bold. -->
+        <!-- One warning style for every warning and error (Android
              WarningBox): an orange outline, no fill, a warning icon at
              the start of the text, readable text. Used by the geo bypass,
              Network mode without DNS, low contrast colours and every
              inline error (the box follows its text's Visibility). -->
         <Style x:Key="WarningBox" TargetType="Border">
-            <Setter Property="BorderBrush" Value="{DynamicResource BrandOrange}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="12" />
-            <Setter Property="Padding" Value="10,7" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="12,10" />
             <Setter Property="Background" Value="Transparent" />
         </Style>
-        <DrawingBrush x:Key="WarningIconBrush" Stretch="None" AlignmentX="Left" AlignmentY="Top" presentation:Freeze="True">
+        <!-- Warning icon (Android ic_warning): primary outline,
+             accent exclamation, no disc. ThemeManager rebuilds
+             this brush when theme/custom colours change. -->
+        <DrawingBrush x:Key="WarningIconBrush" Stretch="None" AlignmentX="Left" AlignmentY="Top">
             <DrawingBrush.Drawing>
                 <DrawingGroup>
-                    <GeometryDrawing Brush="#F7853A" Geometry="M7,1 L13.6,13 L0.4,13 Z" />
-                    <GeometryDrawing Brush="#FFFFFF" Geometry="M6.3,4.6 L7.7,4.6 L7.7,9.2 L6.3,9.2 Z M6.3,10.3 L7.7,10.3 L7.7,11.7 L6.3,11.7 Z" />
+                    <DrawingGroup.Transform>
+                        <ScaleTransform ScaleX="0.75" ScaleY="0.75" />
+                    </DrawingGroup.Transform>
+                    <GeometryDrawing Geometry="M12,3.8 L21,19.4 C21.35,20.05 20.88,20.8 20.14,20.8 L3.86,20.8 C3.12,20.8 2.65,20.05 3,19.4 Z">
+                        <GeometryDrawing.Pen>
+                            <Pen Brush="{DynamicResource IconPrimaryBrush}" Thickness="1.8"
+                                 StartLineCap="Round" EndLineCap="Round" LineJoin="Round" />
+                        </GeometryDrawing.Pen>
+                    </GeometryDrawing>
+                    <GeometryDrawing Geometry="M12,9.6 L12,14.6">
+                        <GeometryDrawing.Pen>
+                            <Pen Brush="{DynamicResource IconAccentBrush}" Thickness="2.2"
+                                 StartLineCap="Round" EndLineCap="Round" />
+                        </GeometryDrawing.Pen>
+                    </GeometryDrawing>
+                    <GeometryDrawing Brush="{DynamicResource IconAccentBrush}"
+                                     Geometry="M12,17.6 m-1.25,0 a1.25,1.25 0 1 0 2.5,0 a1.25,1.25 0 1 0 -2.5,0" />
+                </DrawingGroup>
+            </DrawingBrush.Drawing>
+        </DrawingBrush>
+        <DrawingBrush x:Key="WarningIconBrushRtl" Stretch="None" AlignmentX="Right" AlignmentY="Top">
+            <DrawingBrush.Drawing>
+                <DrawingGroup>
+                    <DrawingGroup.Transform>
+                        <ScaleTransform ScaleX="0.75" ScaleY="0.75" />
+                    </DrawingGroup.Transform>
+                    <GeometryDrawing Geometry="M12,3.8 L21,19.4 C21.35,20.05 20.88,20.8 20.14,20.8 L3.86,20.8 C3.12,20.8 2.65,20.05 3,19.4 Z">
+                        <GeometryDrawing.Pen>
+                            <Pen Brush="{DynamicResource IconPrimaryBrush}" Thickness="1.8"
+                                 StartLineCap="Round" EndLineCap="Round" LineJoin="Round" />
+                        </GeometryDrawing.Pen>
+                    </GeometryDrawing>
+                    <GeometryDrawing Geometry="M12,9.6 L12,14.6">
+                        <GeometryDrawing.Pen>
+                            <Pen Brush="{DynamicResource IconAccentBrush}" Thickness="2.2"
+                                 StartLineCap="Round" EndLineCap="Round" />
+                        </GeometryDrawing.Pen>
+                    </GeometryDrawing>
+                    <GeometryDrawing Brush="{DynamicResource IconAccentBrush}"
+                                     Geometry="M12,17.6 m-1.25,0 a1.25,1.25 0 1 0 2.5,0 a1.25,1.25 0 1 0 -2.5,0" />
                 </DrawingGroup>
             </DrawingBrush.Drawing>
         </DrawingBrush>
@@ -873,17 +1006,57 @@
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
             <Setter Property="TextWrapping" Value="Wrap" />
-            <Setter Property="Padding" Value="20,1,0,0" />
-            <Setter Property="MinHeight" Value="16" />
-            <Setter Property="Background" Value="{StaticResource WarningIconBrush}" />
+            <Setter Property="Padding" Value="24,1,0,0" />
+            <Setter Property="MinHeight" Value="18" />
+            <Setter Property="Background" Value="{DynamicResource WarningIconBrush}" />
+            <Style.Triggers>
+                <Trigger Property="FlowDirection" Value="RightToLeft">
+                    <Setter Property="Padding" Value="0,1,24,0" />
+                    <Setter Property="Background" Value="{DynamicResource WarningIconBrushRtl}" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <!-- Every app dialog window: one orange
+             (custom accent) frame inside the native window chrome.
+             Warning/error/confirm titles add WarningIcon beside the
+             title; ordinary dialogs keep the frame only. -->
+        <!-- The dialog window shell shared by every dialog: fixed
+             size to content, centred on the owner, app font and
+             text rendering. Each dialog keeps its own Title and
+             Width. -->
+        <Style x:Key="DialogWindowStyle" TargetType="Window">
+            <Setter Property="SizeToContent" Value="Height" />
+            <Setter Property="ResizeMode" Value="NoResize" />
+            <Setter Property="WindowStartupLocation" Value="CenterOwner" />
+            <Setter Property="Background" Value="{DynamicResource AppBackground}" />
+            <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
+            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="TextOptions.TextFormattingMode" Value="Display" />
+            <Setter Property="TextOptions.TextRenderingMode" Value="ClearType" />
+            <Setter Property="TextOptions.TextHintingMode" Value="Fixed" />
+        </Style>
+        <Style x:Key="DialogFrame" TargetType="Border">
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+            <Setter Property="BorderThickness" Value="1.5" />
+            <Setter Property="CornerRadius" Value="12" />
+            <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+            <Setter Property="Margin" Value="8" />
+            <Setter Property="SnapsToDevicePixels" Value="True" />
+        </Style>
+        <Style x:Key="WarningIcon" TargetType="Rectangle">
+            <Setter Property="Width" Value="24" />
+            <Setter Property="Height" Value="24" />
+            <Setter Property="Fill" Value="{DynamicResource WarningIconBrush}" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Focusable" Value="False" />
         </Style>
 
         <Style x:Key="PrimaryButton" TargetType="Button">
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="HorizontalContentAlignment" Value="Center" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
-            <Setter Property="Background" Value="{DynamicResource BrandOrange}" />
-            <Setter Property="Foreground" Value="{DynamicResource OnBrandOrange}" />
+            <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
             <Setter Property="FontSize" Value="{StaticResource Type15}" />
             <Setter Property="FontWeight" Value="Bold" />
             <Setter Property="Padding" Value="22,10" />
@@ -923,13 +1096,14 @@
         </Style>
 
         <!-- Primary blue action button. 12px corners (Android / preview
-             .btn): blue #1A5BAA, white bold text. Same in both themes. -->
+             .btn): primary fill with its white-or-black on-colour
+             (white on #1A5BAA light, black on #6E9FDB dark), bold. -->
         <Style x:Key="BlueButton" TargetType="Button">
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="HorizontalContentAlignment" Value="Center" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
-            <Setter Property="Background" Value="{DynamicResource BrandBlue}" />
-            <Setter Property="Foreground" Value="{DynamicResource OnBrandBlue}" />
+            <Setter Property="Background" Value="{DynamicResource PrimaryBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource OnPrimaryBrush}" />
             <Setter Property="FontSize" Value="{StaticResource Type15}" />
             <Setter Property="FontWeight" Value="Bold" />
             <Setter Property="Padding" Value="22,10" />
@@ -972,7 +1146,7 @@
              selector, 1.0.6): one 24px segment (8px corners) of the 248x28 sidebar
              selector. The selected segment is solid brand colour
              (VPN blue / Proxy orange, painted from code-behind)
-             with white text; the unselected segment is
+             with its white-or-black on-colour text; the unselected segment is
              transparent with muted text. On press only the
              segment background scales to 0.85 — the text itself
              is never scaled. -->
@@ -1022,8 +1196,8 @@
             </Setter>
         </Style>
 
-        <!-- Capsules (1.0.8-beta3): one style for every small text
-             tag, badge and chip, like Android 1.0.8, where none of
+        <!-- Capsules: one style for every small text
+             tag, badge and chip, like Android, where none of
              them is a full pill: StatusPill / UnbarChipShape are 8dp
              rounded rectangles ("never capsules"), the Servers
              subscription badge and the scan pill 6dp.
@@ -1080,13 +1254,132 @@
             <Setter Property="MinWidth" Value="18" />
         </Style>
 
-        <!-- Filter chip (Android 1.0.8 UnbarFilterChip = Material 3
+        <!-- Compact filled buttons (Android compact actions):
+             32px tall, 10px corners, 13px SemiBold, 10px sides.
+             Orange = accent, blue = primary (never BrandBlue). -->
+        <Style x:Key="CompactPrimaryButton" TargetType="Button" BasedOn="{StaticResource PrimaryButton}">
+            <Setter Property="FontSize" Value="{StaticResource Type13}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Padding" Value="10,0" />
+            <Setter Property="Height" Value="32" />
+            <Setter Property="MinHeight" Value="32" />
+            <Setter Property="Margin" Value="0" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Shell" Background="{TemplateBinding Background}" CornerRadius="10" Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="local:FocusGlow.IsGlowing" Value="True">
+                                <Setter TargetName="Shell" Property="Effect" Value="{StaticResource FocusShadow}" />
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Shell" Property="Opacity" Value="0.88" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Shell" Property="Opacity" Value="0.75" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Shell" Property="Opacity" Value="0.5" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="CompactBlueButton" TargetType="Button" BasedOn="{StaticResource CompactPrimaryButton}">
+            <Setter Property="Background" Value="{DynamicResource PrimaryBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource OnPrimaryBrush}" />
+        </Style>
+        <!-- Scan capsule (Android ScanCapsuleRow): 32px, 8px
+             corners, 16px sides, 14px Medium. Scan = solid accent;
+             Stop = accent 16% tint, 45% accent border, accent text. -->
+        <Style x:Key="ScanPillButton" TargetType="Button" BasedOn="{StaticResource CompactPrimaryButton}">
+            <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
+            <Setter Property="FontSize" Value="{StaticResource Type14}" />
+            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="Padding" Value="16,0" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Shell" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="8" Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="local:FocusGlow.IsGlowing" Value="True">
+                                <Setter TargetName="Shell" Property="Effect" Value="{StaticResource FocusShadow}" />
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Shell" Property="Opacity" Value="0.88" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Shell" Property="Opacity" Value="0.75" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Shell" Property="Opacity" Value="0.45" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="ScanStopButton" TargetType="Button" BasedOn="{StaticResource ScanPillButton}">
+            <Setter Property="Background" Value="{DynamicResource AccentTintBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+        </Style>
+        <!-- Server action icon button (Android ServersScreen):
+             40px square, transparent, single-layer accent glyph content. -->
+        <Style x:Key="ServerActionButton" TargetType="Button">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Width" Value="40" />
+            <Setter Property="Height" Value="40" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Margin" Value="0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Shell" Background="{TemplateBinding Background}" CornerRadius="8">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="local:FocusGlow.IsGlowing" Value="True">
+                                <Setter TargetName="Shell" Property="Effect" Value="{StaticResource FocusShadow}" />
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Shell" Property="Background" Value="{DynamicResource SurfaceVariantBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Shell" Property="Opacity" Value="0.7" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Shell" Property="Opacity" Value="0.45" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Filter chip (Android UnbarFilterChip = Material 3
              FilterChip): 8px rounded RECTANGLE (UnbarChipShape), never
              a pill; 32px tall, 1px outline, 16px side padding, 14px
              Medium label centred both ways (no optical offset: see
              Capsule below). Unselected: transparent, outline border,
              theme text; selected (painted from code-behind): solid
-             brand orange, white text, no check. -->
+             brand orange, its white-or-black on-colour text, no check. -->
         <Style x:Key="ChipButton" TargetType="Button">
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="HorizontalContentAlignment" Value="Center" />

@@ -5,38 +5,38 @@ using System.Globalization;
 namespace UnbarWindows
 {
     // Saves the connected session's Soar-verified resolvers into the
-    // pool of the list it connected with, like Android 1.0.8's stats
+    // pool of the list it connected with, like Android's stats
     // loop (TunnelManager.syncVerifiedResolvers -> writeVerifiedPool ->
     // ResolverHealthStore.mergeVerified). Before this, a pool was only
     // saved by a manual scan, so after connecting without one the saved
     // box stayed empty while the session ran on verified resolvers.
     //
     // - The pool is pinned at connect (ConnectionService.SessionPoolKey,
-    //   Android pinSessionPool): a later tab or list change never sends
-    //   this session's resolvers into another list's pool.
+    // Android pinSessionPool): a later tab or list change never sends
+    // this session's resolvers into another list's pool.
     // - On each /v1/status poll: the verified list minus the session's
-    //   network DNS (networkResolvers: never stored in a pool). Skipped
-    //   when empty, or when neither the verified set (addr -> ping,
-    //   loss) nor the core's probe list changed since the last sync.
+    // network DNS (networkResolvers: never stored in a pool). Skipped
+    // when empty, or when neither the verified set (addr -> ping,
+    // loss) nor the core's probe list changed since the last sync.
     // - Written at most once every 30 s (POOL_WRITE_MIN_INTERVAL_MS): a
-    //   change inside the window is parked (newest wins) and written
-    //   when the window ends, or at disconnect / app exit.
+    // change inside the window is parked (newest wins) and written
+    // when the window ends, or at disconnect / app exit.
     // - A Custom / Import pin is not written when the user's chosen
-    //   list (or tab) is no longer that list (Android: "the list changed
-    //   since this scan or session started"). Built-in and Network pools
-    //   belong to no list and are always written. Network mode keeps its
-    //   per-network pool (network#<key>); network DNS never reaches the
-    //   Built-in pool, which a Network session is never pinned to.
+    // list (or tab) is no longer that list (Android: "the list changed
+    // since this scan or session started"). Built-in and Network pools
+    // belong to no list and are always written. Network mode keeps its
+    // per-network pool (network#<key>); network DNS never reaches the
+    // Built-in pool, which a Network session is never pinned to.
     // - Merge (mergeVerified): the stored pool is kept; resolvers the
-    //   core's 30 s probe loop evicted (handed at connect, missing from
-    //   its current probeResolvers; nothing when that list is empty)
-    //   leave; each live verified resolver is added or refreshed with
-    //   its ping, now as its check time, its transport (a blank one
-    //   keeps the stored) and its loss (an unmeasured one keeps the
-    //   stored). Rows with a 0 ping and rows not verified for 7 days
-    //   go. Best first by RTT / (1 - loss); no size cap. Rows saved
-    //   before measurements were kept (unknown ping) stay, after the
-    //   measured ones, in their saved order.
+    // core's 30 s probe loop evicted (handed at connect, missing from
+    // its current probeResolvers; nothing when that list is empty)
+    // leave; each live verified resolver is added or refreshed with
+    // its ping, now as its check time, its transport (a blank one
+    // keeps the stored) and its loss (an unmeasured one keeps the
+    // stored). Rows with a 0 ping and rows not verified for 7 days
+    // go. Best first by RTT / (1 - loss); no size cap. Rows saved
+    // before measurements were kept (unknown ping) stay, after the
+    // measured ones, in their saved order.
     //
     // Everything here runs on the UI thread (ConnectionService raises
     // ConnectionChanged / StatusUpdated there).

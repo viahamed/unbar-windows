@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Runtime.Serialization;
 using System.Runtime.Serialization.Json;
@@ -15,19 +16,28 @@ namespace UnbarWindows
     // it is left alone (exact-match rule).
     //
     // S11 failure modes handled here:
-    //   - UI crashes before writing the dirty flag: impossible by
-    //     construction — SaveBeforeApply is called BEFORE the setting is
-    //     applied, so a crash after the apply always finds the flag.
-    //   - Per-connection settings: the restore compares and restores the
-    //     LAN entry and every RAS entry (via SystemProxy), not just LAN.
-    //   - User changed the setting manually: the exact-match check refuses
-    //     to overwrite it, and the dirty flag is cleared.
+    // - UI crashes before writing the dirty flag: impossible by
+    // construction — SaveBeforeApply is called BEFORE the setting is
+    // applied, so a crash after the apply always finds the flag.
+    // - Per-connection settings: the restore compares and restores the
+    // LAN entry and every RAS entry (via SystemProxy), not just LAN.
+    // - User changed the setting manually: the exact-match check refuses
+    // to overwrite it, and the dirty flag is cleared.
     [DataContract]
     public sealed class ProxyRestoreData
     {
         [DataMember(Name = "dirty")] public bool Dirty { get; set; }
         [DataMember(Name = "previous")] public StoredSetting Previous { get; set; }
         [DataMember(Name = "applied")] public StoredSetting Applied { get; set; }
+        [DataMember(Name = "entries")] public List<StoredEntry> Entries { get; set; }
+
+        [DataContract]
+        public sealed class StoredEntry
+        {
+            [DataMember(Name = "connection")] public string Connection { get; set; }
+            [DataMember(Name = "previous")] public StoredSetting Previous { get; set; }
+            [DataMember(Name = "applied")] public StoredSetting Applied { get; set; }
+        }
 
         [DataContract]
         public sealed class StoredSetting
@@ -35,6 +45,9 @@ namespace UnbarWindows
             [DataMember(Name = "enabled")] public bool Enabled { get; set; }
             [DataMember(Name = "proxyServer")] public string ProxyServer { get; set; }
             [DataMember(Name = "bypass")] public string Bypass { get; set; }
+            [DataMember(Name = "flags")] public int Flags { get; set; }
+            [DataMember(Name = "autoConfigUrl")] public string AutoConfigUrl { get; set; }
+            [DataMember(Name = "autoDiscoveryFlags")] public int AutoDiscoveryFlags { get; set; }
 
             public SystemProxy.ProxySetting ToProxySetting()
             {
@@ -42,7 +55,10 @@ namespace UnbarWindows
                 {
                     Enabled = Enabled,
                     ProxyServer = ProxyServer ?? string.Empty,
-                    Bypass = Bypass ?? string.Empty
+                    Bypass = Bypass ?? string.Empty,
+                    Flags = Flags,
+                    AutoConfigUrl = AutoConfigUrl ?? string.Empty,
+                    AutoDiscoveryFlags = AutoDiscoveryFlags
                 };
             }
 
@@ -52,7 +68,10 @@ namespace UnbarWindows
                 {
                     Enabled = s.Enabled,
                     ProxyServer = s.ProxyServer ?? string.Empty,
-                    Bypass = s.Bypass ?? string.Empty
+                    Bypass = s.Bypass ?? string.Empty,
+                    Flags = s.Flags,
+                    AutoConfigUrl = s.AutoConfigUrl ?? string.Empty,
+                    AutoDiscoveryFlags = s.AutoDiscoveryFlags
                 };
             }
         }
@@ -92,18 +111,45 @@ namespace UnbarWindows
         // Call BEFORE applying a new system-proxy setting. Writes the
         // dirty flag + the previous and applied settings atomically (write
         // to a temp file, then move over the old one).
-        public static void SaveBeforeApply(SystemProxy.ProxySetting previous, SystemProxy.ProxySetting applied)
+        private static void WriteAtomically(ProxyRestoreData data)
         {
-            var data = new ProxyRestoreData
-            {
-                Dirty = true,
-                Previous = ProxyRestoreData.StoredSetting.From(previous),
-                Applied = ProxyRestoreData.StoredSetting.From(applied)
-            };
             string path = FilePath;
             string temp = path + ".tmp";
             File.WriteAllText(temp, WriteJson(data), Encoding.UTF8);
-            File.Move(temp, path);
+            if (File.Exists(path)) File.Replace(temp, path, null);
+            else File.Move(temp, path);
+        }
+
+        public static void SaveBeforeApply(SystemProxy.ProxySetting previous, SystemProxy.ProxySetting applied)
+        {
+            SaveBeforeApply(new List<KeyValuePair<string, SystemProxy.ProxySetting>>
+            {
+                new KeyValuePair<string, SystemProxy.ProxySetting>(null, previous)
+            }, applied);
+        }
+
+        public static void SaveBeforeApply(
+            List<KeyValuePair<string, SystemProxy.ProxySetting>> previousByConnection,
+            SystemProxy.ProxySetting applied)
+        {
+            var entries = new List<ProxyRestoreData.StoredEntry>();
+            foreach (var item in previousByConnection)
+            {
+                entries.Add(new ProxyRestoreData.StoredEntry
+                {
+                    Connection = item.Key,
+                    Previous = ProxyRestoreData.StoredSetting.From(item.Value),
+                    Applied = ProxyRestoreData.StoredSetting.From(applied)
+                });
+            }
+            var data = new ProxyRestoreData
+            {
+                Dirty = true,
+                Previous = entries.Count > 0 ? entries[0].Previous : null,
+                Applied = ProxyRestoreData.StoredSetting.From(applied),
+                Entries = entries
+            };
+            WriteAtomically(data);
         }
 
         // Call at startup, BEFORE anything else. If a dirty flag is set:
@@ -113,58 +159,59 @@ namespace UnbarWindows
         // Returns a human-readable summary of what happened.
         public static string RestoreIfNeeded()
         {
+            bool ok;
+            return RestoreIfNeeded(out ok);
+        }
+
+        // ok=false only when a setting still exactly matching ours could
+        // not be restored/read; a later manual user change is left alone
+        // and is not a restore failure.
+        public static string RestoreIfNeeded(out bool ok)
+        {
+            ok = true;
             string path = FilePath;
             if (!File.Exists(path)) return "no proxy-restore file; nothing to restore";
             ProxyRestoreData data;
-            try
-            {
-                data = ReadJson(File.ReadAllText(path, Encoding.UTF8));
-            }
+            try { data = ReadJson(File.ReadAllText(path, Encoding.UTF8)); }
             catch (Exception ex)
             {
+                ok = false;
                 return "proxy-restore file is unreadable (" + ex.Message + "); leaving the system proxy alone";
             }
             if (data == null || !data.Dirty) return "proxy-restore file is clean; nothing to restore";
-            if (data.Previous == null || data.Applied == null)
+            var entries = data.Entries;
+            if (entries == null || entries.Count == 0)
             {
-                Clear();
-                return "proxy-restore file is incomplete; flag cleared, system proxy left alone";
+                if (data.Previous == null || data.Applied == null)
+                {
+                    Clear();
+                    ok = false;
+                    return "proxy-restore file is incomplete; flag cleared, system proxy left alone";
+                }
+                // Legacy file: one previous/applied pair for every entry.
+                entries = new List<ProxyRestoreData.StoredEntry>();
+                bool legacyRasFailed;
+                foreach (string name in SystemProxy.ConnectionNames(out legacyRasFailed))
+                    entries.Add(new ProxyRestoreData.StoredEntry { Connection = name, Previous = data.Previous, Applied = data.Applied });
             }
-
-            var applied = data.Applied.ToProxySetting();
-            var previous = data.Previous.ToProxySetting();
-            bool rasFailed;
-            var names = SystemProxy.ConnectionNames(out rasFailed);
             int restored = 0, leftAlone = 0;
-            foreach (string name in names)
+            foreach (var entry in entries)
             {
+                if (entry == null || entry.Previous == null || entry.Applied == null) { ok = false; leftAlone++; continue; }
                 SystemProxy.ProxySetting current;
-                try
-                {
-                    current = SystemProxy.GetCurrent(name);
-                }
-                catch (Exception)
-                {
-                    leftAlone++;
-                    continue;
-                }
-                if (current.EqualsExactly(applied))
+                try { current = SystemProxy.GetCurrent(entry.Connection); }
+                catch (Exception) { ok = false; leftAlone++; continue; }
+                if (current.EqualsExactly(entry.Applied.ToProxySetting()))
                 {
                     int error;
-                    if (SystemProxy.TrySet(name, previous, out error)) restored++;
-                    else leftAlone++;
+                    if (SystemProxy.TrySet(entry.Connection, entry.Previous.ToProxySetting(), out error)) restored++;
+                    else { ok = false; leftAlone++; }
                 }
-                else
-                {
-                    // The user changed it manually after the crash:
-                    // do not overwrite their setting.
-                    leftAlone++;
-                }
+                else leftAlone++;
             }
-            Clear();
-            string summary = "proxy restored on " + restored + " connection(s), left alone on " + leftAlone;
-            if (rasFailed) summary += " (RAS enumeration failed; LAN only)";
-            return summary;
+            if (ok) Clear();
+            return "proxy restored on " + restored + " connection(s), left alone on " + leftAlone +
+                (ok ? string.Empty : " (restore incomplete; dirty flag kept)");
         }
 
         public static void Clear()
@@ -173,10 +220,7 @@ namespace UnbarWindows
             if (!File.Exists(path)) return;
             try
             {
-                var data = new ProxyRestoreData { Dirty = false };
-                string temp = path + ".tmp";
-                File.WriteAllText(temp, WriteJson(data), Encoding.UTF8);
-                File.Move(temp, path);
+                WriteAtomically(new ProxyRestoreData { Dirty = false });
             }
             catch (Exception)
             {

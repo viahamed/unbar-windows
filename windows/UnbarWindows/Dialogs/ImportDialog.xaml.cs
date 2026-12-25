@@ -12,7 +12,7 @@ namespace UnbarWindows.Dialogs
     // The same dialog doubles as the edit form: constructed with a
     // StoredServer it shows name / zone / public key fields instead and
     // saves the edit directly (like the preview's openServerForm).
-    public partial class ImportDialog : Window
+    public partial class ImportDialog : DialogWindow
     {
         private readonly StoredServer _editServer;
 
@@ -23,9 +23,7 @@ namespace UnbarWindows.Dialogs
         public ImportDialog()
         {
             InitializeComponent();
-            FlowDirection = Strings.Direction;
-            Title = Strings.Get("add_server_t");
-            TitleText.Text = Strings.Get("add_server_t");
+            SetTitle(Strings.Get("add_server_t"), TitleText);
             HintText.Text = Strings.Get("import_note");
             NameLabel.Text = Strings.Get("server_name");
             ZoneLabel.Text = Strings.Get("zone_lbl");
@@ -46,8 +44,7 @@ namespace UnbarWindows.Dialogs
         {
             if (server == null) throw new ArgumentNullException(nameof(server));
             _editServer = server;
-            Title = Strings.Get("edit_server");
-            TitleText.Text = Strings.Get("edit_server");
+            SetTitle(Strings.Get("edit_server"), TitleText);
             OkButton.Content = Strings.Get("save");
             ImportPanel.Visibility = Visibility.Collapsed;
             EditPanel.Visibility = Visibility.Visible;
@@ -114,7 +111,7 @@ namespace UnbarWindows.Dialogs
             _editServer.Pubkey = pubkey;
             if (!AppState.Current.UpdateServer(_editServer))
             {
-                Toast.Show(Strings.F("save_fail", "e",
+                Toast.ShowError(Strings.F("save_fail", "e",
                     AppState.Current.LastSaveError ?? string.Empty));
                 return;
             }
