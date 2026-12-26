@@ -239,13 +239,14 @@ namespace UnbarWindows.Pages
             // state, the expected log path and any write error, so
             // support can tell why there are no lines instead of
             // the button refusing with "nothing to copy".
-            var dialog = new SaveFileDialog
-            {
-                Title = Strings.Get("log_export"),
-                Filter = "Text files (*.txt)|*.txt|All files (*.*)|*.*",
-                FileName = "unbar-log-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".txt"
-            };
-            if (dialog.ShowDialog(Window.GetWindow(this)) != true) return;
+            SaveFileDialog dialog;
+            if (UnbarWindows.Dialogs.DialogWindow.ShowFileSafe(
+                    () => new SaveFileDialog
+                    {
+                        Title = Strings.Get("log_export"),
+                        Filter = "Text files (*.txt)|*.txt|All files (*.*)|*.*",
+                        FileName = "unbar-log-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".txt"
+                    }, out dialog) != true) return;
             try
             {
                 // Export the whole kept log (rotated backup + current
@@ -287,10 +288,12 @@ namespace UnbarWindows.Pages
 
         private void ClearButton_Click(object sender, RoutedEventArgs e)
         {
-            var confirm = new UnbarWindows.Dialogs.ConfirmDialog(
-                Strings.Get("log_clear_t"), Strings.Get("log_clear_b"),
-                Strings.Get("clear")) { Owner = Window.GetWindow(this) };
-            if (confirm.ShowDialog() != true) return;
+            UnbarWindows.Dialogs.ConfirmDialog confirm;
+            if (UnbarWindows.Dialogs.DialogWindow.ShowSafe(
+                    () => new UnbarWindows.Dialogs.ConfirmDialog(
+                        Strings.Get("log_clear_t"), Strings.Get("log_clear_b"),
+                        Strings.Get("clear")) { Owner = Window.GetWindow(this) },
+                    out confirm) != true) return;
             try
             {
                 string path = AppDataPaths.LogFile;

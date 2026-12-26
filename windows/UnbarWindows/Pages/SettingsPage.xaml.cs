@@ -1107,14 +1107,15 @@ namespace UnbarWindows.Pages
             }
             if (_connection == null || !_connection.IsConnected)
                 Toast.ShowErrorKey("share_qr_disconnected");
-            var dialog = new UnbarWindows.Dialogs.ShareProxyDialog(
-                button.Tag.ToString(), settings.SocksPort,
-                settings.ProxyAuthEnabled, settings.ProxyUser,
-                settings.ProxyPassword)
-            {
-                Owner = Window.GetWindow(this)
-            };
-            dialog.ShowDialog();
+            UnbarWindows.Dialogs.ShareProxyDialog dialog;
+            UnbarWindows.Dialogs.DialogWindow.ShowSafe(
+                () => new UnbarWindows.Dialogs.ShareProxyDialog(
+                    button.Tag.ToString(), settings.SocksPort,
+                    settings.ProxyAuthEnabled, settings.ProxyUser,
+                    settings.ProxyPassword)
+                {
+                    Owner = Window.GetWindow(this)
+                }, out dialog);
         }
 
         private void LanAddressCopy_Click(object sender, RoutedEventArgs e)
@@ -1275,13 +1276,14 @@ namespace UnbarWindows.Pages
 
         private void ImportButton_Click(object sender, RoutedEventArgs e)
         {
-            var dialog = new OpenFileDialog
-            {
-                Title = "Choose a resolvers file",
-                Filter = "Text files (*.txt)|*.txt|All files (*.*)|*.*",
-                CheckFileExists = true
-            };
-            bool? picked = dialog.ShowDialog();
+            OpenFileDialog dialog;
+            bool? picked = UnbarWindows.Dialogs.DialogWindow.ShowFileSafe(
+                () => new OpenFileDialog
+                {
+                    Title = "Choose a resolvers file",
+                    Filter = "Text files (*.txt)|*.txt|All files (*.*)|*.*",
+                    CheckFileExists = true
+                }, out dialog);
             if (picked != true) return;
             string text;
             try
@@ -1680,29 +1682,21 @@ namespace UnbarWindows.Pages
             Button swatch = sender as Button;
             if (swatch == null) return;
             bool main = string.Equals(swatch.Tag as string, "main", StringComparison.Ordinal);
-            try
-            {
-                var dialog = new UnbarWindows.Dialogs.ColorPickerDialog(
-                    Strings.Get(main ? "colors_main" : "colors_accent"),
-                    main ? ColorPalette.PickedMain : ColorPalette.PickedAccent)
-                {
-                    Owner = Window.GetWindow(this)
-                };
-                if (dialog.ShowDialog() != true) return;
-                if (main) _state.Settings.ColorMain = ColorPalette.ToHex(dialog.Picked);
-                else _state.Settings.ColorAccent = ColorPalette.ToHex(dialog.Picked);
-                _state.Settings.ColorMode = "custom";
-                ApplyColors();
-            }
-            catch (Exception ex)
-            {
-                // Opening the picker crashed the whole app on a real
-                // machine (user QA 2026-12-26). A dialog failure must
-                // never close Unbar: log it and say so.
-                try { _state.OnLog("ERROR: colour picker failed: " + ex); }
-                catch (Exception) { /* logging must not crash either */ }
-                Toast.ShowErrorKey("colors_open_fail");
-            }
+            // Opening the picker crashed the whole app on a real
+            // machine (user QA 2026-12-26); ShowSafe guards every
+            // dialog the same way.
+            UnbarWindows.Dialogs.ColorPickerDialog dialog;
+            if (UnbarWindows.Dialogs.DialogWindow.ShowSafe(
+                    () => new UnbarWindows.Dialogs.ColorPickerDialog(
+                        Strings.Get(main ? "colors_main" : "colors_accent"),
+                        main ? ColorPalette.PickedMain : ColorPalette.PickedAccent)
+                    {
+                        Owner = Window.GetWindow(this)
+                    }, out dialog) != true) return;
+            if (main) _state.Settings.ColorMain = ColorPalette.ToHex(dialog.Picked);
+            else _state.Settings.ColorAccent = ColorPalette.ToHex(dialog.Picked);
+            _state.Settings.ColorMode = "custom";
+            ApplyColors();
         }
 
         // Back to Unbar's blue and orange; the picked pair is reset too.
@@ -1718,16 +1712,17 @@ namespace UnbarWindows.Pages
 
         private void BackupCreateButton_Click(object sender, RoutedEventArgs e)
         {
-            var dialog = new SaveFileDialog
-            {
-                Title = Strings.Get("backup_create"),
-                FileName = BackupManager.DefaultFileName(),
-                DefaultExt = ".json",
-                Filter = "Unbar backup (*.json)|*.json|All files (*.*)|*.*",
-                AddExtension = true,
-                OverwritePrompt = true
-            };
-            if (dialog.ShowDialog() != true) return;
+            SaveFileDialog dialog;
+            if (UnbarWindows.Dialogs.DialogWindow.ShowFileSafe(
+                    () => new SaveFileDialog
+                    {
+                        Title = Strings.Get("backup_create"),
+                        FileName = BackupManager.DefaultFileName(),
+                        DefaultExt = ".json",
+                        Filter = "Unbar backup (*.json)|*.json|All files (*.*)|*.*",
+                        AddExtension = true,
+                        OverwritePrompt = true
+                    }, out dialog) != true) return;
             try
             {
                 BackupManager.Write(_state, dialog.FileName);
@@ -1745,13 +1740,14 @@ namespace UnbarWindows.Pages
 
         private async void BackupRestoreButton_Click(object sender, RoutedEventArgs e)
         {
-            var dialog = new OpenFileDialog
-            {
-                Title = Strings.Get("backup_restore"),
-                Filter = "Unbar backup (*.json)|*.json|All files (*.*)|*.*",
-                CheckFileExists = true
-            };
-            if (dialog.ShowDialog() != true) return;
+            OpenFileDialog dialog;
+            if (UnbarWindows.Dialogs.DialogWindow.ShowFileSafe(
+                    () => new OpenFileDialog
+                    {
+                        Title = Strings.Get("backup_restore"),
+                        Filter = "Unbar backup (*.json)|*.json|All files (*.*)|*.*",
+                        CheckFileExists = true
+                    }, out dialog) != true) return;
             BackupManager.InvalidReason reason;
             BackupManager.Preview preview = BackupManager.Read(dialog.FileName, out reason);
             if (preview == null)
@@ -1780,12 +1776,14 @@ namespace UnbarWindows.Pages
             body.AppendLine();
             body.AppendLine(Strings.Get("backup_restore_body"));
             if (_connection != null && _connection.IsConnected) body.AppendLine(Strings.Get("backup_restore_reconnect_note"));
-            var confirm = new UnbarWindows.Dialogs.ConfirmDialog(
-                Strings.Get("backup_restore_t"), body.ToString(), Strings.Get("backup_restore"))
-            {
-                Owner = Window.GetWindow(this)
-            };
-            if (confirm.ShowDialog() != true) return;
+            UnbarWindows.Dialogs.ConfirmDialog confirm;
+            if (UnbarWindows.Dialogs.DialogWindow.ShowSafe(
+                    () => new UnbarWindows.Dialogs.ConfirmDialog(
+                        Strings.Get("backup_restore_t"), body.ToString(),
+                        Strings.Get("backup_restore"))
+                    {
+                        Owner = Window.GetWindow(this)
+                    }, out confirm) != true) return;
             try
             {
                 BackupManager.RestoreResult result = BackupManager.Restore(_state, preview.Backup);

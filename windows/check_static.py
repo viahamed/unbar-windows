@@ -31,6 +31,10 @@ Verifies, against the working tree:
     (opening the picker from either colour circle crashed the
     app and the heart rendered as a broken outline, user QA
     2026-12-26);
+  * no .ShowDialog() outside DialogWindow.ShowSafe/ShowFileSafe
+    and MessageDialog.Show (every dialog opens guarded, so a
+    dialog failure can never close the app; colour picker and
+    Clear logs both did, user QA 2026-12-26);
   * every Compile/Page/ApplicationDefinition/Resource file named in
     UnbarWindows.csproj exists, and every .cs/.xaml file under
     UnbarWindows/ is listed in the project (no orphan sources).
@@ -187,6 +191,19 @@ def main():
         errors.append("AboutPage.xaml Support heart is not filled Favorite")
     if 'Fill="{DynamicResource IconAccentBrush}"' not in about_page:
         errors.append("AboutPage.xaml Support heart lost accent fill")
+
+    for path in sorted(APP.rglob("*.cs")):
+        if path.name in ("DialogWindow.cs", "MessageDialog.xaml.cs"):
+            continue
+        if ".ShowDialog(" in path.read_text(encoding="utf-8"):
+            errors.append(
+                f"{path.relative_to(ROOT)}: unguarded ShowDialog; "
+                "open dialogs through DialogWindow.ShowSafe")
+    dialog_window = (APP / "Dialogs" / "DialogWindow.cs").read_text(
+        encoding="utf-8")
+    for needle in ("ShowSafe<T>", "ShowFileSafe<T>", "dialog_open_fail"):
+        if needle not in dialog_window:
+            errors.append(f"DialogWindow.cs lost its guard {needle!r}")
 
     csproj = APP / "UnbarWindows.csproj"
     tree = ET.parse(csproj)

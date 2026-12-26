@@ -403,8 +403,10 @@ namespace UnbarWindows.Pages
         // Subscription fetches and stores inside the dialog.
         private void AddButton_Click(object sender, RoutedEventArgs e)
         {
-            var dialog = new AddDialog { Owner = Window.GetWindow(this) };
-            bool? result = dialog.ShowDialog();
+            AddDialog dialog;
+            bool? result = DialogWindow.ShowSafe(
+                () => new AddDialog { Owner = Window.GetWindow(this) },
+                out dialog);
             if (result == true &&
                 (dialog.ResultChoice == AddDialog.Choice.Config ||
                  dialog.ResultChoice == AddDialog.Choice.Manual) &&
@@ -419,19 +421,23 @@ namespace UnbarWindows.Pages
                 }
                 else
                 {
-                    var confirm = new ImportConfirmDialog(dialog.ParsedConfig) { Owner = Window.GetWindow(this) };
-                    confirm.ShowDialog();
+                    ImportConfirmDialog confirm;
+                    DialogWindow.ShowSafe(
+                        () => new ImportConfirmDialog(dialog.ParsedConfig)
+                            { Owner = Window.GetWindow(this) },
+                        out confirm);
                 }
             }
             else if (result == true && dialog.ResultChoice == AddDialog.Choice.SubscriptionPending
                 && dialog.PendingSubscription != null)
             {
                 AppState.SubscriptionPreview pending = dialog.PendingSubscription;
-                var confirm = new ImportConfirmDialog(pending.Url, pending.Servers, pending.Skipped)
-                {
-                    Owner = Window.GetWindow(this)
-                };
-                if (confirm.ShowDialog() == true)
+                ImportConfirmDialog confirm;
+                if (DialogWindow.ShowSafe(
+                        () => new ImportConfirmDialog(pending.Url, pending.Servers, pending.Skipped)
+                        {
+                            Owner = Window.GetWindow(this)
+                        }, out confirm) == true)
                 {
                     int added = _state.ConfirmAddSubscription(pending);
                     Toast.Show(Strings.F(added == 1 ? "sub_added_1" : "sub_added_n", "n",
@@ -739,8 +745,10 @@ namespace UnbarWindows.Pages
             if (!(sender is Button button) || !(button.Tag is int id)) return;
             StoredSubscription sub = FindSubscription(id);
             if (sub == null || _state.IsSubscriptionUpdating(id)) return;
-            var dialog = new AddDialog(sub) { Owner = Window.GetWindow(this) };
-            dialog.ShowDialog();
+            AddDialog dialog;
+            DialogWindow.ShowSafe(
+                () => new AddDialog(sub) { Owner = Window.GetWindow(this) },
+                out dialog);
             Refresh();
         }
 
@@ -827,8 +835,10 @@ namespace UnbarWindows.Pages
                     Toast.ShowKey("edit_connected_note");
                 else if (server.IsSubscription)
                     Toast.ShowKey("sub_server_note");
-                var dialog = new ImportDialog(server) { Owner = Window.GetWindow(this) };
-                dialog.ShowDialog();
+                ImportDialog dialog;
+                DialogWindow.ShowSafe(
+                    () => new ImportDialog(server) { Owner = Window.GetWindow(this) },
+                    out dialog);
                 Refresh();
             }
         }
@@ -839,8 +849,10 @@ namespace UnbarWindows.Pages
             {
                 StoredServer server = FindServer(id);
                 if (server == null) return;
-                var dialog = new ExportDialog(server) { Owner = Window.GetWindow(this) };
-                dialog.ShowDialog();
+                ExportDialog dialog;
+                DialogWindow.ShowSafe(
+                    () => new ExportDialog(server) { Owner = Window.GetWindow(this) },
+                    out dialog);
             }
         }
 
@@ -855,8 +867,10 @@ namespace UnbarWindows.Pages
                     Toast.ShowErrorKey("server_busy");
                     return;
                 }
-                var dialog = new DeleteConfirmDialog(server) { Owner = Window.GetWindow(this) };
-                dialog.ShowDialog();
+                DeleteConfirmDialog dialog;
+                DialogWindow.ShowSafe(
+                    () => new DeleteConfirmDialog(server) { Owner = Window.GetWindow(this) },
+                    out dialog);
                 Refresh();
             }
         }

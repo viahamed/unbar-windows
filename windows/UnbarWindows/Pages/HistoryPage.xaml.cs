@@ -102,10 +102,12 @@ namespace UnbarWindows.Pages
         {
             // Destructive: the app's own confirm dialog, Cancel
             // as the safe Enter/Esc default.
-            var confirm = new UnbarWindows.Dialogs.ConfirmDialog(
-                Strings.Get("hist_clear_t"), Strings.Get("hist_clear_b"),
-                Strings.Get("hist_clear")) { Owner = Window.GetWindow(this) };
-            if (confirm.ShowDialog() != true) return;
+            UnbarWindows.Dialogs.ConfirmDialog confirm;
+            if (UnbarWindows.Dialogs.DialogWindow.ShowSafe(
+                    () => new UnbarWindows.Dialogs.ConfirmDialog(
+                        Strings.Get("hist_clear_t"), Strings.Get("hist_clear_b"),
+                        Strings.Get("hist_clear")) { Owner = Window.GetWindow(this) },
+                    out confirm) != true) return;
             try
             {
                 HistoryStore.Save(new List<HistoryEntry>());

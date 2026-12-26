@@ -60,13 +60,28 @@ namespace UnbarWindows.Dialogs
                         primaryText, secondaryText, cancelText)));
             }
 
-            var dialog = new MessageDialog(title, body, primaryText, secondaryText, cancelText);
-            if (owner != null && owner.IsVisible)
-                dialog.Owner = owner;
-            else
-                dialog.WindowStartupLocation = WindowStartupLocation.CenterScreen;
-            dialog.ShowDialog();
-            return dialog._result;
+            try
+            {
+                var dialog = new MessageDialog(title, body, primaryText, secondaryText, cancelText);
+                if (owner != null && owner.IsVisible)
+                    dialog.Owner = owner;
+                else
+                    dialog.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+                dialog.ShowDialog();
+                return dialog._result;
+            }
+            catch (Exception ex)
+            {
+                // This dialog also carries crash reports: its own
+                // failure must never take the app down with it.
+                try
+                {
+                    if (AppState.Current != null)
+                        AppState.Current.OnLog("ERROR: message dialog failed: " + ex);
+                }
+                catch (Exception) { /* logging must not crash either */ }
+                return MessageDialogResult.Cancel;
+            }
         }
 
         private void PrimaryButton_Click(object sender, RoutedEventArgs e)

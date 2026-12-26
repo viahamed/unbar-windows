@@ -1,5 +1,7 @@
+using System;
 using System.Windows;
 using System.Windows.Controls;
+using Microsoft.Win32;
 
 namespace UnbarWindows.Dialogs
 {
@@ -21,6 +23,61 @@ namespace UnbarWindows.Dialogs
         {
             Title = title;
             titleText.Text = title;
+        }
+
+        // Open a dialog so a failure inside it (construction,
+        // XAML load, ShowDialog) can never close the whole app:
+        // log the exception and tell the user, return null like
+        // a cancel. Every app dialog opens through here (user QA
+        // 2026-12-26: colour picker and Clear logs both closed
+        // Unbar instead of opening).
+        public static bool? ShowSafe<T>(Func<T> create, out T dialog)
+            where T : DialogWindow
+        {
+            dialog = null;
+            try
+            {
+                dialog = create();
+                return dialog.ShowDialog();
+            }
+            catch (Exception ex)
+            {
+                dialog = null;
+                try
+                {
+                    if (AppState.Current != null)
+                        AppState.Current.OnLog("ERROR: dialog failed: " + ex);
+                }
+                catch (Exception) { /* logging must not crash either */ }
+                try { Toast.ShowErrorKey("dialog_open_fail"); }
+                catch (Exception) { /* no window to toast on */ }
+                return null;
+            }
+        }
+
+        // Same guard for the native file dialogs.
+        public static bool? ShowFileSafe<T>(Func<T> create, out T dialog)
+            where T : CommonDialog
+        {
+            dialog = null;
+            try
+            {
+                dialog = create();
+                return dialog.ShowDialog();
+            }
+            catch (Exception ex)
+            {
+                dialog = null;
+                try
+                {
+                    if (AppState.Current != null)
+                        AppState.Current.OnLog("ERROR: file dialog failed: " + ex);
+                }
+                catch (Exception) { /* logging must not crash either */ }
+                try { Toast.ShowErrorKey("dialog_open_fail"); }
+                catch (Exception) { /* no window to toast on */ }
+                return null;
+            }
         }
 
         // Focus a button when the dialog opens (the safe default

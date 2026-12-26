@@ -842,14 +842,15 @@ namespace UnbarWindows.Pages
             }
             InlineError.Clear(ShareQrErrorText);
             if (!_connection.IsConnected) Toast.ShowErrorKey("share_qr_disconnected");
-            var dialog = new UnbarWindows.Dialogs.ShareProxyDialog(
-                addresses[0].Value, settings.SocksPort,
-                settings.ProxyAuthEnabled, settings.ProxyUser,
-                settings.ProxyPassword)
-            {
-                Owner = Window.GetWindow(this)
-            };
-            dialog.ShowDialog();
+            UnbarWindows.Dialogs.ShareProxyDialog dialog;
+            UnbarWindows.Dialogs.DialogWindow.ShowSafe(
+                () => new UnbarWindows.Dialogs.ShareProxyDialog(
+                    addresses[0].Value, settings.SocksPort,
+                    settings.ProxyAuthEnabled, settings.ProxyUser,
+                    settings.ProxyPassword)
+                {
+                    Owner = Window.GetWindow(this)
+                }, out dialog);
         }
 
         // ---- Scan (compact Home card) ----
