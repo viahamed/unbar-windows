@@ -265,6 +265,19 @@ def main():
     if "WFP objects still present after delete" in wfp:
         errors.append(
             "wfp_windows.go fails cleanup on empty sublayer/provider")
+    svc = (ROOT / "core" / "cmd" / "unbar-vpn-service"
+           / "service_windows.go").read_text(encoding="utf-8")
+    for needle in ("waitOurTunAdapterGone(10 * time.Second)",
+                   "hev start attempt %d failed (%v); retrying once",
+                   "launchHevLocked"):
+        if needle not in svc:
+            errors.append(
+                f"service_windows.go lost first-connect fix {needle!r}")
+    net_win = (ROOT / "core" / "cmd" / "unbar-vpn-service"
+               / "net_windows.go").read_text(encoding="utf-8")
+    if "isOurTunAdapter" not in net_win:
+        errors.append(
+            "net_windows.go lost any-state stale adapter check")
 
     csproj = APP / "UnbarWindows.csproj"
     tree = ET.parse(csproj)

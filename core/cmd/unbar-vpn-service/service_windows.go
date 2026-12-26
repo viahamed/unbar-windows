@@ -418,58 +418,56 @@ func (s *service) startLocked(req request, c caller) response {
 	// Kill stale hev from this install and refuse a still-up
 	// adapter instead of adopting it.
 	s.killStaleHevLocked()
-	for i := 0; i < 30; i++ {
-		if _, ok := findTunAdapter(); !ok {
-			break
-		}
-		if i == 29 {
-			return s.fail(fmt.Errorf("stale Unbar adapter still present after stopping old hev; restart the computer or remove the adapter"))
-		}
-		time.Sleep(100 * time.Millisecond)
+	// Wait for the stale adapter to disappear in ANY state, not
+	// only while operational: a tearing-down adapter still owns
+	// the fixed name/GUID, and hev launched over it exits before
+	// its adapter appears. That made the first connect fail and
+	// only the second succeed (beta6 log 2026-12-26).
+	if !waitOurTunAdapterGone(10 * time.Second) {
+		return s.fail(fmt.Errorf("stale Unbar adapter still present after stopping old hev; restart the computer or remove the adapter"))
 	}
 	s.lastError = ""
 	cfg, err := buildHevConfig(req.SocksPort, req.SocksUser, req.SocksPass, req.mtuOrDefault())
 	if err != nil {
 		return s.fail(err)
 	}
-	if err := s.writeProtectedFile(s.hevConfigPath(), []byte(cfg)); err != nil {
-		return s.fail(fmt.Errorf("write hev config: %w", err))
-	}
-	cmd := exec.Command(hevPath, s.hevConfigPath())
-	cmd.Dir = filepath.Dir(hevPath) // wintun.dll loads from beside the exe
-	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
-	// Keep only a bounded, credential-scrubbed tail of hev
-	// output: discarding it made an immediate hev exit
-	// undiagnosable from the exported log.
-	output := &boundedScrubBuffer{secrets: []string{req.SocksUser, req.SocksPass}}
-	cmd.Stdout = output
-	cmd.Stderr = output
-	s.hevOutput = output
-	if err := cmd.Start(); err != nil {
-		_ = os.Remove(s.hevConfigPath())
-		return s.fail(fmt.Errorf("start hev: %w", err))
-	}
-	s.hevCmd = cmd
-	s.hevExitErr = nil
-	s.stopping = false
-	done := make(chan struct{})
-	s.hevDone = done
-	go s.monitorHev(cmd, done)
-
-	adapter, err := s.waitTunAdapter(20 * time.Second)
-	if err != nil {
+	// One transparent retry inside the same connect: if hev
+	// still loses the race with the previous adapter's teardown
+	// and exits before its adapter appears, relaunch it once
+	// instead of surfacing a failed first connect that only a
+	// second manual connect fixes (beta6 log 2026-12-26: first
+	// attempt hev exited, retry connected in ~1 s).
+	var cmd *exec.Cmd
+	var done chan struct{}
+	var adapter adapterInfo
+	for attempt := 1; ; attempt++ {
+		var launchErr error
+		cmd, done, launchErr = s.launchHevLocked(hevPath, cfg, req)
+		if launchErr != nil {
+			return s.fail(launchErr)
+		}
+		var waitErr error
+		adapter, waitErr = s.waitTunAdapter(20 * time.Second)
+		if waitErr == nil {
+			break
+		}
 		// hev may exit silently (beta6 log 2026-12-26: no
 		// output at all), so the exit status is the only
 		// cause available; never drop it.
 		if s.hevExitErr != nil {
-			err = fmt.Errorf("%w (%s)", err, s.hevExitErr)
+			waitErr = fmt.Errorf("%w (%s)", waitErr, s.hevExitErr)
 		}
 		if tail := s.hevOutput.tail(); tail != "" {
-			err = fmt.Errorf("%w: %s", err, tail)
+			waitErr = fmt.Errorf("%w: %s", waitErr, tail)
 		}
 		s.killHevLocked()
 		_ = os.Remove(s.hevConfigPath())
-		return s.fail(err)
+		if attempt >= 2 {
+			return s.fail(waitErr)
+		}
+		log.Printf("hev start attempt %d failed (%v); retrying once", attempt, waitErr)
+		waitOurTunAdapterGone(10 * time.Second)
+		time.Sleep(500 * time.Millisecond)
 	}
 	// Tun permit before routes, so tunnel traffic is never caught
 	// by our own block-all.
@@ -531,6 +529,50 @@ func tunFilterNames() []string {
 		}
 	}
 	return names
+}
+
+// waitOurTunAdapterGone polls until our adapter is gone in any
+// state (operational or tearing down), or the timeout passes.
+func waitOurTunAdapterGone(timeout time.Duration) bool {
+	deadline := time.Now().Add(timeout)
+	for {
+		if !ourTunAdapterPresent() {
+			return true
+		}
+		if time.Now().After(deadline) {
+			return false
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+}
+
+// launchHevLocked writes the hev config and starts hev with its
+// monitor. On failure the config file is removed again.
+func (s *service) launchHevLocked(hevPath, cfg string, req request) (*exec.Cmd, chan struct{}, error) {
+	if err := s.writeProtectedFile(s.hevConfigPath(), []byte(cfg)); err != nil {
+		return nil, nil, fmt.Errorf("write hev config: %w", err)
+	}
+	cmd := exec.Command(hevPath, s.hevConfigPath())
+	cmd.Dir = filepath.Dir(hevPath) // wintun.dll loads from beside the exe
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+	// Keep only a bounded, credential-scrubbed tail of hev
+	// output: discarding it made an immediate hev exit
+	// undiagnosable from the exported log.
+	output := &boundedScrubBuffer{secrets: []string{req.SocksUser, req.SocksPass}}
+	cmd.Stdout = output
+	cmd.Stderr = output
+	s.hevOutput = output
+	if err := cmd.Start(); err != nil {
+		_ = os.Remove(s.hevConfigPath())
+		return nil, nil, fmt.Errorf("start hev: %w", err)
+	}
+	s.hevCmd = cmd
+	s.hevExitErr = nil
+	s.stopping = false
+	done := make(chan struct{})
+	s.hevDone = done
+	go s.monitorHev(cmd, done)
+	return cmd, done, nil
 }
 
 func (s *service) waitTunAdapter(timeout time.Duration) (adapterInfo, error) {
