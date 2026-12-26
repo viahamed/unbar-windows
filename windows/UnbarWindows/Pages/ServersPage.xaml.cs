@@ -674,10 +674,12 @@ namespace UnbarWindows.Pages
             actions.Children.Add(refresh);
             Button subEdit = MakeActionButton(Strings.Get("edit"), sub.Id, SubEditButton_Click,
                 Strings.Get("a11y_sub_edit"));
+            subEdit.Margin = new Thickness(8, 0, 0, 0);
             subEdit.IsEnabled = !updating;
             actions.Children.Add(subEdit);
             Button subDelete = MakeActionButton(Strings.Get("delete"), sub.Id, SubDeleteButton_Click,
                 Strings.Get("a11y_sub_delete"));
+            subDelete.Margin = new Thickness(8, 0, 0, 0);
             subDelete.IsEnabled = !updating;
             actions.Children.Add(subDelete);
             body.Children.Add(actions);

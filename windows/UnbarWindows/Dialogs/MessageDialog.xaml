@@ -16,8 +16,8 @@
             </Border>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
                 <Button x:Name="CancelButton" Style="{StaticResource CompactOutlineButton}" Visibility="Collapsed" IsCancel="True" Click="CancelButton_Click" />
-                <Button x:Name="SecondaryButton" Style="{StaticResource CompactOutlineButton}" Visibility="Collapsed" Click="SecondaryButton_Click" />
-                <Button x:Name="PrimaryButton" Style="{StaticResource CompactPrimaryButton}" Margin="0" Click="PrimaryButton_Click" />
+                <Button x:Name="SecondaryButton" Style="{StaticResource CompactOutlineButton}" Visibility="Collapsed" Click="SecondaryButton_Click" Margin="8,0,0,0" />
+                <Button x:Name="PrimaryButton" Style="{StaticResource CompactPrimaryButton}" Margin="8,0,0,0" Click="PrimaryButton_Click" />
             </StackPanel>
         </StackPanel>
     </Border>

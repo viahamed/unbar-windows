@@ -68,7 +68,7 @@
         </StackPanel>
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
             <Button x:Name="CancelButton" Style="{StaticResource CompactOutlineButton}" IsCancel="True" Click="CancelButton_Click" />
-            <Button x:Name="ApplyButton" Style="{StaticResource CompactBlueButton}" IsDefault="True" Margin="0" Click="ApplyButton_Click" />
+            <Button x:Name="ApplyButton" Style="{StaticResource CompactBlueButton}" IsDefault="True" Margin="8,0,0,0" Click="ApplyButton_Click" />
         </StackPanel>
     </StackPanel>
     </Border>

@@ -18,7 +18,7 @@
                  Enter nor Esc confirms. Confirming needs a deliberate
                  click or Tab+Enter/Space on the OK button itself. -->
             <Button x:Name="CancelButton" Style="{StaticResource CompactOutlineButton}" IsDefault="True" IsCancel="True" Click="CancelButton_Click" />
-            <Button x:Name="OkButton" Style="{StaticResource CompactPrimaryButton}" Margin="0,0,0,0" Click="OkButton_Click" />
+            <Button x:Name="OkButton" Style="{StaticResource CompactPrimaryButton}" Margin="8,0,0,0" Click="OkButton_Click" />
         </StackPanel>
     </StackPanel>
     </Border>

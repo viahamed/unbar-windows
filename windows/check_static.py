@@ -17,6 +17,14 @@ Verifies, against the working tree:
   * the Servers + button's grid column stays 45px wide
     (40px button + 5px margin; a 40px column clipped its
     right rounded corners square, user QA 2026-12-26);
+  * the Subscription header icon stays Android's
+    ic_subscription (two server racks + down arrow; the
+    invented sync squiggle overflowed its 20px grid and
+    rendered clipped, user QA 2026-12-26), the subscription
+    Refresh/Edit/Delete row keeps its 8px gaps, and no
+    dialog button keeps a zero margin in a button row
+    (compact styles carry no margin, so neighbours stuck
+    together, user QA 2026-12-26);
   * every Compile/Page/ApplicationDefinition/Resource file named in
     UnbarWindows.csproj exists, and every .cs/.xaml file under
     UnbarWindows/ is listed in the project (no orphan sources).
@@ -127,6 +135,24 @@ def main():
                    'Style="{StaticResource ScanPillButton}" Width="40"'):
         if needle not in servers_page:
             errors.append(f"ServersPage.xaml + button missing {needle!r}")
+
+    for needle in ('M5,3.5 L17,3.5 A2,2 0 0 1 19,5.5',
+                   'M17.5,13 L17.5,20.5'):
+        if needle not in servers_page:
+            errors.append(
+                f"ServersPage.xaml subscription icon missing {needle!r}")
+    servers_cs = (APP / "Pages" / "ServersPage.xaml.cs").read_text(
+        encoding="utf-8")
+    for var in ("subEdit", "subDelete"):
+        if f"{var}.Margin = new Thickness(8, 0, 0, 0);" not in servers_cs:
+            errors.append(f"ServersPage.xaml.cs {var} lost its 8px gap")
+    for path in sorted((APP / "Dialogs").glob("*.xaml")):
+        text = path.read_text(encoding="utf-8")
+        for zero in ('Margin="0"', 'Margin="0,0,0,0"'):
+            if zero in text:
+                errors.append(
+                    f"{path.relative_to(ROOT)}: dialog button row "
+                    f"zero margin {zero} sticks buttons together")
 
     scan_ui = (APP / "ScanUi.cs").read_text(encoding="utf-8")
     if "Math.Min(count, ResolverLists.SeedCount)" not in scan_ui:
