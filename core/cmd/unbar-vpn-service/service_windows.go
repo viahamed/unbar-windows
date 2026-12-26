@@ -495,24 +495,41 @@ func killProcessWithImage(pid int, path string) bool {
 	return !processAliveWithImage(pid, path)
 }
 
-// killOrphanHev kills every hev-socks5-tunnel.exe running from
-// this install directory (any architecture folder), journaled or
-// not. The installer cleanup path uses it so an orphaned bridge
-// can never lock the file being replaced. Returns the PIDs that
-// could not be stopped.
-func (s *service) killOrphanHev() []int {
+// killOrphanInstallProcesses kills every Unbar process running
+// from this install directory, journaled or not: the hev bridge
+// (which also holds wintun.dll open), the core, the UI from
+// another session and a service process that outlived its stop.
+// The installer cleanup path uses it before any file is replaced
+// so nothing can lock an exe or DLL being overwritten
+// (DeleteFile code 5, user QA 2026-12-26). Image paths are
+// verified under the install directory; the cleanup tool itself
+// runs from the temp folder and is never matched. Returns the
+// PIDs that could not be stopped.
+func (s *service) killOrphanInstallProcesses() []int {
+	names := []string{
+		"hev-socks5-tunnel.exe",
+		"unbar-core.exe", "unbar-core-386.exe", "unbar-core-arm64.exe",
+		"UnbarWindows.exe",
+		"unbar-vpn-service.exe", "unbar-vpn-service-386.exe",
+		"unbar-vpn-service-arm64.exe",
+	}
 	var stuck []int
-	for _, pid := range processIDsByImageName("hev-socks5-tunnel.exe") {
-		img, err := processImagePath(uint32(pid))
-		if err != nil {
-			continue
-		}
-		rel, err := filepath.Rel(s.installDir, img)
-		if err != nil || strings.HasPrefix(rel, "..") {
-			continue
-		}
-		if !killProcessWithImage(pid, img) {
-			stuck = append(stuck, pid)
+	for _, name := range names {
+		for _, pid := range processIDsByImageName(name) {
+			if pid == os.Getpid() {
+				continue
+			}
+			img, err := processImagePath(uint32(pid))
+			if err != nil {
+				continue
+			}
+			rel, err := filepath.Rel(s.installDir, img)
+			if err != nil || strings.HasPrefix(rel, "..") {
+				continue
+			}
+			if !killProcessWithImage(pid, img) {
+				stuck = append(stuck, pid)
+			}
 		}
 	}
 	return stuck
@@ -758,8 +775,8 @@ func (s *service) cleanupAll() error {
 	if j != nil && !killProcessWithImage(j.HevPID, s.hevExePath()) {
 		errs = append(errs, fmt.Errorf("hev process %d did not exit", j.HevPID))
 	}
-	for _, pid := range s.killOrphanHev() {
-		errs = append(errs, fmt.Errorf("hev process %d did not exit", pid))
+	for _, pid := range s.killOrphanInstallProcesses() {
+		errs = append(errs, fmt.Errorf("Unbar process %d did not exit", pid))
 	}
 	// WFP removal is the step that must not silently fail: retry
 	// a few times (BFE can be briefly busy while the service is
