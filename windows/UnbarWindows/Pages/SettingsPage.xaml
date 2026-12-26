@@ -220,19 +220,6 @@
                             <TextBlock Margin="0,10,0,0" TextWrapping="Wrap"><Run x:Name="Step1Name" FontSize="{StaticResource Type12}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" /><Run Text=" — " FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" /><Run x:Name="Step1Stat" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" /></TextBlock>
                             <TextBlock Margin="0,4,0,0" TextWrapping="Wrap"><Run x:Name="Step2Name" FontSize="{StaticResource Type12}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" /><Run Text=" — " FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" /><Run x:Name="Step2Stat" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" /></TextBlock>
                             <TextBlock Margin="0,4,0,0" TextWrapping="Wrap"><Run x:Name="Step3Name" FontSize="{StaticResource Type12}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" /><Run Text=" — " FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" /><Run x:Name="Step3Stat" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" /></TextBlock>
-                            <Grid Margin="0,10,0,0">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <Grid Grid.Column="0" Height="6" VerticalAlignment="Center" ClipToBounds="True">
-                                    <Border Background="{DynamicResource SurfaceVariantBrush}" CornerRadius="3" />
-                                    <Border Background="{DynamicResource IconAccentBrush}" CornerRadius="3" RenderTransformOrigin="0,0.5">
-                                        <Border.RenderTransform><ScaleTransform x:Name="SetScanProgressScale" ScaleX="0" /></Border.RenderTransform>
-                                    </Border>
-                                </Grid>
-                                <TextBlock Grid.Column="1" x:Name="SetScanPercentText" Text="0%" FontSize="{StaticResource Type12}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="10,0,0,0" VerticalAlignment="Center" />
-                            </Grid>
                         </StackPanel>
                         <!-- Saved box: only after this tab's own scan finished.
                              Header with Copy all N, an ORANGE accent frame

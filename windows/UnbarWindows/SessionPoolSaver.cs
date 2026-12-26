@@ -34,7 +34,8 @@ namespace UnbarWindows
     // its ping, now as its check time, its transport (a blank one
     // keeps the stored) and its loss (an unmeasured one keeps the
     // stored). Rows with a 0 ping and rows not verified for 7 days
-    // go. Best first by RTT / (1 - loss); no size cap. Rows saved
+    // go. Best first by RTT / (1 - loss), capped at the best 24
+    // like a manual scan. Rows saved
     // before measurements were kept (unknown ping) stay, after the
     // measured ones, in their saved order.
     //
@@ -271,6 +272,9 @@ namespace UnbarWindows
             var result = new List<PoolEntry>(measured.Count + unknown.Count);
             foreach (KeyValuePair<int, PoolEntry> kv in measured) result.Add(kv.Value);
             result.AddRange(unknown);
+            if (result.Count > ResolverLists.SeedCount)
+                result.RemoveRange(ResolverLists.SeedCount,
+                    result.Count - ResolverLists.SeedCount);
             return result;
         }
 

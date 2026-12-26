@@ -93,7 +93,9 @@ namespace UnbarWindows.Pages
             {
                 ScanStatusText.Text = tracker.StatusFor(key) ?? string.Empty;
                 UpdateStepper(true, true, 3, done.Tested, done.Total, done.Responding, done.Verified,
-                    done.Rows == null ? 0 : done.Rows.Count);
+                    done.Rows == null
+                        ? Math.Min(done.Verified, ResolverLists.SeedCount)
+                        : Math.Min(done.Rows.Count, ResolverLists.SeedCount));
             }
             else
             {
@@ -139,11 +141,6 @@ namespace UnbarWindows.Pages
             bool slide = s2 == ScanStepState.Active && !completed;
             SetScanLine2Segment.Visibility = slide ? Visibility.Visible : Visibility.Collapsed;
             if (slide) StartSetScanSlide(); else StopSetScanSlide();
-            SetScanProgressScale.BeginAnimation(
-                System.Windows.Media.ScaleTransform.ScaleXProperty,
-                new System.Windows.Media.Animation.DoubleAnimation(
-                    fraction, TimeSpan.FromMilliseconds(300)));
-            SetScanPercentText.Text = ScanText.Percent(fraction);
         }
 
         private System.Windows.Threading.DispatcherTimer _setScanSlideTimer;
@@ -204,7 +201,10 @@ namespace UnbarWindows.Pages
             if (done != null && done.Rows != null && done.Rows.Count > 0)
             {
                 foreach (ScanResolver r in done.Rows)
+                {
                     rows.Add(new ScanRow { Addr = r.Addr, RttMs = r.RttMs, Transport = r.Transport ?? string.Empty });
+                    if (rows.Count >= ResolverLists.SeedCount) break;
+                }
                 return rows;
             }
             foreach (string addr in ResolverLists.Pool(_state.Settings))

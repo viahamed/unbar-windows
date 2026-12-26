@@ -402,19 +402,6 @@
                     <TextBlock x:Name="ScanStage1Text" FontSize="{StaticResource Type12}" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" />
                     <TextBlock x:Name="ScanStage2Text" FontSize="{StaticResource Type12}" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" Margin="0,4,0,0" />
                     <TextBlock x:Name="ScanStage3Text" FontSize="{StaticResource Type12}" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" Margin="0,4,0,0" />
-                    <Grid Margin="0,10,0,0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <Grid Grid.Column="0" Height="6" VerticalAlignment="Center" ClipToBounds="True">
-                            <Border Background="{DynamicResource SurfaceVariantBrush}" CornerRadius="3" />
-                            <Border x:Name="ScanProgressFill" Background="{DynamicResource IconAccentBrush}" CornerRadius="3" RenderTransformOrigin="0,0.5">
-                                <Border.RenderTransform><ScaleTransform x:Name="ScanProgressScale" ScaleX="0" /></Border.RenderTransform>
-                            </Border>
-                        </Grid>
-                        <TextBlock Grid.Column="1" x:Name="ScanPercentText" Text="0%" FontSize="{StaticResource Type12}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="10,0,0,0" VerticalAlignment="Center" />
-                    </Grid>
                 </StackPanel>
                 </StackPanel>
             </Border>

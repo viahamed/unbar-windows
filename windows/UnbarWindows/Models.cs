@@ -565,7 +565,7 @@ namespace UnbarWindows
         // SettingsStore.Load). 0 = a file written before 1.0.8 parity.
         [DataMember(Name = "settingsVersion")] public int SettingsVersion { get; set; }
 
-        public const int CurrentSettingsVersion = 4;
+        public const int CurrentSettingsVersion = 5;
 
         // Selected server id, persisted so a restart keeps the
         // user's choice instead of falling back to the first.

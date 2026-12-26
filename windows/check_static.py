@@ -9,6 +9,8 @@ Verifies, against the working tree:
   * every .xaml / .csproj file is well-formed XML;
   * every Dialogs/*.xaml root is local:DialogWindow, matching the
     code-behind base class (a plain Window root fails WPF compile);
+  * the scan Saved count stays capped at the best 24 and no
+    bottom percent progress bar returns (stage line only);
   * the CheckBox switch template stays the compact 40x24
     track with an 18x18 round thumb (46x28 read oversized/
     oval on a real machine, user QA 2026-12-26);
@@ -113,6 +115,17 @@ def main():
                    'x:Name="Thumb" Width="18" Height="18" CornerRadius="9"'):
         if needle not in app_xaml:
             errors.append(f"App.xaml switch template missing {needle!r}")
+
+    scan_ui = (APP / "ScanUi.cs").read_text(encoding="utf-8")
+    if "Math.Min(count, ResolverLists.SeedCount)" not in scan_ui:
+        errors.append("ScanUi.Saved must cap at ResolverLists.SeedCount")
+    for page in ("Pages/HomePage.xaml", "Pages/SettingsPage.xaml",
+                 "Pages/HomePage.xaml.cs", "Pages/SettingsPage.Scan.cs"):
+        text = (APP / page).read_text(encoding="utf-8")
+        for banned in ("ScanPercentText", "SetScanPercentText",
+                       "ScanProgressScale", "SetScanProgressScale"):
+            if banned in text:
+                errors.append(f"{page}: bottom percent bar {banned} is back")
 
     csproj = APP / "UnbarWindows.csproj"
     tree = ET.parse(csproj)

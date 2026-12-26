@@ -14,9 +14,10 @@ namespace UnbarWindows
     // - The scan's pool key (ResolverLists.PoolKey) is pinned when the
     // scan starts: the results land in the list that was scanned,
     // not in whatever list is shown when the scan finishes.
-    // - Only the scan's own Soar-verified resolvers (/v1/scan
-    // "verified") become the pool, best first; a scan that verified
-    // nothing saves nothing.
+    // - Only the best 24 of the scan's own Soar-verified resolvers
+    // (/v1/scan "verified") become the pool, best first; a scan
+    // that verified nothing saves nothing. Verified (stage 2) may
+    // be far larger than Saved (stage 3).
     // - Stop asks the core to stop; the poll then sees the scan end and
     // keeps what it found so far, exactly like a finished scan.
     // - The finished scan of each tab kind is kept in
@@ -297,12 +298,13 @@ namespace UnbarWindows
             _state.OnLog("Resolver scan " + (stopped ? "stopped" : "finished") + ": " +
                 scan.Tested.ToString(inv) + " tested, " +
                 scan.RespondingResolvers.ToString(inv) + " responding, " +
-                rows.Count.ToString(inv) + " verified and saved.");
+                scan.ScanVerifiedCount.ToString(inv) + " verified, " +
+                rows.Count.ToString(inv) + " saved.");
             StatusText = stopped
                 ? Strings.Get("scan_stopped")
                 : Strings.F("scan_finished",
                     "r", Strings.FaNum(scan.RespondingResolvers.ToString(inv)),
-                    "v", Strings.FaNum(rows.Count.ToString(inv)));
+                    "v", Strings.FaNum(scan.ScanVerifiedCount.ToString(inv)));
             StatusKey = key;
             Toast.ShowKey(stopped ? "toast_scan_stopped" : "toast_scan_done");
             Raise();
@@ -328,6 +330,9 @@ namespace UnbarWindows
                     if (r != null && !string.IsNullOrWhiteSpace(r.Addr) && seen.Add(r.Addr.Trim()))
                         rows.Add(new ScanResolver { Addr = r.Addr.Trim(), RttMs = r.RttMs, Loss = r.Loss, Transport = r.Transport ?? string.Empty });
             rows.Sort((a, b) => Score(a).CompareTo(Score(b)));
+            if (rows.Count > ResolverLists.SeedCount)
+                rows.RemoveRange(ResolverLists.SeedCount,
+                    rows.Count - ResolverLists.SeedCount);
             return rows;
         }
 
@@ -347,6 +352,7 @@ namespace UnbarWindows
             {
                 string a = part.Trim();
                 if (a.Length > 0) rows.Add(new ScanResolver { Addr = a, RttMs = -1, Transport = string.Empty });
+                if (rows.Count >= ResolverLists.SeedCount) break;
             }
             return rows;
         }

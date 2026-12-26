@@ -90,9 +90,12 @@ namespace UnbarWindows
             return Strings.F("st_verified", "n", Num(count));
         }
 
+        // Saved is the best-24 pool, never the whole verified
+        // count; cap here too so no surface can show 1641 again.
         public static string Saved(long count)
         {
-            return Strings.F("st_saved", "n", Num(count));
+            long capped = Math.Max(0, Math.Min(count, ResolverLists.SeedCount));
+            return Strings.F("st_saved", "n", Num(capped));
         }
 
         public static double Fraction(long tested, long total, bool completed)
@@ -100,11 +103,6 @@ namespace UnbarWindows
             return completed ? 1.0
                 : total > 0 ? Math.Max(0.0, Math.Min(1.0, (double)tested / total))
                 : 0.0;
-        }
-
-        public static string Percent(double fraction)
-        {
-            return Strings.F("scan_percent", "n", Num((long)Math.Round(fraction * 100)));
         }
 
         // "1. DNS + RTT screening — Scanned: x / y · Responding: n",
@@ -118,7 +116,8 @@ namespace UnbarWindows
             else if (scan.Stage == 2)
                 counts = Verified(scan.ScanVerifiedCount);
             else
-                counts = Saved(scan.ScanVerifiedCount);
+                counts = Saved(scan.SavedCount > 0
+                    ? scan.SavedCount : scan.ScanVerifiedCount);
             return stage + " — " + counts;
         }
 

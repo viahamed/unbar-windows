@@ -16,11 +16,10 @@ namespace UnbarWindows
     // userCandidatesForSettings, probeListForSettings):
     //
     // Built-in: the bundled Iran list with Discovery; a saved scan
-    // pool seeds the session with its best 24 and the rest go as
-    // Discovery candidates.
+    // pool holds only the best 24 and seeds the session with them.
     // Custom / Import: only the user's own list (no bundled list, no
-    // Discovery); a saved pool for that list seeds it, the rest of
-    // the pool plus the list go as user candidates.
+    // Discovery); a saved pool for that list (best 24) seeds it and
+    // the list goes as user candidates.
     // Network: only the current network's own DNS
     // servers, with a saved pool per network. Other modes no longer
     // add network DNS.
@@ -30,8 +29,10 @@ namespace UnbarWindows
     // (Android: one pool per list, <sig> = 16 hex of SHA-256 over
     // the normalised, sorted list, so an edited or newly imported list
     // never reuses the old list's resolvers) and "network#<key>" (one
-    // per network, at most 16, oldest dropped). A pool holds only the
-    // resolvers a scan verified with Soar, best first.
+    // per network, at most 16, oldest dropped). A pool holds only
+    // the best 24 resolvers a scan verified with Soar, best first;
+    // every write and read enforces that cap, so Saved can never
+    // show the whole verified count (user QA 2026-12-26: 1641).
     public static class ResolverLists
     {
         // Android ResolverHealthStore.SEED_COUNT.
@@ -127,6 +128,7 @@ namespace UnbarWindows
                 if (addr.Length == 0 || !seen.Add(addr)) continue;
                 if (allowed != null && !allowed.Contains(addr)) continue;
                 result.Add(addr);
+                if (result.Count >= SeedCount) break;
             }
             return result;
         }
@@ -146,7 +148,15 @@ namespace UnbarWindows
             if (key == null) return;
             if (s.SavedPools == null) s.SavedPools = new Dictionary<string, string>();
             var list = new List<string>();
-            if (addrs != null) list.AddRange(addrs);
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (addrs != null)
+                foreach (string a in addrs)
+                {
+                    string addr = (a ?? string.Empty).Trim();
+                    if (addr.Length == 0 || !seen.Add(addr)) continue;
+                    list.Add(addr);
+                    if (list.Count >= SeedCount) break;
+                }
             s.SavedPools.Remove(key);
             s.SavedPools[key] = string.Join(",", list.ToArray());
             // Rows no longer in this pool lose their measurements.
@@ -179,12 +189,14 @@ namespace UnbarWindows
             if (key == null) return;
             var addrs = new List<string>();
             var rows = new List<PoolEntry>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             if (entries != null)
                 foreach (PoolEntry e in entries)
-                    if (e != null && !string.IsNullOrWhiteSpace(e.Addr))
+                    if (e != null && !string.IsNullOrWhiteSpace(e.Addr) && seen.Add(e.Addr.Trim()))
                     {
-                        addrs.Add(e.Addr);
+                        addrs.Add(e.Addr.Trim());
                         rows.Add(e);
+                        if (rows.Count >= SeedCount) break;
                     }
             if (s.PoolMeta == null) s.PoolMeta = new Dictionary<string, List<PoolEntry>>();
             s.PoolMeta[key] = rows;
@@ -215,6 +227,7 @@ namespace UnbarWindows
                 result.Add(meta.TryGetValue(addr, out m)
                     ? new PoolEntry { Addr = addr, RttMs = m.RttMs, Loss = m.Loss, Transport = m.Transport ?? string.Empty, CheckedAtMs = m.CheckedAtMs }
                     : new PoolEntry { Addr = addr, RttMs = -1, Loss = null, Transport = string.Empty, CheckedAtMs = 0 });
+                if (result.Count >= SeedCount) break;
             }
             return result;
         }

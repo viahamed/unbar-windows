@@ -935,7 +935,10 @@ namespace UnbarWindows.Pages
                         Tested = done.Tested,
                         Total = done.Total,
                         RespondingResolvers = done.Responding,
-                        ScanVerifiedCount = done.Verified
+                        ScanVerifiedCount = done.Verified,
+                        SavedCount = done.Rows == null
+                            ? Math.Min(done.Verified, ResolverLists.SeedCount)
+                            : Math.Min(done.Rows.Count, ResolverLists.SeedCount)
                     };
                 ScanStatusText.Text = tracker.StatusFor(key) ?? string.Empty;
             }
@@ -944,9 +947,9 @@ namespace UnbarWindows.Pages
             UpdateScanStageRows();
         }
 
-        // The three Android stage names with their counts, plus
-        // the progress bar + percent (stage 1 tested/total; 100 %
-        // once the scan completed).
+        // The three Android stage names with their counts. The
+        // stage line above is the only progress indicator; there
+        // is no bottom percent bar (user QA 2026-12-26).
         private void UpdateScanStageRows()
         {
             ControlApiClient.ScanInfo scan = _lastScan ?? new ControlApiClient.ScanInfo();
@@ -957,11 +960,10 @@ namespace UnbarWindows.Pages
             ScanStage2Text.Text = Strings.Get("scan_s2") + " — " +
                 ScanText.Verified(scan.ScanVerifiedCount);
             ScanStage3Text.Text = Strings.Get("scan_s3") + " — " +
-                (completed ? ScanText.Saved(scan.ScanVerifiedCount) : "—");
-            double fraction = ScanText.Fraction(scan.Tested, scan.Total, completed);
-            ScanProgressScale.BeginAnimation(ScaleTransform.ScaleXProperty,
-                new DoubleAnimation(fraction, TimeSpan.FromMilliseconds(300)));
-            ScanPercentText.Text = ScanText.Percent(fraction);
+                (completed
+                    ? ScanText.Saved(scan.SavedCount > 0
+                        ? scan.SavedCount : scan.ScanVerifiedCount)
+                    : "—");
         }
 
         // ---- Scan stepper (Android "filling line") ----

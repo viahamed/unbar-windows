@@ -130,7 +130,6 @@ namespace UnbarWindows
             { "path_diag_answer_limit", "سقف پاسخ" },
             { "path_diag_name_len", "طول نام" },
             { "status_establishing", "در حال برقراری تونل DNS…" },
-            { "scan_percent", "{n}٪" },
             { "server_unreachable", "در دسترس نیست" },
             { "delete_server_msg", "{name} حذف خواهد شد." },
             { "delete_server_active_next", "این سرور فعال است. {name} به‌جای آن سرور فعال می‌شود." },
@@ -284,7 +283,6 @@ namespace UnbarWindows
             { "path_diag_name_len", "Name length" },
             // Home/Servers/About/History/Logs/NetTest/Dialogs parity
             { "status_establishing", "Establishing DNS tunnel…" },
-            { "scan_percent", "{n}%" },
             { "server_unreachable", "Unreachable" },
             { "delete_server_msg", "{name} will be deleted." },
             { "delete_server_active_next", "It is the active server. {name} will become the active server instead." },

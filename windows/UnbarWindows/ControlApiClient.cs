@@ -208,6 +208,11 @@ namespace UnbarWindows
             // The scan's own Soar-verified list, live;
             // the only resolvers saved as the scanned list's pool.
             [DataMember(Name = "verified")] public List<ScanResolver> Verified { get; set; }
+            // Local only (not on the wire): how many of the verified
+            // resolvers were saved (best 24), for a finished scan
+            // rebuilt from CompletedScan on Home. 0 = derive it as
+            // min(verified, 24) while a scan runs.
+            public int SavedCount { get; set; }
         }
 
         // POST /v1/scan/start body: the selected server's config, so

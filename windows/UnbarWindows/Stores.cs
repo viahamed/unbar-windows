@@ -289,6 +289,39 @@ namespace UnbarWindows
                 s.LastScans.Clear();
                 s.PoolMeta.Clear();
             }
+            // Version 5: a saved pool is only the best 24. Older
+            // builds saved every verified resolver (Saved showed
+            // e.g. 1641); keep each pool's best 24 (already best
+            // first), its measurements and the finished-scan rows.
+            if (s.SettingsVersion < 5)
+            {
+                foreach (string key in new List<string>(s.SavedPools.Keys))
+                {
+                    string csv = s.SavedPools[key];
+                    if (string.IsNullOrWhiteSpace(csv)) continue;
+                    var kept = new List<string>();
+                    var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    foreach (string part in csv.Split(','))
+                    {
+                        string addr = part.Trim();
+                        if (addr.Length == 0 || !seen.Add(addr)) continue;
+                        kept.Add(addr);
+                        if (kept.Count >= ResolverLists.SeedCount) break;
+                    }
+                    s.SavedPools[key] = string.Join(",", kept.ToArray());
+                    List<PoolEntry> meta;
+                    if (s.PoolMeta.TryGetValue(key, out meta) && meta != null)
+                    {
+                        var keep = new HashSet<string>(kept, StringComparer.OrdinalIgnoreCase);
+                        meta.RemoveAll(e => e == null || e.Addr == null || !keep.Contains(e.Addr));
+                    }
+                }
+                foreach (CompletedScan scan in s.LastScans.Values)
+                    if (scan != null && scan.Rows != null &&
+                        scan.Rows.Count > ResolverLists.SeedCount)
+                        scan.Rows.RemoveRange(ResolverLists.SeedCount,
+                            scan.Rows.Count - ResolverLists.SeedCount);
+            }
             if (s.SettingsVersion < AppSettings.CurrentSettingsVersion)
             {
                 s.SettingsVersion = AppSettings.CurrentSettingsVersion;

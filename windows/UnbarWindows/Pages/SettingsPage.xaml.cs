@@ -53,7 +53,7 @@ namespace UnbarWindows.Pages
         // transport choices are locked meanwhile.
         private bool ScanBusy { get { return _state != null && _state.Scans != null && _state.Scans.Busy; } }
         // Saved-resolver lists show only the first 5, like Android;
-        // Copy all still copies the whole pool.
+        // the pool itself holds only the best 24.
 
         // Autostart toggle bookkeeping: _updatingAutostart guards the
         // Checked/Unchecked handler while Refresh() sets the toggle
@@ -730,9 +730,8 @@ namespace UnbarWindows.Pages
             ImportFileMetaText.Text = meta;
         }
 
-        // Saved box header and footer: "Copy all
-        // N" copies the whole pool; the box shows the best 24, and the
-        // footer counts the rest.
+        // Saved box header and footer: "Copy all N" copies the
+        // saved best-24 pool shown in the box.
         private void UpdateSavedBoxChrome(int count)
         {
             CultureInfo inv = CultureInfo.InvariantCulture;
