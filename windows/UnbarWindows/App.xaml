@@ -1017,27 +1017,12 @@
                 </Trigger>
             </Style.Triggers>
         </Style>
-        <!-- Every app dialog window: one orange
-             (custom accent) frame inside the native window chrome.
-             Warning/error/confirm titles add WarningIcon beside the
-             title; ordinary dialogs keep the frame only. -->
-        <!-- The dialog window shell shared by every dialog: fixed
-             size to content, centred on the owner, app font and
-             text rendering. Each dialog keeps its own Title and
-             Width. -->
-        <Style x:Key="DialogWindowStyle" TargetType="Window">
-            <Setter Property="SizeToContent" Value="Height" />
-            <Setter Property="ResizeMode" Value="NoResize" />
-            <Setter Property="WindowStartupLocation" Value="CenterOwner" />
-            <Setter Property="Background" Value="{DynamicResource AppBackground}" />
-            <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
-            <Setter Property="FontWeight" Value="Medium" />
-            <!-- TextOptions are set in DialogWindow's constructor:
-                 as style Setters they threw XamlParseException
-                 when a dialog first opened (log 2026-12-26), and
-                 the parenthesised attached-property form does
-                 not compile (MC4003). -->
-        </Style>
+        <!-- Dialog window shell (size, chrome, background, font)
+             is set in DialogWindow's constructor, not a Style:
+             that style resource threw
+             XamlParseException (Setter.Property null) on first
+             use and was then missing for every later dialog, so
+             no dialog opened at all (beta6 log 2026-12-26). -->
         <Style x:Key="DialogFrame" TargetType="Border">
             <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
             <Setter Property="BorderThickness" Value="1.5" />

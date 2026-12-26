@@ -31,6 +31,12 @@ Verifies, against the working tree:
     (opening the picker from either colour circle crashed the
     app and the heart rendered as a broken outline, user QA
     2026-12-26);
+  * no DialogWindowStyle resource or reference (it threw
+    XamlParseException on first use, WPF dropped the failed
+    deferred resource, and every later dialog failed with
+    "Cannot find resource named 'DialogWindowStyle'", so no
+    dialog opened at all; DialogWindow sets its shell in
+    code, beta6 log 2026-12-26);
   * no TextOptions Setter in any style (the bare dotted form
     throws XamlParseException when a dialog first opens and
     the parenthesised form fails to compile with MC4003;
@@ -223,7 +229,15 @@ def main():
                 "open dialogs through DialogWindow.ShowSafe")
     dialog_window = (APP / "Dialogs" / "DialogWindow.cs").read_text(
         encoding="utf-8")
+    for path in sorted(APP.rglob("*.xaml")):
+        if "DialogWindowStyle" in path.read_text(encoding="utf-8"):
+            errors.append(
+                f"{path.relative_to(ROOT)}: DialogWindowStyle is "
+                "back; the dialog shell is set in DialogWindow "
+                "code (beta6 log 2026-12-26)")
     for needle in ("ShowSafe<T>", "ShowFileSafe<T>", "dialog_open_fail",
+                   "SizeToContent = SizeToContent.Height",
+                   "WindowStartupLocation.CenterOwner",
                    "TextOptions.SetTextFormattingMode",
                    "TextOptions.SetTextRenderingMode",
                    "TextOptions.SetTextHintingMode"):

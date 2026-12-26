@@ -7,17 +7,33 @@ using Microsoft.Win32;
 namespace UnbarWindows.Dialogs
 {
     // Base for every dialog window: the shared shell (accent
-    // DialogFrame, DialogWindowStyle in App.xaml) plus the UI
-    // language direction, set once here instead of in each
-    // dialog's constructor. Each dialog still sets its own
-    // localized title and labels after InitializeComponent.
+    // DialogFrame in App.xaml) plus the UI language direction,
+    // set once here instead of in each dialog's constructor.
+    // Each dialog still sets its own localized title, width
+    // and labels after InitializeComponent.
     public abstract class DialogWindow : Window
     {
         protected DialogWindow()
         {
             FlowDirection = Strings.Direction;
+            // Window shell in code, not a Style resource: the
+            // DialogWindowStyle StaticResource threw
+            // XamlParseException (Setter.Property null) when the
+            // first dialog opened, WPF then dropped the failed
+            // deferred resource, and every later dialog failed
+            // with "Cannot find resource named
+            // 'DialogWindowStyle'" -- no dialog opened at all
+            // (beta6 log 2026-12-26: QR, colour picker and
+            // Clear logs). Code cannot lose a resource lookup.
+            SizeToContent = SizeToContent.Height;
+            ResizeMode = ResizeMode.NoResize;
+            WindowStartupLocation = WindowStartupLocation.CenterOwner;
+            SetResourceReference(BackgroundProperty, "AppBackground");
+            object font = TryFindResource("AppFontFamily");
+            if (font is FontFamily) FontFamily = (FontFamily)font;
+            FontWeight = FontWeights.Medium;
             // Same text rendering as MainWindow. Set in code, not
-            // as DialogWindowStyle Setters: the Setter form threw
+            // as style Setters: the Setter form threw
             // XamlParseException when a dialog first opened and
             // closed the app (field log 2026-12-26).
             TextOptions.SetTextFormattingMode(

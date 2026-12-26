@@ -39,6 +39,7 @@ type service struct {
 	journal    *journal
 	hevCmd     *exec.Cmd
 	hevDone    chan struct{} // closed when the hev monitor exits
+	hevExitErr error         // cmd.Wait result, set before hevDone closes
 	hevOutput  *boundedScrubBuffer
 	stopping   bool // stop in progress; monitor must not treat exit as crash
 	lastError  string
@@ -449,6 +450,7 @@ func (s *service) startLocked(req request, c caller) response {
 		return s.fail(fmt.Errorf("start hev: %w", err))
 	}
 	s.hevCmd = cmd
+	s.hevExitErr = nil
 	s.stopping = false
 	done := make(chan struct{})
 	s.hevDone = done
@@ -456,6 +458,12 @@ func (s *service) startLocked(req request, c caller) response {
 
 	adapter, err := s.waitTunAdapter(20 * time.Second)
 	if err != nil {
+		// hev may exit silently (beta6 log 2026-12-26: no
+		// output at all), so the exit status is the only
+		// cause available; never drop it.
+		if s.hevExitErr != nil {
+			err = fmt.Errorf("%w (%s)", err, s.hevExitErr)
+		}
 		if tail := s.hevOutput.tail(); tail != "" {
 			err = fmt.Errorf("%w: %s", err, tail)
 		}
@@ -494,6 +502,9 @@ func (s *service) startLocked(req request, c caller) response {
 	select {
 	case <-done:
 		err := fmt.Errorf("hev exited during VPN start")
+		if s.hevExitErr != nil {
+			err = fmt.Errorf("%w (%s)", err, s.hevExitErr)
+		}
 		if tail := s.hevOutput.tail(); tail != "" {
 			err = fmt.Errorf("%w: %s", err, tail)
 		}
@@ -543,6 +554,11 @@ func (s *service) waitTunAdapter(timeout time.Duration) (adapterInfo, error) {
 // routes/DNS/config removed, WFP held (kill switch) or removed.
 func (s *service) monitorHev(cmd *exec.Cmd, done chan struct{}) {
 	waitErr := cmd.Wait()
+	// Publish before closing: readers that observe the closed
+	// channel (waitTunAdapter, startLocked) can then read the
+	// exit status without the mutex. Discarding it left a
+	// silent hev exit with no cause in the log (beta6).
+	s.hevExitErr = waitErr
 	close(done)
 	s.mu.Lock()
 	defer s.mu.Unlock()

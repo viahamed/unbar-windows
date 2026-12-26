@@ -3,7 +3,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:UnbarWindows.Dialogs"
-        Width="440" Style="{StaticResource DialogWindowStyle}">
+        Width="440">
     <Border Style="{StaticResource DialogFrame}">
     <StackPanel Margin="16">
         <TextBlock x:Name="TitleText" Style="{StaticResource DialogTitleText}" />
