@@ -890,12 +890,18 @@ func (s *service) cleanupAll() error {
 	// Kill every hev running from this install directory,
 	// journaled or orphaned, and wait for it to exit so the
 	// installer can replace the exe (DeleteFile code 5 when
-	// an orphan survived, user QA 2026-12-26).
+	// an orphan survived, user QA 2026-12-26). A process that
+	// refuses to die is logged, not fatal: failing cleanup
+	// here blocked install AND uninstall outright (exit 1,
+	// user QA 2026-12-26), while the installer still has its
+	// own locked-file retry and the uninstaller deletes the
+	// folders afterwards. Only remaining WFP filters below
+	// are a cleanup failure.
 	if j != nil && !killProcessWithImage(j.HevPID, s.hevExePath()) {
-		errs = append(errs, fmt.Errorf("hev process %d did not exit", j.HevPID))
+		log.Printf("cleanup: hev process %d did not exit; continuing", j.HevPID)
 	}
 	for _, pid := range s.killOrphanInstallProcesses() {
-		errs = append(errs, fmt.Errorf("Unbar process %d did not exit", pid))
+		log.Printf("cleanup: Unbar process %d did not exit; continuing", pid)
 	}
 	// WFP removal is the step that must not silently fail: retry
 	// a few times (BFE can be briefly busy while the service is
@@ -915,7 +921,11 @@ func (s *service) cleanupAll() error {
 	}
 	for _, path := range []string{s.hevConfigPath(), s.journalPath()} {
 		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
-			errs = append(errs, fmt.Errorf("remove %s: %w", filepath.Base(path), err))
+			// Not fatal for the same reason as above: the
+			// uninstaller deletes %ProgramData%\Unbar right
+			// after, and a fresh install overwrites both.
+			log.Printf("cleanup: remove %s: %v; continuing",
+				filepath.Base(path), err)
 		}
 	}
 	s.journal = nil

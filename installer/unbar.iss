@@ -140,6 +140,12 @@ const
   ServiceName = '{#MyServiceName}';
   ServiceDisplayName = '{#MyServiceDisplayName}';
 
+var
+  { Set when pre-install cleanup failed and the user chose to
+    continue anyway; CurStepChanged retries cleanup with the
+    newly installed tool before registering the service. }
+  CleanupFailedBeforeInstall: Boolean;
+
 function GetDefaultDirName(Param: string): string;
 begin
   if IsAdminInstallMode then
@@ -492,24 +498,38 @@ end;
 { Run one cleanup executable (with the installed folder as its
   argument, so a bundled copy extracted to the temp folder still knows where
   the installed hev bridge lives), retrying briefly: BFE can be
-  busy for a moment while the service stops. }
+  busy for a moment while the service stops. Its stderr is
+  captured into Setup's log: a bare "exit 1" with the reason
+  thrown away is what made the 2026-12-26 install/uninstall
+  block undiagnosable from the user's screenshots. }
 function RunCleanupExe(CleanupExe: string; InstallDir: string;
   var ErrorText: string): Boolean;
 var
   Attempt, ResultCode: Integer;
+  OutFile, CmdParams, Output: string;
+  RawOutput: AnsiString;
 begin
   Result := False;
   ErrorText := '';
+  OutFile := ExpandConstant('{tmp}\unbar-cleanup-output.txt');
   for Attempt := 1 to 3 do
   begin
-    if not Exec(CleanupExe, 'cleanup "' + InstallDir + '"', '',
+    DeleteFile(OutFile);
+    CmdParams := '/C ""' + CleanupExe + '" cleanup "' + InstallDir +
+      '" > "' + OutFile + '" 2>&1"';
+    if not Exec(ExpandConstant('{cmd}'), CmdParams, '',
       SW_HIDE, ewWaitUntilTerminated, ResultCode) then
     begin
       ErrorText := 'Could not run "' + CleanupExe + ' cleanup".';
       Exit;
     end;
+    Output := '';
+    if LoadStringFromFile(OutFile, RawOutput) then
+      Output := Trim(RawOutput);
+    DeleteFile(OutFile);
     Log('"' + CleanupExe + '" cleanup (attempt ' +
-      IntToStr(Attempt) + ') -> exit ' + IntToStr(ResultCode));
+      IntToStr(Attempt) + ') -> exit ' + IntToStr(ResultCode) +
+      '; output: ' + Output);
     if ResultCode = 0 then
     begin
       Result := True;
@@ -810,11 +830,38 @@ begin
     end;
     if not RunServiceCleanup(AppDir, True, ErrorText) then
     begin
-      Result := ErrorText + ' Setup stopped before changing any ' +
-        'files, so the existing cleanup tool is still in place. ' +
-        'Traffic may stay blocked by the kill switch until you run ' +
-        'the installer again or disconnect in Unbar.';
-      Exit;
+      { Cleanup failure must not block the upgrade forever: the
+        installed cleanup tool itself may be the broken part, and
+        aborting here left the user unable to install or
+        uninstall at all (exit 1, user QA 2026-12-26). The
+        service is already stopped and disabled above, so files
+        can be replaced safely; CurStepChanged retries cleanup
+        with the newly installed tool before the service is
+        registered again. Only the user can still stop here. }
+      Log('Pre-install cleanup failed (' + ErrorText +
+        '); offering to continue the upgrade anyway.');
+      if not WizardSilent then
+      begin
+        if MsgBox(
+          ErrorText + Chr(13) + Chr(10) + Chr(13) + Chr(10) +
+          'Setup can continue anyway: the VPN service is stopped, ' +
+          'the new files will replace the old ones, and cleanup ' +
+          'will be retried with the new version before the service ' +
+          'starts again. If kill-switch rules still remain after ' +
+          'that, traffic may stay blocked until you connect and ' +
+          'disconnect in Unbar or restart Windows.' +
+          Chr(13) + Chr(10) + Chr(13) + Chr(10) +
+          'Continue installing?',
+          mbConfirmation, MB_YESNO) <> IDYES then
+        begin
+          Result := ErrorText + ' Setup stopped before changing ' +
+            'any files, so the existing cleanup tool is still ' +
+            'in place.';
+          Exit;
+        end;
+      end;
+      CleanupFailedBeforeInstall := True;
+      ErrorText := '';
     end;
     if ErrorText = 'nocleanup' then
       Log('Continuing install without service cleanup; the ' +
@@ -851,6 +898,29 @@ begin
   begin
     WarnProxyOnlyNoService(AppDir);
     Exit;
+  end;
+  if CleanupFailedBeforeInstall then
+  begin
+    { The pre-install cleanup failed and the user continued:
+      retry now with the newly installed cleanup tool, while the
+      service is still stopped and disabled, before registering
+      it again. A second failure only warns; the install itself
+      is already complete and must not be reported as failed. }
+    CleanupFailedBeforeInstall := False;
+    if RunServiceCleanup(AppDir, False, ErrorText) then
+      Log('Post-install cleanup retry succeeded.')
+    else
+    begin
+      Log('Post-install cleanup retry failed: ' + ErrorText);
+      if not WizardSilent then
+        MsgBox(
+          'Unbar was installed, but clearing the old VPN rules ' +
+          'failed again:' + Chr(13) + Chr(10) + ErrorText +
+          Chr(13) + Chr(10) + Chr(13) + Chr(10) +
+          'If traffic stays blocked, open Unbar, connect and ' +
+          'disconnect once, or restart Windows.',
+          mbError, MB_OK);
+    end;
   end;
   if not RegisterAndStartService(AppDir, ErrorText) then
   begin
@@ -952,17 +1022,31 @@ begin
   end;
   if not RunServiceCleanup(AppDir, False, ErrorText) then
   begin
+    { Same escape as the installer: a cleanup tool that always
+      exits 1 must not make Unbar impossible to uninstall
+      (user QA 2026-12-26). Warn plainly and let the user
+      choose; continuing still deletes the service and every
+      Unbar folder below. }
+    Log('Uninstall cleanup failed (' + ErrorText +
+      '); offering to continue the uninstall anyway.');
     if not UninstallSilent then
-      MsgBox(
+    begin
+      if MsgBox(
         ErrorText + Chr(13) + Chr(10) + Chr(13) + Chr(10) +
-        'Uninstall stopped and nothing was removed, so the cleanup ' +
-        'tool is still available. If the VPN kill switch was ' +
-        'active, traffic may stay blocked until cleanup ' +
-        'succeeds. Restart Windows and uninstall again, or ' +
-        'install a newer Unbar build over this one first.',
-        mbError, MB_OK);
-    Result := False;
-    Exit;
+        'Uninstall can continue anyway and will remove the ' +
+        'service and all Unbar files and data. If kill-switch ' +
+        'rules still remain, traffic may stay blocked afterwards; ' +
+        'restarting Windows, or installing a newer Unbar build ' +
+        'and uninstalling that, can clear them.' +
+        Chr(13) + Chr(10) + Chr(13) + Chr(10) +
+        'Continue uninstalling?',
+        mbConfirmation, MB_YESNO) <> IDYES then
+      begin
+        Result := False;
+        Exit;
+      end;
+    end;
+    ErrorText := '';
   end;
   if ErrorText = 'nocleanup' then
   begin

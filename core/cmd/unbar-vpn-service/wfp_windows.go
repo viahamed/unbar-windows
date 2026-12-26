@@ -5,6 +5,7 @@ package main
 import (
 	"encoding/binary"
 	"fmt"
+	"log"
 	"net/netip"
 	"runtime"
 	"unsafe"
@@ -425,21 +426,49 @@ func (e *wfpEngine) deleteFilters(names []string) error {
 	return e.txnCommit()
 }
 
+// fwpNotFound is FWP_E_NOT_FOUND: deleting an object that is
+// already gone is success for idempotent cleanup.
+const fwpNotFound = 0x80320008
+
+// deleteOneByKey deletes one WFP object in its own transaction.
+// Each object gets a separate transaction, committed before the
+// next delete: the provider cannot be deleted while the sublayer
+// still references it, and a sublayer/provider pair deleted in
+// one transaction left the provider behind on a real machine,
+// so cleanup verification failed with exit 1 forever and blocked
+// both install and uninstall (user QA 2026-12-26). NOT_FOUND is
+// success; any other code is returned for logging.
+func (e *wfpEngine) deleteOneByKey(delProc *windows.LazyProc, key guid) error {
+	if err := e.txnBegin(); err != nil {
+		return err
+	}
+	wg := toWindowsGUID(key)
+	rc, _, _ := delProc.Call(e.handle, uintptr(unsafe.Pointer(&wg)))
+	if rc != 0 && uint32(rc) != fwpNotFound {
+		e.txnAbort()
+		return wfpErr("DeleteByKey", rc)
+	}
+	return e.txnCommit()
+}
+
 // deleteAllWFP removes every filter any configuration may have
-// installed, then the sublayer and provider. Idempotent.
+// installed, then the sublayer and provider, each in its own
+// committed transaction. Idempotent. Only a remaining filter is
+// an error: a leftover sublayer/provider pair carries no rules,
+// blocks no traffic and is reused by the next install, so it
+// must never fail cleanup (and thereby block install/uninstall)
+// the way it did on 2026-12-26.
 func (e *wfpEngine) deleteAllWFP() error {
 	if err := e.deleteFilters(allFilterNames()); err != nil {
 		return err
 	}
-	if err := e.txnBegin(); err != nil {
-		return err
+	if err := e.deleteOneByKey(procFwpmSubLayerDeleteByKey0,
+		mustGUID(sublayerGUID)); err != nil {
+		log.Printf("cleanup: sublayer delete: %v (continuing)", err)
 	}
-	sub := toWindowsGUID(mustGUID(sublayerGUID))
-	procFwpmSubLayerDeleteByKey0.Call(e.handle, uintptr(unsafe.Pointer(&sub)))
-	prov := toWindowsGUID(mustGUID(providerGUID))
-	procFwpmProviderDeleteByKey0.Call(e.handle, uintptr(unsafe.Pointer(&prov)))
-	if err := e.txnCommit(); err != nil {
-		return err
+	if err := e.deleteOneByKey(procFwpmProviderDeleteByKey0,
+		mustGUID(providerGUID)); err != nil {
+		log.Printf("cleanup: provider delete: %v (continuing)", err)
 	}
 	// The individual DeleteByKey calls above deliberately ignore
 	// NOT_FOUND (idempotent cleanup), so verify the end state:
@@ -451,14 +480,12 @@ func (e *wfpEngine) deleteAllWFP() error {
 			remaining = append(remaining, "filter "+name)
 		}
 	}
-	if e.existsByKey(procFwpmSubLayerGetByKey0, mustGUID(sublayerGUID)) {
-		remaining = append(remaining, "sublayer")
-	}
-	if e.existsByKey(procFwpmProviderGetByKey0, mustGUID(providerGUID)) {
-		remaining = append(remaining, "provider")
-	}
 	if len(remaining) > 0 {
-		return fmt.Errorf("WFP objects still present after delete: %v", remaining)
+		return fmt.Errorf("WFP filters still present after delete: %v", remaining)
+	}
+	if e.existsByKey(procFwpmSubLayerGetByKey0, mustGUID(sublayerGUID)) ||
+		e.existsByKey(procFwpmProviderGetByKey0, mustGUID(providerGUID)) {
+		log.Printf("cleanup: empty WFP sublayer/provider remain; harmless, reused on next install")
 	}
 	return nil
 }

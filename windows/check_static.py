@@ -39,6 +39,13 @@ Verifies, against the working tree:
     and MessageDialog.Show (every dialog opens guarded, so a
     dialog failure can never close the app; colour picker and
     Clear logs both did, user QA 2026-12-26);
+  * installer/uninstaller cleanup failure never hard-blocks:
+    both offer to continue, the installer retries cleanup with
+    the new tool after install, cleanup stderr is captured into
+    Setup's log, and WFP sublayer/provider are deleted in
+    separate transactions with only remaining filters fatal
+    (cleanup exit 1 blocked install and uninstall outright,
+    user QA 2026-12-26);
   * every Compile/Page/ApplicationDefinition/Resource file named in
     UnbarWindows.csproj exists, and every .cs/.xaml file under
     UnbarWindows/ is listed in the project (no orphan sources).
@@ -222,6 +229,28 @@ def main():
                    "TextOptions.SetTextHintingMode"):
         if needle not in dialog_window:
             errors.append(f"DialogWindow.cs lost its guard {needle!r}")
+
+    iss = (ROOT / "installer" / "unbar.iss").read_text(encoding="utf-8")
+    for needle in ("CleanupFailedBeforeInstall",
+                   "Continue installing?",
+                   "Continue uninstalling?",
+                   "Post-install cleanup retry",
+                   "unbar-cleanup-output.txt"):
+        if needle not in iss:
+            errors.append(
+                f"installer/unbar.iss lost cleanup escape {needle!r}")
+    if "Uninstall stopped and nothing was removed" in iss:
+        errors.append(
+            "installer/unbar.iss hard-blocks uninstall on cleanup")
+    wfp = (ROOT / "core" / "cmd" / "unbar-vpn-service"
+           / "wfp_windows.go").read_text(encoding="utf-8")
+    for needle in ("deleteOneByKey", "fwpNotFound",
+                   "WFP filters still present after delete"):
+        if needle not in wfp:
+            errors.append(f"wfp_windows.go lost cleanup fix {needle!r}")
+    if "WFP objects still present after delete" in wfp:
+        errors.append(
+            "wfp_windows.go fails cleanup on empty sublayer/provider")
 
     csproj = APP / "UnbarWindows.csproj"
     tree = ET.parse(csproj)
