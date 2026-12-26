@@ -28,19 +28,19 @@ namespace UnbarWindows
             switch (state)
             {
                 case ScanStepState.Done:
-                    ring.Width = 16; ring.Height = 16;
+                    ring.Width = 20; ring.Height = 20;
                     ring.SetResourceReference(Shape.FillProperty, "AccentBrush");
                     ring.SetResourceReference(Shape.StrokeProperty, "AccentBrush");
                     ring.StrokeThickness = 2;
                     break;
                 case ScanStepState.Active:
-                    ring.Width = 13; ring.Height = 13;
+                    ring.Width = 17; ring.Height = 17;
                     ring.SetResourceReference(Shape.FillProperty, "SurfaceBrush");
                     ring.SetResourceReference(Shape.StrokeProperty, "AccentBrush");
                     ring.StrokeThickness = 2.5;
                     break;
                 default:
-                    ring.Width = 16; ring.Height = 16;
+                    ring.Width = 20; ring.Height = 20;
                     ring.SetResourceReference(Shape.FillProperty, "SurfaceBrush");
                     ring.SetResourceReference(Shape.StrokeProperty, "SurfaceVariantBrush");
                     ring.StrokeThickness = 2;
@@ -103,22 +103,6 @@ namespace UnbarWindows
             return completed ? 1.0
                 : total > 0 ? Math.Max(0.0, Math.Min(1.0, (double)tested / total))
                 : 0.0;
-        }
-
-        // "1. DNS + RTT screening — Scanned: x / y · Responding: n",
-        // then "2.... — Verified: n", then "3.... — Saved: n".
-        public static string StageText(ControlApiClient.ScanInfo scan)
-        {
-            string stage = Strings.Get(scan.Stage <= 1 ? "scan_s1" : scan.Stage == 2 ? "scan_s2" : "scan_s3");
-            string counts;
-            if (scan.Stage <= 1)
-                counts = Stage1Counts(scan.Tested, scan.Total, scan.RespondingResolvers);
-            else if (scan.Stage == 2)
-                counts = Verified(scan.ScanVerifiedCount);
-            else
-                counts = Saved(scan.SavedCount > 0
-                    ? scan.SavedCount : scan.ScanVerifiedCount);
-            return stage + " — " + counts;
         }
 
         // The one Scan / Stop button: accent Scan pill, tinted

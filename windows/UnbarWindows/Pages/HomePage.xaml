@@ -84,7 +84,7 @@
                         </StackPanel>
                     </Grid>
                     <StackPanel x:Name="ConnectingRow" Orientation="Horizontal" Margin="16,10,16,0" Visibility="Collapsed">
-                        <Grid Width="18" Height="18" VerticalAlignment="Center" FlowDirection="LeftToRight">
+                        <Grid Width="24" Height="24" VerticalAlignment="Center" FlowDirection="LeftToRight">
                             <Path Data="M9,1.5 A7.5,7.5 0 1 1 1.5,9" Fill="Transparent"
                                   Stroke="{DynamicResource IconAccentBrush}" StrokeThickness="2.2"
                                   StrokeStartLineCap="Round" StrokeEndLineCap="Round"
@@ -153,7 +153,7 @@
             </Border>
 
             <!-- Local proxy card: title + state tag, one narrow
-                 endpoint panel (SOCKS5 / HTTP rows, label beside its
+                 endpoint panel (SOCKS5 / HTTP on one row, label beside its
                  address frame) with Copy, credentials behind a switch, then
                  the system-proxy and Device connection QR actions inside the card.
                  Ports are editable only in Settings; no port fields
@@ -167,13 +167,11 @@
                             <TextBlock x:Name="ProxyStateText" Text="Stopped" Style="{StaticResource CapsuleText}" Foreground="{DynamicResource TextBrush}" />
                         </Border>
                     </StackPanel>
-                    <!-- One narrow endpoint panel, two rows: label at
-                         the start edge, value frame beside it, copy at
-                         the end. Rows mirror in RTL (label at the
-                         right in Persian); addresses stay LTR. The
-                         fixed label column aligns both value frames. -->
+                    <!-- One endpoint panel, SOCKS5 and HTTP on ONE
+                         row: label, value frame, copy, then the same
+                         for HTTP. Mirrors in RTL; addresses stay LTR. -->
                     <Border Background="{DynamicResource SurfaceLowBrush}" BorderBrush="{DynamicResource OutlineBrush}" BorderThickness="1" CornerRadius="12" Padding="12" Margin="0,12,0,0" HorizontalAlignment="Left">
-                        <StackPanel>
+                        <StackPanel Orientation="Horizontal">
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="78" />
@@ -188,7 +186,7 @@
                                 </Border>
                                 <Button Grid.Column="2" x:Name="CopySocksButton" Style="{StaticResource CopyIconButton}" Foreground="{DynamicResource PrimaryBrush}" Content="⧉" FontFamily="Segoe UI Symbol" Margin="8,0,0,0" VerticalAlignment="Center" Click="CopySocksButton_Click" />
                             </Grid>
-                            <Grid Margin="0,8,0,0">
+                            <Grid Margin="18,0,0,0">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="78" />
                                     <ColumnDefinition Width="Auto" />
@@ -352,7 +350,7 @@
                     <Border Width="28" />
                     <Button x:Name="ScanButton" Content="Scan" Style="{StaticResource ScanPillButton}" Margin="0" VerticalAlignment="Center" Click="ScanButton_Click" />
                     <TextBlock x:Name="ScanOverText" Text="" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="12,0,0,0" Visibility="Collapsed" />
-                <Grid x:Name="ScanStepper" Width="180" Margin="16,0,0,0" VerticalAlignment="Center">
+                <Grid x:Name="ScanStepper" Width="340" Margin="16,0,0,0" VerticalAlignment="Center">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
@@ -360,13 +358,13 @@
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <Grid x:Name="ScanNode1" Grid.Column="0" Width="18" Height="18" VerticalAlignment="Center">
-                        <Ellipse x:Name="ScanNode1Halo" Width="18" Height="18" Fill="{DynamicResource IconAccentBrush}" Opacity="0.18" Visibility="Collapsed" />
-                        <Ellipse x:Name="ScanNode1Ring" Width="16" Height="16" Fill="{DynamicResource SurfaceBrush}" Stroke="{DynamicResource SurfaceVariantBrush}" StrokeThickness="2" />
-                        <Ellipse x:Name="ScanNode1Dot" Width="5" Height="5" Fill="{DynamicResource IconAccentBrush}" Visibility="Collapsed" />
-                        <Path x:Name="ScanNode1Check" Data="M 0,3 L 2.6,5.6 L 7.5,0.6" Stroke="{DynamicResource OnAccentBrush}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
+                    <Grid x:Name="ScanNode1" Grid.Column="0" Width="24" Height="24" VerticalAlignment="Center">
+                        <Ellipse x:Name="ScanNode1Halo" Width="24" Height="24" Fill="{DynamicResource IconAccentBrush}" Opacity="0.18" Visibility="Collapsed" />
+                        <Ellipse x:Name="ScanNode1Ring" Width="20" Height="20" Fill="{DynamicResource SurfaceBrush}" Stroke="{DynamicResource SurfaceVariantBrush}" StrokeThickness="2" />
+                        <Ellipse x:Name="ScanNode1Dot" Width="7" Height="7" Fill="{DynamicResource IconAccentBrush}" Visibility="Collapsed" />
+                        <Path x:Name="ScanNode1Check" Data="M 0,4 L 3.4,7.4 L 10,0.8" Stroke="{DynamicResource OnAccentBrush}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
                     </Grid>
-                    <Grid x:Name="ScanLine1" Grid.Column="1" Height="3" Margin="2,0" VerticalAlignment="Center" ClipToBounds="True">
+                    <Grid x:Name="ScanLine1" Grid.Column="1" Height="4" Margin="3,0" VerticalAlignment="Center" ClipToBounds="True">
                         <Border Background="{DynamicResource SurfaceVariantBrush}" CornerRadius="1.5" />
                         <Border x:Name="ScanLine1Fill" Background="{DynamicResource IconAccentBrush}" CornerRadius="1.5" RenderTransformOrigin="0,0.5">
                             <Border.RenderTransform><ScaleTransform x:Name="ScanLine1Scale" ScaleX="0" /></Border.RenderTransform>
@@ -375,13 +373,13 @@
                             <Border.RenderTransform><TranslateTransform x:Name="ScanLine1Slide" X="0" /></Border.RenderTransform>
                         </Border>
                     </Grid>
-                    <Grid x:Name="ScanNode2" Grid.Column="2" Width="18" Height="18" VerticalAlignment="Center">
-                        <Ellipse x:Name="ScanNode2Halo" Width="18" Height="18" Fill="{DynamicResource IconAccentBrush}" Opacity="0.18" Visibility="Collapsed" />
-                        <Ellipse x:Name="ScanNode2Ring" Width="16" Height="16" Fill="{DynamicResource SurfaceBrush}" Stroke="{DynamicResource SurfaceVariantBrush}" StrokeThickness="2" />
-                        <Ellipse x:Name="ScanNode2Dot" Width="5" Height="5" Fill="{DynamicResource IconAccentBrush}" Visibility="Collapsed" />
-                        <Path x:Name="ScanNode2Check" Data="M 0,3 L 2.6,5.6 L 7.5,0.6" Stroke="{DynamicResource OnAccentBrush}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
+                    <Grid x:Name="ScanNode2" Grid.Column="2" Width="24" Height="24" VerticalAlignment="Center">
+                        <Ellipse x:Name="ScanNode2Halo" Width="24" Height="24" Fill="{DynamicResource IconAccentBrush}" Opacity="0.18" Visibility="Collapsed" />
+                        <Ellipse x:Name="ScanNode2Ring" Width="20" Height="20" Fill="{DynamicResource SurfaceBrush}" Stroke="{DynamicResource SurfaceVariantBrush}" StrokeThickness="2" />
+                        <Ellipse x:Name="ScanNode2Dot" Width="7" Height="7" Fill="{DynamicResource IconAccentBrush}" Visibility="Collapsed" />
+                        <Path x:Name="ScanNode2Check" Data="M 0,4 L 3.4,7.4 L 10,0.8" Stroke="{DynamicResource OnAccentBrush}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
                     </Grid>
-                    <Grid x:Name="ScanLine2" Grid.Column="3" Height="3" Margin="2,0" VerticalAlignment="Center" ClipToBounds="True">
+                    <Grid x:Name="ScanLine2" Grid.Column="3" Height="4" Margin="3,0" VerticalAlignment="Center" ClipToBounds="True">
                         <Border Background="{DynamicResource SurfaceVariantBrush}" CornerRadius="1.5" />
                         <Border x:Name="ScanLine2Fill" Background="{DynamicResource IconAccentBrush}" CornerRadius="1.5" RenderTransformOrigin="0,0.5">
                             <Border.RenderTransform><ScaleTransform x:Name="ScanLine2Scale" ScaleX="0" /></Border.RenderTransform>
@@ -390,19 +388,21 @@
                             <Border.RenderTransform><TranslateTransform x:Name="ScanLine2Slide" X="0" /></Border.RenderTransform>
                         </Border>
                     </Grid>
-                    <Grid x:Name="ScanNode3" Grid.Column="4" Width="18" Height="18" VerticalAlignment="Center">
-                        <Ellipse x:Name="ScanNode3Halo" Width="18" Height="18" Fill="{DynamicResource IconAccentBrush}" Opacity="0.18" Visibility="Collapsed" />
-                        <Ellipse x:Name="ScanNode3Ring" Width="16" Height="16" Fill="{DynamicResource SurfaceBrush}" Stroke="{DynamicResource SurfaceVariantBrush}" StrokeThickness="2" />
-                        <Ellipse x:Name="ScanNode3Dot" Width="5" Height="5" Fill="{DynamicResource IconAccentBrush}" Visibility="Collapsed" />
-                        <Path x:Name="ScanNode3Check" Data="M 0,3 L 2.6,5.6 L 7.5,0.6" Stroke="{DynamicResource OnAccentBrush}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
+                    <Grid x:Name="ScanNode3" Grid.Column="4" Width="24" Height="24" VerticalAlignment="Center">
+                        <Ellipse x:Name="ScanNode3Halo" Width="24" Height="24" Fill="{DynamicResource IconAccentBrush}" Opacity="0.18" Visibility="Collapsed" />
+                        <Ellipse x:Name="ScanNode3Ring" Width="20" Height="20" Fill="{DynamicResource SurfaceBrush}" Stroke="{DynamicResource SurfaceVariantBrush}" StrokeThickness="2" />
+                        <Ellipse x:Name="ScanNode3Dot" Width="7" Height="7" Fill="{DynamicResource IconAccentBrush}" Visibility="Collapsed" />
+                        <Path x:Name="ScanNode3Check" Data="M 0,4 L 3.4,7.4 L 10,0.8" Stroke="{DynamicResource OnAccentBrush}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
                     </Grid>
                 </Grid>
                 </StackPanel>
                 <TextBlock x:Name="ScanStatusText" Text="" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,8,0,0" TextWrapping="Wrap" />
+                <!-- Fixed stage names; only the counts after the
+                     dash change while scanning. -->
                 <StackPanel x:Name="ScanStageRows" Margin="0,12,0,0">
-                    <TextBlock x:Name="ScanStage1Text" FontSize="{StaticResource Type12}" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" />
-                    <TextBlock x:Name="ScanStage2Text" FontSize="{StaticResource Type12}" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" Margin="0,4,0,0" />
-                    <TextBlock x:Name="ScanStage3Text" FontSize="{StaticResource Type12}" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                    <TextBlock TextWrapping="Wrap"><Run x:Name="ScanStage1Name" FontSize="{StaticResource Type12}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" /><Run Text=" — " FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" /><Run x:Name="ScanStage1Stat" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" /></TextBlock>
+                    <TextBlock Margin="0,4,0,0" TextWrapping="Wrap"><Run x:Name="ScanStage2Name" FontSize="{StaticResource Type12}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" /><Run Text=" — " FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" /><Run x:Name="ScanStage2Stat" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" /></TextBlock>
+                    <TextBlock Margin="0,4,0,0" TextWrapping="Wrap"><Run x:Name="ScanStage3Name" FontSize="{StaticResource Type12}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" /><Run Text=" — " FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" /><Run x:Name="ScanStage3Stat" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" /></TextBlock>
                 </StackPanel>
                 </StackPanel>
             </Border>

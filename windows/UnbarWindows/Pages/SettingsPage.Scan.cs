@@ -80,13 +80,12 @@ namespace UnbarWindows.Pages
             ImportViewButton.IsEnabled = !busy;
 
             CompletedScan done = runningHere ? null : tracker.CompletedFor(key);
-            System.Globalization.CultureInfo inv = System.Globalization.CultureInfo.InvariantCulture;
             if (runningHere)
             {
                 ControlApiClient.ScanInfo live = tracker.Live ?? new ControlApiClient.ScanInfo();
-                ScanStatusText.Text = live.RespondingResolvers > 0
-                    ? Strings.F("scan_responding", "n", Strings.FaNum(live.RespondingResolvers.ToString(inv)))
-                    : Strings.Get("scan_scanning");
+                // No status line while running: the fixed stage
+                // rows show the counts; repeating them duplicated.
+                ScanStatusText.Text = string.Empty;
                 UpdateStepper(true, false, live.Stage, live.Tested, live.Total, live.RespondingResolvers, live.ScanVerifiedCount, 0);
             }
             else if (done != null)
@@ -102,6 +101,8 @@ namespace UnbarWindows.Pages
                 ScanStatusText.Text = runningElsewhere ? Strings.Get("scan_scanning") : (tracker.StatusFor(key) ?? string.Empty);
                 UpdateStepper(false, false, 0, 0, 0, 0, 0, 0);
             }
+            ScanStatusText.Visibility = string.IsNullOrEmpty(ScanStatusText.Text)
+                ? Visibility.Collapsed : Visibility.Visible;
             RefreshSavedList(done != null);
         }
 

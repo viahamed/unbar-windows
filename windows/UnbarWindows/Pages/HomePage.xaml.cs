@@ -195,6 +195,10 @@ namespace UnbarWindows.Pages
             SystemProxyButton.Content = _connection != null && _connection.SystemProxyOn
                 ? Strings.Get("sysproxy_restore") : Strings.Get("sysproxy_set");
             ScanCardTitle.Text = Strings.Get("resolvers_title");
+            // Fixed scan stage names; only their counts change.
+            ScanStage1Name.Text = Strings.Get("scan_s1");
+            ScanStage2Name.Text = Strings.Get("scan_s2");
+            ScanStage3Name.Text = Strings.Get("scan_s3");
             ScanButton.Content = Strings.Get(_scanRunning ? "scan_stop" : "scan_btn");
             DownLabel.Text = Strings.Get("sp_down");
             UpLabel.Text = Strings.Get("sp_up");
@@ -950,7 +954,10 @@ namespace UnbarWindows.Pages
             if (_scanRunning)
             {
                 _lastScan = tracker.Live ?? new ControlApiClient.ScanInfo { Running = true, Stage = 1 };
-                ScanStatusText.Text = ScanText.StageText(_lastScan);
+                // No status line while running: the three fixed
+                // stage rows below already show stage + counts, so
+                // repeating the current stage here duplicated it.
+                ScanStatusText.Text = string.Empty;
             }
             else
             {
@@ -971,6 +978,8 @@ namespace UnbarWindows.Pages
                     };
                 ScanStatusText.Text = tracker.StatusFor(key) ?? string.Empty;
             }
+            ScanStatusText.Visibility = string.IsNullOrEmpty(ScanStatusText.Text)
+                ? Visibility.Collapsed : Visibility.Visible;
             UpdateScanChips();
             UpdateScanStepper();
             UpdateScanStageRows();
@@ -984,15 +993,14 @@ namespace UnbarWindows.Pages
             ControlApiClient.ScanInfo scan = _lastScan ?? new ControlApiClient.ScanInfo();
             bool completed = !_scanRunning && (scan.Done || scan.Tested > 0 ||
                 scan.RespondingResolvers > 0 || scan.ScanVerifiedCount > 0);
-            ScanStage1Text.Text = Strings.Get("scan_s1") + " — " +
+            // Only the numbers change; stage names are fixed runs.
+            ScanStage1Stat.Text =
                 ScanText.Stage1Counts(scan.Tested, scan.Total, scan.RespondingResolvers);
-            ScanStage2Text.Text = Strings.Get("scan_s2") + " — " +
-                ScanText.Verified(scan.ScanVerifiedCount);
-            ScanStage3Text.Text = Strings.Get("scan_s3") + " — " +
-                (completed
-                    ? ScanText.Saved(scan.SavedCount > 0
-                        ? scan.SavedCount : scan.ScanVerifiedCount)
-                    : "—");
+            ScanStage2Stat.Text = ScanText.Verified(scan.ScanVerifiedCount);
+            ScanStage3Stat.Text = completed
+                ? ScanText.Saved(scan.SavedCount > 0
+                    ? scan.SavedCount : scan.ScanVerifiedCount)
+                : "—";
         }
 
         // ---- Scan stepper (Android "filling line") ----

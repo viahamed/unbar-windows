@@ -161,19 +161,19 @@
                             </Grid.ColumnDefinitions>
                             <Button x:Name="ScanButton" Grid.Column="0" Content="Scan resolvers" Style="{StaticResource ScanPillButton}" VerticalAlignment="Center" Click="ScanButton_Click" />
                             <TextBlock x:Name="ScanOverRunningText" Grid.Column="1" Text="" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="12,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap" Visibility="Collapsed" />
-                            <Grid x:Name="SetScanStepper" Grid.Column="2" Width="180" Margin="16,0,16,0" VerticalAlignment="Center">
+                            <Grid x:Name="SetScanStepper" Grid.Column="2" Width="320" Margin="16,0,16,0" VerticalAlignment="Center">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                            <Grid Grid.Column="0" Width="18" Height="18" VerticalAlignment="Center">
-                                <Ellipse x:Name="SetScanNode1Halo" Width="18" Height="18" Fill="{DynamicResource IconAccentBrush}" Opacity="0.18" Visibility="Collapsed" />
-                                <Ellipse x:Name="SetScanNode1Ring" Width="16" Height="16" Fill="{DynamicResource SurfaceBrush}" Stroke="{DynamicResource SurfaceVariantBrush}" StrokeThickness="2" />
-                                <Ellipse x:Name="SetScanNode1Dot" Width="5" Height="5" Fill="{DynamicResource IconAccentBrush}" Visibility="Collapsed" />
-                                <Path x:Name="SetScanNode1Check" Data="M 0,3 L 2.6,5.6 L 7.5,0.6" Stroke="{DynamicResource OnAccentBrush}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
+                            <Grid Grid.Column="0" Width="24" Height="24" VerticalAlignment="Center">
+                                <Ellipse x:Name="SetScanNode1Halo" Width="24" Height="24" Fill="{DynamicResource IconAccentBrush}" Opacity="0.18" Visibility="Collapsed" />
+                                <Ellipse x:Name="SetScanNode1Ring" Width="20" Height="20" Fill="{DynamicResource SurfaceBrush}" Stroke="{DynamicResource SurfaceVariantBrush}" StrokeThickness="2" />
+                                <Ellipse x:Name="SetScanNode1Dot" Width="7" Height="7" Fill="{DynamicResource IconAccentBrush}" Visibility="Collapsed" />
+                                <Path x:Name="SetScanNode1Check" Data="M 0,4 L 3.4,7.4 L 10,0.8" Stroke="{DynamicResource OnAccentBrush}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
                             </Grid>
-                            <Grid x:Name="SetScanLine1" Grid.Column="1" Height="3" Margin="2,0" VerticalAlignment="Center" ClipToBounds="True">
+                            <Grid x:Name="SetScanLine1" Grid.Column="1" Height="4" Margin="3,0" VerticalAlignment="Center" ClipToBounds="True">
                                 <Border Background="{DynamicResource SurfaceVariantBrush}" CornerRadius="1.5" />
                                 <Border Background="{DynamicResource IconAccentBrush}" CornerRadius="1.5" RenderTransformOrigin="0,0.5">
                                     <Border.RenderTransform><ScaleTransform x:Name="SetScanLine1Scale" ScaleX="0" /></Border.RenderTransform>
@@ -182,13 +182,13 @@
                                     <Border.RenderTransform><TranslateTransform x:Name="SetScanLine1Slide" X="0" /></Border.RenderTransform>
                                 </Border>
                             </Grid>
-                            <Grid Grid.Column="2" Width="18" Height="18" VerticalAlignment="Center">
-                                <Ellipse x:Name="SetScanNode2Halo" Width="18" Height="18" Fill="{DynamicResource IconAccentBrush}" Opacity="0.18" Visibility="Collapsed" />
-                                <Ellipse x:Name="SetScanNode2Ring" Width="16" Height="16" Fill="{DynamicResource SurfaceBrush}" Stroke="{DynamicResource SurfaceVariantBrush}" StrokeThickness="2" />
-                                <Ellipse x:Name="SetScanNode2Dot" Width="5" Height="5" Fill="{DynamicResource IconAccentBrush}" Visibility="Collapsed" />
-                                <Path x:Name="SetScanNode2Check" Data="M 0,3 L 2.6,5.6 L 7.5,0.6" Stroke="{DynamicResource OnAccentBrush}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
+                            <Grid Grid.Column="2" Width="24" Height="24" VerticalAlignment="Center">
+                                <Ellipse x:Name="SetScanNode2Halo" Width="24" Height="24" Fill="{DynamicResource IconAccentBrush}" Opacity="0.18" Visibility="Collapsed" />
+                                <Ellipse x:Name="SetScanNode2Ring" Width="20" Height="20" Fill="{DynamicResource SurfaceBrush}" Stroke="{DynamicResource SurfaceVariantBrush}" StrokeThickness="2" />
+                                <Ellipse x:Name="SetScanNode2Dot" Width="7" Height="7" Fill="{DynamicResource IconAccentBrush}" Visibility="Collapsed" />
+                                <Path x:Name="SetScanNode2Check" Data="M 0,4 L 3.4,7.4 L 10,0.8" Stroke="{DynamicResource OnAccentBrush}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
                             </Grid>
-                            <Grid x:Name="SetScanLine2" Grid.Column="3" Height="3" Margin="2,0" VerticalAlignment="Center" ClipToBounds="True">
+                            <Grid x:Name="SetScanLine2" Grid.Column="3" Height="4" Margin="3,0" VerticalAlignment="Center" ClipToBounds="True">
                                 <Border Background="{DynamicResource SurfaceVariantBrush}" CornerRadius="1.5" />
                                 <Border Background="{DynamicResource IconAccentBrush}" CornerRadius="1.5" RenderTransformOrigin="0,0.5">
                                     <Border.RenderTransform><ScaleTransform x:Name="SetScanLine2Scale" ScaleX="0" /></Border.RenderTransform>
@@ -197,11 +197,11 @@
                                     <Border.RenderTransform><TranslateTransform x:Name="SetScanLine2Slide" X="0" /></Border.RenderTransform>
                                 </Border>
                             </Grid>
-                            <Grid Grid.Column="4" Width="18" Height="18" VerticalAlignment="Center">
-                                <Ellipse x:Name="SetScanNode3Halo" Width="18" Height="18" Fill="{DynamicResource IconAccentBrush}" Opacity="0.18" Visibility="Collapsed" />
-                                <Ellipse x:Name="SetScanNode3Ring" Width="16" Height="16" Fill="{DynamicResource SurfaceBrush}" Stroke="{DynamicResource SurfaceVariantBrush}" StrokeThickness="2" />
-                                <Ellipse x:Name="SetScanNode3Dot" Width="5" Height="5" Fill="{DynamicResource IconAccentBrush}" Visibility="Collapsed" />
-                                <Path x:Name="SetScanNode3Check" Data="M 0,3 L 2.6,5.6 L 7.5,0.6" Stroke="{DynamicResource OnAccentBrush}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
+                            <Grid Grid.Column="4" Width="24" Height="24" VerticalAlignment="Center">
+                                <Ellipse x:Name="SetScanNode3Halo" Width="24" Height="24" Fill="{DynamicResource IconAccentBrush}" Opacity="0.18" Visibility="Collapsed" />
+                                <Ellipse x:Name="SetScanNode3Ring" Width="20" Height="20" Fill="{DynamicResource SurfaceBrush}" Stroke="{DynamicResource SurfaceVariantBrush}" StrokeThickness="2" />
+                                <Ellipse x:Name="SetScanNode3Dot" Width="7" Height="7" Fill="{DynamicResource IconAccentBrush}" Visibility="Collapsed" />
+                                <Path x:Name="SetScanNode3Check" Data="M 0,4 L 3.4,7.4 L 10,0.8" Stroke="{DynamicResource OnAccentBrush}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
                             </Grid>
                             </Grid>
                             <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">

@@ -203,8 +203,14 @@ def main():
         encoding="utf-8")
     if home_page.count('<ColumnDefinition Width="78" />') != 2:
         errors.append(
-            "HomePage.xaml Local proxy rows lost the fixed "
-            "78px label column (label beside value, aligned)")
+            "HomePage.xaml Local proxy lost the fixed "
+            "78px label columns (label beside value)")
+    if 'SOCKS5 and HTTP on ONE' not in home_page or \
+            '<StackPanel Orientation="Horizontal">' not in home_page:
+        errors.append(
+            "HomePage.xaml Local proxy SOCKS5/HTTP must share one row")
+    if 'x:Name="ScanStepper" Width="340"' not in home_page:
+        errors.append("HomePage.xaml scan stepper shrank below 340px")
     for needle in ('<Border Grid.Column="1" CornerRadius="8"',
                    'x:Name="SocksAddrBox"',
                    'x:Name="HttpAddrBox"'):
