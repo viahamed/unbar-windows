@@ -3270,6 +3270,9 @@ func dialErrKind(err error) string {
 		strings.Contains(msg, "broken pipe") ||
 		strings.Contains(msg, "connection aborted"):
 		return "reset"
+	case strings.Contains(msg, "connection refused") ||
+		strings.Contains(msg, "actively refused"):
+		return "refused"
 	}
 	var ne net.Error
 	if errors.As(err, &ne) && ne.Timeout() {
