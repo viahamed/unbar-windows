@@ -1680,17 +1680,29 @@ namespace UnbarWindows.Pages
             Button swatch = sender as Button;
             if (swatch == null) return;
             bool main = string.Equals(swatch.Tag as string, "main", StringComparison.Ordinal);
-            var dialog = new UnbarWindows.Dialogs.ColorPickerDialog(
-                Strings.Get(main ? "colors_main" : "colors_accent"),
-                main ? ColorPalette.PickedMain : ColorPalette.PickedAccent)
+            try
             {
-                Owner = Window.GetWindow(this)
-            };
-            if (dialog.ShowDialog() != true) return;
-            if (main) _state.Settings.ColorMain = ColorPalette.ToHex(dialog.Picked);
-            else _state.Settings.ColorAccent = ColorPalette.ToHex(dialog.Picked);
-            _state.Settings.ColorMode = "custom";
-            ApplyColors();
+                var dialog = new UnbarWindows.Dialogs.ColorPickerDialog(
+                    Strings.Get(main ? "colors_main" : "colors_accent"),
+                    main ? ColorPalette.PickedMain : ColorPalette.PickedAccent)
+                {
+                    Owner = Window.GetWindow(this)
+                };
+                if (dialog.ShowDialog() != true) return;
+                if (main) _state.Settings.ColorMain = ColorPalette.ToHex(dialog.Picked);
+                else _state.Settings.ColorAccent = ColorPalette.ToHex(dialog.Picked);
+                _state.Settings.ColorMode = "custom";
+                ApplyColors();
+            }
+            catch (Exception ex)
+            {
+                // Opening the picker crashed the whole app on a real
+                // machine (user QA 2026-12-26). A dialog failure must
+                // never close Unbar: log it and say so.
+                try { _state.OnLog("ERROR: colour picker failed: " + ex); }
+                catch (Exception) { /* logging must not crash either */ }
+                Toast.ShowErrorKey("colors_open_fail");
+            }
         }
 
         // Back to Unbar's blue and orange; the picked pair is reset too.

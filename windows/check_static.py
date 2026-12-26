@@ -25,6 +25,12 @@ Verifies, against the working tree:
     dialog button keeps a zero margin in a button row
     (compact styles carry no margin, so neighbours stuck
     together, user QA 2026-12-26);
+  * the colour picker keeps no Window.Resources of its own and
+    the ColourSlider style stays global in App.xaml with no
+    ancestor bindings, and the Support heart stays Android's
+    filled accent Favorite (opening the picker crashed the app
+    and the heart rendered as a broken outline, user QA
+    2026-12-26);
   * every Compile/Page/ApplicationDefinition/Resource file named in
     UnbarWindows.csproj exists, and every .cs/.xaml file under
     UnbarWindows/ is listed in the project (no orphan sources).
@@ -164,6 +170,23 @@ def main():
                        "ScanProgressScale", "SetScanProgressScale"):
             if banned in text:
                 errors.append(f"{page}: bottom percent bar {banned} is back")
+
+    picker = (APP / "Dialogs" / "ColorPickerDialog.xaml").read_text(
+        encoding="utf-8"
+    )
+    if "Window.Resources" in picker:
+        errors.append("ColorPickerDialog.xaml regained Window.Resources")
+    if 'x:Key="ColourSlider" TargetType="Slider"' not in app_xaml:
+        errors.append("App.xaml lost the global ColourSlider style")
+    if "AncestorType=Slider" in app_xaml or "AncestorType={x:Type Slider}" in app_xaml:
+        errors.append("ColourSlider regained an ancestor binding")
+    about_page = (APP / "Pages" / "AboutPage.xaml").read_text(
+        encoding="utf-8"
+    )
+    if 'Data="M12,21.35 L10.55,20.03' not in about_page:
+        errors.append("AboutPage.xaml Support heart is not filled Favorite")
+    if 'Fill="{DynamicResource IconAccentBrush}"' not in about_page:
+        errors.append("AboutPage.xaml Support heart lost accent fill")
 
     csproj = APP / "UnbarWindows.csproj"
     tree = ET.parse(csproj)

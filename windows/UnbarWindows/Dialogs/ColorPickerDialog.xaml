@@ -7,48 +7,6 @@
     <!-- A free picker (Android ColorPickerDialog): hue,
          saturation and lightness sliders with a live preview; no
          suggested colours. -->
-    <Window.Resources>
-        <!-- Sliders coloured with the current colour (Foreground is
-             set from code-behind on every change). -->
-        <Style x:Key="ColourSlider" TargetType="Slider">
-            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-            <Setter Property="Height" Value="28" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Slider">
-                        <Grid>
-                            <Border Height="6" CornerRadius="3" VerticalAlignment="Center"
-                                    Background="{TemplateBinding Foreground}" Opacity="0.35" />
-                            <Track x:Name="PART_Track">
-                                <Track.DecreaseRepeatButton>
-                                    <RepeatButton Command="{x:Static Slider.DecreaseLarge}" Opacity="0" Focusable="False" />
-                                </Track.DecreaseRepeatButton>
-                                <Track.IncreaseRepeatButton>
-                                    <RepeatButton Command="{x:Static Slider.IncreaseLarge}" Opacity="0" Focusable="False" />
-                                </Track.IncreaseRepeatButton>
-                                <Track.Thumb>
-                                    <Thumb Width="22" Height="22" Cursor="Hand">
-                                        <Thumb.Template>
-                                            <ControlTemplate TargetType="Thumb">
-                                                <Ellipse x:Name="ThumbDot" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Slider}}"
-                                                         Stroke="{DynamicResource SurfaceBrush}" StrokeThickness="2" />
-                                                <ControlTemplate.Triggers>
-                                                    <DataTrigger Binding="{Binding IsKeyboardFocusWithin, RelativeSource={RelativeSource AncestorType=Slider}}" Value="True">
-                                                        <Setter TargetName="ThumbDot" Property="Stroke" Value="{DynamicResource TextBrush}" />
-                                                        <Setter TargetName="ThumbDot" Property="StrokeThickness" Value="3" />
-                                                    </DataTrigger>
-                                                </ControlTemplate.Triggers>
-                                            </ControlTemplate>
-                                        </Thumb.Template>
-                                    </Thumb>
-                                </Track.Thumb>
-                            </Track>
-                        </Grid>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-    </Window.Resources>
     <Border Style="{StaticResource DialogFrame}">
     <StackPanel Margin="16">
         <TextBlock x:Name="TitleText" Style="{StaticResource DialogTitleText}" />
