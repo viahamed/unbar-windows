@@ -126,6 +126,17 @@ namespace UnbarWindows
         public event EventHandler<bool> SystemProxyPreferenceChanged;
 
         public bool IsConnected { get { return _connected; } }
+
+        // HTTPS GET through the live tunnel via the core. Used by
+        // subscription refresh, which must not fetch directly
+        // while connected (kill switch blocks it in VPN mode and
+        // it would leak the subscription host either way).
+        public async Task<string> FetchThroughTunnelAsync(string url)
+        {
+            if (!_connected || _api == null)
+                throw new InvalidOperationException("not connected");
+            return await _api.FetchHttpsAsync(url).ConfigureAwait(false);
+        }
         public bool IsBusy { get { return _connecting || _disconnecting || _switching; } }
         public bool IsDisconnecting { get { return _disconnecting; } }
 
@@ -1438,7 +1449,10 @@ namespace UnbarWindows
                 await HandleVpnServiceFailureAsync(
                     "service state is " + _vpnServiceState +
                     " with killSwitchActive=" + status.KillSwitchActive +
-                    ", lanDirect=" + status.LanDirect)
+                    ", lanDirect=" + status.LanDirect +
+                    (string.IsNullOrWhiteSpace(status.LastError)
+                        ? string.Empty
+                        : "; service last error: " + status.LastError))
                     .ConfigureAwait(false);
                 return false;
             }

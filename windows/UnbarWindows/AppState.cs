@@ -142,6 +142,7 @@ namespace UnbarWindows
             {
                 if (connected) PoolSaver.Begin(Connection.SessionPoolKey, Connection.SessionProbeResolvers);
                 else PoolSaver.End();
+                if (connected) RetryPendingSubscriptions();
             };
             Connection.StatusUpdated += (sender, status) => PoolSaver.OnStatus(status);
             // Auto-switch: judge every status poll against the
@@ -696,6 +697,11 @@ namespace UnbarWindows
         }
 
         private readonly HashSet<int> _updatingSubscriptions = new HashSet<int>();
+        // Subscriptions whose refresh failed while disconnected
+        // (the host is often unreachable directly from Iran, so
+        // the launch refresh timed out on every start in field
+        // logs). Retried once through the tunnel on connect.
+        private readonly HashSet<int> _pendingSubscriptions = new HashSet<int>();
 
         public List<StoredSubscription> SubscriptionsSnapshot()
         {
@@ -767,6 +773,7 @@ namespace UnbarWindows
             lock (_lock)
             {
                 Subscriptions.RemoveAll(s => s.Id == id);
+                _pendingSubscriptions.Remove(id);
                 bool selectedRemoved = false;
                 foreach (var server in Servers)
                 {
@@ -785,6 +792,30 @@ namespace UnbarWindows
             OnLog("Subscription deleted (its servers were removed with it).");
         }
 
+        private void RetryPendingSubscriptions()
+        {
+            List<int> pending;
+            lock (_lock)
+            {
+                if (_pendingSubscriptions.Count == 0) return;
+                pending = new List<int>(_pendingSubscriptions);
+                _pendingSubscriptions.Clear();
+            }
+            OnLog("Retrying " + pending.Count +
+                  " subscription refresh(es) through the tunnel.");
+            _ = Task.Run(async () =>
+            {
+                foreach (int id in pending)
+                {
+                    try { await RefreshSubscriptionAsync(id).ConfigureAwait(false); }
+                    catch (Exception ex)
+                    {
+                        OnLog("ERROR: subscription retry failed: " + ex.Message);
+                    }
+                }
+            });
+        }
+
         public async Task RefreshAllSubscriptionsAsync()
         {
             foreach (var sub in SubscriptionsSnapshot())
@@ -795,6 +826,39 @@ namespace UnbarWindows
                     OnLog("ERROR: subscription refresh failed: " + ex.Message);
                 }
             }
+        }
+
+        // Connected: the core fetches through the tunnel itself.
+        // That is the only route that works in VPN mode with
+        // Share LAN off (no user HTTP proxy runs, direct fetch is
+        // kill-switch blocked) and it keeps the subscription host
+        // off the local network. Proxy mode keeps the old
+        // proxy-then-direct fallback if the core fetch fails.
+        private async Task<SubscriptionClient.FetchResult> FetchSubscriptionBodyAsync(
+            string url, bool connected, int proxyPort,
+            string proxyUser, string proxyPass)
+        {
+            if (connected)
+            {
+                try
+                {
+                    string body = await Connection.FetchThroughTunnelAsync(url)
+                        .ConfigureAwait(false);
+                    OnLog("Subscription fetch route: tunnel (host: " +
+                          SafeHost(url) + ").");
+                    return SubscriptionClient.ParseBody(body);
+                }
+                catch (Exception ex)
+                {
+                    if (Connection.ActiveMode == ConnectionMode.Vpn) throw;
+                    OnLog("Subscription tunnel fetch failed (" + ex.Message +
+                          "); falling back to proxy/direct.");
+                }
+            }
+            return await SubscriptionClient.FetchAsync(url, proxyPort, proxyUser, proxyPass,
+                    route => OnLog("Subscription fetch route: " + route +
+                                   " (host: " + SafeHost(url) + ")."))
+                .ConfigureAwait(false);
         }
 
         // Fetches one subscription and replaces only its servers.
@@ -836,9 +900,8 @@ namespace UnbarWindows
                 while (true)
                 {
                     string url = fetchUrl;
-                    fetched = await SubscriptionClient.FetchAsync(url, proxyPort, proxyUser, proxyPass,
-                            route => OnLog("Subscription fetch route: " + route +
-                                           " (host: " + SafeHost(url) + ")."))
+                    fetched = await FetchSubscriptionBodyAsync(url, connected,
+                            proxyPort, proxyUser, proxyPass)
                         .ConfigureAwait(false);
                     string current;
                     lock (_lock) { current = sub.Url; }
@@ -986,6 +1049,11 @@ namespace UnbarWindows
             }
             catch (Exception ex)
             {
+                if (Connection == null || !Connection.IsConnected)
+                {
+                    lock (_lock) { _pendingSubscriptions.Add(id); }
+                    OnLog("Subscription refresh will retry through the tunnel after connecting.");
+                }
                 OnLog("ERROR: subscription refresh failed (host: " + SafeHost(sub.Url) + "): " + ex.Message);
                 return new SubscriptionRefreshResult { Success = false, Error = ex.Message };
             }

@@ -69,10 +69,14 @@ type request struct {
 
 // response is the pipe response contract. Error is a fixed,
 // credential-free message; State is always the state after the op
-// (or the unchanged state on error).
+// (or the unchanged state on error). LastError carries the most
+// recent asynchronous failure (hev exiting after start returned
+// running), scrubbed of credentials, so the UI log can name the
+// cause instead of only reporting the held state.
 type response struct {
 	OK                     bool   `json:"ok"`
 	Error                  string `json:"error"`
+	LastError              string `json:"lastError"`
 	State                  string `json:"state"` // idle|prepared|running|held
 	PhysicalInterfaceIndex int    `json:"physicalInterfaceIndex"`
 	AdapterInterfaceIndex  int    `json:"adapterInterfaceIndex"`

@@ -20,7 +20,7 @@ namespace UnbarWindows
     // killSwitch, lanDirect,
     // coreArch: amd64|386|arm64,
     // socksPort, socksUser, socksPass, mtu, hold}
-    // Response: {ok, error,
+    // Response: {ok, error, lastError,
     // state: idle|prepared|running|held,
     // physicalInterfaceIndex, adapterInterfaceIndex,
     // killSwitchActive, lanDirect, version}
@@ -62,6 +62,9 @@ namespace UnbarWindows
         {
             [DataMember(Name = "ok")] public bool Ok { get; set; }
             [DataMember(Name = "error")] public string Error { get; set; }
+            // Most recent asynchronous service failure (hev
+            // exiting after start), credential-scrubbed.
+            [DataMember(Name = "lastError")] public string LastError { get; set; }
             [DataMember(Name = "state")] public string State { get; set; }
             [DataMember(Name = "physicalInterfaceIndex")] public int PhysicalInterfaceIndex { get; set; }
             [DataMember(Name = "adapterInterfaceIndex")] public int AdapterInterfaceIndex { get; set; }

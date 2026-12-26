@@ -281,8 +281,11 @@ func (s *httpProxyServer) handle(sess *socksSession, c net.Conn) {
 			}
 			return
 		}
-		if !s.checkAuth(req) {
-			socksLog(sess.id, "http_auth_fail", "")
+		if ok, why := s.checkAuthReason(req); !ok {
+			// Missing vs wrong matters in the field: 48 fails
+			// in one log with no reason could not tell a client
+			// that never sent credentials from a wrong password.
+			socksLog(sess.id, "http_auth_fail", "reason="+why)
 			authFails++
 			writeHTTP407(c)
 			if authFails >= maxConsecutiveAuthFails {
@@ -333,31 +336,38 @@ func (s *httpProxyServer) handle(sess *socksSession, c net.Conn) {
 	}
 }
 
-// checkAuth verifies Proxy-Authorization (Basic) against the shared
-// SOCKS/HTTP credentials. No username configured means no auth
-// (same as SOCKS no-auth mode); the loopback-only listener is the
-// only protection then.
-func (s *httpProxyServer) checkAuth(r *http.Request) bool {
+// checkAuthReason verifies Proxy-Authorization (Basic) against the
+// shared SOCKS/HTTP credentials and names the failure shape for the
+// diagnostic log (never the supplied value). No username configured
+// means no auth (same as SOCKS no-auth mode); the loopback-only
+// listener is the only protection then.
+func (s *httpProxyServer) checkAuthReason(r *http.Request) (bool, string) {
 	if s.username == "" {
-		return true
+		return true, ""
 	}
 	h := r.Header.Get("Proxy-Authorization")
+	if h == "" {
+		return false, "missing"
+	}
 	if !strings.HasPrefix(h, "Basic ") {
-		return false
+		return false, "malformed"
 	}
 	decoded, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(h, "Basic "))
 	if err != nil {
-		return false
+		return false, "malformed"
 	}
 	user, pass, ok := strings.Cut(string(decoded), ":")
 	if !ok {
-		return false
+		return false, "malformed"
 	}
 	// (1.0.4, M1): constant-time credential comparison, so a
 	// timing side channel cannot leak how much of a guessed
 	// username/password is right.
-	return subtle.ConstantTimeCompare([]byte(user), []byte(s.username)) == 1 &&
-		subtle.ConstantTimeCompare([]byte(pass), s.password) == 1
+	if subtle.ConstantTimeCompare([]byte(user), []byte(s.username)) == 1 &&
+		subtle.ConstantTimeCompare([]byte(pass), s.password) == 1 {
+		return true, ""
+	}
+	return false, "wrong"
 }
 
 // handleConnect serves one CONNECT request: dial the authority

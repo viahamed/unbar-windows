@@ -539,6 +539,35 @@ namespace UnbarWindows
             }
         }
 
+        [DataContract]
+        public sealed class FetchHttpsRequest
+        {
+            [DataMember(Name = "url")] public string Url { get; set; }
+            [DataMember(Name = "accept")] public string Accept { get; set; }
+            [DataMember(Name = "maxBytes")] public long MaxBytes { get; set; }
+        }
+
+        [DataContract]
+        public sealed class FetchHttpsResult
+        {
+            [DataMember(Name = "ok")] public bool Ok { get; set; }
+            [DataMember(Name = "body")] public string Body { get; set; }
+        }
+
+        // POST /v1/fetch-https: one HTTPS GET through the live
+        // tunnel (subscription refresh in VPN mode, where no user
+        // HTTP proxy runs and direct fetch is kill-switch blocked).
+        // The URL may carry a token; it travels only to the local
+        // core and is never logged here.
+        public async Task<string> FetchHttpsAsync(string url)
+        {
+            FetchHttpsResult result = await PostJsonAsync<FetchHttpsRequest, FetchHttpsResult>(
+                "v1/fetch-https",
+                new FetchHttpsRequest { Url = url, Accept = "application/json", MaxBytes = 1 << 20 },
+                _httpLong).ConfigureAwait(false);
+            return result == null ? null : result.Body;
+        }
+
         public Task LiveSettingsAsync(LiveSettingsRequest request)
         {
             return PostRequestAsync("v1/live-settings", request);

@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"log"
@@ -38,7 +39,68 @@ type service struct {
 	journal    *journal
 	hevCmd     *exec.Cmd
 	hevDone    chan struct{} // closed when the hev monitor exits
-	stopping   bool          // stop in progress; monitor must not treat exit as crash
+	hevOutput  *boundedScrubBuffer
+	stopping   bool // stop in progress; monitor must not treat exit as crash
+	lastError  string
+}
+
+// boundedScrubBuffer keeps the tail of hev stdout/stderr for
+// diagnosis. The field log showed hev dying ~1 s after start
+// returned running, with its output discarded, so the cause was
+// invisible. Credentials are scrubbed before anything is stored
+// in lastError or logged.
+type boundedScrubBuffer struct {
+	mu      sync.Mutex
+	buf     bytes.Buffer
+	secrets []string
+}
+
+func (b *boundedScrubBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.buf.Write(p)
+	if b.buf.Len() > 8192 {
+		data := b.buf.Bytes()
+		b.buf.Reset()
+		b.buf.Write(data[len(data)-8192:])
+	}
+	return len(p), nil
+}
+
+// tail returns the last non-empty output line, scrubbed.
+func (b *boundedScrubBuffer) tail() string {
+	if b == nil {
+		return ""
+	}
+	b.mu.Lock()
+	text := b.buf.String()
+	secrets := append([]string(nil), b.secrets...)
+	b.mu.Unlock()
+	for _, secret := range secrets {
+		if secret != "" {
+			text = strings.ReplaceAll(text, secret, "***")
+		}
+	}
+	lines := strings.Split(strings.TrimSpace(text), "\n")
+	for i := len(lines) - 1; i >= 0; i-- {
+		line := strings.TrimSpace(lines[i])
+		if line != "" {
+			if len(line) > 300 {
+				line = line[:300]
+			}
+			return line
+		}
+	}
+	return ""
+}
+
+func (b *boundedScrubBuffer) clearSecrets() {
+	if b == nil {
+		return
+	}
+	b.mu.Lock()
+	b.secrets = nil
+	b.mu.Unlock()
 }
 
 func newService() (*service, error) {
@@ -167,7 +229,7 @@ func (s *service) loadJournal() (*journal, error) {
 
 // response builds the contract response from current state.
 func (s *service) response(ok bool, errMsg string) response {
-	r := response{OK: ok, Error: errMsg, State: s.state, Version: version}
+	r := response{OK: ok, Error: errMsg, LastError: s.lastError, State: s.state, Version: version}
 	if s.journal != nil {
 		r.PhysicalInterfaceIndex = s.journal.PhysicalInterfaceIndex
 		r.AdapterInterfaceIndex = s.journal.AdapterInterfaceIndex
@@ -178,6 +240,7 @@ func (s *service) response(ok bool, errMsg string) response {
 }
 
 func (s *service) fail(err error) response {
+	s.lastError = err.Error()
 	log.Printf("op failed (state=%s): %v", s.state, err)
 	return s.response(false, err.Error())
 }
@@ -347,6 +410,23 @@ func (s *service) startLocked(req request, c caller) response {
 	if _, err := os.Stat(filepath.Join(filepath.Dir(hevPath), "wintun.dll")); err != nil {
 		return s.fail(fmt.Errorf("wintun.dll not found beside hev-socks5-tunnel"))
 	}
+	// A hev orphaned by an earlier session/install still owns
+	// the fixed-name Wintun adapter. Starting a second hev then
+	// adopted the stale adapter, reported running, and the new
+	// hev exited ~1 s later into held (field log 2026-12-26).
+	// Kill stale hev from this install and refuse a still-up
+	// adapter instead of adopting it.
+	s.killStaleHevLocked()
+	for i := 0; i < 30; i++ {
+		if _, ok := findTunAdapter(); !ok {
+			break
+		}
+		if i == 29 {
+			return s.fail(fmt.Errorf("stale Unbar adapter still present after stopping old hev; restart the computer or remove the adapter"))
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	s.lastError = ""
 	cfg, err := buildHevConfig(req.SocksPort, req.SocksUser, req.SocksPass, req.mtuOrDefault())
 	if err != nil {
 		return s.fail(err)
@@ -357,10 +437,13 @@ func (s *service) startLocked(req request, c caller) response {
 	cmd := exec.Command(hevPath, s.hevConfigPath())
 	cmd.Dir = filepath.Dir(hevPath) // wintun.dll loads from beside the exe
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
-	// hev logs go nowhere near the password; discard stdout/stderr
-	// rather than risk a config echo in the service log.
-	cmd.Stdout = nil
-	cmd.Stderr = nil
+	// Keep only a bounded, credential-scrubbed tail of hev
+	// output: discarding it made an immediate hev exit
+	// undiagnosable from the exported log.
+	output := &boundedScrubBuffer{secrets: []string{req.SocksUser, req.SocksPass}}
+	cmd.Stdout = output
+	cmd.Stderr = output
+	s.hevOutput = output
 	if err := cmd.Start(); err != nil {
 		_ = os.Remove(s.hevConfigPath())
 		return s.fail(fmt.Errorf("start hev: %w", err))
@@ -373,6 +456,9 @@ func (s *service) startLocked(req request, c caller) response {
 
 	adapter, err := s.waitTunAdapter(20 * time.Second)
 	if err != nil {
+		if tail := s.hevOutput.tail(); tail != "" {
+			err = fmt.Errorf("%w: %s", err, tail)
+		}
 		s.killHevLocked()
 		_ = os.Remove(s.hevConfigPath())
 		return s.fail(err)
@@ -401,6 +487,18 @@ func (s *service) startLocked(req request, c caller) response {
 	}
 	if !verifyTunRoutes() {
 		return rollback(fmt.Errorf("route verification failed"))
+	}
+	// Never report running for a hev that already exited during
+	// setup; the monitor would only tear it down a second later
+	// into held with no cause in the UI log.
+	select {
+	case <-done:
+		err := fmt.Errorf("hev exited during VPN start")
+		if tail := s.hevOutput.tail(); tail != "" {
+			err = fmt.Errorf("%w: %s", err, tail)
+		}
+		return rollback(err)
+	default:
 	}
 	s.journal.State = "running"
 	s.journal.AdapterInterfaceIndex = int(adapter.index)
@@ -444,14 +542,22 @@ func (s *service) waitTunAdapter(timeout time.Duration) (adapterInfo, error) {
 // monitorHev watches for unexpected hev exit and fails closed:
 // routes/DNS/config removed, WFP held (kill switch) or removed.
 func (s *service) monitorHev(cmd *exec.Cmd, done chan struct{}) {
-	_ = cmd.Wait()
+	waitErr := cmd.Wait()
 	close(done)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.hevCmd != cmd || s.stopping || s.state != "running" {
 		return
 	}
-	log.Printf("hev exited unexpectedly; failing closed")
+	s.lastError = "hev exited unexpectedly"
+	if waitErr != nil {
+		s.lastError += " (" + waitErr.Error() + ")"
+	}
+	if tail := s.hevOutput.tail(); tail != "" {
+		s.lastError += ": " + tail
+	}
+	s.hevOutput.clearSecrets()
+	log.Printf("%s; failing closed", s.lastError)
 	s.teardownRunningLocked()
 	s.afterTeardownLocked(true /* hold if kill switch */)
 }
@@ -474,9 +580,21 @@ func (s *service) killHevLocked() {
 		// 2026-12-26). Kill the journaled PID, image-checked.
 		killProcessWithImage(s.journal.HevPID, s.hevExePath())
 	}
+	s.hevOutput.clearSecrets()
 	s.hevCmd = nil
 	s.hevDone = nil
 	s.stopping = false
+}
+
+// killStaleHevLocked kills every hev running from this install
+// directory. Called only from prepared state, where no hev of
+// this session exists yet, so any match is an orphan.
+func (s *service) killStaleHevLocked() {
+	for _, pid := range processIDsByImageName("hev-socks5-tunnel.exe") {
+		if pid != os.Getpid() {
+			killProcessWithImage(pid, s.hevExePath())
+		}
+	}
 }
 
 // killProcessWithImage kills pid only when its image is exactly
@@ -643,6 +761,7 @@ func (s *service) reconcileLocked() {
 	}
 	// Adopted after restart: check the journaled hev PID.
 	if s.journal == nil || !processAliveWithImage(s.journal.HevPID, s.hevExePath()) {
+		s.lastError = "hev process gone (adopted session)"
 		log.Printf("adopted hev process gone; failing closed")
 		s.teardownRunningLocked()
 		s.afterTeardownLocked(true)

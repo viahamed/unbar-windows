@@ -3237,12 +3237,39 @@ type dialError struct {
 // or store err.Error() when diagnostic logging is off. Only these
 // fixed kinds are ever stored or logged.
 func dialErrKind(err error) string {
+	if err == nil {
+		return "none"
+	}
 	var addrErr *net.AddrError
 	if errors.As(err, &addrErr) {
 		return "invalid address"
 	}
 	if errors.Is(err, errIPv6Unavailable) {
 		return "ipv6 unavailable"
+	}
+	// Pipe teardown errors used to collapse into a useless
+	// err_kind=error (128 down + 101 up in one field log), so
+	// the log could not tell a normal close from a lost tunnel
+	// session. Classify the fixed shapes without ever copying
+	// the raw text, which can name the destination.
+	msg := err.Error()
+	switch {
+	case strings.Contains(msg, "no authenticated answers"):
+		return "session lost"
+	case errors.Is(err, net.ErrClosed) ||
+		strings.Contains(msg, "use of closed network connection") ||
+		msg == "soar: closed":
+		return "closed"
+	case errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF):
+		return "eof"
+	case errors.Is(err, context.Canceled):
+		return "cancelled"
+	case errors.Is(err, context.DeadlineExceeded):
+		return "timeout"
+	case strings.Contains(msg, "connection reset") ||
+		strings.Contains(msg, "broken pipe") ||
+		strings.Contains(msg, "connection aborted"):
+		return "reset"
 	}
 	var ne net.Error
 	if errors.As(err, &ne) && ne.Timeout() {
@@ -3273,6 +3300,16 @@ func redactedDialError(err error) string {
 		return "dns error"
 	case "refused":
 		return "connection refused"
+	case "session lost":
+		return "tunnel session lost"
+	case "closed":
+		return "connection closed"
+	case "eof":
+		return "connection ended"
+	case "cancelled":
+		return "dial cancelled"
+	case "reset":
+		return "connection reset"
 	default:
 		return "dial error"
 	}

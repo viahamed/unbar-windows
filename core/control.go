@@ -297,6 +297,7 @@ func (s *ControlServer) Serve(ln net.Listener) error {
 	mux.HandleFunc("/v1/nettest/start", s.withAuth(s.handleNetTestStart))
 	mux.HandleFunc("/v1/nettest/stop", s.withAuth(s.handleNetTestStop))
 	mux.HandleFunc("/v1/nettest", s.withAuth(s.handleNetTest))
+	mux.HandleFunc("/v1/fetch-https", s.withAuth(s.handleFetchHTTPS))
 	mux.HandleFunc("/v1/geo/refresh", s.withAuth(s.handleGeoRefresh))
 	mux.HandleFunc("/v1/geo", s.withAuth(s.handleGeo))
 	mux.HandleFunc("/v1/live-settings", s.withAuth(s.handleLiveSettings))
@@ -1912,6 +1913,57 @@ func (s *ControlServer) handleNetTestStop(w http.ResponseWriter, r *http.Request
 		throwaway.StopNetworkTest()
 	}
 	writeOK(w)
+}
+
+// --- fetch through tunnel ---
+
+type fetchHTTPSRequest struct {
+	URL      string `json:"url"`
+	Accept   string `json:"accept"`
+	MaxBytes int64  `json:"maxBytes"`
+}
+
+// handleFetchHTTPS fetches one HTTPS URL through the live tunnel
+// (POST /v1/fetch-https). Windows needs it for subscription
+// refresh in VPN mode with Share LAN off: no user HTTP proxy is
+// running then, and a direct UI fetch is blocked by the kill
+// switch (and would leak the subscription host). The URL may
+// carry a bearer token, so it is never logged and errors return
+// only FetchHTTPS's fixed kind prefixes, never the raw error
+// (url.Error embeds the full URL).
+func (s *ControlServer) handleFetchHTTPS(w http.ResponseWriter, r *http.Request) {
+	if !requireMethod(w, r, http.MethodPost) {
+		return
+	}
+	var req fetchHTTPSRequest
+	if !decodeBody(w, r, &req) {
+		return
+	}
+	if req.MaxBytes <= 0 || req.MaxBytes > 1<<20 {
+		req.MaxBytes = 1 << 20
+	}
+	tun, _ := s.snapshot()
+	if tun == nil {
+		writeError(w, http.StatusConflict, "not connected")
+		return
+	}
+	body, err := tun.FetchHTTPS(req.URL, req.Accept, req.MaxBytes)
+	if err != nil {
+		msg := err.Error()
+		for _, prefix := range []string{FetchErrScheme, FetchErrStatus, FetchErrTooLarge, FetchErrNetwork} {
+			if strings.HasPrefix(msg, prefix) {
+				rest := strings.TrimPrefix(msg, prefix)
+				if prefix == FetchErrNetwork {
+					rest = "tunnel fetch failed"
+				}
+				writeError(w, http.StatusBadGateway, prefix+rest)
+				return
+			}
+		}
+		writeError(w, http.StatusBadGateway, FetchErrNetwork+"tunnel fetch failed")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "body": body})
 }
 
 // --- geo ---
