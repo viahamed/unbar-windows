@@ -31,6 +31,10 @@ Verifies, against the working tree:
     (opening the picker from either colour circle crashed the
     app and the heart rendered as a broken outline, user QA
     2026-12-26);
+  * attached properties in Setter use parenthesised syntax
+    (Property="(TextOptions.TextFormattingMode)"); the bare
+    dotted form throws XamlParseException when the style is
+    first applied, crashing every dialog (log 2026-12-26);
   * no .ShowDialog() outside DialogWindow.ShowSafe/ShowFileSafe
     and MessageDialog.Show (every dialog opens guarded, so a
     dialog failure can never close the app; colour picker and
@@ -130,6 +134,17 @@ def main():
             )
         if 'xmlns:local="clr-namespace:UnbarWindows.Dialogs"' not in text:
             errors.append(f"{path.relative_to(ROOT)}: missing local xmlns")
+
+    for path in sorted(APP.rglob("*.xaml")):
+        for prop in re.findall(r'<Setter[^>]*Property="([^"]+)"',
+                               path.read_text(encoding="utf-8")):
+            if "." in prop and not (prop.startswith("(")
+                                    and prop.endswith(")")):
+                errors.append(
+                    f"{path.relative_to(ROOT)}: Setter Property "
+                    f"{prop!r} needs parentheses around the "
+                    "attached property or WPF throws "
+                    "XamlParseException at runtime")
 
     app_xaml = (APP / "App.xaml").read_text(encoding="utf-8")
     for needle in ('x:Name="Track" Grid.Column="0" Width="40" Height="24"',

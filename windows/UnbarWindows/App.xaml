@@ -1032,9 +1032,9 @@
             <Setter Property="Background" Value="{DynamicResource AppBackground}" />
             <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
             <Setter Property="FontWeight" Value="Medium" />
-            <Setter Property="TextOptions.TextFormattingMode" Value="Display" />
-            <Setter Property="TextOptions.TextRenderingMode" Value="ClearType" />
-            <Setter Property="TextOptions.TextHintingMode" Value="Fixed" />
+            <Setter Property="(TextOptions.TextFormattingMode)" Value="Display" />
+            <Setter Property="(TextOptions.TextRenderingMode)" Value="ClearType" />
+            <Setter Property="(TextOptions.TextHintingMode)" Value="Fixed" />
         </Style>
         <Style x:Key="DialogFrame" TargetType="Border">
             <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
