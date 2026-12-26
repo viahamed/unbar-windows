@@ -9,6 +9,9 @@ Verifies, against the working tree:
   * every .xaml / .csproj file is well-formed XML;
   * every Dialogs/*.xaml root is local:DialogWindow, matching the
     code-behind base class (a plain Window root fails WPF compile);
+  * the CheckBox switch template stays the compact 40x24
+    track with an 18x18 round thumb (46x28 read oversized/
+    oval on a real machine, user QA 2026-12-26);
   * every Compile/Page/ApplicationDefinition/Resource file named in
     UnbarWindows.csproj exists, and every .cs/.xaml file under
     UnbarWindows/ is listed in the project (no orphan sources).
@@ -104,6 +107,12 @@ def main():
             )
         if 'xmlns:local="clr-namespace:UnbarWindows.Dialogs"' not in text:
             errors.append(f"{path.relative_to(ROOT)}: missing local xmlns")
+
+    app_xaml = (APP / "App.xaml").read_text(encoding="utf-8")
+    for needle in ('x:Name="Track" Grid.Column="0" Width="40" Height="24"',
+                   'x:Name="Thumb" Width="18" Height="18" CornerRadius="9"'):
+        if needle not in app_xaml:
+            errors.append(f"App.xaml switch template missing {needle!r}")
 
     csproj = APP / "UnbarWindows.csproj"
     tree = ET.parse(csproj)

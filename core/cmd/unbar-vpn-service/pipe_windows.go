@@ -232,3 +232,22 @@ func isElevated() bool {
 	}
 	return user.User.Sid.IsWellKnown(windows.WinLocalSystemSid)
 }
+
+// processIDsByImageName lists PIDs whose executable file name
+// matches name (case-insensitive), via a Toolhelp snapshot.
+func processIDsByImageName(name string) []int {
+	snap, err := windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPPROCESS, 0)
+	if err != nil {
+		return nil
+	}
+	defer windows.CloseHandle(snap)
+	var entry windows.ProcessEntry32
+	entry.Size = uint32(unsafe.Sizeof(entry))
+	var pids []int
+	for err := windows.Process32First(snap, &entry); err == nil; err = windows.Process32Next(snap, &entry) {
+		if strings.EqualFold(windows.UTF16ToString(entry.ExeFile[:]), name) {
+			pids = append(pids, int(entry.ProcessID))
+		}
+	}
+	return pids
+}

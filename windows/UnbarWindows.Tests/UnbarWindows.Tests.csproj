@@ -45,6 +45,9 @@
     <Compile Include="..\UnbarWindows\ShareProxyLinks.cs">
       <Link>ShareProxyLinks.cs</Link>
     </Compile>
+    <Compile Include="..\UnbarWindows\SystemProxy.cs">
+      <Link>SystemProxy.cs</Link>
+    </Compile>
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
 </Project>

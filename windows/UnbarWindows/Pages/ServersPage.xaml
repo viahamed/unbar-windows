@@ -37,10 +37,10 @@
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                                <!-- Subscription update icon: two-layer
-                                     primary/accent (custom colours). -->
+                                <!-- Subscription update icon: single-layer
+                                     accent, like the server action icons. -->
                                 <Grid Width="20" Height="20" VerticalAlignment="Center" FlowDirection="LeftToRight">
-                                    <Path Data="M8,12 A4.5,4.5 0 0 1 12.5,7.5 L14,6 A4.5,4.5 0 1 1 20.4,12.4 L19,13.8" Fill="Transparent" Stroke="{DynamicResource IconPrimaryBrush}" StrokeThickness="1.9" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                                    <Path Data="M8,12 A4.5,4.5 0 0 1 12.5,7.5 L14,6 A4.5,4.5 0 1 1 20.4,12.4 L19,13.8" Fill="Transparent" Stroke="{DynamicResource IconAccentBrush}" StrokeThickness="1.9" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
                                     <Path Data="M12,8 A4.5,4.5 0 0 1 7.5,12.5 L6,14 A4.5,4.5 0 1 1 -.4,7.6 L1,6.2" Fill="Transparent" Stroke="{DynamicResource IconAccentBrush}" StrokeThickness="1.9" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
                                 </Grid>
                                 <TextBlock x:Name="SubTitleText" Text="Subscription" FontSize="{StaticResource Type14}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" Margin="8,0,0,0" />

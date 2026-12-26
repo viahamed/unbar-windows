@@ -225,7 +225,7 @@ namespace UnbarWindows
                             return false;
                         }
                         var readBack = SystemProxy.GetCurrent(name);
-                        if (!readBack.EqualsExactly(applied))
+                        if (!readBack.MatchesSemantically(applied))
                         {
                             Log("ERROR: system proxy read-back mismatch for " + (name ?? "LAN") +
                                 " (stored: " + readBack + "); rolling back.");

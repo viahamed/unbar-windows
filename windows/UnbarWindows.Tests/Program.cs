@@ -15,6 +15,7 @@ namespace UnbarWindows.Tests
             ConnectionModeChecks();
             DisplayStatusChecks();
             ShareProxyLinkChecks();
+            SystemProxyChecks();
             Console.WriteLine("UnbarWindows.Tests: " + _checks +
                 " checks, " + _failures + " failures");
             return _failures == 0 ? 0 : 1;
@@ -99,6 +100,42 @@ namespace UnbarWindows.Tests
             Eq(DisplayStatusTone.Grey, DisplayStatus.Connecting.GetTone(), "connecting tone");
             Eq(true, DisplayStatus.Blocked.IsProblem(), "blocked is problem");
             Eq(false, DisplayStatus.ProxyReady.IsProblem(), "ready is not problem");
+        }
+
+        private static void SystemProxyChecks()
+        {
+            var applied = new SystemProxy.ProxySetting
+            {
+                Enabled = true, Flags = 2,
+                ProxyServer = "http=127.0.0.1:8080;https=127.0.0.1:8080",
+                Bypass = "<local>;127.0.0.1;::1",
+                AutoConfigUrl = "", AutoDiscoveryFlags = 0
+            };
+            // WinINet read-back normalisation must still count as
+            // ours, or restore refuses and leaves the proxy set.
+            var readBack = new SystemProxy.ProxySetting
+            {
+                Enabled = true, Flags = 2 | 1,
+                ProxyServer = "https=127.0.0.1:8080; http=127.0.0.1:8080;",
+                Bypass = "127.0.0.1; <LOCAL>; ::1",
+                AutoConfigUrl = "", AutoDiscoveryFlags = 37
+            };
+            Eq(true, readBack.MatchesSemantically(applied), "proxy read-back normalised matches");
+            Eq(false, readBack.EqualsExactly(applied), "proxy read-back is not exact");
+            var manual = new SystemProxy.ProxySetting
+            {
+                Enabled = true, Flags = 2,
+                ProxyServer = "http=10.0.0.2:3128;https=10.0.0.2:3128",
+                Bypass = "<local>", AutoConfigUrl = ""
+            };
+            Eq(false, manual.MatchesSemantically(applied), "manual proxy change left alone");
+            var pac = new SystemProxy.ProxySetting
+            {
+                Enabled = true, Flags = 2 | 4,
+                ProxyServer = applied.ProxyServer, Bypass = applied.Bypass,
+                AutoConfigUrl = "http://example.invalid/proxy.pac"
+            };
+            Eq(false, pac.MatchesSemantically(applied), "manual PAC change left alone");
         }
 
         private static void ShareProxyLinkChecks()

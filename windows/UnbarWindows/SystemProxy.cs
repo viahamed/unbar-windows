@@ -64,6 +64,57 @@ namespace UnbarWindows
                     string.Equals(AutoConfigUrl ?? string.Empty, other.AutoConfigUrl ?? string.Empty, StringComparison.Ordinal);
             }
 
+            // Ownership match for restore/read-back. WinINet
+            // normalises what we wrote before we read it back
+            // (auto-discovery bookkeeping bits, entry order,
+            // spacing, trailing separators, case), so the exact
+            // match above refused to restore our own setting and
+            // left the system proxy pointing at Unbar (user QA
+            // 2026-12-26). This compares meaning instead: same
+            // enabled state, same proxy entries, same bypass
+            // tokens, same PAC URL, and no auto-detect/PAC flag
+            // we did not set. A manual change to another proxy,
+            // bypass list or PAC still fails the match and is
+            // left alone.
+            public bool MatchesSemantically(ProxySetting other)
+            {
+                if (other == null) return false;
+                if (Enabled != other.Enabled) return false;
+                int flags = Flags != 0 ? Flags : (Enabled ? ProxyTypeProxy : ProxyTypeDirect);
+                int otherFlags = other.Flags != 0 ? other.Flags : (other.Enabled ? ProxyTypeProxy : ProxyTypeDirect);
+                // DIRECT may be OR-ed in by WinINet; the proxy /
+                // PAC / auto-detect bits must agree exactly.
+                const int Meaningful = 0x00000002 | 0x00000004 | 0x00000008;
+                if ((flags & Meaningful) != (otherFlags & Meaningful)) return false;
+                return SameTokens(ProxyServer, other.ProxyServer) &&
+                    SameTokens(Bypass, other.Bypass) &&
+                    string.Equals((AutoConfigUrl ?? string.Empty).Trim(),
+                        (other.AutoConfigUrl ?? string.Empty).Trim(),
+                        StringComparison.OrdinalIgnoreCase);
+            }
+
+            private static bool SameTokens(string a, string b)
+            {
+                var left = Tokens(a);
+                var right = Tokens(b);
+                if (left.Count != right.Count) return false;
+                foreach (string token in left)
+                    if (!right.Contains(token)) return false;
+                return true;
+            }
+
+            private static List<string> Tokens(string value)
+            {
+                var tokens = new List<string>();
+                foreach (string part in (value ?? string.Empty).Split(';'))
+                {
+                    string token = part.Trim().ToLowerInvariant();
+                    if (token.Length > 0 && !tokens.Contains(token))
+                        tokens.Add(token);
+                }
+                return tokens;
+            }
+
             public override string ToString()
             {
                 return "flags=" + Flags + " proxy=" + ProxyServer + " bypass=" + Bypass +

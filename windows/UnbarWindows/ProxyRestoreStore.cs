@@ -201,11 +201,24 @@ namespace UnbarWindows
                 SystemProxy.ProxySetting current;
                 try { current = SystemProxy.GetCurrent(entry.Connection); }
                 catch (Exception) { ok = false; leftAlone++; continue; }
-                if (current.EqualsExactly(entry.Applied.ToProxySetting()))
+                if (current.MatchesSemantically(entry.Applied.ToProxySetting()))
                 {
                     int error;
-                    if (SystemProxy.TrySet(entry.Connection, entry.Previous.ToProxySetting(), out error)) restored++;
-                    else { ok = false; leftAlone++; }
+                    if (!SystemProxy.TrySet(entry.Connection, entry.Previous.ToProxySetting(), out error))
+                    { ok = false; leftAlone++; }
+                    else
+                    {
+                        // Verify the restore landed; a silent
+                        // no-op must keep the dirty flag, not
+                        // report success.
+                        try
+                        {
+                            var after = SystemProxy.GetCurrent(entry.Connection);
+                            if (after.MatchesSemantically(entry.Previous.ToProxySetting())) restored++;
+                            else { ok = false; leftAlone++; }
+                        }
+                        catch (Exception) { ok = false; leftAlone++; }
+                    }
                 }
                 else leftAlone++;
             }

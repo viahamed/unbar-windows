@@ -466,10 +466,56 @@ func (s *service) killHevLocked() {
 			case <-time.After(5 * time.Second):
 			}
 		}
+	} else if s.journal != nil && s.journal.HevPID > 0 {
+		// Adopted session after a service restart: hev is not
+		// our child, so hevCmd is nil. Killing only hevCmd
+		// orphaned it -- it kept the exe locked and the
+		// installer failed with DeleteFile code 5 (user QA
+		// 2026-12-26). Kill the journaled PID, image-checked.
+		killProcessWithImage(s.journal.HevPID, s.hevExePath())
 	}
 	s.hevCmd = nil
 	s.hevDone = nil
 	s.stopping = false
+}
+
+// killProcessWithImage kills pid only when its image is exactly
+// path, then waits briefly for it to exit. Returns true when no
+// such process remains.
+func killProcessWithImage(pid int, path string) bool {
+	if pid <= 0 || !processAliveWithImage(pid, path) {
+		return true
+	}
+	if proc, err := os.FindProcess(pid); err == nil {
+		_ = proc.Kill()
+	}
+	for i := 0; i < 50 && processAliveWithImage(pid, path); i++ {
+		time.Sleep(100 * time.Millisecond)
+	}
+	return !processAliveWithImage(pid, path)
+}
+
+// killOrphanHev kills every hev-socks5-tunnel.exe running from
+// this install directory (any architecture folder), journaled or
+// not. The installer cleanup path uses it so an orphaned bridge
+// can never lock the file being replaced. Returns the PIDs that
+// could not be stopped.
+func (s *service) killOrphanHev() []int {
+	var stuck []int
+	for _, pid := range processIDsByImageName("hev-socks5-tunnel.exe") {
+		img, err := processImagePath(uint32(pid))
+		if err != nil {
+			continue
+		}
+		rel, err := filepath.Rel(s.installDir, img)
+		if err != nil || strings.HasPrefix(rel, "..") {
+			continue
+		}
+		if !killProcessWithImage(pid, img) {
+			stuck = append(stuck, pid)
+		}
+	}
+	return stuck
 }
 
 // teardownRunningLocked removes routes, DNS, tun permit, hev and
@@ -705,18 +751,15 @@ func (s *service) cleanupAll() error {
 		_ = deleteTunRoutes(int(a.index))
 		clearTunDNS(a.friendlyName)
 	}
-	// Kill a journaled hev if it is still ours, and wait briefly
-	// so its adapter/routes are really gone before we finish.
-	if j != nil && processAliveWithImage(j.HevPID, s.hevExePath()) {
-		if proc, err := os.FindProcess(j.HevPID); err == nil {
-			_ = proc.Kill()
-		}
-		for i := 0; i < 20 && processAliveWithImage(j.HevPID, s.hevExePath()); i++ {
-			time.Sleep(100 * time.Millisecond)
-		}
-		if processAliveWithImage(j.HevPID, s.hevExePath()) {
-			errs = append(errs, fmt.Errorf("hev process %d did not exit", j.HevPID))
-		}
+	// Kill every hev running from this install directory,
+	// journaled or orphaned, and wait for it to exit so the
+	// installer can replace the exe (DeleteFile code 5 when
+	// an orphan survived, user QA 2026-12-26).
+	if j != nil && !killProcessWithImage(j.HevPID, s.hevExePath()) {
+		errs = append(errs, fmt.Errorf("hev process %d did not exit", j.HevPID))
+	}
+	for _, pid := range s.killOrphanHev() {
+		errs = append(errs, fmt.Errorf("hev process %d did not exit", pid))
 	}
 	// WFP removal is the step that must not silently fail: retry
 	// a few times (BFE can be briefly busy while the service is
