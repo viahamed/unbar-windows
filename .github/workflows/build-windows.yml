@@ -761,6 +761,15 @@ jobs:
           - The 1.0.8 look: new Settings order, shorter labels, one warning
             style, rounded buttons, full country names, a new About page; the
             log keeps 1000 lines and a core crash report is shown once.
+          - Subscriptions sit in one collapsible card and refresh through
+            the tunnel (no direct fallback in VPN mode); the scan saves
+            only the best 24 verified resolvers, and Streams shows the
+            active count out of 256.
+          - In Proxy mode, "Protected" shows the server tunnel is
+            authenticated and answering, beside "Proxy ready".
+          - Uninstalling removes everything: settings, servers,
+            subscriptions, history, logs and the Unbar data folders,
+            after restoring the previous Windows system proxy.
           - VPN mode, kill switch, DNS-leak blocking, Proxy mode, LAN sharing,
             geo bypass and tray mode switching from 1.0.6 are unchanged.
 
@@ -818,6 +827,14 @@ jobs:
           - **رنگ‌های دلخواه**، تأیید پیش از افزودن هر سرور، QR یا اشتراک، اندازهٔ
             پاسخ DNS خودکار / 512 / 1232 و تنظیمات جدا برای هر شبکه.
           - ظاهر جدید 1.0.8، لاگ ۱۰۰۰ خطی و نمایش یک‌بارهٔ گزارش کرش هسته.
+          - اشتراک‌ها داخل یک کارت کشویی‌اند و از راه تونل تازه می‌شوند
+            (در VPN جایگزین مستقیم ندارند)؛ اسکن فقط بهترین ۲۴ ریزالور
+            تأییدشده را ذخیره می‌کند و Streams شمار فعال از 256 را نشان می‌دهد.
+          - در حالت پراکسی، «محافظت‌شده» کنار «پراکسی آماده» وضعیت سرور را
+            نشان می‌دهد.
+          - حذف نصب همه‌چیز را پاک می‌کند: تنظیمات، سرورها، اشتراک‌ها،
+            تاریخچه، لاگ‌ها و پوشه‌های دادهٔ آنبار، بعد از برگرداندن
+            پراکسی سیستمی قبلی ویندوز.
           - حالت VPN، kill switch، جلوگیری از نشت DNS، حالت پراکسی، اشتراک روی
             شبکهٔ محلی و geo-bypass نسخهٔ 1.0.6 بدون تغییر می‌مانند.
 

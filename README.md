@@ -1,16 +1,17 @@
 # Unbar for Windows
 
-**Unbar 1.0.6 for Windows** — the graphical Windows version of
+**Unbar 1.0.8 for Windows** — the graphical Windows version of
 [Unbar](https://github.com/viahamed/unbar), the DNS-tunnel client based on
 [Soar](https://github.com/getlantern/soar), by **Break The Barriers**.
 Built for total blackouts, when DNS is the only way out.
 
-> **Unbar 1.0.6 for Windows is the final public release.** It adds a
-> full VPN mode (all-users installation) beside the local Proxy mode.
+> **Unbar 1.0.8 for Windows is the final public release.** It brings
+> the Windows app in line with Android 1.0.8, with full VPN mode
+> (all-users installation) beside the local Proxy mode.
 > The interface uses embedded Inter for English/Latin text and digits
 > and embedded Vazirmatn for Persian/Arabic script.
 > SHA-256 checksums are in the release notes and in
-> `SHA256SUMS-1.0.6.txt` on the release page.
+> `SHA256SUMS-1.0.8.txt` on the release page.
 
 Website: [unbar.cc](https://unbar.cc) · Android/iOS:
 [viahamed/unbar](https://github.com/viahamed/unbar) · Server:
@@ -18,19 +19,17 @@ Website: [unbar.cc](https://unbar.cc) · Android/iOS:
 
 ## Download
 
-Get **Unbar 1.0.6** from the
-[release page](https://github.com/viahamed/unbar-windows/releases/tag/v1.0.6):
+Get **Unbar 1.0.8** from the
+[release page](https://github.com/viahamed/unbar-windows/releases/tag/v1.0.8):
 
-- [**`Unbar-Setup-1.0.6.exe`**](https://github.com/viahamed/unbar-windows/releases/download/v1.0.6/Unbar-Setup-1.0.6.exe)
+- [**`Unbar-Setup-1.0.8.exe`**](https://github.com/viahamed/unbar-windows/releases/download/v1.0.8/Unbar-Setup-1.0.8.exe)
   — one installer for every supported Windows and architecture (see
   below). Choose the all-users installation for VPN mode; a per-user
   installation stays Proxy-only.
-  SHA-256: `d0e9ba1508d93a49bdd233ffbb008118a9f45e5a0b33d1e31eb18f0ba4644e36`
-- [**`unbar-windows-1.0.6.zip`**](https://github.com/viahamed/unbar-windows/releases/download/v1.0.6/unbar-windows-1.0.6.zip)
+- [**`unbar-windows-1.0.8.zip`**](https://github.com/viahamed/unbar-windows/releases/download/v1.0.8/unbar-windows-1.0.8.zip)
   — portable Proxy-only version; keep all files together in one folder,
   the UI starts the core next to it.
-  SHA-256: `f6ec9107275de41ff96019eebb59963fd3ff990292e6a158ad921194f4b864e0`
-- [**`SHA256SUMS-1.0.6.txt`**](https://github.com/viahamed/unbar-windows/releases/download/v1.0.6/SHA256SUMS-1.0.6.txt)
+- [**`SHA256SUMS-1.0.8.txt`**](https://github.com/viahamed/unbar-windows/releases/download/v1.0.8/SHA256SUMS-1.0.8.txt)
   — SHA-256 checksums for both files.
 
 The installer and the app are not code-signed yet, so Windows SmartScreen
@@ -71,7 +70,9 @@ autostart entry stay per user either way.
   registers nothing.
 - Uninstalling an all-users copy stops the service, clears its
   kill-switch rules, routes and DNS changes, and deletes the service.
-  Your settings and servers under `%APPDATA%\Unbar` are kept.
+  Uninstalling removes everything: settings, servers, subscriptions,
+  history, logs, the Unbar data folders and the autostart entry,
+  after restoring the previous Windows system proxy.
 
 ## Connection modes: VPN and Proxy
 
@@ -98,8 +99,9 @@ direct connection.
 - **Proxy mode** exposes a local **SOCKS5** proxy (`127.0.0.1:1080`) and
   an **HTTP** proxy (`127.0.0.1:8080`) and can set the Windows system
   proxy for apps that use it. Only apps configured to use the proxy are
-  tunneled; the status tag says "Proxy ready" honestly — never
-  "Protected".
+  tunneled; "Protected" means the tunnel to the server is
+  authenticated and answering, and "Proxy ready" beside it means
+  the local proxy is answering.
 
 Iran **geo-bypass** and the custom bypass list behave the same in both
 modes: those destinations go direct (your real IP is visible to them)
@@ -123,7 +125,7 @@ fall back to TCP where they support it.
   test.
 - **Fastest** (off by default) tests every server on every manual
   connect and uses the fastest reachable one; turning it off while it
-  measures cancels the pick. **Auto-switch** (on by default) moves
+  measures cancels the pick. **Auto switch** (off by default) moves
   the session to another healthy server after about 45 seconds
   without a signed answer, without changing your selected server.
 - **Network test** that checks your connection step by step and suggests
@@ -143,11 +145,9 @@ fall back to TCP where they support it.
   connection running in the tray.
 - Update check (check-only; nothing is downloaded automatically).
 
-## On `main` after 1.0.6 (not released yet)
+## New in 1.0.8
 
-The `main` branch carries the 1.0.6 release above plus work that brings
-the Windows app to Android 1.0.8 parity. It is not in a published
-installer yet; build it from source or from a CI artifact to try it.
+This release brings the Windows app to Android 1.0.8 parity:
 
 - Connect uses the resolver settings (Built-in / Custom / Import, and a
   new **Network** mode that uses only the current network's DNS) in VPN
@@ -196,7 +196,7 @@ source (MSVC + Clang + GNU make, like upstream), the official signed
 Wintun 0.14.1 DLLs (hash- and signature-verified, unmodified), the
 portable zip and the Inno Setup installer (`installer/unbar.iss`) on
 every `v*` tag. Third-party versions, hashes and licenses are recorded
-in [`third_party/NOTICES.md`](https://github.com/viahamed/unbar-windows/blob/v1.0.6/third_party/NOTICES.md) and shipped in the package's `licenses/`
+in [`third_party/NOTICES.md`](https://github.com/viahamed/unbar-windows/blob/v1.0.8/third_party/NOTICES.md) and shipped in the package's `licenses/`
 folder.
 
 ## Layout
@@ -216,40 +216,39 @@ installer/            Inno Setup script
 "Break The Barriers" names and logos are trademarks of Break The Barriers.
 Bundled
 third-party components keep their own licenses; see
-[`third_party/NOTICES.md`](https://github.com/viahamed/unbar-windows/blob/v1.0.6/third_party/NOTICES.md).
+[`third_party/NOTICES.md`](https://github.com/viahamed/unbar-windows/blob/v1.0.8/third_party/NOTICES.md).
 
 ---
 
 # آنبار برای ویندوز
 
-**آنبار 1.0.6 برای ویندوز** — نسخهٔ گرافیکی ویندوزِ
+**آنبار 1.0.8 برای ویندوز** — نسخهٔ گرافیکی ویندوزِ
 [آنبار](https://github.com/viahamed/unbar)، کلاینت تونل DNS بر پایهٔ
 Soar، از **Break The Barriers**. ساخته‌شده برای قطعی کامل اینترنت، وقتی
 DNS تنها راه خروج است.
 
-> **آنبار 1.0.6 برای ویندوز نسخهٔ نهایی و عمومی است.** حالت VPN کامل
-> (با نصب برای همهٔ کاربران) کنار حالت پراکسی محلی اضافه شده است.
-> هش‌های SHA-256 در توضیحات انتشار و فایل `SHA256SUMS-1.0.6.txt`
+> **آنبار 1.0.8 برای ویندوز نسخهٔ نهایی و عمومی است.** برنامهٔ ویندوز
+> هم‌سطح اندروید 1.0.8 شده و حالت VPN کامل (با نصب برای همهٔ کاربران)
+> کنار حالت پراکسی محلی است.
+> هش‌های SHA-256 در توضیحات انتشار و فایل `SHA256SUMS-1.0.8.txt`
 > در صفحهٔ انتشار آمده‌اند.
 
 وب‌سایت: [unbar.cc](https://unbar.cc)
 
 ## دانلود
 
-**آنبار 1.0.6** را از
-[صفحهٔ انتشار](https://github.com/viahamed/unbar-windows/releases/tag/v1.0.6)
+**آنبار 1.0.8** را از
+[صفحهٔ انتشار](https://github.com/viahamed/unbar-windows/releases/tag/v1.0.8)
 بگیرید:
 
-- [**`Unbar-Setup-1.0.6.exe`**](https://github.com/viahamed/unbar-windows/releases/download/v1.0.6/Unbar-Setup-1.0.6.exe)
+- [**`Unbar-Setup-1.0.8.exe`**](https://github.com/viahamed/unbar-windows/releases/download/v1.0.8/Unbar-Setup-1.0.8.exe)
   — یک نصب‌کننده برای همهٔ ویندوزها و معماری‌های پشتیبانی‌شده. برای
   حالت VPN نصب برای همهٔ کاربران را انتخاب کنید؛ نصب فقط برای یک
   کاربر فقط پراکسی است.
-  SHA-256: `d0e9ba1508d93a49bdd233ffbb008118a9f45e5a0b33d1e31eb18f0ba4644e36`
-- [**`unbar-windows-1.0.6.zip`**](https://github.com/viahamed/unbar-windows/releases/download/v1.0.6/unbar-windows-1.0.6.zip)
+- [**`unbar-windows-1.0.8.zip`**](https://github.com/viahamed/unbar-windows/releases/download/v1.0.8/unbar-windows-1.0.8.zip)
   — نسخهٔ قابل‌حمل و فقط پراکسی؛ همهٔ فایل‌ها باید کنار هم در یک
   پوشه بمانند.
-  SHA-256: `f6ec9107275de41ff96019eebb59963fd3ff990292e6a158ad921194f4b864e0`
-- [**`SHA256SUMS-1.0.6.txt`**](https://github.com/viahamed/unbar-windows/releases/download/v1.0.6/SHA256SUMS-1.0.6.txt)
+- [**`SHA256SUMS-1.0.8.txt`**](https://github.com/viahamed/unbar-windows/releases/download/v1.0.8/SHA256SUMS-1.0.8.txt)
   — هش SHA-256 هر دو فایل.
 
 نصب‌کننده و برنامه هنوز امضای دیجیتال ندارند، پس ممکن است SmartScreen
@@ -287,7 +286,9 @@ WireGuard LLC است و بدون تغییر عرضه می‌شود.)
   چیزی ثبت نمی‌کند.
 - حذف نصب نسخهٔ همهٔ کاربران، سرویس را متوقف می‌کند، قواعد kill
   switch، مسیرها و تغییرهای DNS را پاک می‌کند و سرویس را حذف می‌کند.
-  تنظیمات و سرورهایتان در `%APPDATA%\Unbar` می‌مانند.
+  حذف نصب همه‌چیز را پاک می‌کند: تنظیمات، سرورها، اشتراک‌ها، تاریخچه،
+  لاگ‌ها، پوشه‌های دادهٔ آنبار و ورودی اجرای خودکار، بعد از برگرداندن
+  پراکسی سیستمی قبلی ویندوز.
 
 ## حالت‌های اتصال: VPN و پراکسی
 
@@ -311,8 +312,9 @@ WireGuard LLC است و بدون تغییر عرضه می‌شود.)
     نشان داده می‌شود، چون ترافیک شبکهٔ محلی از تونل نمی‌گذرد.
 - **حالت پراکسی** یک پراکسی **SOCKS5** و یک پراکسی **HTTP** روی سیستم
   شما می‌سازد و می‌تواند پراکسی سیستم ویندوز را هم تنظیم کند. فقط
-  برنامه‌هایی که روی پراکسی تنظیم شده‌اند از تونل رد می‌شوند؛ برچسب
-  وضعیت هم صادقانه «Proxy ready» است، نه «محافظت‌شده».
+  برنامه‌هایی که روی پراکسی تنظیم شده‌اند از تونل رد می‌شوند؛
+  «محافظت‌شده» یعنی تونل تا سرور احراز شده و جواب می‌دهد و «پراکسی
+  آماده» کنار آن یعنی پراکسی محلی جواب می‌دهد.
 
 **عبور مستقیم ایران** و فهرست عبور سفارشی در هر دو حالت یکسان کار
 می‌کنند: آن مقصدها مستقیم می‌روند (IP واقعی شما برایشان دیده می‌شود)
@@ -349,11 +351,9 @@ WireGuard LLC است و بدون تغییر عرضه می‌شود.)
   در تری نگه می‌دارد.
 - بررسی به‌روزرسانی (فقط بررسی؛ چیزی خودکار دانلود نمی‌شود).
 
-## روی `main` بعد از ۱.۰.۶ (هنوز منتشر نشده)
+## تازه‌های 1.0.8
 
-شاخهٔ `main` همان نسخهٔ ۱.۰.۶ بالا را دارد و کارهایی را که برنامهٔ
-ویندوز را هم‌پای اندروید ۱.۰.۸ می‌کند. این تغییرها هنوز در نصب‌کنندهٔ
-منتشرشده نیستند؛ برای امتحان از سورس یا خروجی CI بسازید.
+این نسخه برنامهٔ ویندوز را هم‌سطح اندروید 1.0.8 می‌کند:
 
 - اتصال، در هر دو حالت VPN و پراکسی، از تنظیمات ریزالور استفاده می‌کند
   (داخلی / سفارشی / واردشده و حالت تازهٔ **شبکه** که فقط DNSهای شبکهٔ

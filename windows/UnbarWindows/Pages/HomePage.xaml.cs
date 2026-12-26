@@ -667,7 +667,7 @@ namespace UnbarWindows.Pages
             }
             SetValue(SessionNumber, SessionUnit, session, perSecond: false);
             UptimeText.Text = Strings.FaNum(FormatDuration(TimeSpan.FromMilliseconds(status.UptimeMs)));
-            StreamsText.Text = Strings.FaNum(status.ActiveStreams.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            StreamsText.Text = Strings.FaNum(status.ActiveStreams + " / 256");
             // Today / month: calendar buckets kept by UsageRecorder.
             UpdateUsageCards();
         }
