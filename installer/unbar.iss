@@ -867,25 +867,68 @@ begin
     Log(ServiceName + ' registered (automatic start) and running.');
 end;
 
-{ All-users uninstall: stop the service, clear its WFP rules, routes
-  and DNS with the native service exe while it still exists, then
-  delete the service -- all before any file is removed. Returning
-  False aborts the uninstall with the cleanup tool still in place.
-  A per-user uninstall never touches the service: it belongs to the
-  all-users installation, and this uninstaller is not elevated.
-  Settings under %APPDATA%\Unbar are kept either way. }
+{ Uninstall removes everything (user decision 2026-12-26): the
+  system proxy is restored first, then (all-users) the service is
+  stopped, its WFP rules/routes/DNS cleared and the service
+  deleted, and finally every Unbar data folder is deleted in
+  CurUninstallStepChanged -- settings, servers, subscriptions,
+  history, usage, logs and the proxy-restore file included.
+  Returning False aborts before anything is removed. A per-user
+  uninstall cannot delete a service owned by an all-users
+  installation (not elevated); it still restores the proxy and
+  deletes this user's data. }
+
+{ Restore the user's previous system proxy through the app's
+  uninstaller mode, as the original (unelevated) user, because
+  WinINet settings are per-user. False only when the app exists
+  but the restore did not complete. }
+function RestoreSystemProxy: Boolean;
+var
+  ExePath: string;
+  ResultCode: Integer;
+begin
+  Result := True;
+  ExePath := ExpandConstant('{app}\{#MyAppExeName}');
+  if not FileExists(ExePath) then
+  begin
+    Log('Unbar exe missing; cannot restore the system proxy.');
+    Exit;
+  end;
+  if not ExecAsOriginalUser(ExePath, '--restore-system-proxy',
+    ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated,
+    ResultCode) then
+  begin
+    Log('Could not run the system-proxy restore.');
+    Result := False;
+    Exit;
+  end;
+  Log('System-proxy restore exit ' + IntToStr(ResultCode));
+  Result := ResultCode = 0;
+end;
 function InitializeUninstall: Boolean;
 var
   Exists: Boolean;
   State, ErrorText, AppDir: string;
 begin
   Result := True;
+  AppDir := ExpandConstant('{app}');
+  if not RestoreSystemProxy then
+  begin
+    if not UninstallSilent then
+      MsgBox(
+        'Unbar could not restore your previous system proxy ' +
+        'settings, so uninstall stopped and nothing was removed. ' +
+        'Open Unbar, disconnect, turn off "Set system proxy", ' +
+        'exit from the tray and uninstall again.',
+        mbError, MB_OK);
+    Result := False;
+    Exit;
+  end;
   if not IsAdminInstallMode then
   begin
     Log('Per-user uninstall: leaving ' + ServiceName + ' untouched.');
     Exit;
   end;
-  AppDir := ExpandConstant('{app}');
   if not QueryService(Exists, State) then
   begin
     if not UninstallSilent then
@@ -947,13 +990,21 @@ procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   if CurUninstallStep = usPostUninstall then
   begin
-    { The app owns this value through its Autostart setting. Remove it on
-      uninstall so Windows does not keep trying to start a deleted app.
-      User settings under %APPDATA%\Unbar are intentionally left in place.
-      In an all-users uninstall this removes the entry of the user
-      running the uninstaller; other users' entries are theirs to
-      remove and point at a now-missing exe, which Windows ignores. }
+    { Delete everything Unbar left behind (user decision
+      2026-12-26): autostart entry, this user's roaming and
+      local data (settings, servers, subscriptions, history,
+      usage, logs, proxy-restore file), the ProgramData VPN
+      folder (journal and hev config; needs the elevated
+      all-users uninstaller, silently skipped per-user), and
+      any files left in the install folder. Other Windows
+      users' own %APPDATA%\Unbar folders are theirs and are
+      not touched. }
     RegDeleteValue(HKCU,
       'Software\Microsoft\Windows\CurrentVersion\Run', 'Unbar');
+    DelTree(ExpandConstant('{userappdata}\Unbar'), True, True, True);
+    DelTree(ExpandConstant('{localappdata}\Unbar'), True, True, True);
+    DelTree(ExpandConstant('{commonappdata}\Unbar'), True, True, True);
+    DelTree(ExpandConstant('{app}'), True, True, True);
+    Log('All Unbar data folders deleted.');
   end;
 end;

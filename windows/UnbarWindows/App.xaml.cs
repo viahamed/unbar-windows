@@ -19,6 +19,7 @@ namespace UnbarWindows
     // the user's internet broken.
     public partial class App : Application
     {
+        private static bool _restoreProxyOnly;
         private static Mutex _singleInstanceMutex;
         private static bool _ownsSingleInstanceMutex;
 
@@ -27,6 +28,25 @@ namespace UnbarWindows
 
         protected override void OnStartup(StartupEventArgs e)
         {
+            // Uninstaller mode: restore the system proxy from the
+            // dirty-flag file and exit without a window, tray icon
+            // or single-instance mutex, so uninstall can then
+            // delete every Unbar data folder. Exit code 0 only
+            // when the restore completed (or nothing was dirty).
+            foreach (string arg in e.Args)
+            {
+                if (string.Equals(arg, "--restore-system-proxy",
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    _restoreProxyOnly = true;
+                    bool ok;
+                    try { ProxyRestoreStore.RestoreIfNeeded(out ok); }
+                    catch (Exception) { ok = false; }
+                    Shutdown(ok ? 0 : 1);
+                    return;
+                }
+            }
+
             // Crash handler + log before anything else, so a startup
             // failure is recorded and shown instead of dying silently.
             CrashLog.Install();
@@ -85,6 +105,9 @@ namespace UnbarWindows
             Microsoft.Win32.SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
 
             base.OnStartup(e);
+            // No StartupUri: the window is created here so the
+            // uninstaller mode above never creates it.
+            new MainWindow().Show();
         }
 
         private void OnUserPreferenceChanged(object sender, Microsoft.Win32.UserPreferenceChangedEventArgs e)
@@ -95,6 +118,7 @@ namespace UnbarWindows
 
         protected override void OnExit(ExitEventArgs e)
         {
+            if (_restoreProxyOnly) { base.OnExit(e); return; }
             Microsoft.Win32.SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
             try { if (AppState.Current.Usage != null) AppState.Current.Usage.Flush(); }
             catch (Exception) { /* exiting anyway */ }
