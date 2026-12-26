@@ -44,7 +44,7 @@ namespace UnbarWindows.Pages
         private long _displayedRttMs;
         private DateTime _rttUpdatedAtUtc = DateTime.MinValue;
         // (Android HomeScreen) The status card is surface in
-        // every state; only a problem state tints it: orange at 14 %
+        // every state; only a sustained problem tints it: orange at 14 %
         // composited over the surface (statusColor in HomeScreen.kt).
 
 
@@ -230,7 +230,23 @@ namespace UnbarWindows.Pages
             // Protected = primary, attention = accent, both with
             // white-or-black on-colour text; grey = surfaceVariant
             // with the muted text. No outline.
+            // The status tag is always on the card (Disconnected /
+            // Connecting / Protected / Protected + Proxy ready /
+            // problem); it is never collapsed, only recoloured.
+            StatusPill.Visibility = Visibility.Visible;
             StatusPillText.Text = DisplayStatusLabels.Label(display, Strings.IsPersian);
+            // Proxy mode healthy: also show the server status
+            // (Protected, primary) beside Proxy ready (accent),
+            // like VPN mode shows Protected. Every other state
+            // already carries the server status in the one tag
+            // (Authenticating / Server not responding / Blocked /
+            // Reconnecting), so no second pill there.
+            bool proxyHealthy = display == DisplayStatus.ProxyReady;
+            ServerStatusPill.Visibility = proxyHealthy
+                ? Visibility.Visible : Visibility.Collapsed;
+            if (proxyHealthy)
+                ServerStatusPillText.Text = DisplayStatusLabels.Label(
+                    DisplayStatus.Protected, Strings.IsPersian);
             switch (display.GetTone())
             {
                 case DisplayStatusTone.Blue:
@@ -250,13 +266,17 @@ namespace UnbarWindows.Pages
             UpdateStatusCardTint(display);
         }
 
-        // Problem states tint the card orange 14 %
-        // over the surface and the footer action turns onSurface;
-        // every other state is the plain surface with an orange
-        // footer.
+        // A sustained problem (Blocked / NotAnswering) tints
+        // the card orange 14 % over the surface and the footer
+        // action turns onSurface; every other state — including
+        // transitional Reconnecting and any connect/disconnect/
+        // switch in flight — is the plain surface with an orange
+        // footer, so a normal transition never flashes the card
+        // pale orange and back to white.
         private void UpdateStatusCardTint(DisplayStatus display)
         {
-            bool problem = _connection != null && _connection.IsConnected && display.IsProblem();
+            bool problem = _connection != null && _connection.IsConnected &&
+                !_connection.IsBusy && display.TintsStatusCard();
             if (problem)
             {
                 Color surface = ThemeManager.Surface;
@@ -381,6 +401,14 @@ namespace UnbarWindows.Pages
         {
             Dispatcher.Invoke(() =>
             {
+                // Read the tracker's current state, not the
+                // event's captured one: a poll can advance the
+                // tracker while this event waits on the
+                // dispatcher, and repainting the captured state
+                // afterwards flashed the card (pale orange, then
+                // white) with a state that was already over.
+                display = _connection != null
+                    ? _connection.CurrentDisplay : display;
                 UpdateStatusPill(display);
                 // Quality flips with the tag: dash the moment a
                 // manual disconnect starts (the score is only reset

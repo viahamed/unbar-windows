@@ -642,6 +642,7 @@ namespace UnbarWindows.Pages
                 bool selected = string.Equals(tag, value, StringComparison.OrdinalIgnoreCase);
                 if (chip == ScanUdpChip || chip == ColorsUnbarChip ||
                     chip == LangSystemChip || chip == ThemeSystemChip ||
+                    chip == ResModeBuiltinChip ||
                     chip == MtuAutoChip || chip == DnsAutoChip)
                     ChipPaint.Primary(chip, selected);
                 else ChipPaint.Accent(chip, selected);
@@ -968,8 +969,8 @@ namespace UnbarWindows.Pages
         // Each row: interface name, the IP in the same bold
         // monospace address frame as the Home SOCKS/HTTP addresses,
         // a Copy button (copies the IP only — that is what the
-        // other device asks for as host), and the full SOCKS5/HTTP
-        // endpoints with the configured ports underneath. The
+        // other device asks for as host), and tidy SOCKS5 | HTTP
+        // endpoint chips with the configured ports underneath. The
         // proxy password is never shown here.
         private void UpdateLanAddress()
         {
@@ -1058,7 +1059,7 @@ namespace UnbarWindows.Pages
                 Button qr = new Button
                 {
                     Content = Strings.Get("share_qr_button"),
-                    Style = (Style)FindResource("CompactOutlineButton"),
+                    Style = (Style)FindResource("CompactAccentOutlineButton"),
                     Padding = new Thickness(11, 5, 11, 5),
                     MinHeight = 32,
                     FontSize = TypeScale.Small,
@@ -1073,19 +1074,80 @@ namespace UnbarWindows.Pages
 
                 LanAddressRows.Children.Add(row);
 
-                TextBlock endpoints = new TextBlock
-                {
-                    Text = "SOCKS5  " + ip + ":" + socksPort.ToString(CultureInfo.InvariantCulture)
-                        + "   ·   HTTP  " + ip + ":" + httpPort.ToString(CultureInfo.InvariantCulture),
-                    FontSize = TypeScale.Small,
-                    FontFamily = new FontFamily("Consolas, ui-monospace, monospace"),
-                    FlowDirection = FlowDirection.LeftToRight,
-                    Margin = new Thickness(0, 0, 0, 6),
-                    TextTrimming = TextTrimming.CharacterEllipsis,
-                };
-                endpoints.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+                // Two tidy endpoint chips under the adapter row
+                // (SOCKS5 | HTTP, like the Home mini-cards), not
+                // one long muted line running under Wi-Fi.
+                Grid endpoints = new Grid { Margin = new Thickness(0, 6, 0, 8) };
+                endpoints.ColumnDefinitions.Add(
+                    new ColumnDefinition { Width = GridLength.Auto });
+                endpoints.ColumnDefinitions.Add(
+                    new ColumnDefinition { Width = GridLength.Auto });
+                Border socksChip = LanEndpointChip("SOCKS5",
+                    ip + ":" + socksPort.ToString(CultureInfo.InvariantCulture));
+                Grid.SetColumn(socksChip, 0);
+                endpoints.Children.Add(socksChip);
+                Border httpChip = LanEndpointChip("HTTP",
+                    ip + ":" + httpPort.ToString(CultureInfo.InvariantCulture));
+                httpChip.Margin = new Thickness(8, 0, 0, 0);
+                Grid.SetColumn(httpChip, 1);
+                endpoints.Children.Add(httpChip);
                 LanAddressRows.Children.Add(endpoints);
             }
+        }
+
+        // One LAN endpoint chip: accent protocol capsule + the
+        // ip:port in bold monospace, content-sized, LTR inside
+        // (the pair mirrors as a whole in FA RTL, SOCKS5 first
+        // at the start edge, like Home).
+        private Border LanEndpointChip(string protocol, string endpoint)
+        {
+            Border chip = new Border
+            {
+                CornerRadius = new CornerRadius(10),
+                BorderThickness = new Thickness(1),
+                Padding = new Thickness(8, 6, 10, 6),
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+            chip.SetResourceReference(Border.BackgroundProperty, "SurfaceLowBrush");
+            chip.SetResourceReference(Border.BorderBrushProperty, "OutlineBrush");
+
+            StackPanel content = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                FlowDirection = FlowDirection.LeftToRight,
+            };
+            Border capsule = new Border
+            {
+                Style = (Style)FindResource("Capsule"),
+                HorizontalAlignment = HorizontalAlignment.Left,
+            };
+            capsule.SetResourceReference(Border.BackgroundProperty, "AccentBrush");
+            TextBlock capsuleText = new TextBlock
+            {
+                Text = protocol,
+                Style = (Style)FindResource("CapsuleText"),
+                FlowDirection = FlowDirection.LeftToRight,
+            };
+            capsuleText.SetResourceReference(
+                TextBlock.ForegroundProperty, "OnAccentBrush");
+            capsule.Child = capsuleText;
+            content.Children.Add(capsule);
+
+            TextBlock endpointText = new TextBlock
+            {
+                Text = endpoint,
+                FontSize = TypeScale.Body,
+                FontWeight = FontWeights.Bold,
+                FontFamily = new FontFamily("Consolas, ui-monospace, monospace"),
+                FlowDirection = FlowDirection.LeftToRight,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(8, 0, 0, 0),
+            };
+            endpointText.SetResourceReference(
+                TextBlock.ForegroundProperty, "TextBrush");
+            content.Children.Add(endpointText);
+            chip.Child = content;
+            return chip;
         }
 
         private void LanAddressQr_Click(object sender, RoutedEventArgs e)

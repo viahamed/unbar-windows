@@ -305,6 +305,28 @@ namespace UnbarWindows
             LogDisplayTransition();
         }
 
+        // Recompute the pill from the last core snapshot after a
+        // verification flag flips outside ApplyStatus. Without
+        // this, VpnStateChanged repainted the tracker's stale
+        // Reconnecting/Authenticating state and Protected only
+        // appeared on a later poll — or not at all if that poll
+        // was dropped by the re-entrancy guard.
+        private void RefreshDisplayFromLastStatus()
+        {
+            if (!_connected || LastStatus == null) return;
+            CoreConnectionState state = _connecting
+                ? CoreConnectionState.Connecting
+                : _disconnecting
+                    ? CoreConnectionState.Disconnecting
+                    : LastStatus.Connected
+                        ? CoreConnectionState.Connected
+                        : CoreConnectionState.Disconnected;
+            UpdateDisplay(state,
+                LastStatus.ServerSilentMs < 0 ? 0 : LastStatus.ServerSilentMs,
+                LastStatus.ServerEverAuth);
+            RaiseDisplayStatusChanged();
+        }
+
         private static string RandomHex(int byteCount)
         {
             byte[] bytes = new byte[byteCount];
@@ -752,6 +774,11 @@ namespace UnbarWindows
                     Log("Connected (tunnel establishing in the background).");
                     RaiseConnectionChanged();
                 });
+                // The tracker still holds Connecting from the
+                // start of the attempt; move it to the connected
+                // path now (Authenticating until the first poll
+                // proves auth, then Protected / Proxy ready).
+                UpdateDisplay(CoreConnectionState.Connected, 0, false);
                 RaiseVpnStateChanged();
                 RaiseDisplayStatusChanged();
                 // First status right away instead of after the
@@ -1441,6 +1468,7 @@ namespace UnbarWindows
                     if (!_vpnVerified)
                     {
                         _vpnVerified = true;
+                        RefreshDisplayFromLastStatus();
                         RaiseVpnStateChanged();
                     }
                     return true;

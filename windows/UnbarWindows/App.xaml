@@ -348,15 +348,23 @@
                 </Trigger>
             </Style.Triggers>
         </Style>
-        <!-- Switch: every CheckBox is a compact 40x24 switch
-             (the Android 46x28 drawing read oversized/oval on
-             Windows, user QA 2026-12-26) — grey track/border
-             off, primary (blue / custom main) on, 18px round
-             thumb inset 2px, thumb ALWAYS
-             white on and off in every theme/custom colour (user
-             2026-12-25; the white/black split is text-only), thumb
-             at the end side when on (RTL
-             mirrors it). Content, when present, sits after it. -->
+        <!-- Switch: every CheckBox is a compact 40x24 switch,
+             the Android 46x28 / 21px-thumb / 2px-inset drawing
+             scaled cleanly for Windows (user QA 2026-12-26) —
+             grey track/border off, primary (blue / custom main)
+             on, fixed 18px round thumb with a symmetric 2px
+             inset at both ends, thumb ALWAYS white on and off in
+             every theme/custom colour (user 2026-12-25; the
+             white/black split is text-only), thumb at the end
+             side when on (RTL mirrors it). Track and thumb are
+             siblings in one 40x24 grid: nesting the thumb inside
+             the bordered track offset it by the border width, so
+             it sat 3.5px from the start edge but only 0.5px from
+             the end edge and its shadow clipped — the untidy,
+             edge-touching switch in the QA photo. No drop shadow
+             on the thumb; a hairline stroke keeps the white circle
+             defined on the pale off track. Content, when present,
+             sits after it. -->
         <Style TargetType="CheckBox">
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
@@ -372,16 +380,18 @@
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
-                            <Border x:Name="Track" Grid.Column="0" Width="40" Height="24"
-                                    CornerRadius="12" BorderThickness="1.5"
-                                    Background="{DynamicResource SwitchOffTrackBrush}"
-                                    BorderBrush="{DynamicResource SwitchOffBorderBrush}"
-                                    VerticalAlignment="Center" SnapsToDevicePixels="True">
-                                <Border x:Name="Thumb" Width="18" Height="18" CornerRadius="9"
-                                        HorizontalAlignment="Left" VerticalAlignment="Center"
-                                        Margin="2,0,0,0" Background="White"
-                                        Effect="{StaticResource CardShadow}" />
-                            </Border>
+                            <Grid Grid.Column="0" Width="40" Height="24"
+                                  VerticalAlignment="Center">
+                                <Border x:Name="Track" CornerRadius="12" BorderThickness="1.25"
+                                        Background="{DynamicResource SwitchOffTrackBrush}"
+                                        BorderBrush="{DynamicResource SwitchOffBorderBrush}"
+                                        SnapsToDevicePixels="True" />
+                                <Ellipse x:Name="Thumb" Width="18" Height="18"
+                                         HorizontalAlignment="Left" VerticalAlignment="Center"
+                                         Margin="2,0,0,0" Fill="White"
+                                         Stroke="#1F000000" StrokeThickness="0.75"
+                                         SnapsToDevicePixels="True" />
+                            </Grid>
                             <ContentPresenter x:Name="Label" Grid.Column="1" Margin="10,0,0,0"
                                               VerticalAlignment="Center"
                                               HorizontalAlignment="Left"
@@ -399,7 +409,7 @@
                                         <Storyboard>
                                             <ThicknessAnimation Storyboard.TargetName="Thumb"
                                                 Storyboard.TargetProperty="Margin"
-                                                To="20,0,0,0" Duration="0:0:0.2" />
+                                                To="20,0,0,0" Duration="0:0:0.18" DecelerationRatio="0.7" />
                                         </Storyboard>
                                     </BeginStoryboard>
                                 </Trigger.EnterActions>
@@ -408,7 +418,7 @@
                                         <Storyboard>
                                             <ThicknessAnimation Storyboard.TargetName="Thumb"
                                                 Storyboard.TargetProperty="Margin"
-                                                To="2,0,0,0" Duration="0:0:0.2" />
+                                                To="2,0,0,0" Duration="0:0:0.18" DecelerationRatio="0.7" />
                                         </Storyboard>
                                     </BeginStoryboard>
                                 </Trigger.ExitActions>
@@ -851,8 +861,10 @@
         </Style>
 
         <!-- Small outlined action button (used on pages). 12px corners
-             (Android / preview .btn-outline): 1.5px outline, surface
-             background, theme text. The template Border (CornerRadius
+             (Android CompactOutlinedButton): 1.5px outline, surface
+             background, main text by default; accent-role actions use
+             AccentOutlineButton and cancel/back/close use the neutral
+             variants, never an ad-hoc colour. The template Border (CornerRadius
              via PillRadius: 12px, at most half the height) gives the
              shape — WPF Button has no CornerRadius of its own. Disabled swaps to the disabled
              colours AND fades to 0.5 (preview behaviour). -->
@@ -861,7 +873,7 @@
             <Setter Property="HorizontalContentAlignment" Value="Center" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
-            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource PrimaryBrush}" />
             <Setter Property="FontSize" Value="{StaticResource Type14}" />
             <Setter Property="FontWeight" Value="Bold" />
             <Setter Property="Padding" Value="18,8" />
@@ -938,6 +950,19 @@
             </Setter>
         </Style>
 
+        <Style x:Key="AccentOutlineButton" TargetType="Button" BasedOn="{StaticResource OutlineButton}">
+            <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+        </Style>
+        <Style x:Key="NeutralOutlineButton" TargetType="Button" BasedOn="{StaticResource OutlineButton}">
+            <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+        </Style>
+        <Style x:Key="CompactAccentOutlineButton" TargetType="Button" BasedOn="{StaticResource CompactOutlineButton}">
+            <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+        </Style>
+        <Style x:Key="CompactNeutralOutlineButton" TargetType="Button" BasedOn="{StaticResource CompactOutlineButton}">
+            <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+        </Style>
+
         <!-- Primary orange action button. 12px corners (Android /
              preview .btn.orange): accent fill with its white-or-
              black on-colour (black on the default orange), bold. -->
@@ -945,13 +970,17 @@
              WarningBox): an orange outline, no fill, a warning icon at
              the start of the text, readable text. Used by the geo bypass,
              Network mode without DNS, low contrast colours and every
-             inline error (the box follows its text's Visibility). -->
+             inline error (the box follows its text's Visibility).
+             HorizontalAlignment Left is the start edge (it mirrors in
+             RTL), so the frame hugs its text instead of stretching
+             across the whole card (user QA 2026-12-26). -->
         <Style x:Key="WarningBox" TargetType="Border">
             <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="8" />
-            <Setter Property="Padding" Value="12,10" />
+            <Setter Property="Padding" Value="10,7" />
             <Setter Property="Background" Value="Transparent" />
+            <Setter Property="HorizontalAlignment" Value="Left" />
         </Style>
         <!-- Warning icon (Android ic_warning): primary outline,
              accent exclamation, no disc. ThemeManager rebuilds
@@ -1244,7 +1273,7 @@
 
         <!-- Compact filled buttons (Android compact actions):
              32px tall, 10px corners, 13px SemiBold, 10px sides.
-             Orange = accent, blue = primary (never BrandBlue). -->
+             Accent fill here; CompactBlueButton is the main fill (never BrandBlue). -->
         <Style x:Key="CompactPrimaryButton" TargetType="Button" BasedOn="{StaticResource PrimaryButton}">
             <Setter Property="FontSize" Value="{StaticResource Type13}" />
             <Setter Property="FontWeight" Value="SemiBold" />

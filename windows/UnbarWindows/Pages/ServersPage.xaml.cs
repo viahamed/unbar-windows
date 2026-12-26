@@ -12,7 +12,7 @@ namespace UnbarWindows.Pages
 {
     // Servers page (Android ServersScreen): Fastest chip |
     // Auto switch chip | orange + (Test all Windows-retained),
-    // subscription header + cards, server cards (selection dot,
+    // subscription accordion, server cards (selection dot,
     // name, subscription badge, latency pill or Unreachable,
     // divider, test/export/edit/delete icon buttons). Clicking a
     // card selects it. Fastest tests every
@@ -32,6 +32,8 @@ namespace UnbarWindows.Pages
         // Last subscription result line (shown in the section header
         // until the next refresh); null = derive from state.
         private string _subMessage;
+        // Guide-style accordion state; survives list rebuilds.
+        private bool _subscriptionsExpanded;
 
         public ServersPage()
         {
@@ -91,6 +93,7 @@ namespace UnbarWindows.Pages
             AddButton.ToolTip = Strings.Get("add_server_t");
             TestAllButton.Content = Strings.Get("latency_test_all");
             SubTitleText.Text = Strings.Get("sub_title");
+            A11y.Label(SubHeaderButton, Strings.Get("sub_title"));
             SubAutoCheck.Content = Strings.Get("sub_auto");
             EmptyTitleText.Text = Strings.Get("servers_empty_t");
             EmptyBodyText.Text = Strings.Get("servers_empty_b");
@@ -342,7 +345,6 @@ namespace UnbarWindows.Pages
                 IsEnabled = !_testing
             };
             button.SetResourceReference(Control.ForegroundProperty, "AccentBrush");
-            button.SetResourceReference(Control.BorderBrushProperty, "AccentBrush");
             A11y.Label(button, accessibleName);
             button.Click += handler;
             return button;
@@ -360,12 +362,11 @@ namespace UnbarWindows.Pages
             var button = new Button
             {
                 Content = content,
-                Style = (Style)FindResource("CompactOutlineButton"),
+                Style = (Style)FindResource("CompactAccentOutlineButton"),
                 Tag = serverId,
                 IsEnabled = !_testing
             };
             button.SetResourceReference(Control.ForegroundProperty, "AccentBrush");
-            button.SetResourceReference(Control.BorderBrushProperty, "AccentBrush");
             A11y.Label(button, accessibleName);
             button.Click += handler;
             return button;
@@ -573,10 +574,9 @@ namespace UnbarWindows.Pages
 
         // ---- Subscriptions ----
         //
-        // Android parity: the section exists only with at least one
-        // subscription; the header shows the aggregate status and the
-        // auto-update switch, and each subscription gets its own row
-        // card (URL, last updated, server count, Refresh/Edit/Delete).
+        // One Guide-style collapsible card: the header shows the
+        // aggregate status; expanding it reveals auto-update and
+        // every subscription as a row inside the same card.
 
         private void RefreshSubscriptionSection()
         {
@@ -625,23 +625,41 @@ namespace UnbarWindows.Pages
             }
 
             SubscriptionsList.Children.Clear();
-            foreach (var sub in subs)
+            for (int i = 0; i < subs.Count; i++)
             {
-                SubscriptionsList.Children.Add(BuildSubscriptionCard(sub));
+                if (i > 0)
+                {
+                    var divider = new Border
+                    {
+                        Height = 1,
+                        Margin = new Thickness(0, 12, 0, 12)
+                    };
+                    divider.SetResourceReference(Border.BackgroundProperty, "OutlineBrush");
+                    SubscriptionsList.Children.Add(divider);
+                }
+                SubscriptionsList.Children.Add(BuildSubscriptionRow(subs[i]));
             }
+            ApplySubscriptionExpanded();
         }
 
-        private Border BuildSubscriptionCard(StoredSubscription sub)
+        private void SubHeaderButton_Click(object sender, RoutedEventArgs e)
+        {
+            _subscriptionsExpanded = !_subscriptionsExpanded;
+            ApplySubscriptionExpanded();
+        }
+
+        private void ApplySubscriptionExpanded()
+        {
+            SubBody.Visibility = _subscriptionsExpanded
+                ? Visibility.Visible : Visibility.Collapsed;
+            SubChevronRotate.Angle = _subscriptionsExpanded ? -90 : 90;
+            AutomationProperties.SetItemStatus(SubHeaderButton,
+                Strings.Get(_subscriptionsExpanded ? "state_expanded" : "state_collapsed"));
+        }
+
+        private StackPanel BuildSubscriptionRow(StoredSubscription sub)
         {
             bool updating = _state.IsSubscriptionUpdating(sub.Id);
-            var card = new Border
-            {
-                CornerRadius = (CornerRadius)FindResource("CardRadius"),
-                Effect = (Effect)FindResource("CardShadow"),
-                Padding = new Thickness(14, 12, 14, 12),
-                Margin = new Thickness(0, 0, 0, 12)
-            };
-            card.SetResourceReference(Border.BackgroundProperty, "SurfaceBrush");
             var body = new StackPanel();
 
             // URL (LTR, monospace, ellipsised — it can be long).
@@ -690,8 +708,7 @@ namespace UnbarWindows.Pages
             actions.Children.Add(subDelete);
             body.Children.Add(actions);
 
-            card.Child = body;
-            return card;
+            return body;
         }
 
         private StoredSubscription FindSubscription(int id)

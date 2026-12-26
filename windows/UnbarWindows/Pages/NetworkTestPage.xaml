@@ -61,8 +61,8 @@
                     <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
                         <Button x:Name="RunButton" Content="Start test" Style="{StaticResource CompactPrimaryButton}" Click="RunButton_Click" />
                         <Button x:Name="CancelButton" Content="Stop" Style="{StaticResource ScanStopButton}" Margin="8,0,0,0" Visibility="Collapsed" Click="CancelButton_Click" />
-                        <Button x:Name="UseButton" Content="Use for this network" Style="{StaticResource CompactOutlineButton}" Margin="8,0,0,0" Visibility="Collapsed" Click="UseButton_Click" />
-                        <Button x:Name="CopyButton" Content="Share report" Style="{StaticResource CompactOutlineButton}" Margin="8,0,0,0" Visibility="Collapsed" Click="CopyButton_Click" />
+                        <Button x:Name="UseButton" Content="Use for this network" Style="{StaticResource CompactBlueButton}" Margin="8,0,0,0" Visibility="Collapsed" Click="UseButton_Click" />
+                        <Button x:Name="CopyButton" Content="Share report" Style="{StaticResource CompactAccentOutlineButton}" Margin="8,0,0,0" Visibility="Collapsed" Click="CopyButton_Click" />
                     </StackPanel>
                     <!-- Saved-for-this-network card: shown whenever an
                          entry exists, even before a test runs. -->
@@ -73,7 +73,7 @@
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <TextBlock x:Name="SavedText" Grid.Column="0" Text="" FontSize="{StaticResource Type12}" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />
-                            <Button x:Name="ForgetButton" Grid.Column="1" Content="Forget" Style="{StaticResource CompactOutlineButton}" Margin="12,0,0,0" VerticalAlignment="Center" Click="ForgetButton_Click" />
+                            <Button x:Name="ForgetButton" Grid.Column="1" Content="Forget" Style="{StaticResource CompactAccentOutlineButton}" Margin="12,0,0,0" VerticalAlignment="Center" Click="ForgetButton_Click" />
                         </Grid>
                     </Border>
                     <StackPanel x:Name="RowsPanel" Margin="0,12,0,0" />

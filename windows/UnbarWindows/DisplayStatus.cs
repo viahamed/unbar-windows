@@ -77,6 +77,19 @@ namespace UnbarWindows
                    status == DisplayStatus.Blocked ||
                    status == DisplayStatus.Reconnecting;
         }
+
+        // Only a sustained problem tints the whole connection
+        // card. Reconnecting is transitional by definition (a
+        // kill-switch hold being released, VPN verification
+        // pending, a mode switch): tinting for it flashed the
+        // card pale orange for a moment on an otherwise normal
+        // connect, then white again (user QA 2026-12-26). The
+        // pill and reason line still show Reconnecting at once.
+        public static bool TintsStatusCard(this DisplayStatus status)
+        {
+            return status == DisplayStatus.NotAnswering ||
+                   status == DisplayStatus.Blocked;
+        }
     }
 
     // The core connection state as the control API reports it. The core's

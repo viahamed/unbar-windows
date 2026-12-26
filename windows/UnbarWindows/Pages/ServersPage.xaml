@@ -23,21 +23,21 @@
                 <Button Grid.Column="0" x:Name="FastestChip" Content="Fastest" Style="{StaticResource ChipButton}" Margin="0,0,5,0" HorizontalAlignment="Stretch" Click="FastestChip_Click" />
                 <Button Grid.Column="1" x:Name="AutoSwitchChip" Content="Auto switch" Style="{StaticResource ChipButton}" Margin="5,0,5,0" HorizontalAlignment="Stretch" Click="AutoSwitchChip_Click" />
                 <Button Grid.Column="2" x:Name="AddButton" Content="+" Style="{StaticResource ScanPillButton}" Width="40" Padding="0" FontSize="{StaticResource Type16}" FontWeight="Bold" Margin="5,0,0,0" Click="AddButton_Click" />
-                <Button Grid.Column="3" x:Name="TestAllButton" Content="Test all" Style="{StaticResource CompactOutlineButton}" Foreground="{DynamicResource AccentBrush}" BorderBrush="{DynamicResource AccentBrush}" Margin="16,0,0,0" Click="TestAllButton_Click" />
+                <Button Grid.Column="3" x:Name="TestAllButton" Content="Test all" Style="{StaticResource CompactAccentOutlineButton}" Margin="16,0,0,0" Click="TestAllButton_Click" />
             </Grid>
 
-            <!-- Subscriptions (Android parity): the section exists only
-                 once at least one subscription has been added. Header
-                 card with status + auto-update, then one row card per
-                 subscription (built in code-behind). Adding happens
-                 through the Add button's three-mode dialog. -->
-            <StackPanel x:Name="SubSection" Visibility="Collapsed">
-                <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource CardRadius}" Effect="{StaticResource CardShadow}" Padding="16" Margin="0,12,0,0"
-                        BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1.5">
-                    <StackPanel>
+            <!-- Subscriptions: one Guide-style collapsible card.
+                 The header stays visible with the aggregate status;
+                 expanding it reveals auto-update and every link as
+                 rows inside this same card (no card per link). -->
+            <Border x:Name="SubSection" Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource CardRadius}" Effect="{StaticResource CardShadow}" Padding="16" Margin="0,12,0,0"
+                    BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1.5" Visibility="Collapsed">
+                <StackPanel>
+                    <Button x:Name="SubHeaderButton" Style="{StaticResource LinkRowButton}" Padding="0" Cursor="Hand" Click="SubHeaderButton_Click">
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
@@ -59,13 +59,27 @@
                                 <TextBlock x:Name="SubStatusPillText" Style="{StaticResource CapsuleText}" FontWeight="Medium" Foreground="{DynamicResource OnAccentBrush}" FlowDirection="LeftToRight" />
                             </Border>
                             <TextBlock x:Name="SubStatusText" Grid.Column="1" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+                            <!-- Guide chevron: down when collapsed, up
+                                 when expanded; LTR keeps the rotation
+                                 identical in Persian. -->
+                            <TextBlock Grid.Column="2" Text="›" FontSize="{StaticResource Type18}" Foreground="{DynamicResource MutedBrush}"
+                                       Width="18" Height="24" TextAlignment="Center" Margin="8,0,0,0"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"
+                                       FlowDirection="LeftToRight" RenderTransformOrigin="0.5,0.5">
+                                <TextBlock.RenderTransform>
+                                    <RotateTransform x:Name="SubChevronRotate" Angle="90" />
+                                </TextBlock.RenderTransform>
+                            </TextBlock>
                         </Grid>
-                        <CheckBox x:Name="SubAutoCheck" Content="Update automatically" FontSize="{StaticResource Type13}" Foreground="{DynamicResource MutedBrush}" Margin="0,10,0,0"
+                    </Button>
+                    <StackPanel x:Name="SubBody" Visibility="Collapsed">
+                        <Border Height="1" Background="{DynamicResource OutlineBrush}" Margin="0,12,0,0" />
+                        <CheckBox x:Name="SubAutoCheck" Content="Update automatically" FontSize="{StaticResource Type13}" Foreground="{DynamicResource MutedBrush}" Margin="0,12,0,0"
                                   Checked="SubAutoCheck_Changed" Unchecked="SubAutoCheck_Changed" />
+                        <StackPanel x:Name="SubscriptionsList" Margin="0,12,0,0" />
                     </StackPanel>
-                </Border>
-                <StackPanel x:Name="SubscriptionsList" Margin="0,12,0,0" />
-            </StackPanel>
+                </StackPanel>
+            </Border>
 
             <!-- Empty state: two-layer warning icon
                  (no disc), exact Android title/body, orange outline

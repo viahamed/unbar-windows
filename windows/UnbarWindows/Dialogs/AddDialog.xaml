@@ -28,15 +28,15 @@
                 <TextBlock x:Name="ConfigErrorText" Style="{StaticResource WarningText}" Visibility="Collapsed" />
             </Border>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
-                <Button x:Name="ConfigPasteButton" Style="{StaticResource CompactOutlineButton}" Click="ConfigPasteButton_Click" />
+                <Button x:Name="ConfigPasteButton" Style="{StaticResource CompactAccentOutlineButton}" Click="ConfigPasteButton_Click" />
                 <!-- Non-destructive add: Esc cancels, Enter activates the active
                  mode's primary. Only the visible panel's buttons are
                  IsDefault/IsCancel (ShowMode swaps them), so a hidden
                  panel can never take Enter/Esc. The config box is
                  multiline (AcceptsReturn): Enter there is a newline,
                  never a submit. -->
-                <Button x:Name="ConfigCancelButton" Style="{StaticResource CompactOutlineButton}" IsCancel="True" Click="CancelButton_Click" Margin="8,0,0,0" />
-                <Button x:Name="ConfigOkButton" Style="{StaticResource CompactBlueButton}" Margin="8,0,0,0" IsDefault="True" Click="ConfigOkButton_Click" />
+                <Button x:Name="ConfigCancelButton" Style="{StaticResource CompactNeutralOutlineButton}" IsCancel="True" Click="CancelButton_Click" Margin="8,0,0,0" />
+                <Button x:Name="ConfigOkButton" Style="{StaticResource CompactPrimaryButton}" Margin="8,0,0,0" IsDefault="True" Click="ConfigOkButton_Click" />
             </StackPanel>
         </StackPanel>
 
@@ -54,9 +54,9 @@
             <TextBlock x:Name="SubStatusText" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,8,0,0" TextWrapping="Wrap" Visibility="Collapsed" />
             <TextBlock x:Name="SubNoteText" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
-                <Button x:Name="PasteButton" Style="{StaticResource CompactOutlineButton}" Click="PasteButton_Click" />
-                <Button x:Name="SubCancelButton" Style="{StaticResource CompactOutlineButton}" Click="CancelButton_Click" Margin="8,0,0,0" />
-                <Button x:Name="SubOkButton" Style="{StaticResource CompactBlueButton}" Margin="8,0,0,0" Click="SubOkButton_Click" />
+                <Button x:Name="PasteButton" Style="{StaticResource CompactAccentOutlineButton}" Click="PasteButton_Click" />
+                <Button x:Name="SubCancelButton" Style="{StaticResource CompactNeutralOutlineButton}" Click="CancelButton_Click" Margin="8,0,0,0" />
+                <Button x:Name="SubOkButton" Style="{StaticResource CompactPrimaryButton}" Margin="8,0,0,0" Click="SubOkButton_Click" />
             </StackPanel>
         </StackPanel>
 
@@ -77,12 +77,12 @@
                 <TextBlock x:Name="ManualErrorText" Style="{StaticResource WarningText}" Visibility="Collapsed" AutomationProperties.LiveSetting="Assertive" />
             </Border>
             <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
-                <Button x:Name="ManualTestButton" Style="{StaticResource CompactOutlineButton}" Click="ManualTestButton_Click" />
+                <Button x:Name="ManualTestButton" Style="{StaticResource CompactAccentOutlineButton}" Click="ManualTestButton_Click" />
                 <TextBlock x:Name="ManualTestResultText" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" TextWrapping="Wrap" />
             </StackPanel>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
-                <Button x:Name="ManualCancelButton" Style="{StaticResource CompactOutlineButton}" Click="CancelButton_Click" Margin="8,0,0,0" />
-                <Button x:Name="ManualOkButton" Style="{StaticResource CompactBlueButton}" Margin="8,0,0,0" Click="ManualOkButton_Click" />
+                <Button x:Name="ManualCancelButton" Style="{StaticResource CompactNeutralOutlineButton}" Click="CancelButton_Click" Margin="8,0,0,0" />
+                <Button x:Name="ManualOkButton" Style="{StaticResource CompactPrimaryButton}" Margin="8,0,0,0" Click="ManualOkButton_Click" />
             </StackPanel>
         </StackPanel>
     </StackPanel>

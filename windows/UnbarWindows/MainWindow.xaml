@@ -117,7 +117,7 @@
                                         MinHeight="32" FontSize="{StaticResource Type13}"
                                         Click="HoldRetryButton_Click" />
                                 <Button x:Name="HoldReleaseButton" Content="Release"
-                                        Style="{StaticResource OutlineButton}" Foreground="{DynamicResource AccentBrush}" BorderBrush="{DynamicResource AccentBrush}" Padding="14,4"
+                                        Style="{StaticResource AccentOutlineButton}" Padding="14,4"
                                         MinHeight="32" FontSize="{StaticResource Type13}"
                                         Margin="0" Click="HoldReleaseButton_Click" />
                             </StackPanel>

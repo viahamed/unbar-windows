@@ -40,8 +40,8 @@
         <StackPanel Margin="16">
             <!-- Status card (Android HomeScreen "Model B" status card,
                  HomeScreen.kt): surface in every state (the connected card
-                 no longer turns blue, 1.0.5-beta22); a problem state tints
-                 it orange 14 %. Row 1: server name (titleSmall 14 Bold)
+                 no longer turns blue, 1.0.5-beta22); a sustained problem
+                 (Blocked / NotAnswering) tints it orange 14 %. Row 1: server name (titleSmall 14 Bold)
                  filling the row, status tag at the physical right
                  (StatusPill: 12 SemiBold, radius 8, 9/3 padding).
                  Footer under a 1px surfaceVariant divider: the
@@ -68,9 +68,20 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <TextBlock Grid.Column="0" x:Name="ServerText" Text="" FontSize="{StaticResource Type14}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
-                        <Border Grid.Column="1" x:Name="StatusPill" Style="{StaticResource Capsule}" Background="{DynamicResource SurfaceVariantBrush}" Margin="8,0,0,0">
-                            <TextBlock x:Name="StatusPillText" Text="Disconnected" Style="{StaticResource CapsuleText}" Foreground="{DynamicResource MutedBrush}" />
-                        </Border>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                            <!-- Proxy mode: the server/tunnel status
+                                 (Protected, primary) beside the mode
+                                 status (Proxy ready, accent), like
+                                 VPN mode shows Protected. Hidden in
+                                 every other state, whose single tag
+                                 already carries the server status. -->
+                            <Border x:Name="ServerStatusPill" Style="{StaticResource Capsule}" Background="{DynamicResource PrimaryBrush}" Margin="8,0,0,0" VerticalAlignment="Center" Visibility="Collapsed">
+                                <TextBlock x:Name="ServerStatusPillText" Text="Protected" Style="{StaticResource CapsuleText}" Foreground="{DynamicResource OnPrimaryBrush}" />
+                            </Border>
+                            <Border x:Name="StatusPill" Style="{StaticResource Capsule}" Background="{DynamicResource SurfaceVariantBrush}" Margin="8,0,0,0" VerticalAlignment="Center" Visibility="Visible">
+                                <TextBlock x:Name="StatusPillText" Text="Disconnected" Style="{StaticResource CapsuleText}" Foreground="{DynamicResource MutedBrush}" />
+                            </Border>
+                        </StackPanel>
                     </Grid>
                     <StackPanel x:Name="ConnectingRow" Orientation="Horizontal" Margin="16,10,16,0" Visibility="Collapsed">
                         <Grid Width="18" Height="18" VerticalAlignment="Center" FlowDirection="LeftToRight">
@@ -141,9 +152,9 @@
                 </StackPanel>
             </Border>
 
-            <!-- Local proxy card (design B): title + state tag, two
-                 mini-cards (SOCKS5 | HTTP) with content-sized address
-                 frames and Copy, credentials behind a switch, then
+            <!-- Local proxy card: title + state tag, one narrow
+                 endpoint panel (SOCKS5 / HTTP rows, label beside its
+                 address frame) with Copy, credentials behind a switch, then
                  the system-proxy and Device connection QR actions inside the card.
                  Ports are editable only in Settings; no port fields
                  here. The long credentials note is gone; the note
@@ -156,43 +167,43 @@
                             <TextBlock x:Name="ProxyStateText" Text="Stopped" Style="{StaticResource CapsuleText}" Foreground="{DynamicResource TextBrush}" />
                         </Border>
                     </StackPanel>
-                    <!-- Mini-cards mirror in RTL (SOCKS5 at the start
-                         edge in both languages) and hug their content
-                         (narrow, start-aligned, not half-card wide).
-                         The design-A copy icon sits at the physical
-                         right of each address frame (the address row
-                         is fixed LTR), so no Copy pill below. The
-                         negative panel margin cancels the outer half
-                         of each card's side margin: a 12px gap
-                         between the cards, flush edges, both ways. -->
-                    <StackPanel Orientation="Horizontal" Margin="-6,12,-6,0">
-                        <Border Background="{DynamicResource SurfaceLowBrush}" BorderBrush="{DynamicResource OutlineBrush}" BorderThickness="1" CornerRadius="12" Padding="14" Margin="6,0">
-                            <StackPanel>
-                                <Border Style="{StaticResource Capsule}" Background="{DynamicResource AccentBrush}" HorizontalAlignment="Left">
+                    <!-- One narrow endpoint panel, two rows: label at
+                         the start edge, value frame beside it, copy at
+                         the end. Rows mirror in RTL (label at the
+                         right in Persian); addresses stay LTR. The
+                         fixed label column aligns both value frames. -->
+                    <Border Background="{DynamicResource SurfaceLowBrush}" BorderBrush="{DynamicResource OutlineBrush}" BorderThickness="1" CornerRadius="12" Padding="12" Margin="0,12,0,0" HorizontalAlignment="Left">
+                        <StackPanel>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="78" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Border Grid.Column="0" Style="{StaticResource Capsule}" Background="{DynamicResource AccentBrush}" HorizontalAlignment="Stretch" VerticalAlignment="Center">
                                     <TextBlock Text="SOCKS5" Style="{StaticResource CapsuleText}" Foreground="{DynamicResource OnAccentBrush}" FlowDirection="LeftToRight" />
                                 </Border>
-                                <StackPanel Orientation="Horizontal" FlowDirection="LeftToRight" Margin="0,10,0,0">
-                                    <Border CornerRadius="8" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource OutlineBrush}" BorderThickness="1" Padding="10,7" MinHeight="34" VerticalAlignment="Center">
-                                        <TextBlock x:Name="SocksAddrBox" FontSize="{StaticResource Type13}" FontWeight="Bold" FlowDirection="LeftToRight" FontFamily="Consolas, ui-monospace, monospace" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
-                                    </Border>
-                                    <Button x:Name="CopySocksButton" Style="{StaticResource CopyIconButton}" Foreground="{DynamicResource AccentBrush}" Content="⧉" FontFamily="Segoe UI Symbol" Margin="8,0,0,0" VerticalAlignment="Center" Click="CopySocksButton_Click" />
-                                </StackPanel>
-                            </StackPanel>
-                        </Border>
-                        <Border Background="{DynamicResource SurfaceLowBrush}" BorderBrush="{DynamicResource OutlineBrush}" BorderThickness="1" CornerRadius="12" Padding="14" Margin="6,0">
-                            <StackPanel>
-                                <Border Style="{StaticResource Capsule}" Background="{DynamicResource IconAccentBrush}" HorizontalAlignment="Left">
+                                <Border Grid.Column="1" CornerRadius="8" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource OutlineBrush}" BorderThickness="1" Padding="10,7" MinHeight="34" Margin="10,0,0,0" VerticalAlignment="Center">
+                                    <TextBlock x:Name="SocksAddrBox" FontSize="{StaticResource Type13}" FontWeight="Bold" FlowDirection="LeftToRight" FontFamily="Consolas, ui-monospace, monospace" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
+                                </Border>
+                                <Button Grid.Column="2" x:Name="CopySocksButton" Style="{StaticResource CopyIconButton}" Foreground="{DynamicResource PrimaryBrush}" Content="⧉" FontFamily="Segoe UI Symbol" Margin="8,0,0,0" VerticalAlignment="Center" Click="CopySocksButton_Click" />
+                            </Grid>
+                            <Grid Margin="0,8,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="78" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Border Grid.Column="0" Style="{StaticResource Capsule}" Background="{DynamicResource IconAccentBrush}" HorizontalAlignment="Stretch" VerticalAlignment="Center">
                                     <TextBlock Text="HTTP" Style="{StaticResource CapsuleText}" Foreground="{DynamicResource OnAccentBrush}" FlowDirection="LeftToRight" />
                                 </Border>
-                                <StackPanel Orientation="Horizontal" FlowDirection="LeftToRight" Margin="0,10,0,0">
-                                    <Border CornerRadius="8" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource OutlineBrush}" BorderThickness="1" Padding="10,7" MinHeight="34" VerticalAlignment="Center">
-                                        <TextBlock x:Name="HttpAddrBox" FontSize="{StaticResource Type13}" FontWeight="Bold" FlowDirection="LeftToRight" FontFamily="Consolas, ui-monospace, monospace" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
-                                    </Border>
-                                    <Button x:Name="CopyHttpButton" Style="{StaticResource CopyIconButton}" Foreground="{DynamicResource AccentBrush}" Content="⧉" FontFamily="Segoe UI Symbol" Margin="8,0,0,0" VerticalAlignment="Center" Click="CopyHttpButton_Click" />
-                                </StackPanel>
-                            </StackPanel>
-                        </Border>
-                    </StackPanel>
+                                <Border Grid.Column="1" CornerRadius="8" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource OutlineBrush}" BorderThickness="1" Padding="10,7" MinHeight="34" Margin="10,0,0,0" VerticalAlignment="Center">
+                                    <TextBlock x:Name="HttpAddrBox" FontSize="{StaticResource Type13}" FontWeight="Bold" FlowDirection="LeftToRight" FontFamily="Consolas, ui-monospace, monospace" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
+                                </Border>
+                                <Button Grid.Column="2" x:Name="CopyHttpButton" Style="{StaticResource CopyIconButton}" Foreground="{DynamicResource PrimaryBrush}" Content="⧉" FontFamily="Segoe UI Symbol" Margin="8,0,0,0" VerticalAlignment="Center" Click="CopyHttpButton_Click" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
                     <CheckBox x:Name="CredsSwitch" Content="Show username &amp; password" HorizontalAlignment="Left" Margin="0,14,0,0"
                               FontSize="{StaticResource Type13}" Foreground="{DynamicResource MutedBrush}" Checked="CredsSwitch_Changed" Unchecked="CredsSwitch_Changed" />
                     <Grid x:Name="CredsGrid" Margin="0,12,0,0" Visibility="Collapsed">
@@ -213,7 +224,7 @@
                                 <TextBox x:Name="ProxyPassTextBox" MinHeight="36" Padding="9,5" FontSize="{StaticResource Type12}" FlowDirection="LeftToRight" FontFamily="Consolas, ui-monospace, monospace" Visibility="Collapsed" TextChanged="ProxyPassTextBox_TextChanged" />
                             </Grid>
                         </StackPanel>
-                        <Button Grid.Column="2" x:Name="PassEyeButton" Content="Show" Style="{StaticResource OutlineButton}" Foreground="{DynamicResource AccentBrush}" BorderBrush="{DynamicResource AccentBrush}" Padding="14,5" MinHeight="36" FontSize="{StaticResource Type13}" Margin="0,0,8,0" VerticalAlignment="Bottom" Click="PassEyeButton_Click" />
+                        <Button Grid.Column="2" x:Name="PassEyeButton" Content="Show" Style="{StaticResource AccentOutlineButton}" Padding="14,5" MinHeight="36" FontSize="{StaticResource Type13}" Margin="0,0,8,0" VerticalAlignment="Bottom" Click="PassEyeButton_Click" />
                         <Button Grid.Column="3" x:Name="CredsSaveButton" Content="Save" Style="{StaticResource BlueButton}" Padding="18,5" MinHeight="36" FontSize="{StaticResource Type13}" Margin="0" VerticalAlignment="Bottom" IsEnabled="False" Click="CredsSaveButton_Click" />
                     </Grid>
                     <!-- Inline field errors: empty
@@ -232,7 +243,7 @@
                          SOCKS5 and Manual tabs serve other devices). -->
                     <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
                         <Button x:Name="SystemProxyButton" Content="Set system proxy" Style="{StaticResource BlueButton}" Padding="16,6" MinHeight="36" FontSize="{StaticResource Type13}" Click="SystemProxyButton_Click" />
-                        <Button x:Name="ShareQrButton" Content="Device connection QR" Style="{StaticResource OutlineButton}" Foreground="{DynamicResource AccentBrush}" BorderBrush="{DynamicResource AccentBrush}" Padding="16,6" MinHeight="36" FontSize="{StaticResource Type13}" Margin="8,0,0,0" Visibility="Collapsed" Click="ShareQrButton_Click" />
+                        <Button x:Name="ShareQrButton" Content="Device connection QR" Style="{StaticResource AccentOutlineButton}" Padding="16,6" MinHeight="36" FontSize="{StaticResource Type13}" Margin="8,0,0,0" Visibility="Collapsed" Click="ShareQrButton_Click" />
                     </StackPanel>
                     <Border Style="{StaticResource WarningBox}" Margin="0,8,0,0" Visibility="{Binding Visibility, ElementName=ShareQrErrorText}">
                         <TextBlock x:Name="ShareQrErrorText" Style="{StaticResource WarningText}" Visibility="Collapsed" AutomationProperties.LiveSetting="Assertive" />
@@ -323,13 +334,9 @@
                     </Border>
             </Grid>
 
-            <!-- Scan card (Android scan flow, shared with
-                 Settings): title + magnifier, UDP (blue Primary) /
-                 UDP+TCP (orange accent) chips, orange Scan pill /
-                 orange-tint Stop pill (a "Scanning over..." line
-                 while a scan runs; no Pause), the filling-line
-                 3-stage stepper, then the three stage names with
-                 counts and a progress bar + percent. -->
+            <!-- Scan card: title, UDP / UDP+TCP chips, Scan pill,
+                 short 3-stage stepper right of Scan, then status
+                 and stage details below. -->
             <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource StatCardRadius}" Effect="{StaticResource CardShadow}" Padding="16" Margin="0,0,0,12">
                 <StackPanel>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -345,15 +352,7 @@
                     <Border Width="28" />
                     <Button x:Name="ScanButton" Content="Scan" Style="{StaticResource ScanPillButton}" Margin="0" VerticalAlignment="Center" Click="ScanButton_Click" />
                     <TextBlock x:Name="ScanOverText" Text="" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="12,0,0,0" Visibility="Collapsed" />
-                    <TextBlock x:Name="ScanStatusText" Text="" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="12,0,12,0" />
-                </StackPanel>
-                <!-- (Android, design 1 "filling line") 3-stage
-                     stepper: hollow grey ring = pending, orange ring + dot on
-                     a soft halo = active, filled orange with a check = done.
-                     Line 1 fills with stage 1's real progress (tested/total);
-                     line 2 shows a sliding segment while stage 2 runs and
-                     fills once the scan completes. Mirrors in RTL. -->
-                <Grid x:Name="ScanStepper" Margin="0,14,0,0">
+                <Grid x:Name="ScanStepper" Width="180" Margin="16,0,0,0" VerticalAlignment="Center">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
@@ -398,6 +397,8 @@
                         <Path x:Name="ScanNode3Check" Data="M 0,3 L 2.6,5.6 L 7.5,0.6" Stroke="{DynamicResource OnAccentBrush}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
                     </Grid>
                 </Grid>
+                </StackPanel>
+                <TextBlock x:Name="ScanStatusText" Text="" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,8,0,0" TextWrapping="Wrap" />
                 <StackPanel x:Name="ScanStageRows" Margin="0,12,0,0">
                     <TextBlock x:Name="ScanStage1Text" FontSize="{StaticResource Type12}" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" />
                     <TextBlock x:Name="ScanStage2Text" FontSize="{StaticResource Type12}" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" Margin="0,4,0,0" />

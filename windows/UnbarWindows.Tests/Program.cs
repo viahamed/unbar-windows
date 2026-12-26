@@ -100,6 +100,15 @@ namespace UnbarWindows.Tests
             Eq(DisplayStatusTone.Grey, DisplayStatus.Connecting.GetTone(), "connecting tone");
             Eq(true, DisplayStatus.Blocked.IsProblem(), "blocked is problem");
             Eq(false, DisplayStatus.ProxyReady.IsProblem(), "ready is not problem");
+            // Card tint: sustained problems only. Reconnecting is
+            // transitional and must never flash the card.
+            Eq(true, DisplayStatus.Blocked.TintsStatusCard(), "blocked tints card");
+            Eq(true, DisplayStatus.NotAnswering.TintsStatusCard(), "not answering tints card");
+            Eq(false, DisplayStatus.Reconnecting.TintsStatusCard(), "reconnecting never tints card");
+            Eq(false, DisplayStatus.Protected.TintsStatusCard(), "protected never tints card");
+            Eq(false, DisplayStatus.ProxyReady.TintsStatusCard(), "proxy ready never tints card");
+            Eq(false, DisplayStatus.Connecting.TintsStatusCard(), "connecting never tints card");
+            Eq(false, DisplayStatus.Disconnected.TintsStatusCard(), "disconnected never tints card");
         }
 
         private static void SystemProxyChecks()

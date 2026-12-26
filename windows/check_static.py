@@ -45,6 +45,27 @@ Verifies, against the working tree:
     and MessageDialog.Show (every dialog opens guarded, so a
     dialog failure can never close the app; colour picker and
     Clear logs both did, user QA 2026-12-26);
+  * the connection card tints only for a sustained problem
+    (Blocked / NotAnswering), never for transitional
+    Reconnecting or while busy, and the display-status handler
+    reads the tracker's current state instead of a captured
+    event value (the card flashed pale orange, then white, on
+    a normal transition, user QA 2026-12-26);
+  * LAN endpoints under each adapter (Wi-Fi/Ethernet) stay two
+    tidy SOCKS5 | HTTP chips, never one long muted line
+    (user QA 2026-12-26);
+  * every WarningBox frame hugs its text (start-aligned, never
+    stretched across the card; user QA 2026-12-26);
+  * Local proxy endpoints stay one narrow panel, two rows with
+    the SOCKS5/HTTP label beside its value frame (never two wide
+    side-by-side mini-cards with the label above; user QA
+    2026-12-26);
+  * main/accent colour matrix: outlined actions are main by
+    default, accent/neutral variants exist, Built-in resolver
+    chip paints main, only TCP/auth/share switches carry
+    Tag="accent", and dialog Add/Import/Share confirms stay
+    accent while ordinary Message OK stays main (user QA
+    2026-12-26: switches/buttons mixed main and accent);
   * installer/uninstaller cleanup failure never hard-blocks:
     both offer to continue, the installer retries cleanup with
     the new tool after install, cleanup stderr is captured into
@@ -160,10 +181,35 @@ def main():
                     "sets TextOptions in code")
 
     app_xaml = (APP / "App.xaml").read_text(encoding="utf-8")
-    for needle in ('x:Name="Track" Grid.Column="0" Width="40" Height="24"',
-                   'x:Name="Thumb" Width="18" Height="18" CornerRadius="9"'):
+    # Track/thumb are siblings in the 40x24 grid (thumb inset
+    # symmetric 2px both ends); nesting the thumb in the bordered
+    # track made it touch/clip at the end edge (QA 2026-12-26).
+    for needle in ('<Grid Grid.Column="0" Width="40" Height="24"',
+                   '<Ellipse x:Name="Thumb" Width="18" Height="18"',
+                   'Margin="2,0,0,0" Fill="White"',
+                   'To="20,0,0,0"'):
         if needle not in app_xaml:
             errors.append(f"App.xaml switch template missing {needle!r}")
+
+    warning_box = app_xaml.split(
+        '<Style x:Key="WarningBox"', 1)[-1].split("</Style>", 1)[0]
+    if ('<Setter Property="HorizontalAlignment" Value="Left" />'
+            not in warning_box):
+        errors.append(
+            "App.xaml WarningBox must stay start-aligned so the "
+            "frame hugs its text, not the whole card")
+
+    home_page = (APP / "Pages" / "HomePage.xaml").read_text(
+        encoding="utf-8")
+    if home_page.count('<ColumnDefinition Width="78" />') != 2:
+        errors.append(
+            "HomePage.xaml Local proxy rows lost the fixed "
+            "78px label column (label beside value, aligned)")
+    for needle in ('<Border Grid.Column="1" CornerRadius="8"',
+                   'x:Name="SocksAddrBox"',
+                   'x:Name="HttpAddrBox"'):
+        if needle not in home_page:
+            errors.append(f"HomePage.xaml Local proxy missing {needle!r}")
 
     servers_page = (APP / "Pages" / "ServersPage.xaml").read_text(
         encoding="utf-8"
@@ -202,6 +248,45 @@ def main():
                        "ScanProgressScale", "SetScanProgressScale"):
             if banned in text:
                 errors.append(f"{page}: bottom percent bar {banned} is back")
+
+    home_cs = (APP / "Pages" / "HomePage.xaml.cs").read_text(
+        encoding="utf-8")
+    if "display.TintsStatusCard()" not in home_cs:
+        errors.append(
+            "HomePage card tint must use TintsStatusCard "
+            "(Reconnecting flashed the card pale orange)")
+    if "!_connection.IsBusy && display.TintsStatusCard()" not in home_cs:
+        errors.append(
+            "HomePage card tint must stay off while busy")
+    if "_connection.CurrentDisplay : display" not in home_cs:
+        errors.append(
+            "HomePage display handler must read CurrentDisplay, "
+            "not a captured event state")
+    if "StatusPill.Visibility = Visibility.Visible" not in home_cs:
+        errors.append(
+            "HomePage status pill must always stay visible "
+            "(Protected tag missing, user QA 2026-12-26)")
+    home_xaml = (APP / "Pages" / "HomePage.xaml").read_text(
+        encoding="utf-8")
+    if 'x:Name="StatusPill"' not in home_xaml or \
+            'x:Name="StatusPillText"' not in home_xaml:
+        errors.append("HomePage connection card lost its status pill")
+    if 'x:Name="ServerStatusPill"' not in home_xaml or \
+            "display == DisplayStatus.ProxyReady" not in home_cs or \
+            "DisplayStatus.Protected, Strings.IsPersian" not in home_cs:
+        errors.append(
+            "Proxy mode must show the Protected server-status pill "
+            "beside Proxy ready (user QA 2026-12-26)")
+    connection_cs = (APP / "ConnectionService.cs").read_text(
+        encoding="utf-8")
+    if "RefreshDisplayFromLastStatus" not in connection_cs:
+        errors.append(
+            "VPN verification must refresh the display status "
+            "so Protected shows without waiting for a later poll")
+    display_cs = (APP / "DisplayStatus.cs").read_text(encoding="utf-8")
+    tint_body = display_cs.split("TintsStatusCard", 1)[-1].split("}", 1)[0]
+    if "Reconnecting" in tint_body:
+        errors.append("TintsStatusCard must exclude Reconnecting")
 
     picker = (APP / "Dialogs" / "ColorPickerDialog.xaml").read_text(
         encoding="utf-8"
@@ -243,6 +328,45 @@ def main():
                    "TextOptions.SetTextHintingMode"):
         if needle not in dialog_window:
             errors.append(f"DialogWindow.cs lost its guard {needle!r}")
+
+    for key in ("AccentOutlineButton", "NeutralOutlineButton",
+                "CompactAccentOutlineButton",
+                "CompactNeutralOutlineButton"):
+        if f'x:Key="{key}"' not in app_xaml:
+            errors.append(f"App.xaml colour-matrix style {key} missing")
+    settings_cs = (APP / "Pages" / "SettingsPage.xaml.cs").read_text(
+        encoding="utf-8")
+    if "chip == ResModeBuiltinChip" not in settings_cs:
+        errors.append("Built-in resolver chip must paint main")
+    for needle in ('LanEndpointChip("SOCKS5"', 'LanEndpointChip("HTTP"',
+                   "private Border LanEndpointChip"):
+        if needle not in settings_cs:
+            errors.append(f"Settings LAN endpoint chip missing {needle!r}")
+    if '"SOCKS5  " + ip' in settings_cs:
+        errors.append(
+            "Settings LAN endpoints are back to one long muted line")
+    accent_switches = set()
+    for path in sorted(APP.rglob("*.xaml")):
+        for name in re.findall(
+                r'<CheckBox x:Name="(\w+)" Tag="accent"',
+                path.read_text(encoding="utf-8")):
+            accent_switches.add(name)
+    if accent_switches != {"TcpSwitch", "AuthSwitch", "LanSwitch"}:
+        errors.append(
+            f"accent switches {sorted(accent_switches)} != "
+            "TCP/auth/share only")
+    for rel, name, style in (
+            ("Dialogs/AddDialog.xaml", "ConfigOkButton",
+             "CompactPrimaryButton"),
+            ("Dialogs/ImportDialog.xaml", "OkButton",
+             "CompactPrimaryButton"),
+            ("Dialogs/ShareProxyDialog.xaml", "CopyButton",
+             "CompactPrimaryButton"),
+            ("Dialogs/MessageDialog.xaml", "PrimaryButton",
+             "CompactBlueButton")):
+        text = (APP / rel).read_text(encoding="utf-8")
+        if f'x:Name="{name}" Style="{{StaticResource {style}}}"' not in text:
+            errors.append(f"{rel} {name} lost colour role {style}")
 
     iss = (ROOT / "installer" / "unbar.iss").read_text(encoding="utf-8")
     for needle in ("CleanupFailedBeforeInstall",

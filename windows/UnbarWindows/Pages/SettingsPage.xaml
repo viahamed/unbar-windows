@@ -56,7 +56,7 @@
                             <Button x:Name="Mtu1400Chip" Content="1400" Style="{StaticResource ChipButton}" Tag="1400" Click="MtuChip_Click" />
                             <Button x:Name="Mtu1500Chip" Content="1500" Style="{StaticResource ChipButton}" Tag="1500" Click="MtuChip_Click" />
                         </StackPanel>
-                        <TextBlock x:Name="MtuAutoValueText" FontSize="{StaticResource Type12}" Foreground="{DynamicResource PrimaryBrush}" Margin="0,4,0,0" TextWrapping="Wrap" Visibility="Collapsed" />
+                        <TextBlock x:Name="MtuAutoValueText" FontSize="{StaticResource Type12}" Margin="0,4,0,0" TextWrapping="Wrap" Visibility="Collapsed" />
                         <TextBlock x:Name="MtuNoteText" Text="Inner VPN packet size. Keep Auto to match your network." FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
                         <TextBlock x:Name="DnsSizeLabel" Text="DNS answer size" FontSize="{StaticResource Type13}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="0,12,0,4" />
                         <StackPanel Orientation="Horizontal">
@@ -69,7 +69,7 @@
                                  chip removes it. -->
                             <Button x:Name="DnsExtraChip" Content="" Style="{StaticResource ChipButton}" Tag="" Visibility="Collapsed" Click="DnsChip_Click" />
                         </StackPanel>
-                        <TextBlock x:Name="DnsAutoValueText" FontSize="{StaticResource Type12}" Foreground="{DynamicResource PrimaryBrush}" Margin="0,4,0,0" TextWrapping="Wrap" Visibility="Collapsed" />
+                        <TextBlock x:Name="DnsAutoValueText" FontSize="{StaticResource Type12}" Margin="0,4,0,0" TextWrapping="Wrap" Visibility="Collapsed" />
                         <TextBlock x:Name="DnsAutoNoteText" Text="Auto finds the best size. Use 512 on a lossy network and 1232 on a good one." FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
                         <TextBlock x:Name="AppliesNoteText" Text="Connection changes apply on the next connection." FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,8,0,0" TextWrapping="Wrap" />
                         <Border BorderBrush="{DynamicResource OutlineBrush}" BorderThickness="0,1,0,0" Margin="0,12,0,0" />
@@ -111,9 +111,9 @@
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock x:Name="CustomCheckText" Grid.Column="0" Text="" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" TextWrapping="Wrap" />
-                                <Button x:Name="CustomViewButton" Grid.Column="1" Content="View list" Style="{StaticResource CompactOutlineButton}" Margin="8,0,0,0" Click="CustomViewButton_Click" />
+                                <Button x:Name="CustomViewButton" Grid.Column="1" Content="View list" Style="{StaticResource CompactNeutralOutlineButton}" Margin="8,0,0,0" Click="CustomViewButton_Click" />
                                 <!-- Clear empties the list and deletes its saved resolvers. -->
-                                <Button x:Name="CustomClearButton" Grid.Column="2" Content="Clear" Style="{StaticResource CompactOutlineButton}" Margin="8,0,0,0" Click="CustomClearButton_Click" />
+                                <Button x:Name="CustomClearButton" Grid.Column="2" Content="Clear" Style="{StaticResource CompactAccentOutlineButton}" Margin="8,0,0,0" Click="CustomClearButton_Click" />
                             </Grid>
                             <TextBox x:Name="CustomListBox" Visibility="Collapsed" IsReadOnly="True" MaxHeight="180" Margin="0,6,0,0" Padding="12,8" FontSize="{StaticResource Type12}" FlowDirection="LeftToRight" FontFamily="Consolas, ui-monospace, monospace" TextWrapping="NoWrap" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" />
                             <Border x:Name="CustomWarnBox" Style="{StaticResource WarningBox}" Visibility="Collapsed" Margin="0,8,0,0">
@@ -141,9 +141,9 @@
                                 </StackPanel>
                             </Border>
                             <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                                <Button x:Name="ImportButton" Content="Choose .txt file" Style="{StaticResource CompactOutlineButton}" Click="ImportButton_Click" />
-                                <Button x:Name="ImportViewButton" Content="View list" Style="{StaticResource CompactOutlineButton}" Margin="8,0,0,0" Click="ImportViewButton_Click" />
-                                <Button x:Name="ImportClearButton" Content="Clear" Style="{StaticResource CompactOutlineButton}" Margin="8,0,0,0" Click="ImportClearButton_Click" />
+                                <Button x:Name="ImportButton" Content="Choose .txt file" Style="{StaticResource CompactAccentOutlineButton}" Click="ImportButton_Click" />
+                                <Button x:Name="ImportViewButton" Content="View list" Style="{StaticResource CompactNeutralOutlineButton}" Margin="8,0,0,0" Click="ImportViewButton_Click" />
+                                <Button x:Name="ImportClearButton" Content="Clear" Style="{StaticResource CompactAccentOutlineButton}" Margin="8,0,0,0" Click="ImportClearButton_Click" />
                             </StackPanel>
                             <TextBlock x:Name="ImportStatusText" Text="" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,6,0,0" TextWrapping="Wrap" />
                             <TextBox x:Name="ImportListBox" Visibility="Collapsed" IsReadOnly="True" MaxHeight="180" Margin="0,6,0,0" Padding="12,8" FontSize="{StaticResource Type12}" FlowDirection="LeftToRight" FontFamily="Consolas, ui-monospace, monospace" TextWrapping="NoWrap" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" />
@@ -157,24 +157,11 @@
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <Button x:Name="ScanButton" Grid.Column="0" Content="Scan resolvers" Style="{StaticResource ScanPillButton}" VerticalAlignment="Center" Click="ScanButton_Click" />
-                            <TextBlock x:Name="ScanOverRunningText" Grid.Column="1" Grid.ColumnSpan="2" Text="" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="12,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap" Visibility="Collapsed" />
-                            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                                <Button x:Name="ScanUdpChip" Content="UDP" Style="{StaticResource ChipButton}" Tag="udp" Click="ScanOverChip_Click" />
-                                <Button x:Name="ScanUdpTcpChip" Content="UDP + TCP" Style="{StaticResource ChipButton}" Tag="udptcp" Click="ScanOverChip_Click" />
-                            </StackPanel>
-                        </Grid>
-                        <TextBlock x:Name="ScanStatusText" Text="" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,8,0,0" TextWrapping="Wrap" />
-                        <!-- Android scan flow (shared with Home):
-                             filling-line 3-stage stepper (hollow grey =
-                             pending, orange ring + dot on a halo =
-                             active, filled orange + check = done; line 1
-                             fills with tested/total, line 2 slides while
-                             stage 2 runs), the three stage names with
-                             counts, and a progress bar + percent. -->
-                        <StackPanel x:Name="StepperPanel" Visibility="Collapsed" Margin="0,12,0,0">
-                            <Grid>
+                            <TextBlock x:Name="ScanOverRunningText" Grid.Column="1" Text="" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="12,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap" Visibility="Collapsed" />
+                            <Grid x:Name="SetScanStepper" Grid.Column="2" Width="180" Margin="16,0,16,0" VerticalAlignment="Center">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" />
@@ -217,6 +204,19 @@
                                 <Path x:Name="SetScanNode3Check" Data="M 0,3 L 2.6,5.6 L 7.5,0.6" Stroke="{DynamicResource OnAccentBrush}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
                             </Grid>
                             </Grid>
+                            <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button x:Name="ScanUdpChip" Content="UDP" Style="{StaticResource ChipButton}" Tag="udp" Click="ScanOverChip_Click" />
+                                <Button x:Name="ScanUdpTcpChip" Content="UDP + TCP" Style="{StaticResource ChipButton}" Tag="udptcp" Click="ScanOverChip_Click" />
+                            </StackPanel>
+                        </Grid>
+                        <TextBlock x:Name="ScanStatusText" Text="" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,8,0,0" TextWrapping="Wrap" />
+                        <!-- Android scan flow (shared with Home):
+                             short filling-line 3-stage stepper right of Scan (hollow grey =
+                             pending, orange ring + dot on a halo =
+                             active, filled orange + check = done; line 1
+                             fills with tested/total, line 2 slides while
+                             stage 2 runs); stage details stay below. -->
+                        <StackPanel x:Name="StepperPanel" Visibility="Collapsed" Margin="0,12,0,0">
                             <TextBlock Margin="0,10,0,0" TextWrapping="Wrap"><Run x:Name="Step1Name" FontSize="{StaticResource Type12}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" /><Run Text=" — " FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" /><Run x:Name="Step1Stat" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" /></TextBlock>
                             <TextBlock Margin="0,4,0,0" TextWrapping="Wrap"><Run x:Name="Step2Name" FontSize="{StaticResource Type12}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" /><Run Text=" — " FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" /><Run x:Name="Step2Stat" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" /></TextBlock>
                             <TextBlock Margin="0,4,0,0" TextWrapping="Wrap"><Run x:Name="Step3Name" FontSize="{StaticResource Type12}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" /><Run Text=" — " FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" /><Run x:Name="Step3Stat" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" /></TextBlock>
@@ -392,7 +392,7 @@
                                             <PasswordBox x:Name="ProxyPassBox" Width="220" MinHeight="40" Padding="12,7" Focusable="True" VerticalContentAlignment="Center" FontSize="{StaticResource Type12}" FlowDirection="LeftToRight" HorizontalAlignment="Left" FontFamily="Consolas, ui-monospace, monospace" PasswordChanged="CredsBox_PasswordChanged" />
                                             <TextBox x:Name="ProxyPassTextBox" Width="220" MinHeight="40" Padding="12,7" Focusable="True" VerticalContentAlignment="Center" FontSize="{StaticResource Type12}" FlowDirection="LeftToRight" HorizontalAlignment="Left" FontFamily="Consolas, ui-monospace, monospace" Visibility="Collapsed" TextChanged="ProxyPassTextBox_TextChanged" />
                                         </Grid>
-                                        <Button x:Name="PassEyeButton" Grid.Column="1" Content="Show" Style="{StaticResource OutlineButton}" Padding="9,2" MinHeight="26" FontSize="{StaticResource Type11}" Margin="8,0,0,0" VerticalAlignment="Center" Click="PassEyeButton_Click" />
+                                        <Button x:Name="PassEyeButton" Grid.Column="1" Content="Show" Style="{StaticResource AccentOutlineButton}" Padding="9,2" MinHeight="26" FontSize="{StaticResource Type11}" Margin="8,0,0,0" VerticalAlignment="Center" Click="PassEyeButton_Click" />
                                     </Grid>
                                 </StackPanel>
                                 <Button Grid.Column="2" x:Name="CredsSaveButton" Content="Save" Style="{StaticResource BlueButton}" Padding="18,5" MinHeight="40" FontSize="{StaticResource Type13}" Margin="0" VerticalAlignment="Bottom" IsEnabled="False" Click="CredsSaveButton_Click" />
@@ -509,7 +509,7 @@
                             <Border x:Name="ColorsContrastBox" Style="{StaticResource WarningBox}" Visibility="Collapsed" Margin="0,2,0,6">
                                 <TextBlock x:Name="ColorsContrastText" Style="{StaticResource WarningText}" TextWrapping="Wrap" />
                             </Border>
-                            <Button x:Name="ColorsResetButton" Content="Reset to default" Style="{StaticResource OutlineButton}" HorizontalAlignment="Left" Click="ColorsResetButton_Click" />
+                            <Button x:Name="ColorsResetButton" Content="Reset to default" Style="{StaticResource AccentOutlineButton}" HorizontalAlignment="Left" Click="ColorsResetButton_Click" />
                         </StackPanel>
                     </StackPanel>
                 </Border>
@@ -522,7 +522,7 @@
                         <TextBlock x:Name="BackupNoteText" Text="" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
                         <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
                             <Button x:Name="BackupCreateButton" Content="Back up" Style="{StaticResource PrimaryButton}" Padding="16,6" MinHeight="36" FontSize="{StaticResource Type13}" Click="BackupCreateButton_Click" />
-                            <Button x:Name="BackupRestoreButton" Content="Restore" Style="{StaticResource OutlineButton}" Click="BackupRestoreButton_Click" />
+                            <Button x:Name="BackupRestoreButton" Content="Restore" Style="{StaticResource AccentOutlineButton}" Click="BackupRestoreButton_Click" />
                         </StackPanel>
                         <TextBlock x:Name="BackupStatusText" Text="" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,8,0,0" TextWrapping="Wrap" />
                     </StackPanel>
@@ -613,7 +613,7 @@
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock x:Name="PathDiagSummaryText" Grid.Column="0" Text="" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" TextWrapping="Wrap" />
-                                <Button x:Name="PathDiagCopyButton" Grid.Column="1" Content="Copy" Style="{StaticResource CompactPrimaryButton}" Click="PathDiagCopyButton_Click" />
+                                <Button x:Name="PathDiagCopyButton" Grid.Column="1" Content="Copy" Style="{StaticResource CompactBlueButton}" Click="PathDiagCopyButton_Click" />
                             </Grid>
                             <StackPanel x:Name="PathDiagRows" />
                         </StackPanel>
@@ -629,7 +629,7 @@
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
             <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="16,16,16,0">
-                <Button x:Name="BackButton" Content="‹ Back" Style="{StaticResource OutlineButton}" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource PrimaryBrush}" Padding="12,8" MinHeight="38" FontSize="{StaticResource Type14}" Margin="0" Click="BackButton_Click" />
+                <Button x:Name="BackButton" Content="‹ Back" Style="{StaticResource NeutralOutlineButton}" Background="Transparent" BorderThickness="0" Padding="12,8" MinHeight="38" FontSize="{StaticResource Type14}" Margin="0" Click="BackButton_Click" />
                 <TextBlock x:Name="SubTitleText" Text="" Style="{StaticResource PageTitleText}" VerticalAlignment="Center" Margin="12,0,0,0" />
             </StackPanel>
             <ContentControl x:Name="SubHost" Grid.Row="1" />

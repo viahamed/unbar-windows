@@ -307,6 +307,7 @@ namespace UnbarWindows.Pages
                 Height = 32,
                 Tag = row.Addr
             };
+            copy.SetResourceReference(Control.ForegroundProperty, "PrimaryBrush");
             A11y.Label(copy, Strings.F("a11y_copy_value", "v", row.Addr));
             copy.ToolTip = Strings.Get("copy");
             copy.Click += ResolverCopy_Click;

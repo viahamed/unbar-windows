@@ -39,7 +39,7 @@
                                 <TextBlock x:Name="Step1Body" Text="On the Servers page, add a server by hand, or import a config link (unbar://), a JSON config, or a subscription; there is no QR scanning for adding servers on Windows. Unbar has no built-in server — it needs yours."
                                            FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
                             </StackPanel>
-                            <Button Grid.Column="2" x:Name="AddServerButton" Content="Add server" Style="{StaticResource OutlineButton}"
+                            <Button Grid.Column="2" x:Name="AddServerButton" Content="Add server" Style="{StaticResource AccentOutlineButton}"
                                     Click="AddServerButton_Click" VerticalAlignment="Top" />
                         </Grid>
                         <Grid Margin="0,0,0,10">
@@ -53,7 +53,7 @@
                             </Border>
                             <StackPanel Grid.Column="1" Margin="4,0,8,0">
                                 <TextBlock x:Name="Step2Title" Text="Connect" FontSize="{StaticResource Type13}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
-                                <TextBlock x:Name="Step2Body" Text="Proxy mode (orange) is selected in the sidebar. On the Home page, pick the server and press Connect; when the tag reads “Proxy ready”, the tunnel and the local proxy are up."
+                                <TextBlock x:Name="Step2Body" Text="Proxy mode (orange) is selected in the sidebar. On the Home page, pick the server and press Connect; when the tags read “Protected” and “Proxy ready”, the tunnel and the local proxy are up."
                                            FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
                             </StackPanel>
                             <Button Grid.Column="2" x:Name="GoHomeButton" Content="Go to Home" Style="{StaticResource OutlineButton}"

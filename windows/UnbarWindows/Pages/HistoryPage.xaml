@@ -26,7 +26,7 @@
                         </Grid>
                         <TextBlock x:Name="EmptyText" Text="" FontSize="{StaticResource Type13}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" TextAlignment="Center" MaxWidth="420" Margin="0,10,0,0" />
                     </StackPanel>
-                    <Button x:Name="ClearButton" Content="Clear history" Style="{StaticResource CompactOutlineButton}" HorizontalAlignment="Left" Margin="0,12,0,0" Click="ClearButton_Click" />
+                    <Button x:Name="ClearButton" Content="Clear history" Style="{StaticResource CompactAccentOutlineButton}" HorizontalAlignment="Left" Margin="0,12,0,0" Click="ClearButton_Click" />
                 </StackPanel>
             </Border>
         </StackPanel>
