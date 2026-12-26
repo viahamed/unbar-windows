@@ -14,6 +14,9 @@ Verifies, against the working tree:
   * the CheckBox switch template stays the compact 40x24
     track with an 18x18 round thumb (46x28 read oversized/
     oval on a real machine, user QA 2026-12-26);
+  * the Servers + button's grid column stays 45px wide
+    (40px button + 5px margin; a 40px column clipped its
+    right rounded corners square, user QA 2026-12-26);
   * every Compile/Page/ApplicationDefinition/Resource file named in
     UnbarWindows.csproj exists, and every .cs/.xaml file under
     UnbarWindows/ is listed in the project (no orphan sources).
@@ -115,6 +118,15 @@ def main():
                    'x:Name="Thumb" Width="18" Height="18" CornerRadius="9"'):
         if needle not in app_xaml:
             errors.append(f"App.xaml switch template missing {needle!r}")
+
+    servers_page = (APP / "Pages" / "ServersPage.xaml").read_text(
+        encoding="utf-8"
+    )
+    for needle in ('<ColumnDefinition Width="45" />',
+                   'x:Name="AddButton" Content="+" '
+                   'Style="{StaticResource ScanPillButton}" Width="40"'):
+        if needle not in servers_page:
+            errors.append(f"ServersPage.xaml + button missing {needle!r}")
 
     scan_ui = (APP / "ScanUi.cs").read_text(encoding="utf-8")
     if "Math.Min(count, ResolverLists.SeedCount)" not in scan_ui:

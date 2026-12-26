@@ -13,7 +13,11 @@
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="40" />
+                    <!-- 45 = the 40px + button plus its 5px left
+                         margin; a 40px column clipped the button's
+                         right rounded corners square (user QA
+                         2026-12-26). -->
+                    <ColumnDefinition Width="45" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <Button Grid.Column="0" x:Name="FastestChip" Content="Fastest" Style="{StaticResource ChipButton}" Margin="0,0,5,0" HorizontalAlignment="Stretch" Click="FastestChip_Click" />
