@@ -1,11 +1,11 @@
 #define MyAppName "Unbar"
-#define MyAppVersion "1.0.6"
+#define MyAppVersion "1.0.8"
 #define MyAppPublisher "Break The Barriers"
 #define MyAppExeName "UnbarWindows.exe"
 #define MyServiceName "UnbarVpnService"
 #define MyServiceDisplayName "Unbar VPN Service"
 
-; Unbar 1.0.6 final installer. This script only builds an installer;
+; Unbar 1.0.8 installer. This script only builds an installer;
 ; it does not publish anything.
 [Setup]
 AppId={{0B420930-F8DE-4940-851A-A9E95B5B357A}
@@ -77,15 +77,15 @@ CloseApplications=yes
 CloseApplicationsFilter=*.exe
 RestartApplications=no
 OutputDir=..\dist-installer
-OutputBaseFilename=Unbar-Setup-1.0.6
+OutputBaseFilename=Unbar-Setup-1.0.8
 Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern
 SetupIconFile=..\windows\UnbarWindows\Assets\unbar.ico
 UninstallDisplayName={#MyAppName} {#MyAppVersion}
 UninstallDisplayIcon={app}\{#MyAppExeName}
-VersionInfoVersion=1.0.6.0
-VersionInfoProductVersion=1.0.6.0
+VersionInfoVersion=1.0.8.0
+VersionInfoProductVersion=1.0.8.0
 VersionInfoCompany={#MyAppPublisher}
 VersionInfoDescription=Unbar for Windows installer
 
@@ -139,6 +139,12 @@ const
   DotNet48DownloadUrl = 'https://dotnet.microsoft.com/en-us/download/dotnet-framework/net48';
   ServiceName = '{#MyServiceName}';
   ServiceDisplayName = '{#MyServiceDisplayName}';
+
+var
+  { Set when pre-install cleanup failed and the user chose to
+    continue anyway; CurStepChanged retries cleanup with the
+    newly installed tool before registering the service. }
+  CleanupFailedBeforeInstall: Boolean;
 
 function GetDefaultDirName(Param: string): string;
 begin
@@ -492,24 +498,38 @@ end;
 { Run one cleanup executable (with the installed folder as its
   argument, so a bundled copy extracted to the temp folder still knows where
   the installed hev bridge lives), retrying briefly: BFE can be
-  busy for a moment while the service stops. }
+  busy for a moment while the service stops. Its stderr is
+  captured into Setup's log: a bare "exit 1" with the reason
+  thrown away is what made the 2026-12-26 install/uninstall
+  block undiagnosable from the user's screenshots. }
 function RunCleanupExe(CleanupExe: string; InstallDir: string;
   var ErrorText: string): Boolean;
 var
   Attempt, ResultCode: Integer;
+  OutFile, CmdParams, Output: string;
+  RawOutput: AnsiString;
 begin
   Result := False;
   ErrorText := '';
+  OutFile := ExpandConstant('{tmp}\unbar-cleanup-output.txt');
   for Attempt := 1 to 3 do
   begin
-    if not Exec(CleanupExe, 'cleanup "' + InstallDir + '"', '',
+    DeleteFile(OutFile);
+    CmdParams := '/C ""' + CleanupExe + '" cleanup "' + InstallDir +
+      '" > "' + OutFile + '" 2>&1"';
+    if not Exec(ExpandConstant('{cmd}'), CmdParams, '',
       SW_HIDE, ewWaitUntilTerminated, ResultCode) then
     begin
       ErrorText := 'Could not run "' + CleanupExe + ' cleanup".';
       Exit;
     end;
+    Output := '';
+    if LoadStringFromFile(OutFile, RawOutput) then
+      Output := Trim(RawOutput);
+    DeleteFile(OutFile);
     Log('"' + CleanupExe + '" cleanup (attempt ' +
-      IntToStr(Attempt) + ') -> exit ' + IntToStr(ResultCode));
+      IntToStr(Attempt) + ') -> exit ' + IntToStr(ResultCode) +
+      '; output: ' + Output);
     if ResultCode = 0 then
     begin
       Result := True;
@@ -810,11 +830,38 @@ begin
     end;
     if not RunServiceCleanup(AppDir, True, ErrorText) then
     begin
-      Result := ErrorText + ' Setup stopped before changing any ' +
-        'files, so the existing cleanup tool is still in place. ' +
-        'Traffic may stay blocked by the kill switch until you run ' +
-        'the installer again or disconnect in Unbar.';
-      Exit;
+      { Cleanup failure must not block the upgrade forever: the
+        installed cleanup tool itself may be the broken part, and
+        aborting here left the user unable to install or
+        uninstall at all (exit 1, user QA 2026-12-26). The
+        service is already stopped and disabled above, so files
+        can be replaced safely; CurStepChanged retries cleanup
+        with the newly installed tool before the service is
+        registered again. Only the user can still stop here. }
+      Log('Pre-install cleanup failed (' + ErrorText +
+        '); offering to continue the upgrade anyway.');
+      if not WizardSilent then
+      begin
+        if MsgBox(
+          ErrorText + Chr(13) + Chr(10) + Chr(13) + Chr(10) +
+          'Setup can continue anyway: the VPN service is stopped, ' +
+          'the new files will replace the old ones, and cleanup ' +
+          'will be retried with the new version before the service ' +
+          'starts again. If kill-switch rules still remain after ' +
+          'that, traffic may stay blocked until you connect and ' +
+          'disconnect in Unbar or restart Windows.' +
+          Chr(13) + Chr(10) + Chr(13) + Chr(10) +
+          'Continue installing?',
+          mbConfirmation, MB_YESNO) <> IDYES then
+        begin
+          Result := ErrorText + ' Setup stopped before changing ' +
+            'any files, so the existing cleanup tool is still ' +
+            'in place.';
+          Exit;
+        end;
+      end;
+      CleanupFailedBeforeInstall := True;
+      ErrorText := '';
     end;
     if ErrorText = 'nocleanup' then
       Log('Continuing install without service cleanup; the ' +
@@ -852,6 +899,29 @@ begin
     WarnProxyOnlyNoService(AppDir);
     Exit;
   end;
+  if CleanupFailedBeforeInstall then
+  begin
+    { The pre-install cleanup failed and the user continued:
+      retry now with the newly installed cleanup tool, while the
+      service is still stopped and disabled, before registering
+      it again. A second failure only warns; the install itself
+      is already complete and must not be reported as failed. }
+    CleanupFailedBeforeInstall := False;
+    if RunServiceCleanup(AppDir, False, ErrorText) then
+      Log('Post-install cleanup retry succeeded.')
+    else
+    begin
+      Log('Post-install cleanup retry failed: ' + ErrorText);
+      if not WizardSilent then
+        MsgBox(
+          'Unbar was installed, but clearing the old VPN rules ' +
+          'failed again:' + Chr(13) + Chr(10) + ErrorText +
+          Chr(13) + Chr(10) + Chr(13) + Chr(10) +
+          'If traffic stays blocked, open Unbar, connect and ' +
+          'disconnect once, or restart Windows.',
+          mbError, MB_OK);
+    end;
+  end;
   if not RegisterAndStartService(AppDir, ErrorText) then
   begin
     Log('VPN service registration failed: ' + ErrorText);
@@ -867,25 +937,68 @@ begin
     Log(ServiceName + ' registered (automatic start) and running.');
 end;
 
-{ All-users uninstall: stop the service, clear its WFP rules, routes
-  and DNS with the native service exe while it still exists, then
-  delete the service -- all before any file is removed. Returning
-  False aborts the uninstall with the cleanup tool still in place.
-  A per-user uninstall never touches the service: it belongs to the
-  all-users installation, and this uninstaller is not elevated.
-  Settings under %APPDATA%\Unbar are kept either way. }
+{ Uninstall removes everything (user decision 2026-12-26): the
+  system proxy is restored first, then (all-users) the service is
+  stopped, its WFP rules/routes/DNS cleared and the service
+  deleted, and finally every Unbar data folder is deleted in
+  CurUninstallStepChanged -- settings, servers, subscriptions,
+  history, usage, logs and the proxy-restore file included.
+  Returning False aborts before anything is removed. A per-user
+  uninstall cannot delete a service owned by an all-users
+  installation (not elevated); it still restores the proxy and
+  deletes this user's data. }
+
+{ Restore the user's previous system proxy through the app's
+  uninstaller mode, as the original (unelevated) user, because
+  WinINet settings are per-user. False only when the app exists
+  but the restore did not complete. }
+function RestoreSystemProxy: Boolean;
+var
+  ExePath: string;
+  ResultCode: Integer;
+begin
+  Result := True;
+  ExePath := ExpandConstant('{app}\{#MyAppExeName}');
+  if not FileExists(ExePath) then
+  begin
+    Log('Unbar exe missing; cannot restore the system proxy.');
+    Exit;
+  end;
+  if not ExecAsOriginalUser(ExePath, '--restore-system-proxy',
+    ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated,
+    ResultCode) then
+  begin
+    Log('Could not run the system-proxy restore.');
+    Result := False;
+    Exit;
+  end;
+  Log('System-proxy restore exit ' + IntToStr(ResultCode));
+  Result := ResultCode = 0;
+end;
 function InitializeUninstall: Boolean;
 var
   Exists: Boolean;
   State, ErrorText, AppDir: string;
 begin
   Result := True;
+  AppDir := ExpandConstant('{app}');
+  if not RestoreSystemProxy then
+  begin
+    if not UninstallSilent then
+      MsgBox(
+        'Unbar could not restore your previous system proxy ' +
+        'settings, so uninstall stopped and nothing was removed. ' +
+        'Open Unbar, disconnect, turn off "Set system proxy", ' +
+        'exit from the tray and uninstall again.',
+        mbError, MB_OK);
+    Result := False;
+    Exit;
+  end;
   if not IsAdminInstallMode then
   begin
     Log('Per-user uninstall: leaving ' + ServiceName + ' untouched.');
     Exit;
   end;
-  AppDir := ExpandConstant('{app}');
   if not QueryService(Exists, State) then
   begin
     if not UninstallSilent then
@@ -909,17 +1022,31 @@ begin
   end;
   if not RunServiceCleanup(AppDir, False, ErrorText) then
   begin
+    { Same escape as the installer: a cleanup tool that always
+      exits 1 must not make Unbar impossible to uninstall
+      (user QA 2026-12-26). Warn plainly and let the user
+      choose; continuing still deletes the service and every
+      Unbar folder below. }
+    Log('Uninstall cleanup failed (' + ErrorText +
+      '); offering to continue the uninstall anyway.');
     if not UninstallSilent then
-      MsgBox(
+    begin
+      if MsgBox(
         ErrorText + Chr(13) + Chr(10) + Chr(13) + Chr(10) +
-        'Uninstall stopped and nothing was removed, so the cleanup ' +
-        'tool is still available. If the VPN kill switch was ' +
-        'active, traffic may stay blocked until cleanup ' +
-        'succeeds. Restart Windows and uninstall again, or ' +
-        'install a newer Unbar build over this one first.',
-        mbError, MB_OK);
-    Result := False;
-    Exit;
+        'Uninstall can continue anyway and will remove the ' +
+        'service and all Unbar files and data. If kill-switch ' +
+        'rules still remain, traffic may stay blocked afterwards; ' +
+        'restarting Windows, or installing a newer Unbar build ' +
+        'and uninstalling that, can clear them.' +
+        Chr(13) + Chr(10) + Chr(13) + Chr(10) +
+        'Continue uninstalling?',
+        mbConfirmation, MB_YESNO) <> IDYES then
+      begin
+        Result := False;
+        Exit;
+      end;
+    end;
+    ErrorText := '';
   end;
   if ErrorText = 'nocleanup' then
   begin
@@ -947,13 +1074,21 @@ procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   if CurUninstallStep = usPostUninstall then
   begin
-    { The app owns this value through its Autostart setting. Remove it on
-      uninstall so Windows does not keep trying to start a deleted app.
-      User settings under %APPDATA%\Unbar are intentionally left in place.
-      In an all-users uninstall this removes the entry of the user
-      running the uninstaller; other users' entries are theirs to
-      remove and point at a now-missing exe, which Windows ignores. }
+    { Delete everything Unbar left behind (user decision
+      2026-12-26): autostart entry, this user's roaming and
+      local data (settings, servers, subscriptions, history,
+      usage, logs, proxy-restore file), the ProgramData VPN
+      folder (journal and hev config; needs the elevated
+      all-users uninstaller, silently skipped per-user), and
+      any files left in the install folder. Other Windows
+      users' own %APPDATA%\Unbar folders are theirs and are
+      not touched. }
     RegDeleteValue(HKCU,
       'Software\Microsoft\Windows\CurrentVersion\Run', 'Unbar');
+    DelTree(ExpandConstant('{userappdata}\Unbar'), True, True, True);
+    DelTree(ExpandConstant('{localappdata}\Unbar'), True, True, True);
+    DelTree(ExpandConstant('{commonappdata}\Unbar'), True, True, True);
+    DelTree(ExpandConstant('{app}'), True, True, True);
+    Log('All Unbar data folders deleted.');
   end;
 end;

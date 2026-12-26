@@ -54,15 +54,17 @@ func (s *rangeSet) remove(lo, hi uint64) {
 }
 
 func (s rangeSet) contains(v uint64) bool {
-	for _, r := range s {
-		if v < r.lo {
-			return false
-		}
-		if v < r.hi {
-			return true
+	// First span ending above v; v is in the set only if that span starts at or below it.
+	i, j := 0, len(s)
+	for i < j {
+		h := int(uint(i+j) >> 1)
+		if s[h].hi <= v {
+			i = h + 1
+		} else {
+			j = h
 		}
 	}
-	return false
+	return i < len(s) && s[i].lo <= v
 }
 
 // coveredFrom returns the end of the span containing v, or v if none does.
@@ -75,11 +77,12 @@ func (s rangeSet) coveredFrom(v uint64) uint64 {
 	return v
 }
 
-func (s rangeSet) empty() bool { return len(s) == 0 }
-
 // trimBelow drops everything below v.
 func (s *rangeSet) trimBelow(v uint64) {
-	if v > 0 {
-		s.remove(0, v)
+	// (1.0.7-beta38) back to the copying remove: the in-place trim of
+	// beta37 shared the backing array and is suspected in a crash.
+	if len(*s) == 0 || (*s)[0].lo >= v {
+		return
 	}
+	s.remove(0, v)
 }

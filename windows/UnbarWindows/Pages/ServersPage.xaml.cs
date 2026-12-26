@@ -10,11 +10,12 @@ using UnbarWindows.Dialogs;
 
 namespace UnbarWindows.Pages
 {
-    // Servers page (preview Space renderServers): toolbar, Fastest /
-    // Auto-switch switches side by side (1.0.5), subscription card,
-    // server cards (select dot, country code, name, subscription badge,
-    // latency pill or "Untested", zone, health, Test / Edit / Export /
-    // Delete). Clicking a card selects it. Fastest tests every
+    // Servers page (Android ServersScreen): Fastest chip |
+    // Auto switch chip | orange + (Test all Windows-retained),
+    // subscription accordion, server cards (selection dot,
+    // name, subscription badge, latency pill or Unreachable,
+    // divider, test/export/edit/delete icon buttons). Clicking a
+    // card selects it. Fastest tests every
     // server on every manual connect and picks the fastest
     // reachable one; turning it on also picks once, right away,
     // and turning it off mid-round cancels the pick. Auto-switch
@@ -27,9 +28,12 @@ namespace UnbarWindows.Pages
         private bool _loaded;
         private bool _syncing;
         private bool _testing;
+        private bool _fastestBusy;
         // Last subscription result line (shown in the section header
         // until the next refresh); null = derive from state.
         private string _subMessage;
+        // Guide-style accordion state; survives list rebuilds.
+        private bool _subscriptionsExpanded;
 
         public ServersPage()
         {
@@ -73,25 +77,23 @@ namespace UnbarWindows.Pages
             _syncing = true;
             try
             {
-                FastestCheck.IsChecked = _state.Settings.Fastest;
-                AutoSwitchCheck.IsChecked = _state.Settings.AutoSwitch;
                 SubAutoCheck.IsChecked = _state.Settings.SubAuto;
             }
             finally
             {
                 _syncing = false;
             }
+            ChipPaint.Primary(FastestChip, _state.Settings.Fastest, false);
+            ChipPaint.Primary(AutoSwitchChip, _state.Settings.AutoSwitch, false);
 
             // Static labels (re-applied on every language change).
-            TitleText.Text = Strings.Get("nav_servers");
-            AddButton.Content = Strings.Get("add");
+            FastestChip.Content = (_fastestBusy ? "…  " : _state.Settings.Fastest ? "✓  " : "✦  ") + Strings.Get("fastest");
+            AutoSwitchChip.Content = (_state.Settings.AutoSwitch ? "✓  " : "⇄  ") + Strings.Get("autoswitch");
+            A11y.Label(AddButton, Strings.Get("add_server_t"));
+            AddButton.ToolTip = Strings.Get("add_server_t");
             TestAllButton.Content = Strings.Get("latency_test_all");
-            FastestCheck.Content = Strings.Get("fastest");
-            FastestBody.Text = Strings.Get("fastest_sub");
-            AutoSwitchCheck.Content = Strings.Get("autoswitch");
-            AutoSwitchBody.Text = Strings.Get("autoswitch_sub");
             SubTitleText.Text = Strings.Get("sub_title");
-            SubNoteText.Text = Strings.Get("sub_https") + " " + Strings.Get("sub_fetch");
+            A11y.Label(SubHeaderButton, Strings.Get("sub_title"));
             SubAutoCheck.Content = Strings.Get("sub_auto");
             EmptyTitleText.Text = Strings.Get("servers_empty_t");
             EmptyBodyText.Text = Strings.Get("servers_empty_b");
@@ -125,16 +127,18 @@ namespace UnbarWindows.Pages
 
             var card = new Border
             {
-                Background = (Brush)FindResource("SurfaceBrush"),
                 CornerRadius = (CornerRadius)FindResource("CardRadius"),
                 Effect = (Effect)FindResource("CardShadow"),
                 Padding = new Thickness(14, 12, 14, 12),
                 Margin = new Thickness(0, 0, 0, 12),
-                BorderBrush = selected ? (Brush)FindResource("BrandBlue") : (Brush)FindResource("OutlineBrush"),
                 BorderThickness = new Thickness(selected ? 2 : 1),
                 Cursor = Cursors.Hand,
                 Tag = server
             };
+            // Resource references: custom colours repaint live.
+            card.SetResourceReference(Border.BackgroundProperty, "SurfaceBrush");
+            card.SetResourceReference(Border.BorderBrushProperty,
+                selected ? "PrimaryBrush" : "OutlineBrush");
             card.MouseLeftButtonUp += ServerCard_Click;
             card.Focusable = true;
             AutomationProperties.SetName(card, server.Name);
@@ -142,16 +146,17 @@ namespace UnbarWindows.Pages
             {
                 if (e.Key == Key.Enter || e.Key == Key.Space)
                 {
-                    _state.SelectServer(server.Id);
+                    _state.SelectServerManually(server.Id);
                     e.Handled = true;
                 }
             };
 
             var body = new StackPanel();
 
-            // Header row: select dot, country code, name, subscription badge, latency.
+            // Header: selection dot, name, subscription badge,
+            // latency pill / Unreachable. No country badge, no
+            // zone, no health row.
             var header = new Grid();
-            header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -160,134 +165,191 @@ namespace UnbarWindows.Pages
             var dot = new System.Windows.Shapes.Ellipse
             {
                 Width = 14, Height = 14, VerticalAlignment = VerticalAlignment.Center,
-                Fill = selected ? (Brush)FindResource("BrandBlue") : Brushes.Transparent,
-                Stroke = selected ? (Brush)FindResource("BrandBlue") : (Brush)FindResource("OutlineBrush"),
                 StrokeThickness = 2
             };
+            if (selected)
+            {
+                dot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "PrimaryBrush");
+                dot.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "PrimaryBrush");
+            }
+            else
+            {
+                dot.Fill = Brushes.Transparent;
+                dot.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "OutlineBrush");
+            }
             Grid.SetColumn(dot, 0);
             header.Children.Add(dot);
-
-            var countryBadge = new Border
-            {
-                Background = (Brush)FindResource("SurfaceVariantBrush"),
-                CornerRadius = new CornerRadius(6),
-                Padding = new Thickness(8, 1, 8, 3),
-                Margin = new Thickness(8, 0, 0, 0),
-                VerticalAlignment = VerticalAlignment.Center
-            };
-            countryBadge.Child = new TextBlock
-            {
-                Text = string.IsNullOrWhiteSpace(server.Country) ? "IR" : server.Country.ToUpperInvariant(),
-                FontSize = TypeScale.Caption, FontWeight = FontWeights.Bold, Foreground = (Brush)FindResource("TextBrush"), FlowDirection = FlowDirection.LeftToRight, VerticalAlignment = VerticalAlignment.Center
-            };
-            Grid.SetColumn(countryBadge, 1);
-            header.Children.Add(countryBadge);
 
             var nameText = new TextBlock
             {
                 Text = server.Name,
                 FontSize = TypeScale.BodyLarge, FontWeight = FontWeights.Bold,
-                Foreground = (Brush)FindResource("TextBrush"),
                 FlowDirection = FlowDirection.LeftToRight,
                 TextAlignment = Strings.IsPersian ? TextAlignment.Right : TextAlignment.Left,
                 VerticalAlignment = VerticalAlignment.Center,
                 Margin = new Thickness(8, 0, 0, 0),
                 TextTrimming = TextTrimming.CharacterEllipsis
             };
-            Grid.SetColumn(nameText, 2);
+            nameText.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
+            Grid.SetColumn(nameText, 1);
             header.Children.Add(nameText);
 
             if (server.IsSubscription)
             {
-                // Android ServersScreen badge: like the Android orange
-                // buttons, solid logo orange (#F7853A) with white text
-                // in both themes (radius 6, padding 6/2) — never
-                // orange or brown text on a peach tint.
                 var subBadge = new Border
                 {
-                    Background = (Brush)FindResource("BrandOrange"),
-                    CornerRadius = new CornerRadius(6),
-                    Padding = new Thickness(8, 1, 8, 3),
-                    Margin = new Thickness(8, 0, 0, 0),
-                    VerticalAlignment = VerticalAlignment.Center
+                    Style = (Style)FindResource("CapsuleSmall"),
+                    Margin = new Thickness(8, 0, 0, 0)
                 };
-                subBadge.Child = new TextBlock
+                subBadge.SetResourceReference(Border.BackgroundProperty, "AccentBrush");
+                var badgeText = new TextBlock
                 {
-                    Text = Strings.Get("sub_badge"), FontSize = TypeScale.Caption, FontWeight = FontWeights.Bold, Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center
+                    Style = (Style)FindResource("CapsuleSmallText"),
+                    Text = Strings.Get("sub_badge"), FontWeight = FontWeights.Medium
                 };
-                Grid.SetColumn(subBadge, 3);
+                badgeText.SetResourceReference(TextBlock.ForegroundProperty, "OnAccentBrush");
+                subBadge.Child = badgeText;
+                Grid.SetColumn(subBadge, 2);
                 header.Children.Add(subBadge);
             }
 
-            var latencyPill = new Border
+            // Measured + healthy: light-blue pill, Latin digits.
+            // Tested unhealthy: Unreachable in accent. Untested:
+            // no pill at all.
+            string health = string.IsNullOrWhiteSpace(server.Health) ? "unknown" : server.Health;
+            if (server.LatencyMs >= 0 && health == "ok")
             {
-                Background = (Brush)FindResource("SurfaceVariantBrush"),
-                CornerRadius = new CornerRadius(12),
-                Padding = new Thickness(10, 3, 10, 5),
-                MinWidth = 52,
-                MinHeight = 24,
-                Margin = new Thickness(8, 0, 0, 0),
-                VerticalAlignment = VerticalAlignment.Center
-            };
-            latencyPill.Child = new TextBlock
+                var latencyPill = new Border
+                {
+                    Style = (Style)FindResource("Capsule"),
+                    CornerRadius = new CornerRadius(12),
+                    Padding = new Thickness(10, 0, 10, 0),
+                    MinWidth = 52,
+                    Margin = new Thickness(8, 0, 0, 0)
+                };
+                latencyPill.SetResourceReference(Border.BackgroundProperty, "TagBlueBg");
+                var latencyText = new TextBlock
+                {
+                    Style = (Style)FindResource("CapsuleText"),
+                    Text = "\u200E" + server.LatencyMs.ToString(
+                        System.Globalization.CultureInfo.InvariantCulture) + " ms",
+                    FontWeight = FontWeights.Bold, FlowDirection = FlowDirection.LeftToRight
+                };
+                latencyText.SetResourceReference(TextBlock.ForegroundProperty, "PrimaryBrush");
+                latencyPill.Child = latencyText;
+                Grid.SetColumn(latencyPill, 3);
+                header.Children.Add(latencyPill);
+            }
+            else if (health == "bad")
             {
-                Text = server.LatencyMs < 0 ? Strings.Get("untested") : Strings.FaNum(server.LatencyMs.ToString(System.Globalization.CultureInfo.InvariantCulture)) + " ms",
-                FontSize = TypeScale.BodyLarge, FontWeight = FontWeights.ExtraBold, FlowDirection = FlowDirection.LeftToRight,
-                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
-                Foreground = server.LatencyMs < 0 ? (Brush)FindResource("MutedBrush") : (Brush)FindResource("TextBrush")
-            };
-            Grid.SetColumn(latencyPill, 4);
-            header.Children.Add(latencyPill);
-
+                var unreachable = new TextBlock
+                {
+                    Text = Strings.Get("server_unreachable"),
+                    FontSize = TypeScale.Body, FontWeight = FontWeights.Medium,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Margin = new Thickness(8, 0, 0, 0)
+                };
+                unreachable.SetResourceReference(TextBlock.ForegroundProperty, "AccentBrush");
+                Grid.SetColumn(unreachable, 3);
+                header.Children.Add(unreachable);
+            }
             body.Children.Add(header);
 
-            // Zone.
-            body.Children.Add(new TextBlock
-            {
-                Text = server.Zone,
-                FontSize = TypeScale.Small,
-                FontFamily = new FontFamily("Consolas, ui-monospace, monospace"),
-                Foreground = (Brush)FindResource("MutedBrush"),
-                FlowDirection = FlowDirection.LeftToRight,
-                TextAlignment = Strings.IsPersian ? TextAlignment.Right : TextAlignment.Left,
-                Margin = new Thickness(22, 6, 0, 0)
-            });
+            var divider = new Border { Height = 1, Margin = new Thickness(0, 10, 0, 4) };
+            divider.SetResourceReference(Border.BackgroundProperty, "OutlineBrush");
+            body.Children.Add(divider);
 
-            // Health: dot + text. Blue = healthy, orange = unhealthy,
-            // grey = untested. (No red/green anywhere in the app.)
-            string health = string.IsNullOrWhiteSpace(server.Health) ? "unknown" : server.Health;
-            Brush healthBrush = health == "ok" ? (Brush)FindResource("BrandBlue")
-                : health == "bad" ? (Brush)FindResource("BrandOrange")
-                : (Brush)FindResource("GreyBrush");
-            string healthText = health == "ok" ? Strings.Get("healthy") : health == "bad" ? Strings.Get("unhealthy") : Strings.Get("untested");
-            var healthRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(22, 6, 0, 0) };
-            healthRow.Children.Add(new System.Windows.Shapes.Ellipse
+            // Icon actions, Android order: test, export, edit, delete.
+            var actions = new Grid();
+            for (int i = 0; i < 4; i++)
+                actions.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            Button[] buttons =
             {
-                Width = 10, Height = 10, VerticalAlignment = VerticalAlignment.Center,
-                Fill = healthBrush
-            });
-            healthRow.Children.Add(new TextBlock
+                MakeIconActionButton("test", server.Id, TestButton_Click,
+                    Strings.F("a11y_server_test", "name", server.Name)),
+                MakeIconActionButton("export", server.Id, ExportButton_Click,
+                    Strings.F("a11y_server_export", "name", server.Name)),
+                MakeIconActionButton("edit", server.Id, EditButton_Click,
+                    Strings.F("a11y_server_edit", "name", server.Name)),
+                MakeIconActionButton("delete", server.Id, DeleteButton_Click,
+                    Strings.F("a11y_server_delete", "name", server.Name))
+            };
+            for (int i = 0; i < buttons.Length; i++)
             {
-                Text = healthText, FontSize = TypeScale.Small, Foreground = (Brush)FindResource("MutedBrush"),
-                VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0)
-            });
-            body.Children.Add(healthRow);
-
-            // Actions: Test / Edit / Export / Delete.
-            var actions = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0) };
-            actions.Children.Add(MakeActionButton(Strings.Get("test"), server.Id, TestButton_Click,
-                Strings.F("a11y_server_test", "name", server.Name)));
-            actions.Children.Add(MakeActionButton(Strings.Get("edit"), server.Id, EditButton_Click,
-                Strings.F("a11y_server_edit", "name", server.Name)));
-            actions.Children.Add(MakeActionButton(Strings.Get("export_btn"), server.Id, ExportButton_Click,
-                Strings.F("a11y_server_export", "name", server.Name)));
-            actions.Children.Add(MakeActionButton(Strings.Get("delete"), server.Id, DeleteButton_Click,
-                Strings.F("a11y_server_delete", "name", server.Name)));
+                buttons[i].HorizontalAlignment = HorizontalAlignment.Center;
+                Grid.SetColumn(buttons[i], i);
+                actions.Children.Add(buttons[i]);
+            }
             body.Children.Add(actions);
 
             card.Child = body;
             return card;
         }
+
+        // Single-layer action glyphs in the accent colour only
+        // (Hamed: trash/edit/share/ping follow custom accent, not two-layer),
+        // 24px in a 40px button; the word lives in tooltip +
+        // accessible name.
+        private Button MakeIconActionButton(string kind, int serverId,
+            RoutedEventHandler handler, string accessibleName)
+        {
+            var glyph = new Grid { Width = 24, Height = 24, FlowDirection = FlowDirection.LeftToRight };
+            void AddPath(string data, string brushKey, double thickness, bool fill)
+            {
+                var path = new System.Windows.Shapes.Path
+                {
+                    Data = Geometry.Parse(data),
+                    StrokeThickness = thickness,
+                    StrokeStartLineCap = PenLineCap.Round,
+                    StrokeEndLineCap = PenLineCap.Round,
+                    StrokeLineJoin = PenLineJoin.Round
+                };
+                if (fill)
+                {
+                    path.Fill = Brushes.Transparent;
+                    path.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, brushKey);
+                }
+                else
+                {
+                    path.Fill = Brushes.Transparent;
+                    path.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, brushKey);
+                }
+                glyph.Children.Add(path);
+            }
+            switch (kind)
+            {
+                case "test": // speed gauge
+                    AddPath("M4,19 A9,9 0 1 1 20,19", "IconAccentBrush", 1.8, false);
+                    AddPath("M12,15 L16.5,8.5", "IconAccentBrush", 2.2, false);
+                    AddPath("M12,15 m-1.6,0 a1.6,1.6 0 1 0 3.2,0 a1.6,1.6 0 1 0 -3.2,0", "IconAccentBrush", 0, true);
+                    break;
+                case "export": // QR
+                    AddPath("M4,4 H10 V10 H4 Z M14,4 H20 V10 H14 Z M4,14 H10 V20 H4 Z", "IconAccentBrush", 1.8, false);
+                    AddPath("M14,14 H17 V17 H14 Z M17,17 H20 V20 H17 Z", "IconAccentBrush", 0, true);
+                    AddPath("M7,7 m-1.3,0 a1.3,1.3 0 1 0 2.6,0 a1.3,1.3 0 1 0 -2.6,0", "IconAccentBrush", 0, true);
+                    break;
+                case "edit": // pencil
+                    AddPath("M4,20 L5.2,15.8 L16.6,4.4 A2.1,2.1 0 0 1 19.6,7.4 L8.2,18.8 Z", "IconAccentBrush", 1.8, false);
+                    AddPath("M14.6,6.4 L17.6,9.4", "IconAccentBrush", 2.2, false);
+                    break;
+                default: // delete / trash
+                    AddPath("M5,7 H19 M10,7 V4.5 H14 V7 M7,7 L8,20 H16 L17,7", "IconAccentBrush", 1.8, false);
+                    AddPath("M10.5,10.5 V16.5 M13.5,10.5 V16.5", "IconAccentBrush", 2, false);
+                    break;
+            }
+            var button = new Button
+            {
+                Content = glyph,
+                Style = (Style)FindResource("ServerActionButton"),
+                Tag = serverId,
+                IsEnabled = !_testing
+            };
+            button.SetResourceReference(Control.ForegroundProperty, "AccentBrush");
+            A11y.Label(button, accessibleName);
+            button.Click += handler;
+            return button;
+        }
+
 
         // accessibleName names WHICH server/subscription the
         // action applies to (the visible label alone — Edit,
@@ -300,10 +362,11 @@ namespace UnbarWindows.Pages
             var button = new Button
             {
                 Content = content,
-                Style = (Style)FindResource("OutlineButton"),
+                Style = (Style)FindResource("CompactAccentOutlineButton"),
                 Tag = serverId,
                 IsEnabled = !_testing
             };
+            button.SetResourceReference(Control.ForegroundProperty, "AccentBrush");
             A11y.Label(button, accessibleName);
             button.Click += handler;
             return button;
@@ -328,7 +391,7 @@ namespace UnbarWindows.Pages
             }
             if (sender is Border card && card.Tag is StoredServer server)
             {
-                _state.SelectServer(server.Id);
+                _state.SelectServerManually(server.Id);
             }
         }
 
@@ -341,8 +404,10 @@ namespace UnbarWindows.Pages
         // Subscription fetches and stores inside the dialog.
         private void AddButton_Click(object sender, RoutedEventArgs e)
         {
-            var dialog = new AddDialog { Owner = Window.GetWindow(this) };
-            bool? result = dialog.ShowDialog();
+            AddDialog dialog;
+            bool? result = DialogWindow.ShowSafe(
+                () => new AddDialog { Owner = Window.GetWindow(this) },
+                out dialog);
             if (result == true &&
                 (dialog.ResultChoice == AddDialog.Choice.Config ||
                  dialog.ResultChoice == AddDialog.Choice.Manual) &&
@@ -353,12 +418,31 @@ namespace UnbarWindows.Pages
                 if (ServerValidation.IsDuplicate(_state.Servers,
                         dialog.ParsedConfig.Zone, dialog.ParsedConfig.Pubkey))
                 {
-                    Toast.Show(Strings.Get("edit_duplicate"));
+                    Toast.ShowError(Strings.Get("edit_duplicate"));
                 }
                 else
                 {
-                    var confirm = new ImportConfirmDialog(dialog.ParsedConfig) { Owner = Window.GetWindow(this) };
-                    confirm.ShowDialog();
+                    ImportConfirmDialog confirm;
+                    DialogWindow.ShowSafe(
+                        () => new ImportConfirmDialog(dialog.ParsedConfig)
+                            { Owner = Window.GetWindow(this) },
+                        out confirm);
+                }
+            }
+            else if (result == true && dialog.ResultChoice == AddDialog.Choice.SubscriptionPending
+                && dialog.PendingSubscription != null)
+            {
+                AppState.SubscriptionPreview pending = dialog.PendingSubscription;
+                ImportConfirmDialog confirm;
+                if (DialogWindow.ShowSafe(
+                        () => new ImportConfirmDialog(pending.Url, pending.Servers, pending.Skipped)
+                        {
+                            Owner = Window.GetWindow(this)
+                        }, out confirm) == true)
+                {
+                    int added = _state.ConfirmAddSubscription(pending);
+                    Toast.Show(Strings.F(added == 1 ? "sub_added_1" : "sub_added_n", "n",
+                        Strings.FaNum(added.ToString(System.Globalization.CultureInfo.InvariantCulture))));
                 }
             }
             Refresh();
@@ -369,7 +453,7 @@ namespace UnbarWindows.Pages
             if (_testing) return;
             if (_state.ServersSnapshot().Count == 0)
             {
-                Toast.ShowKey("toast_no_server");
+                Toast.ShowErrorKey("toast_no_server");
                 return;
             }
             _testing = true;
@@ -391,6 +475,7 @@ namespace UnbarWindows.Pages
                 Dispatcher.Invoke(() =>
                 {
                     _testing = false;
+                    _fastestBusy = false;
                     TestAllButton.IsEnabled = true;
                     StatusText.Text = Strings.Get(failed ? "test_all_fail" : "test_all_done");
                     if (!failed) Toast.ShowKey("test_all_done");
@@ -401,16 +486,17 @@ namespace UnbarWindows.Pages
 
         // ---- Fastest / Auto-switch ----
 
-        private void FastestCheck_Changed(object sender, RoutedEventArgs e)
+        private void FastestChip_Click(object sender, RoutedEventArgs e)
         {
             if (_state == null || _syncing) return;
-            _state.Settings.Fastest = FastestCheck.IsChecked == true;
+            _state.Settings.Fastest = !_state.Settings.Fastest;
+            ChipPaint.Primary(FastestChip, _state.Settings.Fastest, false);
             _state.SaveSettings();
             if (_state.Settings.Fastest)
             {
                 if (_state.ServersSnapshot().Count == 0)
                     StatusText.Text = Strings.Get("fastest_no_server");
-                else
+                else if (_state.Connection == null || (!_state.Connection.IsConnected && !_state.Connection.IsBusy))
                     _ = RunFastestAsync();
             }
             else
@@ -422,10 +508,11 @@ namespace UnbarWindows.Pages
             }
         }
 
-        private void AutoSwitchCheck_Changed(object sender, RoutedEventArgs e)
+        private void AutoSwitchChip_Click(object sender, RoutedEventArgs e)
         {
             if (_state == null || _syncing) return;
-            _state.Settings.AutoSwitch = AutoSwitchCheck.IsChecked == true;
+            _state.Settings.AutoSwitch = !_state.Settings.AutoSwitch;
+            ChipPaint.Primary(AutoSwitchChip, _state.Settings.AutoSwitch, false);
             _state.SaveSettings();
             // On arms it for the live session; off cancels any
             // pending move without touching the selection.
@@ -441,6 +528,7 @@ namespace UnbarWindows.Pages
         {
             if (_testing || _state.ServersSnapshot().Count == 0) return;
             _testing = true;
+            _fastestBusy = true;
             Dispatcher.Invoke(Refresh);
             StoredServer best = null;
             try
@@ -465,6 +553,7 @@ namespace UnbarWindows.Pages
                 Dispatcher.Invoke(() =>
                 {
                     _testing = false;
+                    _fastestBusy = false;
                     TestAllButton.IsEnabled = true;
                     if (best != null)
                     {
@@ -485,10 +574,9 @@ namespace UnbarWindows.Pages
 
         // ---- Subscriptions ----
         //
-        // Android parity: the section exists only with at least one
-        // subscription; the header shows the aggregate status and the
-        // auto-update switch, and each subscription gets its own row
-        // card (URL, last updated, server count, Refresh/Edit/Delete).
+        // One Guide-style collapsible card: the header shows the
+        // aggregate status; expanding it reveals auto-update and
+        // every subscription as a row inside the same card.
 
         private void RefreshSubscriptionSection()
         {
@@ -537,50 +625,70 @@ namespace UnbarWindows.Pages
             }
 
             SubscriptionsList.Children.Clear();
-            foreach (var sub in subs)
+            for (int i = 0; i < subs.Count; i++)
             {
-                SubscriptionsList.Children.Add(BuildSubscriptionCard(sub));
+                if (i > 0)
+                {
+                    var divider = new Border
+                    {
+                        Height = 1,
+                        Margin = new Thickness(0, 12, 0, 12)
+                    };
+                    divider.SetResourceReference(Border.BackgroundProperty, "OutlineBrush");
+                    SubscriptionsList.Children.Add(divider);
+                }
+                SubscriptionsList.Children.Add(BuildSubscriptionRow(subs[i]));
             }
+            ApplySubscriptionExpanded();
         }
 
-        private Border BuildSubscriptionCard(StoredSubscription sub)
+        private void SubHeaderButton_Click(object sender, RoutedEventArgs e)
+        {
+            _subscriptionsExpanded = !_subscriptionsExpanded;
+            ApplySubscriptionExpanded();
+        }
+
+        private void ApplySubscriptionExpanded()
+        {
+            SubBody.Visibility = _subscriptionsExpanded
+                ? Visibility.Visible : Visibility.Collapsed;
+            SubChevronRotate.Angle = _subscriptionsExpanded ? -90 : 90;
+            AutomationProperties.SetItemStatus(SubHeaderButton,
+                Strings.Get(_subscriptionsExpanded ? "state_expanded" : "state_collapsed"));
+        }
+
+        private StackPanel BuildSubscriptionRow(StoredSubscription sub)
         {
             bool updating = _state.IsSubscriptionUpdating(sub.Id);
-            var card = new Border
-            {
-                Background = (Brush)FindResource("SurfaceBrush"),
-                CornerRadius = (CornerRadius)FindResource("CardRadius"),
-                Effect = (Effect)FindResource("CardShadow"),
-                Padding = new Thickness(14, 12, 14, 12),
-                Margin = new Thickness(0, 0, 0, 12)
-            };
             var body = new StackPanel();
 
             // URL (LTR, monospace, ellipsised — it can be long).
-            body.Children.Add(new TextBlock
+            var urlText = new TextBlock
             {
                 Text = sub.Url,
                 FontSize = TypeScale.Small,
                 FontFamily = new FontFamily("Consolas, ui-monospace, monospace"),
-                Foreground = (Brush)FindResource("TextBrush"),
                 FlowDirection = FlowDirection.LeftToRight,
                 TextAlignment = Strings.IsPersian ? TextAlignment.Right : TextAlignment.Left,
                 TextTrimming = TextTrimming.CharacterEllipsis
-            });
+            };
+            urlText.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
+            body.Children.Add(urlText);
 
             string updated = sub.LastUpdatedTicks > 0
                 ? Strings.F("sub_updated_at", "d", Strings.FaNum(new DateTime(sub.LastUpdatedTicks, DateTimeKind.Utc).ToLocalTime().ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture)))
                 : Strings.Get("sub_never");
-            string count = Strings.F(sub.ServerCount == 1 ? "sub_count_1" : "sub_count_n",
-                "n", Strings.FaNum(sub.ServerCount.ToString(System.Globalization.CultureInfo.InvariantCulture)));
-            body.Children.Add(new TextBlock
+            // The row shows only "Last updated"; the
+            // server count is in the header pill.
+            var updatedText = new TextBlock
             {
-                Text = updated + " · " + count,
+                Text = updated,
                 FontSize = TypeScale.Small,
-                Foreground = (Brush)FindResource("MutedBrush"),
                 TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(0, 4, 0, 0)
-            });
+            };
+            updatedText.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+            body.Children.Add(updatedText);
 
             var actions = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0) };
             Button refresh = MakeActionButton(
@@ -590,16 +698,17 @@ namespace UnbarWindows.Pages
             actions.Children.Add(refresh);
             Button subEdit = MakeActionButton(Strings.Get("edit"), sub.Id, SubEditButton_Click,
                 Strings.Get("a11y_sub_edit"));
+            subEdit.Margin = new Thickness(8, 0, 0, 0);
             subEdit.IsEnabled = !updating;
             actions.Children.Add(subEdit);
             Button subDelete = MakeActionButton(Strings.Get("delete"), sub.Id, SubDeleteButton_Click,
                 Strings.Get("a11y_sub_delete"));
+            subDelete.Margin = new Thickness(8, 0, 0, 0);
             subDelete.IsEnabled = !updating;
             actions.Children.Add(subDelete);
             body.Children.Add(actions);
 
-            card.Child = body;
-            return card;
+            return body;
         }
 
         private StoredSubscription FindSubscription(int id)
@@ -653,8 +762,10 @@ namespace UnbarWindows.Pages
             if (!(sender is Button button) || !(button.Tag is int id)) return;
             StoredSubscription sub = FindSubscription(id);
             if (sub == null || _state.IsSubscriptionUpdating(id)) return;
-            var dialog = new AddDialog(sub) { Owner = Window.GetWindow(this) };
-            dialog.ShowDialog();
+            AddDialog dialog;
+            DialogWindow.ShowSafe(
+                () => new AddDialog(sub) { Owner = Window.GetWindow(this) },
+                out dialog);
             Refresh();
         }
 
@@ -665,20 +776,19 @@ namespace UnbarWindows.Pages
             if (sub == null || _state.IsSubscriptionUpdating(id)) return;
             // Destructive: No is the Enter default; YesNoCancel
             // (not YesNo) so Esc also cancels.
-            var confirm = MessageBox.Show(
+            var confirm = UnbarWindows.Dialogs.MessageDialog.Show(Window.GetWindow(this),
+                Strings.Get("sub_delete_t"),
                 Strings.F("sub_delete_b", "n",
                     Strings.FaNum(sub.ServerCount.ToString(System.Globalization.CultureInfo.InvariantCulture))),
-                Strings.Get("sub_delete_t"),
-                MessageBoxButton.YesNoCancel, MessageBoxImage.Question,
-                MessageBoxResult.No);
-            if (confirm != MessageBoxResult.Yes) return;
+                Strings.Get("dialog_yes"), Strings.Get("dialog_no"), Strings.Get("cancel"));
+            if (confirm != UnbarWindows.Dialogs.MessageDialogResult.Primary) return;
 
             try
             {
                 var connection = _state.Connection;
                 if (connection != null && connection.IsBusy)
                 {
-                    Toast.ShowKey("server_busy");
+                    Toast.ShowErrorKey("server_busy");
                     return;
                 }
                 if (connection != null && connection.IsConnected
@@ -693,7 +803,7 @@ namespace UnbarWindows.Pages
             catch (Exception ex)
             {
                 _state.OnLog("ERROR: subscription delete failed: " + ex.Message);
-                Toast.Show(Strings.F("save_fail", "e", ex.Message));
+                Toast.ShowError(Strings.F("save_fail", "e", ex.Message));
             }
             Refresh();
         }
@@ -742,8 +852,10 @@ namespace UnbarWindows.Pages
                     Toast.ShowKey("edit_connected_note");
                 else if (server.IsSubscription)
                     Toast.ShowKey("sub_server_note");
-                var dialog = new ImportDialog(server) { Owner = Window.GetWindow(this) };
-                dialog.ShowDialog();
+                ImportDialog dialog;
+                DialogWindow.ShowSafe(
+                    () => new ImportDialog(server) { Owner = Window.GetWindow(this) },
+                    out dialog);
                 Refresh();
             }
         }
@@ -754,8 +866,10 @@ namespace UnbarWindows.Pages
             {
                 StoredServer server = FindServer(id);
                 if (server == null) return;
-                var dialog = new ExportDialog(server) { Owner = Window.GetWindow(this) };
-                dialog.ShowDialog();
+                ExportDialog dialog;
+                DialogWindow.ShowSafe(
+                    () => new ExportDialog(server) { Owner = Window.GetWindow(this) },
+                    out dialog);
             }
         }
 
@@ -767,11 +881,13 @@ namespace UnbarWindows.Pages
                 if (server == null || _testing) return;
                 if (_state.Connection != null && _state.Connection.IsBusy)
                 {
-                    Toast.ShowKey("server_busy");
+                    Toast.ShowErrorKey("server_busy");
                     return;
                 }
-                var dialog = new DeleteConfirmDialog(server) { Owner = Window.GetWindow(this) };
-                dialog.ShowDialog();
+                DeleteConfirmDialog dialog;
+                DialogWindow.ShowSafe(
+                    () => new DeleteConfirmDialog(server) { Owner = Window.GetWindow(this) },
+                    out dialog);
                 Refresh();
             }
         }

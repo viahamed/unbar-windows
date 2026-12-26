@@ -14,7 +14,7 @@ const tunGUID = "5d782e09-80ae-41bf-bbea-14ca4f4cad4f"
 
 // yamlSingleQuote renders s as a YAML single-quoted scalar. Inside
 // single quotes the only escape is ” for a literal quote; every
-// other character (including backslash, #, :, leading/trailing
+// other character (including backslash, #,:, leading/trailing
 // spaces) is literal. Control characters are rejected earlier by
 // validateSocksCreds, so no folding cases arise.
 func yamlSingleQuote(s string) string {

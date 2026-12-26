@@ -1,16 +1,17 @@
 # Unbar for Windows
 
-**Unbar 1.0.6 for Windows** — the graphical Windows version of
+**Unbar 1.0.8 for Windows** — the graphical Windows version of
 [Unbar](https://github.com/viahamed/unbar), the DNS-tunnel client based on
 [Soar](https://github.com/getlantern/soar), by **Break The Barriers**.
 Built for total blackouts, when DNS is the only way out.
 
-> **Unbar 1.0.6 for Windows is the final public release.** It adds a
-> full VPN mode (all-users installation) beside the local Proxy mode.
+> **Unbar 1.0.8 for Windows is the final public release.** It brings
+> the Windows app in line with Android 1.0.8, with full VPN mode
+> (all-users installation) beside the local Proxy mode.
 > The interface uses embedded Inter for English/Latin text and digits
 > and embedded Vazirmatn for Persian/Arabic script.
 > SHA-256 checksums are in the release notes and in
-> `SHA256SUMS-1.0.6.txt` on the release page.
+> `SHA256SUMS-1.0.8.txt` on the release page.
 
 Website: [unbar.cc](https://unbar.cc) · Android/iOS:
 [viahamed/unbar](https://github.com/viahamed/unbar) · Server:
@@ -18,15 +19,18 @@ Website: [unbar.cc](https://unbar.cc) · Android/iOS:
 
 ## Download
 
-Get **Unbar 1.0.6** from the
-[release page](https://github.com/viahamed/unbar-windows/releases/tag/v1.0.6):
+Get **Unbar 1.0.8** from the
+[release page](https://github.com/viahamed/unbar-windows/releases/tag/v1.0.8):
 
-- **`Unbar-Setup-1.0.6.exe`** — one installer for every supported Windows
-  and architecture (see below). Choose the all-users installation for
-  VPN mode; a per-user installation stays Proxy-only.
-- **`unbar-windows-1.0.6.zip`** — portable Proxy-only version; keep all
-  files together in one folder, the UI starts the core next to it.
-- **`SHA256SUMS-1.0.6.txt`** — SHA-256 checksums for both files.
+- [**`Unbar-Setup-1.0.8.exe`**](https://github.com/viahamed/unbar-windows/releases/download/v1.0.8/Unbar-Setup-1.0.8.exe)
+  — one installer for every supported Windows and architecture (see
+  below). Choose the all-users installation for VPN mode; a per-user
+  installation stays Proxy-only.
+- [**`unbar-windows-1.0.8.zip`**](https://github.com/viahamed/unbar-windows/releases/download/v1.0.8/unbar-windows-1.0.8.zip)
+  — portable Proxy-only version; keep all files together in one folder,
+  the UI starts the core next to it.
+- [**`SHA256SUMS-1.0.8.txt`**](https://github.com/viahamed/unbar-windows/releases/download/v1.0.8/SHA256SUMS-1.0.8.txt)
+  — SHA-256 checksums for both files.
 
 The installer and the app are not code-signed yet, so Windows SmartScreen
 may show "Windows protected your PC". Choose **More info → Run anyway**.
@@ -66,11 +70,14 @@ autostart entry stay per user either way.
   registers nothing.
 - Uninstalling an all-users copy stops the service, clears its
   kill-switch rules, routes and DNS changes, and deletes the service.
-  Your settings and servers under `%APPDATA%\Unbar` are kept.
+  Uninstalling removes everything: settings, servers, subscriptions,
+  history, logs, the Unbar data folders and the autostart entry,
+  after restoring the previous Windows system proxy.
 
 ## Connection modes: VPN and Proxy
 
-Choose the mode on Home (VPN blue, Proxy orange, like Android). The two
+Choose the mode in the sidebar or from the tray menu (VPN blue, Proxy
+orange, like Android). The two
 modes are never active together; switching while connected stops the
 current mode and starts the other with the same server, and if switching
 fails Unbar stays disconnected rather than silently falling back to a
@@ -92,8 +99,9 @@ direct connection.
 - **Proxy mode** exposes a local **SOCKS5** proxy (`127.0.0.1:1080`) and
   an **HTTP** proxy (`127.0.0.1:8080`) and can set the Windows system
   proxy for apps that use it. Only apps configured to use the proxy are
-  tunneled; the status tag says "Proxy ready" honestly — never
-  "Protected".
+  tunneled; "Protected" means the tunnel to the server is
+  authenticated and answering, and "Proxy ready" beside it means
+  the local proxy is answering.
 
 Iran **geo-bypass** and the custom bypass list behave the same in both
 modes: those destinations go direct (your real IP is visible to them)
@@ -117,7 +125,7 @@ fall back to TCP where they support it.
   test.
 - **Fastest** (off by default) tests every server on every manual
   connect and uses the fastest reachable one; turning it off while it
-  measures cancels the pick. **Auto-switch** (on by default) moves
+  measures cancels the pick. **Auto switch** (off by default) moves
   the session to another healthy server after about 45 seconds
   without a signed answer, without changing your selected server.
 - **Network test** that checks your connection step by step and suggests
@@ -126,8 +134,9 @@ fall back to TCP where they support it.
   Proxy modes; optional download/upload bandwidth caps for tunneled
   traffic.
 - Local proxy with optional username/password (on by default), optional
-  **LAN sharing** for other devices on your network, one-click
-  **Telegram proxy** setup (including a QR code for your phone).
+  **LAN sharing** for other devices on your network (in Proxy mode and
+  in VPN mode), with a **Device connection QR** window whose Telegram,
+  SOCKS5 and Manual tabs set up the other device.
 - Live status cards (speed, latency, streams, resolvers), connection
   history, logs with export.
 - Persian and English UI, light and dark themes, full in-app
@@ -135,6 +144,26 @@ fall back to TCP where they support it.
 - Tray icon with optional speed tooltip; closing the window keeps the
   connection running in the tray.
 - Update check (check-only; nothing is downloaded automatically).
+
+## New in 1.0.8
+
+This release brings the Windows app to Android 1.0.8 parity:
+
+- Connect uses the resolver settings (Built-in / Custom / Import, and a
+  new **Network** mode that uses only the current network's DNS) in VPN
+  and Proxy mode alike, and hands the saved resolver pools to the core.
+- Geo bypass, the custom bypass list, bandwidth caps and diagnostic
+  logging apply **live**, without reconnecting.
+- **Fastest** and **Auto switch** are independent and both off on a new
+  install (existing settings keep their values); with Auto switch on, a
+  connect that fails also moves on to the next saved server.
+- Iran geo bypass is **on by default on a new install**, like Android;
+  an existing install keeps it off until you turn it on. Diagnostic logs
+  are off by default.
+- Android-format **backup and restore**, "Add this server / subscription?"
+  confirmation with key fingerprints, **custom colours**, DNS answer size
+  Auto / 512 / 1232, Auto MTU, usage counted from every DNS byte, and a
+  three-step scan progress on Home.
 
 ## Build from source
 
@@ -167,7 +196,7 @@ source (MSVC + Clang + GNU make, like upstream), the official signed
 Wintun 0.14.1 DLLs (hash- and signature-verified, unmodified), the
 portable zip and the Inno Setup installer (`installer/unbar.iss`) on
 every `v*` tag. Third-party versions, hashes and licenses are recorded
-in `third_party/NOTICES.md` and shipped in the package's `licenses/`
+in [`third_party/NOTICES.md`](https://github.com/viahamed/unbar-windows/blob/v1.0.8/third_party/NOTICES.md) and shipped in the package's `licenses/`
 folder.
 
 ## Layout
@@ -183,38 +212,44 @@ installer/            Inno Setup script
 
 ## License
 
-[GPL-3.0](LICENSE), same as the main Unbar repository. Bundled
+[GPL-3.0](LICENSE), same as the main Unbar repository. "Unbar" and
+"Break The Barriers" names and logos are trademarks of Break The Barriers.
+Bundled
 third-party components keep their own licenses; see
-`third_party/NOTICES.md`.
+[`third_party/NOTICES.md`](https://github.com/viahamed/unbar-windows/blob/v1.0.8/third_party/NOTICES.md).
 
 ---
 
 # آنبار برای ویندوز
 
-**آنبار 1.0.6 برای ویندوز** — نسخهٔ گرافیکی ویندوزِ
+**آنبار 1.0.8 برای ویندوز** — نسخهٔ گرافیکی ویندوزِ
 [آنبار](https://github.com/viahamed/unbar)، کلاینت تونل DNS بر پایهٔ
 Soar، از **Break The Barriers**. ساخته‌شده برای قطعی کامل اینترنت، وقتی
 DNS تنها راه خروج است.
 
-> **آنبار 1.0.6 برای ویندوز نسخهٔ نهایی و عمومی است.** حالت VPN کامل
-> (با نصب برای همهٔ کاربران) کنار حالت پراکسی محلی اضافه شده است.
-> هش‌های SHA-256 در توضیحات انتشار و فایل `SHA256SUMS-1.0.6.txt`
+> **آنبار 1.0.8 برای ویندوز نسخهٔ نهایی و عمومی است.** برنامهٔ ویندوز
+> هم‌سطح اندروید 1.0.8 شده و حالت VPN کامل (با نصب برای همهٔ کاربران)
+> کنار حالت پراکسی محلی است.
+> هش‌های SHA-256 در توضیحات انتشار و فایل `SHA256SUMS-1.0.8.txt`
 > در صفحهٔ انتشار آمده‌اند.
 
 وب‌سایت: [unbar.cc](https://unbar.cc)
 
 ## دانلود
 
-**آنبار 1.0.6** را از
-[صفحهٔ انتشار](https://github.com/viahamed/unbar-windows/releases/tag/v1.0.6)
+**آنبار 1.0.8** را از
+[صفحهٔ انتشار](https://github.com/viahamed/unbar-windows/releases/tag/v1.0.8)
 بگیرید:
 
-- **`Unbar-Setup-1.0.6.exe`** — یک نصب‌کننده برای همهٔ ویندوزها و
-  معماری‌های پشتیبانی‌شده. برای حالت VPN نصب برای همهٔ کاربران را
-  انتخاب کنید؛ نصب فقط برای یک کاربر فقط پراکسی است.
-- **`unbar-windows-1.0.6.zip`** — نسخهٔ قابل‌حمل و فقط پراکسی؛ همهٔ
-  فایل‌ها باید کنار هم در یک پوشه بمانند.
-- **`SHA256SUMS-1.0.6.txt`** — هش SHA-256 هر دو فایل.
+- [**`Unbar-Setup-1.0.8.exe`**](https://github.com/viahamed/unbar-windows/releases/download/v1.0.8/Unbar-Setup-1.0.8.exe)
+  — یک نصب‌کننده برای همهٔ ویندوزها و معماری‌های پشتیبانی‌شده. برای
+  حالت VPN نصب برای همهٔ کاربران را انتخاب کنید؛ نصب فقط برای یک
+  کاربر فقط پراکسی است.
+- [**`unbar-windows-1.0.8.zip`**](https://github.com/viahamed/unbar-windows/releases/download/v1.0.8/unbar-windows-1.0.8.zip)
+  — نسخهٔ قابل‌حمل و فقط پراکسی؛ همهٔ فایل‌ها باید کنار هم در یک
+  پوشه بمانند.
+- [**`SHA256SUMS-1.0.8.txt`**](https://github.com/viahamed/unbar-windows/releases/download/v1.0.8/SHA256SUMS-1.0.8.txt)
+  — هش SHA-256 هر دو فایل.
 
 نصب‌کننده و برنامه هنوز امضای دیجیتال ندارند، پس ممکن است SmartScreen
 ویندوز هشدار نشان دهد؛ از **More info** گزینهٔ **Run anyway** را بزنید.
@@ -251,11 +286,14 @@ WireGuard LLC است و بدون تغییر عرضه می‌شود.)
   چیزی ثبت نمی‌کند.
 - حذف نصب نسخهٔ همهٔ کاربران، سرویس را متوقف می‌کند، قواعد kill
   switch، مسیرها و تغییرهای DNS را پاک می‌کند و سرویس را حذف می‌کند.
-  تنظیمات و سرورهایتان در `%APPDATA%\Unbar` می‌مانند.
+  حذف نصب همه‌چیز را پاک می‌کند: تنظیمات، سرورها، اشتراک‌ها، تاریخچه،
+  لاگ‌ها، پوشه‌های دادهٔ آنبار و ورودی اجرای خودکار، بعد از برگرداندن
+  پراکسی سیستمی قبلی ویندوز.
 
 ## حالت‌های اتصال: VPN و پراکسی
 
-حالت را در خانه انتخاب کنید (VPN آبی، پراکسی نارنجی، مثل اندروید). دو
+حالت را در نوار کناری یا منوی تری انتخاب کنید (VPN آبی، پراکسی نارنجی،
+مثل اندروید). دو
 حالت هرگز هم‌زمان فعال نیستند؛ تعویض حالت هنگام اتصال، حالت فعلی را
 متوقف و حالت دیگر را با همان سرور شروع می‌کند و اگر تعویض ناموفق باشد
 آنبار قطع می‌ماند و بی‌صدا به اتصال مستقیم برنمی‌گردد.
@@ -274,8 +312,9 @@ WireGuard LLC است و بدون تغییر عرضه می‌شود.)
     نشان داده می‌شود، چون ترافیک شبکهٔ محلی از تونل نمی‌گذرد.
 - **حالت پراکسی** یک پراکسی **SOCKS5** و یک پراکسی **HTTP** روی سیستم
   شما می‌سازد و می‌تواند پراکسی سیستم ویندوز را هم تنظیم کند. فقط
-  برنامه‌هایی که روی پراکسی تنظیم شده‌اند از تونل رد می‌شوند؛ برچسب
-  وضعیت هم صادقانه «Proxy ready» است، نه «محافظت‌شده».
+  برنامه‌هایی که روی پراکسی تنظیم شده‌اند از تونل رد می‌شوند؛
+  «محافظت‌شده» یعنی تونل تا سرور احراز شده و جواب می‌دهد و «پراکسی
+  آماده» کنار آن یعنی پراکسی محلی جواب می‌دهد.
 
 **عبور مستقیم ایران** و فهرست عبور سفارشی در هر دو حالت یکسان کار
 می‌کنند: آن مقصدها مستقیم می‌روند (IP واقعی شما برایشان دیده می‌شود)
@@ -295,14 +334,16 @@ WireGuard LLC است و بدون تغییر عرضه می‌شود.)
   افزود: نام اختیاری، زون و کلید عمومی سرور (Base64 دقیقاً ۳۲ بایتی؛
   اثر انگشت برای بررسی نشان داده می‌شود و زون و کلید تکراری رد
   می‌شود)، همراه تست اتصال.
-- انتخاب **سریع‌ترین** سرور با اندازه‌گیری واقعی تأخیر و تعویض خودکار
-  اختیاری.
+- **Fastest** در هر اتصال دستی همهٔ سرورها را تازه می‌سنجد و
+  سریع‌ترین سرور در دسترس را انتخاب می‌کند؛ خاموش‌کردنش وسط سنجش
+  انتخاب را لغو می‌کند. **Auto-switch** هنگام سکوت سرور فقط سرور
+  نشست جاری را عوض می‌کند و سرور انتخابی شما را تغییر نمی‌دهد.
 - **تست شبکه** گام‌به‌گام با پیشنهاد تنظیمات مناسب.
 - **دور زدن جغرافیایی ایران** و فهرست عبور سفارشی، یکسان در حالت VPN و
   پراکسی؛ سقف اختیاری سرعت دانلود و آپلود برای ترافیک تونل.
 - پراکسی محلی با نام کاربری و رمز اختیاری (پیش‌فرض روشن)، اشتراک روی
-  **شبکهٔ محلی (LAN)** و تنظیم **پراکسی تلگرام** با یک کلیک، همراه کد
-  QR برای گوشی.
+  **شبکهٔ محلی (LAN)** (در حالت پراکسی و VPN) و پنجرهٔ **QR اتصال دستگاه** با
+  زبانه‌های تلگرام، SOCKS5 و دستی برای تنظیم دستگاه دیگر.
 - کارت‌های وضعیت زنده (سرعت، تأخیر، استریم‌ها، ریزالورها)، تاریخچهٔ
   اتصال و لاگ با امکان خروجی گرفتن.
 - رابط فارسی و انگلیسی، تم روشن و تیره و **راهنمای کامل** داخل برنامه.
@@ -310,7 +351,28 @@ WireGuard LLC است و بدون تغییر عرضه می‌شود.)
   در تری نگه می‌دارد.
 - بررسی به‌روزرسانی (فقط بررسی؛ چیزی خودکار دانلود نمی‌شود).
 
+## تازه‌های 1.0.8
+
+این نسخه برنامهٔ ویندوز را هم‌سطح اندروید 1.0.8 می‌کند:
+
+- اتصال، در هر دو حالت VPN و پراکسی، از تنظیمات ریزالور استفاده می‌کند
+  (داخلی / سفارشی / واردشده و حالت تازهٔ **شبکه** که فقط DNSهای شبکهٔ
+  فعلی را به کار می‌برد) و مجموعه‌های ذخیره‌شده را به هسته می‌دهد.
+- عبور جغرافیایی، فهرست عبور سفارشی، سقف پهنای باند و لاگ عیب‌یابی
+  **بدون اتصال دوباره** اعمال می‌شوند.
+- **سریع‌ترین** و **تعویض خودکار** مستقل‌اند و در نصب تازه هر دو
+  خاموش‌اند (تنظیمات موجود حفظ می‌شوند)؛ با تعویض خودکار، اتصالی که
+  ناموفق باشد هم به سرور ذخیره‌شدهٔ بعدی می‌رود.
+- عبور مستقیم ایران مثل اندروید **در نصب تازه پیش‌فرض روشن** است؛ نصب
+  موجود تا وقتی خودتان روشنش نکنید خاموش می‌ماند. لاگ عیب‌یابی پیش‌فرض
+  خاموش است.
+- **پشتیبان‌گیری و بازیابی** با قالب اندروید، تأیید «این سرور / اشتراک
+  اضافه شود؟» با اثر انگشت کلید، **رنگ‌های سفارشی**، اندازهٔ پاسخ DNS
+  خودکار / ۵۱۲ / ۱۲۳۲، MTU خودکار، شمارش مصرف از همهٔ بایت‌های DNS و
+  پیشرفت سه‌مرحله‌ای اسکن در خانه.
+
 ## لایسنس
 
-[GPL-3.0](LICENSE)، مثل مخزن اصلی آنبار. اجزای شخص ثالث همراه برنامه
+[GPL-3.0](LICENSE)، مثل مخزن اصلی آنبار. نام‌ها و لوگوی «آنبار» و
+«Break The Barriers» علامت تجاری‌اند. اجزای شخص ثالث همراه برنامه
 لایسنس خودشان را دارند؛ ببینید `third_party/NOTICES.md`.

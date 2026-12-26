@@ -49,7 +49,7 @@ func TestNormalizeConnectSettings(t *testing.T) {
 		{"network-test class", 800, 800},
 		{"legacy 768", 768, 752},
 		{"legacy 1024", 1024, 992},
-		{"1232 is auto", 1232, 0},
+		{"manual 1232", 1232, 1232},
 		{"above 1232 is auto", 1280, 0},
 		{"invalid below range", 100, 0},
 		{"invalid off class", 1000, 0},
@@ -124,7 +124,7 @@ func TestControlConnectAppliesDNSSizeAndMTU(t *testing.T) {
 		{name: "explicit auto", maxAnswer: 0, mtu: 0, wantMaxAnswer: 0, wantMTU: 1300},
 		{name: "manual chips", maxAnswer: 992, mtu: 1500, wantMaxAnswer: 992, wantMTU: 1500},
 		{name: "legacy and invalid mtu", maxAnswer: 768, mtu: 1450, wantMaxAnswer: 752, wantMTU: 1300},
-		{name: "1232 is auto", maxAnswer: 1232, mtu: 1280, wantMaxAnswer: 0, wantMTU: 1280},
+		{name: "manual 1232", maxAnswer: 1232, mtu: 1280, wantMaxAnswer: 1232, wantMTU: 1280},
 		{name: "invalid values", maxAnswer: 1000, mtu: 9000, wantMaxAnswer: 0, wantMTU: 1300},
 	}
 

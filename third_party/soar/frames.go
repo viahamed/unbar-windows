@@ -35,6 +35,7 @@ type frame struct {
 	val    uint64   // reset/close code, maxStream offset
 	ranges rangeSet // ack
 	lost   []uint64 // lost
+	pad    int      // padding bytes including the type byte (frPadding)
 }
 
 // parseFrames calls fn for each frame in b. Stream data aliases b.
@@ -46,6 +47,10 @@ func parseFrames(b []byte, fn func(*frame) error) error {
 		switch {
 		case f.typ == frPadding:
 			// Padding runs to the end of the packet.
+			f.pad = 1 + len(r.b)
+			if err := fn(&f); err != nil {
+				return err
+			}
 			return nil
 		case f.typ == frPing:
 		case f.typ == frAck:

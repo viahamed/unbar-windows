@@ -101,7 +101,7 @@ type tunDevice struct {
 const tunDNSMaxInflight = 64
 
 // connKey identifies one app TCP connection. Addresses are netip.Addr
-// (2026-12-04) so IPv4 and IPv6 share one map; an IPv4 key always holds
+// so IPv4 and IPv6 share one map; an IPv4 key always holds
 // a 4-byte address, an IPv6 key a 16-byte one.
 type connKey struct {
 	srcIP   netip.Addr
@@ -244,6 +244,11 @@ const (
 	tcpRst = 0x04
 )
 
+// maxPendingBytes (1.0.7, H4a) bounds how much app data one
+// connection buffers (and ACKs) while its remote dial is in flight.
+// A var, not a const, so tests can lower it.
+var maxPendingBytes = 64 << 10
+
 type tcpConn struct {
 	d       *tunDevice
 	key     connKey
@@ -254,8 +259,11 @@ type tcpConn struct {
 	// pending buffers data the app sent while the remote dial was still
 	// in flight (state stDialing); flushed in order once connected.
 	pending [][]byte
-	mu      sync.Mutex
-	closed  bool
+	// pendingBytes is the total size of pending (1.0.7, H4a), capped
+	// at maxPendingBytes.
+	pendingBytes int
+	mu           sync.Mutex
+	closed       bool
 	// gotData is set once the remote sent its first byte (pumpRemote).
 	gotData bool
 }
@@ -302,7 +310,7 @@ func (d *tunDevice) handleTCP(pkt []byte, ihl int, srcIP, dstIP netip.Addr) {
 	}
 
 	if !ok {
-		// New connection: only a SYN starts one. (2026-12-04) An IPv6
+		// New connection: only a SYN starts one. An IPv6
 		// one only while IPv6 can actually be carried (acceptIPv6);
 		// otherwise it is refused at once, as in 1.0.5 (H4).
 		if flags&tcpSyn == 0 || (v6 && !d.acceptIPv6(dstIP)) {
@@ -373,8 +381,20 @@ func (d *tunDevice) handleTCP(pkt []byte, ihl int, srcIP, dstIP netip.Addr) {
 		}
 		if len(payload) > 0 {
 			if seq == c.peerSeq {
+				if c.pendingBytes+len(payload) > maxPendingBytes {
+					// (1.0.7, H4a) Over the cap: neither buffer nor
+					// ACK the segment (no duplicate ACK either, so no
+					// fast-retransmit churn). The app keeps it and
+					// retransmits; once the dial is done it is
+					// forwarded in stEstablished. Before this the
+					// buffer grew without limit for up to the 60 s
+					// dial, which could blow the iOS extension's
+					// 50 MB budget.
+					return
+				}
 				c.peerSeq += uint32(len(payload))
 				c.pending = append(c.pending, append([]byte(nil), payload...))
+				c.pendingBytes += len(payload)
 			}
 			c.sendTCP(tcpAck, c.mySeq, c.peerSeq, nil)
 		}
@@ -495,6 +515,7 @@ func (c *tcpConn) dialRemote(dst string) {
 		}
 	}
 	c.pending = nil
+	c.pendingBytes = 0
 	c.mu.Unlock()
 	go c.pumpRemote()
 }
@@ -504,7 +525,7 @@ func (c *tcpConn) dialRemote(dst string) {
 // the TUN MTU (see maxTCPPayload); an oversized segment is dropped by
 // the platform and the app sees no data at all.
 //
-// (2026-12-04): a stream that fails before sending a single byte with
+// a stream that fails before sending a single byte with
 // anything but a clean EOF — the tunnel server could not reach the
 // destination (Soar RESET) — is answered with a RST, not a FIN, so the
 // app sees "connection refused" and moves on (for IPv6: falls back to
@@ -639,7 +660,7 @@ func newIPPacket(src, dst netip.Addr, proto byte, bodyLen int) (pkt, body []byte
 }
 
 // acceptIPv6 decides whether a new IPv6 TCP connection to dst is taken
-// (2026-12-04): when IPv6 works through the tunnel, or when dst is
+// when IPv6 works through the tunnel, or when dst is
 // geo-bypassed (Iranian / user bypass) and the phone has IPv6 to dial
 // it directly. Otherwise it is refused at once so the app uses IPv4.
 func (d *tunDevice) acceptIPv6(dst netip.Addr) bool {
@@ -707,7 +728,7 @@ func (d *tunDevice) handleUDP(pkt []byte, ihl int, srcIP, dstIP netip.Addr) {
 //
 // It does NOT dial the resolver on TCP port 53 through the tunnel: a
 // default tunnel server only allows destination ports 80 and 443, so a
-// dial to :53 is refused ("destination port not allowed") and DNS — and
+// dial to:53 is refused ("destination port not allowed") and DNS — and
 // with it every connection, since apps must resolve first — silently
 // dies while the tunnel itself (Test, port 443) still answers.
 //
@@ -753,7 +774,7 @@ func (d *tunDevice) answerDNS(srcIP netip.Addr, srcPort uint16, dstIP netip.Addr
 	if resp == nil {
 		return
 	}
-	// (1.0.5): remember the IPs of Iranian domains so the connect
+	// remember the IPs of Iranian domains so the connect
 	// that follows (by IP) is geo-bypassed too.
 	if d.tunnel != nil {
 		d.tunnel.mu.Lock()
@@ -818,16 +839,16 @@ func (d *tunDevice) sendICMPUnreachable(pkt []byte, ihl int) {
 // --- IPv6 (1.0.5, H4; forwarded since 2026-12-04 when usable) ---
 
 // handleIPv6 handles one IPv6 packet. The platform routes IPv6 into the
-// TUN (Android ::/0, iOS NEIPv6Settings with the default route) so it
+// TUN (Android::/0, iOS NEIPv6Settings with the default route) so it
 // can never take the physical interface around the tunnel.
-//   - TCP: forwarded like IPv4 when IPv6 works through the tunnel or the
-//     destination is geo-bypassed (see acceptIPv6); otherwise any
-//     segment other than a RST is answered with a RST, so the app falls
-//     back to IPv4 at once instead of waiting out a connect timeout;
-//   - UDP port 53: DNS, answered like IPv4 DNS (DoH through the tunnel);
-//   - other UDP: ICMPv6 Destination Unreachable / Port Unreachable;
-//   - everything else (ICMPv6 including Neighbor Discovery, extension
-//     headers, multicast destinations) is dropped silently.
+// - TCP: forwarded like IPv4 when IPv6 works through the tunnel or the
+// destination is geo-bypassed (see acceptIPv6); otherwise any
+// segment other than a RST is answered with a RST, so the app falls
+// back to IPv4 at once instead of waiting out a connect timeout;
+// - UDP port 53: DNS, answered like IPv4 DNS (DoH through the tunnel);
+// - other UDP: ICMPv6 Destination Unreachable / Port Unreachable;
+// - everything else (ICMPv6 including Neighbor Discovery, extension
+// headers, multicast destinations) is dropped silently.
 func (d *tunDevice) handleIPv6(pkt []byte) {
 	if len(pkt) < 40 {
 		return

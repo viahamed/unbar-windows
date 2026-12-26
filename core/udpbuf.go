@@ -1,4 +1,4 @@
-// Package core — client UDP socket buffers (1.0.3).
+// Package core — client UDP socket buffers.
 //
 // The Soar client sends and receives every DNS query on one UDP
 // socket. With hundreds of queries in flight a burst of answers can

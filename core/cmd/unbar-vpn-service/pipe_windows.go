@@ -52,7 +52,7 @@ func (s *service) servePipe(stop <-chan struct{}) error {
 		pipe, err := windows.CreateNamedPipe(namePtr,
 			windows.PIPE_ACCESS_DUPLEX|windows.FILE_FLAG_FIRST_PIPE_INSTANCE,
 			// Byte mode: the contract is newline-delimited JSON,
-			// which any pipe client (incl. .NET default byte mode)
+			// which any pipe client (incl..NET default byte mode)
 			// can speak without message-mode setup.
 			windows.PIPE_REJECT_REMOTE_CLIENTS,
 			1, maxMessage, maxMessage, 0, sa)
@@ -231,4 +231,23 @@ func isElevated() bool {
 		return false
 	}
 	return user.User.Sid.IsWellKnown(windows.WinLocalSystemSid)
+}
+
+// processIDsByImageName lists PIDs whose executable file name
+// matches name (case-insensitive), via a Toolhelp snapshot.
+func processIDsByImageName(name string) []int {
+	snap, err := windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPPROCESS, 0)
+	if err != nil {
+		return nil
+	}
+	defer windows.CloseHandle(snap)
+	var entry windows.ProcessEntry32
+	entry.Size = uint32(unsafe.Sizeof(entry))
+	var pids []int
+	for err := windows.Process32First(snap, &entry); err == nil; err = windows.Process32Next(snap, &entry) {
+		if strings.EqualFold(windows.UTF16ToString(entry.ExeFile[:]), name) {
+			pids = append(pids, int(entry.ProcessID))
+		}
+	}
+	return pids
 }

@@ -5,31 +5,6 @@ using System.Runtime.Serialization;
 
 namespace UnbarWindows
 {
-    // The two connection modes (1.0.6). They are never active at
-    // the same time: Proxy is the local SOCKS5 + HTTP proxy, Vpn is
-    // the full tunnel through the all-users VPN service.
-    public enum ConnectionMode
-    {
-        Proxy,
-        Vpn
-    }
-
-    public static class ConnectionModes
-    {
-        public static ConnectionMode Parse(string value)
-        {
-            return string.Equals((value ?? string.Empty).Trim(), "vpn",
-                StringComparison.OrdinalIgnoreCase)
-                ? ConnectionMode.Vpn
-                : ConnectionMode.Proxy;
-        }
-
-        public static string ToWire(ConnectionMode mode)
-        {
-            return mode == ConnectionMode.Vpn ? "vpn" : "proxy";
-        }
-    }
-
     // Client-side validation for the routing settings that are sent
     // to the core at connect (Iran geo bypass is a plain toggle;
     // the custom bypass list and the bandwidth caps are validated
@@ -81,6 +56,42 @@ namespace UnbarWindows
             count = entries.Count;
             normalized = string.Join("\n", entries.ToArray());
             return true;
+        }
+
+        // A restored Android backup may carry up to 5000
+        // bypass entries with no syntax check, while the core accepts
+        // at most 512 domains / IPs / CIDRs and refuses the connect for
+        // one bad entry. Keeps what TryNormalizeBypassList would accept
+        // (same split, normalisation and de-duplication), drops the
+        // rest and stops at MaxBypassEntries; dropped counts the
+        // invalid entries and the ones past the cap.
+        public static string NormalizeBypassListLenient(string list, out int count, out int dropped)
+        {
+            count = 0;
+            dropped = 0;
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            var entries = new List<string>();
+            string[] fields = (list ?? string.Empty).Split(
+                new[] { ',', ';', ' ', '\t', '\r', '\n' },
+                StringSplitOptions.RemoveEmptyEntries);
+            foreach (string field in fields)
+            {
+                string entry = field.Trim().ToLowerInvariant();
+                if (entry.StartsWith("*.", StringComparison.Ordinal))
+                    entry = entry.Substring(2);
+                if (entry.EndsWith(".", StringComparison.Ordinal))
+                    entry = entry.Substring(0, entry.Length - 1);
+                if (entry.Length == 0 || seen.Contains(entry)) continue;
+                seen.Add(entry);
+                if (entry.Length > 253 || !IsValidBypassEntry(entry) || entries.Count >= MaxBypassEntries)
+                {
+                    dropped++;
+                    continue;
+                }
+                entries.Add(entry);
+            }
+            count = entries.Count;
+            return string.Join("\n", entries.ToArray());
         }
 
         private static bool IsValidBypassEntry(string entry)
@@ -205,23 +216,39 @@ namespace UnbarWindows
             };
         }
 
-        // The per-server resolver mode wins; the global setting is only the
-        // default for servers imported without one (all links carry one).
-        // Builds the /v1/connect body. In Proxy mode proxyUser /
-        // proxyPass are the stored local-proxy credentials (empty
-        // when auth is off) and the VPN fields stay empty. In VPN
-        // mode the caller passes empty proxy credentials plus the
-        // fresh per-session internal SOCKS credentials and the
-        // physical interface index from the VPN service's prepare;
-        // the user proxies, LAN and system proxy stay off. Geo
-        // bypass, the custom bypass list and the bandwidth caps
-        // are sent in BOTH modes (identical routing semantics).
+        // Android parity (1.0.6-1.0.8): the resolvers come from the
+        // global resolver settings (Built-in / Custom / Import /
+        // Network, see ResolverLists), not from the link a server was
+        // imported with — Android stores no per-server resolver mode
+        // either. The session options (geo bypass, own bypass list,
+        // bandwidth caps, diagnostic logging, resolver pool lists)
+        // travel with the connect so the core applies them, as
+        // Android's service does. Throws InvalidOperationException
+        // when the mode cannot run (Network mode with no network
+        // DNS): never a silent fallback to the bundled list.
+        //
+        // 1.0.6 modes: in Proxy mode proxyUser / proxyPass are the
+        // stored local-proxy credentials (empty when auth is off) and
+        // the VPN fields stay empty. In VPN mode the caller also
+        // passes the fresh per-session internal SOCKS credentials and
+        // the physical interface index from the VPN service's
+        // prepare. The user SOCKS/HTTP proxies run in Proxy mode and,
+        // in VPN mode, only when Share LAN is on (bound to all
+        // interfaces for other devices); VPN + LAN off sends no user
+        // credentials and no user ports. The system proxy stays off
+        // in VPN mode either way. Every routing/session option above
+        // is sent in BOTH modes (identical semantics).
         public ControlApiClient.ConnectRequest ToConnectRequest(
             AppSettings settings, string proxyUser, string proxyPass,
             ConnectionMode mode = ConnectionMode.Proxy,
             string vpnSocksUser = null, string vpnSocksPass = null,
             int physicalInterfaceIndex = 0)
         {
+            ResolverLists.ConnectPlan plan = settings == null
+                ? new ResolverLists.ConnectPlan { ResolverMode = "DISCOVERY" }
+                : ResolverLists.PlanConnect(settings);
+            if (!string.IsNullOrEmpty(plan.Error)) throw new InvalidOperationException(plan.Error);
+            NetworkSettings net = settings == null ? null : NetworkSettingsStore.ForCurrentNetwork(settings);
             string bypassList;
             int bypassCount;
             string bypassError;
@@ -234,33 +261,44 @@ namespace UnbarWindows
                     "The custom bypass list is not valid.");
             }
             bool vpn = mode == ConnectionMode.Vpn;
+            bool lan = settings != null && settings.Lan;
+            bool userProxy = !vpn || lan;
             return new ControlApiClient.ConnectRequest
             {
                 Name = Name,
                 Zone = Zone,
                 Pubkey = Pubkey,
-                ResolverMode = string.IsNullOrWhiteSpace(ResolverMode) ? "DISCOVERY" : ResolverMode,
-                Resolvers = ResolversCsv ?? string.Empty,
+                ResolverMode = plan.ResolverMode,
+                Resolvers = plan.Resolvers,
+                DiscoveryCandidates = plan.DiscoveryCandidates,
+                UserCandidates = plan.UserCandidates,
+                ProbeResolvers = plan.ProbeResolvers,
                 Country = Country ?? "IR",
-                TcpMode = settings == null ? "auto" : settings.TcpMode,
+                // Settings saved for this network with the Network
+                // test's "Use for this network" win for this connect.
+                TcpMode = net != null && !string.IsNullOrEmpty(net.TcpMode) ? net.TcpMode
+                    : settings == null ? "auto" : settings.TcpMode,
                 // "auto" (or anything unparsable) becomes 0; the
                 // core normalizes manual values again at connect.
-                // This also carries a Network test suggestion,
-                // which is stored in DnsSize as an exact size.
-                MaxAnswer = settings == null ? 0 : ParseAutoInt(settings.DnsSize),
+                // The per-network size goes through the
+                // same normalising as the global one.
+                MaxAnswer = net != null && net.MaxAnswer >= 0 ? AnswerSize.Normalize(net.MaxAnswer)
+                    : settings == null ? 0 : AnswerSize.Normalize(ParseAutoInt(settings.DnsSize)),
                 Mtu = settings == null ? 0 : ParseAutoInt(settings.Mtu),
-                SocksPort = settings == null ? 1080 : settings.SocksPort,
-                HttpPort = settings == null ? 8080 : settings.HttpPort,
-                ProxyUser = vpn ? string.Empty : proxyUser,
-                ProxyPass = vpn ? string.Empty : proxyPass,
-                Lan = !vpn && settings != null && settings.Lan,
+                SocksPort = !userProxy ? 0
+                    : settings == null ? 1080 : settings.SocksPort,
+                HttpPort = !userProxy ? 0
+                    : settings == null ? 8080 : settings.HttpPort,
+                ProxyUser = userProxy ? proxyUser : string.Empty,
+                ProxyPass = userProxy ? proxyPass : string.Empty,
+                Lan = lan,
                 // The core needs the explicit flag: it is what
                 // allows LAN + no credentials (an explicit user
                 // choice); without it, empty credentials in LAN
-                // mode are refused. In VPN mode there is no user
-                // proxy at all, so auth is explicitly off with
-                // empty credentials.
-                Auth = vpn ? false
+                // mode are refused in both connection modes. With
+                // no user proxy (VPN + LAN off) auth is explicitly
+                // off with empty credentials.
+                Auth = !userProxy ? false
                     : settings == null ? true : settings.ProxyAuthEnabled,
                 Mode = ConnectionModes.ToWire(mode),
                 VpnSocksUser = vpn ? (vpnSocksUser ?? string.Empty) : string.Empty,
@@ -268,35 +306,32 @@ namespace UnbarWindows
                 PhysicalInterfaceIndex = vpn ? physicalInterfaceIndex : 0,
                 GeoBypass = settings != null && settings.BypassEnabled,
                 BypassList = bypassList,
-                BwDownKBps = settings == null ? 0 : settings.BwDown,
-                BwUpKBps = settings == null ? 0 : settings.BwUp
+                BwDownKBps = settings == null ? 0 : Math.Max(0, settings.BwDown),
+                BwUpKBps = settings == null ? 0 : Math.Max(0, settings.BwUp),
+                DiagnosticLogs = settings != null && settings.LogsEnabled == true,
+                ScanOver = settings == null ? "udp" : settings.ScanOver
             };
         }
 
         // The scan request for this server: its credentials for the
         // stage-2 vetting plus the resolver list from the global
-        // settings (built-in bundled list, the custom list, or the
-        // imported list), mirroring Android's scan entry. Works
-        // while disconnected; while connected the core scans on the
-        // live tunnel and only ScanOver applies.
+        // settings (the bundled list in Built-in; the Custom, Import
+        // or current network's list otherwise), mirroring Android's
+        // scan entry. Works while disconnected; while connected the
+        // core scans on the live tunnel and only ScanOver applies.
+        // Error is set when the mode has no list to scan.
         public ControlApiClient.ScanStartRequest ToScanStartRequest(AppSettings settings)
         {
-            string mode = settings == null ? "builtin" : (settings.ResolverMode ?? "builtin").Trim().ToLowerInvariant();
+            string error;
+            return ToScanStartRequest(settings, out error);
+        }
+
+        public ControlApiClient.ScanStartRequest ToScanStartRequest(AppSettings settings, out string error)
+        {
             string resolverMode = "BUILTIN";
             string resolvers = string.Empty;
-            if (mode == "custom")
-            {
-                resolverMode = "CUSTOM";
-                resolvers = settings.CustomResolvers ?? string.Empty;
-            }
-            else if (mode == "import")
-            {
-                resolverMode = "CUSTOM";
-                string csv;
-                if (settings.SavedPools != null &&
-                    settings.SavedPools.TryGetValue("import", out csv) && csv != null)
-                    resolvers = csv;
-            }
+            error = null;
+            if (settings != null) ResolverLists.PlanScan(settings, out resolverMode, out resolvers, out error);
             return new ControlApiClient.ScanStartRequest
             {
                 Zone = Zone,
@@ -315,6 +350,23 @@ namespace UnbarWindows
         {
             int parsed;
             return int.TryParse(value, out parsed) ? parsed : 0;
+        }
+    }
+
+    // Android normalizeMaxAnswer, for the global DNS answer size and the
+    // sizes saved per network alike: 0 = Auto; exact class sizes (512 +
+    // 48k, up to 1232) are kept, legacy 768 / 1024 become 752 / 992,
+    // anything else becomes Auto.
+    public static class AnswerSize
+    {
+        public static int Normalize(int value)
+        {
+            if (value == 0) return 0;
+            if (value == 768) return 752;
+            if (value == 1024) return 992;
+            if (value > 1232) return 0;
+            if (value >= 512 && (value - 512) % 48 == 0) return value;
+            return 0;
         }
     }
 
@@ -342,7 +394,7 @@ namespace UnbarWindows
     // App settings, persisted to settings.json (see SettingsStore). The
     // proxy password is NOT stored here in clear text: it lives in
     // ProxyPassEncrypted (DPAPI, see DpapiStore) and is decrypted on load.
-    // Defaults match the preview Space / review doc decisions.
+    // Defaults match the preview / review doc decisions.
     [DataContract]
     public sealed class AppSettings
     {
@@ -355,7 +407,7 @@ namespace UnbarWindows
         [DataMember(Name = "lan")] public bool Lan { get; set; }
         [DataMember(Name = "autostart")] public bool Autostart { get; set; }
 
-        // Connection mode (1.0.6): "proxy" | "vpn". Null in
+        // Connection mode: "proxy" | "vpn". Null in
         // settings files written before VPN existed, which means
         // Proxy (the only mode those builds had). AppState makes
         // the value explicit on first load after the upgrade.
@@ -403,14 +455,16 @@ namespace UnbarWindows
         [DataMember(Name = "autoSwitch")] public bool AutoSwitch { get; set; }
 
         // Connection: TCP mode ("auto" | "on" | "only" | "off"), DNS answer
-        // size ("auto" | "512" | "752" | "992"; Auto probes up to
-        // 1232 bytes, so there is no separate manual 1232), MTU
+        // size ("auto" | "512" | "1232", Android; Auto probes up
+        // from 512 and stays at the largest size that gets through,
+        // manual 1232 starts at the top; a legacy 752/992 or a network
+        // test class size is kept and shown as its own chip), MTU
         // ("auto" | "1280" | "1400" | "1500").
         [DataMember(Name = "tcpMode")] public string TcpMode { get; set; }
         [DataMember(Name = "dnsSize")] public string DnsSize { get; set; }
         [DataMember(Name = "mtu")] public string Mtu { get; set; }
 
-        // Resolvers: global list source ("builtin" | "custom" | "import"),
+        // Resolvers: global list source ("builtin" | "custom" | "import" | "network"),
         // the custom list text, scan mode ("udp" | "udptcp"), and the
         // per-list saved resolver pools (pool key -> "ip:port,ip:port,...").
         // The pools are the 1.0.5 per-list saved resolver memory.
@@ -420,7 +474,22 @@ namespace UnbarWindows
         [DataMember(Name = "savedPools")] public Dictionary<string, string> SavedPools { get; set; }
 
         // Routing / geo-bypass (1.0.5 broader Iran lists).
-        [DataMember(Name = "bypassEnabled")] public bool BypassEnabled { get; set; }
+        // (Android parity) Iran geo bypass, read like Android's
+        // resolveIranGeoBypass: the stored choice when there is one,
+        // otherwise on, except on an install that already had settings
+        // from before the default changed (IranGeoBypassLegacyOff, an
+        // install-origin marker and not a user choice), which keeps its
+        // old implicit off. BypassStored stays absent (null) until the
+        // user taps the switch or a backup restore writes a value.
+        [DataMember(Name = "bypassEnabled", EmitDefaultValue = false)] public bool? BypassStored { get; set; }
+        [DataMember(Name = "iranGeoBypassLegacyOff", EmitDefaultValue = false)] public bool? IranGeoBypassLegacyOff { get; set; }
+
+        [IgnoreDataMember]
+        public bool BypassEnabled
+        {
+            get { return BypassStored ?? !(IranGeoBypassLegacyOff == true); }
+            set { BypassStored = value; }
+        }
         [DataMember(Name = "bypassList")] public string BypassList { get; set; }
         [DataMember(Name = "bwDown")] public int BwDown { get; set; }
         [DataMember(Name = "bwUp")] public int BwUp { get; set; }
@@ -455,6 +524,49 @@ namespace UnbarWindows
         // Home: whether the proxy credentials row is expanded.
         [DataMember(Name = "credsVisible")] public bool CredsVisible { get; set; }
 
+        // Import resolver list (Android Import mode), kept apart
+        // from the scan pools: CSV of the cleaned entries, the file
+        // name and when it was imported (UTC ticks).
+        [DataMember(Name = "importedResolvers")] public string ImportedResolvers { get; set; }
+        [DataMember(Name = "importFileName")] public string ImportFileName { get; set; }
+        [DataMember(Name = "importedAtTicks")] public long ImportedAtTicks { get; set; }
+
+        // Network mode: the network pools in the order they were
+        // saved (oldest first), so the 17th network drops the oldest.
+        [DataMember(Name = "networkPoolOrder")] public List<string> NetworkPoolOrder { get; set; }
+
+        // The last finished manual scan of each tab
+        // kind ("builtin", "custom", "import", "network"), with the
+        // pool it was for. Kept across restarts, so a scanned tab
+        // keeps its stepper and box and an unscanned tab stays empty.
+        [DataMember(Name = "lastScans")] public Dictionary<string, CompletedScan> LastScans { get; set; }
+
+        // (Android ResolverHealthStore rows) What the pool rows in
+        // SavedPools were measured at: pool key -> one entry per saved
+        // resolver (ping, loss, transport, when last verified), so the
+        // connected session's saver (SessionPoolSaver) can merge and
+        // rank like Android's mergeVerified. SavedPools stays the list
+        // of record; an address without an entry here is a pool row
+        // saved before this field existed (unknown ping).
+        [DataMember(Name = "poolMeta", EmitDefaultValue = false)] public Dictionary<string, List<PoolEntry>> PoolMeta { get; set; }
+
+        // Settings saved per network by the Network test ("Use for
+        // this network"), keyed by NetworkIdentity key. At most 16.
+        [DataMember(Name = "networkSettings")] public List<NetworkSettings> NetworkSettingsList { get; set; }
+
+        // Colours: "unbar" (the brand blue and
+        // orange) or "custom" (the user's own main + accent pair,
+        // "#RRGGBB"). One pair serves both themes.
+        [DataMember(Name = "colorMode")] public string ColorMode { get; set; }
+        [DataMember(Name = "colorMain")] public string ColorMain { get; set; }
+        [DataMember(Name = "colorAccent")] public string ColorAccent { get; set; }
+
+        // Settings-file migrations already applied (see
+        // SettingsStore.Load). 0 = a file written before 1.0.8 parity.
+        [DataMember(Name = "settingsVersion")] public int SettingsVersion { get; set; }
+
+        public const int CurrentSettingsVersion = 5;
+
         // Selected server id, persisted so a restart keeps the
         // user's choice instead of falling back to the first.
         [DataMember(Name = "selectedServerId")] public int SelectedServerId { get; set; }
@@ -473,7 +585,9 @@ namespace UnbarWindows
             SystemProxy = false;
             ProxyAuth = true;
             Fastest = false;
-            AutoSwitch = true;
+            // Android: Fastest and Auto switch are both off
+            // until the user turns them on, independently.
+            AutoSwitch = false;
             TcpMode = "auto";
             DnsSize = "auto";
             Mtu = "auto";
@@ -481,7 +595,8 @@ namespace UnbarWindows
             CustomResolvers = string.Empty;
             ScanOver = "udp";
             SavedPools = new Dictionary<string, string>();
-            BypassEnabled = false;
+            BypassStored = null;
+            IranGeoBypassLegacyOff = null;
             BypassList = string.Empty;
             BwDown = 0;
             BwUp = 0;
@@ -490,12 +605,23 @@ namespace UnbarWindows
             Language = "system";
             Theme = "system";
             SpeedTray = false;
-            LogsEnabled = true;
+            // Android: diagnostic logs are off by default.
+            LogsEnabled = false;
             SubUrl = string.Empty;
             SubAuto = false;
             SubUpdatedTicks = 0;
             NetProfiles = 0;
             CredsVisible = false;
+            ImportedResolvers = string.Empty;
+            ImportFileName = string.Empty;
+            NetworkPoolOrder = new List<string>();
+            LastScans = new Dictionary<string, CompletedScan>();
+            PoolMeta = new Dictionary<string, List<PoolEntry>>();
+            NetworkSettingsList = new List<NetworkSettings>();
+            ColorMode = "unbar";
+            ColorMain = string.Empty;
+            ColorAccent = string.Empty;
+            SettingsVersion = CurrentSettingsVersion;
         }
 
         // The decrypted proxy password (empty when none is stored).
@@ -533,6 +659,95 @@ namespace UnbarWindows
                     _proxyPasswordMemory = value;
                 }
             }
+        }
+    }
+
+    // Settings saved for one network by the Network test (Android
+    // NetworkSettingsStore): TCP mode and answer size for connects on
+    // that network only. MaxAnswer -1 = not saved (use the global).
+    // (Android CompletedScan) Final counts of a finished manual
+    // scan, the pool it was saved to, and the Soar-verified resolvers it
+    // saved (best first), shown in that tab's saved box.
+    [DataContract]
+    public sealed class CompletedScan
+    {
+        [DataMember(Name = "owner")] public string OwnerKey { get; set; }
+        [DataMember(Name = "tested")] public int Tested { get; set; }
+        [DataMember(Name = "total")] public int Total { get; set; }
+        [DataMember(Name = "responding")] public int Responding { get; set; }
+        [DataMember(Name = "verified")] public int Verified { get; set; }
+        [DataMember(Name = "rows")] public List<ScanResolver> Rows { get; set; }
+    }
+
+    // (Android RememberedResolver) One saved pool row: RttMs -1 =
+    // unknown (a row saved before PoolMeta), Loss null = not measured,
+    // CheckedAtMs = Unix ms of the last Soar verdict (0 = unknown).
+    [DataContract]
+    public sealed class PoolEntry
+    {
+        [DataMember(Name = "addr")] public string Addr { get; set; }
+        [DataMember(Name = "rttMs")] public int RttMs { get; set; }
+        [DataMember(Name = "loss", EmitDefaultValue = false)] public double? Loss { get; set; }
+        [DataMember(Name = "transport", EmitDefaultValue = false)] public string Transport { get; set; }
+        [DataMember(Name = "checkedAtMs")] public long CheckedAtMs { get; set; }
+    }
+
+    [DataContract]
+    public sealed class ScanResolver
+    {
+        [DataMember(Name = "addr")] public string Addr { get; set; }
+        [DataMember(Name = "rttMs")] public int RttMs { get; set; }
+        [DataMember(Name = "loss")] public double Loss { get; set; }
+        [DataMember(Name = "transport")] public string Transport { get; set; }
+    }
+
+    [DataContract]
+    public sealed class NetworkSettings
+    {
+        [DataMember(Name = "key")] public string Key { get; set; }
+        [DataMember(Name = "tcpMode")] public string TcpMode { get; set; }
+        [DataMember(Name = "maxAnswer")] public int MaxAnswer { get; set; }
+        [DataMember(Name = "savedTicks")] public long SavedTicks { get; set; }
+    }
+
+    public static class NetworkSettingsStore
+    {
+        public const int MaxNetworks = 16;
+
+        public static NetworkSettings ForCurrentNetwork(AppSettings s)
+        {
+            if (s == null || s.NetworkSettingsList == null || s.NetworkSettingsList.Count == 0) return null;
+            NetworkIdentity.Info net = NetworkIdentity.Current();
+            return net == null ? null : Find(s, net.Key);
+        }
+
+        public static NetworkSettings Find(AppSettings s, string key)
+        {
+            if (s == null || s.NetworkSettingsList == null || string.IsNullOrEmpty(key)) return null;
+            foreach (NetworkSettings n in s.NetworkSettingsList)
+                if (n != null && string.Equals(n.Key, key, StringComparison.Ordinal)) return n;
+            return null;
+        }
+
+        public static void Save(AppSettings s, string key, string tcpMode, int maxAnswer)
+        {
+            if (s == null || string.IsNullOrEmpty(key)) return;
+            if (s.NetworkSettingsList == null) s.NetworkSettingsList = new List<NetworkSettings>();
+            s.NetworkSettingsList.RemoveAll(n => n == null || string.Equals(n.Key, key, StringComparison.Ordinal));
+            s.NetworkSettingsList.Add(new NetworkSettings
+            {
+                Key = key,
+                TcpMode = tcpMode,
+                MaxAnswer = maxAnswer < 0 ? -1 : AnswerSize.Normalize(maxAnswer),
+                SavedTicks = DateTime.UtcNow.Ticks
+            });
+            while (s.NetworkSettingsList.Count > MaxNetworks) s.NetworkSettingsList.RemoveAt(0);
+        }
+
+        public static bool Forget(AppSettings s, string key)
+        {
+            if (s == null || s.NetworkSettingsList == null || string.IsNullOrEmpty(key)) return false;
+            return s.NetworkSettingsList.RemoveAll(n => n == null || string.Equals(n.Key, key, StringComparison.Ordinal)) > 0;
         }
     }
 }

@@ -103,6 +103,33 @@ func (a adapterInfo) isTunAdapter() bool {
 	return strings.Contains(strings.ToLower(a.description), "wintun")
 }
 
+// isOurTunAdapter reports whether an adapter is ours even when
+// it is not operational yet (or is being torn down). A stale
+// adapter in that state still owns the fixed name/GUID, so a new
+// hev launched over it can exit before its adapter appears; the
+// first connect then failed and only the second succeeded
+// (beta6 log 2026-12-26). Other vendors' Wintun adapters do not
+// match: only our addresses or our friendly name count.
+func (a adapterInfo) isOurTunAdapter() bool {
+	return a.hasAddr(tunIPv4) || a.hasAddr(tunIPv6) ||
+		strings.EqualFold(a.friendlyName, tunName)
+}
+
+// ourTunAdapterPresent reports whether our adapter exists in any
+// state, operational or not.
+func ourTunAdapterPresent() bool {
+	adapters, err := listAdapters()
+	if err != nil {
+		return false
+	}
+	for _, a := range adapters {
+		if a.isOurTunAdapter() {
+			return true
+		}
+	}
+	return false
+}
+
 // findTunAdapter locates the Wintun adapter hev created.
 func findTunAdapter() (adapterInfo, bool) {
 	adapters, err := listAdapters()

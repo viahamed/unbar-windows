@@ -13,13 +13,13 @@ import "encoding/binary"
 // Constants verified against fwptypes.h/fwpmtypes.h:
 //
 //	FWP_ACTION_BLOCK = 0x1001, FWP_ACTION_PERMIT = 0x1002
-//	  (0x1/0x2 | FWP_ACTION_FLAG_TERMINATING 0x1000)
+//	 (0x1/0x2 | FWP_ACTION_FLAG_TERMINATING 0x1000)
 //	FWPM_FILTER_FLAG_PERSISTENT = 0x1,
 //	FWPM_FILTER_FLAG_CLEAR_ACTION_RIGHT = 0x8
 //	FWPM_PROVIDER_FLAG_PERSISTENT = 0x1,
 //	FWPM_SUBLAYER_FLAG_PERSISTENT = 0x1 (sublayer flags is UINT16)
 //	FWP_DATA_TYPE: UINT8=1 UINT16=2 UINT32=3 UINT64=4
-//	  BYTE_BLOB_TYPE=12 V4_ADDR_MASK=0x100 V6_ADDR_MASK=0x101
+//	 BYTE_BLOB_TYPE=12 V4_ADDR_MASK=0x100 V6_ADDR_MASK=0x101
 //	FWP_MATCH_EQUAL=0, FWP_MATCH_FLAGS_ANY_SET=7
 //	IP_LOCAL_INTERFACE condition value is FWP_UINT64 (interface LUID)
 //	FWP_CONDITION_FLAG_LOOPBACK = 0x1
@@ -95,7 +95,7 @@ func (b *structBuilder) guidAt(off int, g guid) {
 }
 
 // value0 writes an FWP_VALUE0 at or after off and returns the end
-// offset. FWP_VALUE0 is { FWP_DATA_TYPE type; union { ...; UINT64
+// offset. FWP_VALUE0 is { FWP_DATA_TYPE type; union {...; UINT64
 // uint64; double double64; pointers... }; } — the union holds a
 // UINT64 by value, so the struct is 8-aligned and 16 bytes on every
 // architecture: type at +0, padding, union slot at +8. Writing the

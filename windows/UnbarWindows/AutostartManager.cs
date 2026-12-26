@@ -14,16 +14,16 @@ namespace UnbarWindows
     //
     // Rules:
     // - Enable() refuses to create an entry for an exe that does not
-    //   exist, or that runs from the temp folder (a temp copy is
-    //   cleaned up by Windows, so the entry would point at nothing).
-    //   Any other location (Downloads, a portable folder, an install
-    //   folder) is fine: the entry points at the real exe path.
+    // exist, or that runs from the temp folder (a temp copy is
+    // cleaned up by Windows, so the entry would point at nothing).
+    // Any other location (Downloads, a portable folder, an install
+    // folder) is fine: the entry points at the real exe path.
     // - IsEnabled() is true only when the value exists AND points at
-    //   this exact exe. A value pointing elsewhere (or at a missing
-    //   file) counts as OFF. IsEnabled() never throws.
+    // this exact exe. A value pointing elsewhere (or at a missing
+    // file) counts as OFF. IsEnabled() never throws.
     // - Enable()/Disable() throw InvalidOperationException with a
-    //   user-safe message when the registry refuses the change; the
-    //   caller reverts the toggle and shows the failure note.
+    // user-safe message when the registry refuses the change; the
+    // caller reverts the toggle and shows the failure note.
     public static class AutostartManager
     {
         public const string ValueName = "Unbar";

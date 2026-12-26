@@ -11,7 +11,7 @@ namespace UnbarWindows
     // read from here and subscribe to its events; they never keep their
     // own copy of the servers or settings. Persistence is wired here:
     // servers.json + settings.json under %APPDATA%\Unbar (see Stores).
-    public sealed class AppState
+    public sealed partial class AppState
     {
         private static readonly AppState _instance = new AppState();
         public static AppState Current { get { return _instance; } }
@@ -28,6 +28,7 @@ namespace UnbarWindows
         private int _fastestGeneration;
         private int _autoSwitchGeneration;
         private int _manualConnecting;
+        private int _manualConnectGeneration;
         private int _failoverBusy;
         private long _lastNetworkChangedTicks;
         // One Fastest measurement round at a time: a connect that
@@ -43,9 +44,15 @@ namespace UnbarWindows
         public AppSettings Settings { get; private set; }
         public int SelectedServerId { get; private set; }
         public ConnectionService Connection { get; private set; }
+        // The manual resolver scan, shared by Home and Settings.
+        public ScanTracker Scans { get; private set; }
+        // Saves the connected session's verified resolvers into the
+        // pool pinned at connect (Android syncVerifiedResolvers).
+        public SessionPoolSaver PoolSaver { get; private set; }
         // Records every session to history.json from app start (see
         // HistoryRecorder); the History page only renders the list.
         public HistoryRecorder History { get; private set; }
+        public UsageRecorder Usage { get; private set; }
 
         // All events are raised on the UI thread (marshalled in
         // the raisers below) and a throwing subscriber is isolated
@@ -55,24 +62,13 @@ namespace UnbarWindows
         public event EventHandler SettingsChanged;
         public event EventHandler SelectedServerChanged;
 
-        private void RaiseOnUi(EventHandler handler)
-        {
-            if (handler == null) return;
-            if (_dispatcher == null || _dispatcher.CheckAccess())
-            {
-                try { handler(this, EventArgs.Empty); } catch (Exception) { }
-            }
-            else
-            {
-                try { _dispatcher.Invoke(() => { try { handler(this, EventArgs.Empty); } catch (Exception) { } }); }
-                catch (Exception) { }
-            }
-        }
-        private void RaiseServersChanged() { RaiseOnUi(ServersChanged); }
-        private void RaiseSettingsChanged() { RaiseOnUi(SettingsChanged); }
-        private void RaiseSelectedServerChanged() { RaiseOnUi(SelectedServerChanged); }
-        // App log lines (also written to unbar.log when logging is on).
-        public event EventHandler<string> LogLine;
+        private void RaiseServersChanged() { UiDispatcher.Raise(_dispatcher, this, ServersChanged); }
+        private void RaiseSettingsChanged() { UiDispatcher.Raise(_dispatcher, this, SettingsChanged); }
+        private void RaiseSelectedServerChanged() { UiDispatcher.Raise(_dispatcher, this, SelectedServerChanged); }
+        // App log lines (also written to unbar.log when logging is on),
+        // delivered in batches on the UI thread at Background priority
+        // at most every LogFlushMs (see OnLog).
+        public event EventHandler<IList<string>> LogLines;
 
         private AppState() { }
 
@@ -86,6 +82,7 @@ namespace UnbarWindows
             Servers = ServerStore.Load();
             Subscriptions = SubscriptionStore.Load();
             Settings = SettingsStore.Load();
+            if (SettingsStore.LastLoadMigrated) SaveSettings();
             MigrateSubscriptions();
             EnsureProxyCredentials();
             // Settings files written before the auth toggle existed
@@ -137,7 +134,17 @@ namespace UnbarWindows
                     SelectedServerId = server.Id;
             Connection = new ConnectionService(dispatcher);
             Connection.LogLine += (sender, line) => OnLog(line);
-            Connection.ConnectionChanged += (sender, connected) => { /* pages listen via Connection events */ };
+            Scans = new ScanTracker(this, dispatcher);
+            PoolSaver = new SessionPoolSaver(this);
+            // Pages listen via Connection events; here only the session
+            // pool saver: pin at connect, flush at disconnect.
+            Connection.ConnectionChanged += (sender, connected) =>
+            {
+                if (connected) PoolSaver.Begin(Connection.SessionPoolKey, Connection.SessionProbeResolvers);
+                else PoolSaver.End();
+                if (connected) RetryPendingSubscriptions();
+            };
+            Connection.StatusUpdated += (sender, status) => PoolSaver.OnStatus(status);
             // Auto-switch: judge every status poll against the
             // core's shared failover policy (see EvaluateFailoverAsync).
             Connection.StatusUpdated += OnStatusForFailover;
@@ -147,6 +154,9 @@ namespace UnbarWindows
             // History recording starts here, at app start — not when
             // the History page is first opened (see HistoryRecorder).
             History = new HistoryRecorder(Connection);
+            // Usage (session / today / month) counts every DNS byte,
+            // like Android; recorded from app start too.
+            Usage = new UsageRecorder(Connection);
             // Android parity: with auto-update on, every subscription
             // refreshes when the app opens. Fire-and-forget but fully
             // observed inside RefreshAllSubscriptionsAsync.
@@ -314,6 +324,14 @@ namespace UnbarWindows
             RaiseSelectedServerChanged();
         }
 
+        // The user's own pick wins: it cancels a
+        // running Fastest round, so the round never overrides it.
+        public void SelectServerManually(int id)
+        {
+            if (Settings != null && Settings.Fastest) CancelFastestSelection();
+            SelectServer(id);
+        }
+
         public bool AddServer(StoredServer server)
         {
             if (server == null) return false;
@@ -355,6 +373,9 @@ namespace UnbarWindows
 
         public bool RemoveServer(int id)
         {
+            // Deleting a server cancels a running
+            // Fastest round (its results include the deleted server).
+            CancelFastestSelection();
             lock (_lock)
             {
                 Servers.RemoveAll(s => s.Id == id);
@@ -379,8 +400,41 @@ namespace UnbarWindows
             catch (Exception ex) { LastSaveError = ex.Message; OnLog("ERROR: could not save servers: " + ex.Message); return false; }
         }
 
+        // Writes settings.json without SettingsChanged: for background
+        // writes (the session pool saver every 30 s at most) that must
+        // not repaint the Settings page and reset an edit in progress.
+        // Settings are saved on the UI thread only. The UI
+        // thread mutates Settings' dictionaries (SavedPools, LastScans,
+        // PoolMeta...) without a lock, so a save from a thread-pool
+        // thread (Fastest's pick after ConfigureAwait(false)) could
+        // enumerate one while it changes ("Collection was modified")
+        // and lose the save. A call from another thread is queued to
+        // the UI thread (and reports true: the save is on its way).
+        private bool MarshalSaveToUi(Action save)
+        {
+            System.Windows.Threading.Dispatcher d = _dispatcher;
+            if (d == null || d.CheckAccess() || d.HasShutdownStarted) return false;
+            try
+            {
+                d.BeginInvoke(save);
+                return true;
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+        }
+
+        public bool SaveSettingsQuiet()
+        {
+            if (MarshalSaveToUi(() => SaveSettingsQuiet())) return true;
+            try { SettingsStore.Save(Settings); LastSaveError = null; return true; }
+            catch (Exception ex) { LastSaveError = ex.Message; OnLog("ERROR: could not save settings: " + ex.Message); return false; }
+        }
+
         public bool SaveSettings()
         {
+            if (MarshalSaveToUi(() => SaveSettings())) return true;
             bool ok;
             try { SettingsStore.Save(Settings); LastSaveError = null; ok = true; }
             catch (Exception ex) { LastSaveError = ex.Message; OnLog("ERROR: could not save settings: " + ex.Message); ok = false; }
@@ -406,28 +460,113 @@ namespace UnbarWindows
         // nothing to ask for and the user with no explanation.
         public string LastLogWriteError { get; private set; }
 
+        // One log entry carries at most 4096
+        // characters.
+        public const int MaxLogEntryChars = 4096;
+
+        // The log pipeline never runs on the caller's
+        // thread beyond formatting and queueing. Before, every line
+        // (including each core stderr line) was posted to the UI
+        // thread one by one at Normal priority — above input and
+        // rendering — and there written to unbar.log (open/append/
+        // close per line) and appended to the Logs view, which
+        // rebuilt its whole 1000-line TextBox per line. With the
+        // core's diagnostic trace (~13 lines/s) and the Logs page
+        // open, the UI thread fell behind (log stamps 10-14 s late)
+        // and never got to input or rendering: the window froze.
+        //
+        // Now: OnLog (any thread) stamps the line and queues it; a
+        // timer drains the queue every LogFlushMs on the thread
+        // pool, appends the batch to unbar.log in one write, and
+        // hands it to the UI with at most one dispatcher item in
+        // flight, at Background priority (below input and render).
+        private const int LogFlushMs = 250;
+        // Lines waiting for the flusher; beyond this the oldest are
+        // dropped (and counted) instead of growing without bound.
+        private const int MaxQueuedLogLines = 5000;
+        private readonly object _logQueueLock = new object();
+        private readonly Queue<string> _logQueue = new Queue<string>();
+        private int _logDropped;
+        private bool _logFlushScheduled;
+        private Timer _logFlushTimer;
+        private readonly object _logFlushGate = new object();
+        // Lines handed to the UI but not raised yet (at most the
+        // last MaxUiPendingLines: the view keeps 1000).
+        private const int MaxUiPendingLines = 1000;
+        private readonly object _uiLogLock = new object();
+        private readonly List<string> _uiLogPending = new List<string>();
+        private bool _uiLogPosted;
+
         public void OnLog(string message)
         {
             if (string.IsNullOrEmpty(message)) return;
+            if (message.Length > MaxLogEntryChars) message = message.Substring(0, MaxLogEntryChars);
+            string line = FormatLogLine(message, DateTime.Now);
+            lock (_logQueueLock)
+            {
+                if (_logQueue.Count >= MaxQueuedLogLines)
+                {
+                    _logQueue.Dequeue();
+                    _logDropped++;
+                }
+                _logQueue.Enqueue(line);
+                if (_logFlushScheduled) return;
+                _logFlushScheduled = true;
+                try
+                {
+                    if (_logFlushTimer == null)
+                        _logFlushTimer = new Timer(_ => FlushLogQueue(deliverToUi: true), null, Timeout.Infinite, Timeout.Infinite);
+                    _logFlushTimer.Change(LogFlushMs, Timeout.Infinite);
+                }
+                catch (Exception)
+                {
+                    _logFlushScheduled = false;
+                }
+            }
+        }
+
+        internal static string FormatLogLine(string message, DateTime at)
+        {
             string level = message.StartsWith("ERROR", StringComparison.OrdinalIgnoreCase)
                 ? "ERROR"
                 : message.StartsWith("WARN", StringComparison.OrdinalIgnoreCase)
                     ? "WARN" : "INFO";
-            string line = "[" + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") +
-                          "] [" + level + "] " + message;
-            EventHandler<string> logHandler = LogLine;
-            if (logHandler != null)
+            return "[" + at.ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture) +
+                   "] [" + level + "] " + message;
+        }
+
+        // Writes what is queued now, without the UI (app exit).
+        public void FlushLog()
+        {
+            FlushLogQueue(deliverToUi: false);
+        }
+
+        private void FlushLogQueue(bool deliverToUi)
+        {
+            // One flush at a time, so batches reach the file and the
+            // UI in the order they were queued.
+            lock (_logFlushGate)
             {
-                if (_dispatcher == null || _dispatcher.CheckAccess())
+                List<string> batch;
+                lock (_logQueueLock)
                 {
-                    try { logHandler(this, line); } catch (Exception) { }
+                    _logFlushScheduled = false;
+                    if (_logQueue.Count == 0 && _logDropped == 0) return;
+                    batch = new List<string>(_logQueue.Count + 1);
+                    if (_logDropped > 0)
+                        batch.Add(FormatLogLine("WARN: " + _logDropped.ToString(System.Globalization.CultureInfo.InvariantCulture) +
+                            " log lines dropped (the log fell behind).", DateTime.Now));
+                    batch.AddRange(_logQueue);
+                    _logQueue.Clear();
+                    _logDropped = 0;
                 }
-                else
-                {
-                    try { _dispatcher.BeginInvoke(new Action(() => { try { logHandler(this, line); } catch (Exception) { } })); }
-                    catch (Exception) { }
-                }
+                try { WriteLogFile(batch); } catch (Exception) { }
+                if (deliverToUi) DeliverLogToUi(batch);
             }
+        }
+
+        private void WriteLogFile(List<string> batch)
+        {
             if (Settings == null || !Settings.LogsEnabledEffective) return;
             lock (_logLock)
             {
@@ -437,29 +576,89 @@ namespace UnbarWindows
                     if (_logBytes < 0)
                         _logBytes = System.IO.File.Exists(path)
                             ? new System.IO.FileInfo(path).Length : 0;
-                    long add = System.Text.Encoding.UTF8.GetByteCount(line) +
-                               Environment.NewLine.Length;
-                    if (_logBytes + add > MaxLogBytes)
+                    var chunk = new System.Text.StringBuilder();
+                    long chunkBytes = 0;
+                    foreach (string line in batch)
                     {
-                        string backup = path + ".1";
-                        if (System.IO.File.Exists(backup))
-                            System.IO.File.Delete(backup);
-                        if (System.IO.File.Exists(path))
-                            System.IO.File.Move(path, backup);
-                        _logBytes = 0;
+                        long add = System.Text.Encoding.UTF8.GetByteCount(line) +
+                                   Environment.NewLine.Length;
+                        if (_logBytes + chunkBytes + add > MaxLogBytes)
+                        {
+                            // Write what precedes the rotation point
+                            // into the old file, then rotate.
+                            if (chunk.Length > 0)
+                            {
+                                System.IO.File.AppendAllText(path, chunk.ToString());
+                                chunk.Clear();
+                            }
+                            string backup = path + ".1";
+                            if (System.IO.File.Exists(backup))
+                                System.IO.File.Delete(backup);
+                            if (System.IO.File.Exists(path))
+                                System.IO.File.Move(path, backup);
+                            _logBytes = 0;
+                            chunkBytes = 0;
+                        }
+                        chunk.Append(line).Append(Environment.NewLine);
+                        chunkBytes += add;
                     }
-                    System.IO.File.AppendAllText(path, line + Environment.NewLine);
-                    _logBytes += add;
+                    if (chunk.Length > 0) System.IO.File.AppendAllText(path, chunk.ToString());
+                    _logBytes += chunkBytes;
                     LastLogWriteError = null;
                 }
                 catch (Exception ex)
                 {
                     // Logging must never break the app, but the
                     // failure is recorded for the Logs page/export
-                    // instead of vanishing.
+                    // instead of vanishing. The byte counter is
+                    // re-read from the file next time.
+                    _logBytes = -1;
                     LastLogWriteError = ex.GetType().Name + ": " + ex.Message;
                 }
             }
+        }
+
+        private void DeliverLogToUi(List<string> batch)
+        {
+            if (LogLines == null) return;
+            System.Windows.Threading.Dispatcher d = _dispatcher;
+            lock (_uiLogLock)
+            {
+                _uiLogPending.AddRange(batch);
+                int over = _uiLogPending.Count - MaxUiPendingLines;
+                if (over > 0) _uiLogPending.RemoveRange(0, over);
+                if (_uiLogPosted) return;
+                _uiLogPosted = true;
+            }
+            if (d == null)
+            {
+                RaiseLogLines();
+                return;
+            }
+            try
+            {
+                if (d.HasShutdownStarted) return;
+                d.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background,
+                    new Action(RaiseLogLines));
+            }
+            catch (Exception)
+            {
+                lock (_uiLogLock) { _uiLogPosted = false; }
+            }
+        }
+
+        private void RaiseLogLines()
+        {
+            string[] lines;
+            lock (_uiLogLock)
+            {
+                lines = _uiLogPending.ToArray();
+                _uiLogPending.Clear();
+                _uiLogPosted = false;
+            }
+            EventHandler<IList<string>> handler = LogLines;
+            if (handler == null || lines.Length == 0) return;
+            try { handler(this, lines); } catch (Exception) { }
         }
 
         // After the Logs page clears the file, forget the byte
@@ -498,6 +697,11 @@ namespace UnbarWindows
         }
 
         private readonly HashSet<int> _updatingSubscriptions = new HashSet<int>();
+        // Subscriptions whose refresh failed while disconnected
+        // (the host is often unreachable directly from Iran, so
+        // the launch refresh timed out on every start in field
+        // logs). Retried once through the tunnel on connect.
+        private readonly HashSet<int> _pendingSubscriptions = new HashSet<int>();
 
         public List<StoredSubscription> SubscriptionsSnapshot()
         {
@@ -527,37 +731,9 @@ namespace UnbarWindows
 
         private void RaiseSubscriptionsChanged()
         {
-            RaiseOnUi(SubscriptionsChanged);
+            UiDispatcher.Raise(_dispatcher, this, SubscriptionsChanged);
         }
 
-        // Adds a subscription, or returns the existing one when the
-        // same URL is already there (Android addOrUpdateSubscription).
-        // Returns null for an invalid URL. Does not fetch; call
-        // RefreshSubscriptionAsync next.
-        public StoredSubscription AddOrGetSubscription(string rawUrl)
-        {
-            string url = (rawUrl ?? string.Empty).Trim();
-            if (!SubscriptionClient.IsValidSubscriptionUrl(url)) return null;
-            StoredSubscription result;
-            lock (_lock)
-            {
-                foreach (var sub in Subscriptions)
-                {
-                    if (string.Equals(sub.Url, url, StringComparison.Ordinal))
-                        return sub;
-                }
-                result = new StoredSubscription
-                {
-                    Id = SubscriptionStore.NextId(Subscriptions),
-                    Url = url,
-                    CreatedTicks = DateTime.UtcNow.Ticks
-                };
-                Subscriptions.Add(result);
-            }
-            SaveSubscriptions();
-            RaiseSubscriptionsChanged();
-            return result;
-        }
 
         // Edits a subscription URL in place (same id, servers stay
         // linked until the refresh replaces them). False when the URL
@@ -597,6 +773,7 @@ namespace UnbarWindows
             lock (_lock)
             {
                 Subscriptions.RemoveAll(s => s.Id == id);
+                _pendingSubscriptions.Remove(id);
                 bool selectedRemoved = false;
                 foreach (var server in Servers)
                 {
@@ -615,6 +792,30 @@ namespace UnbarWindows
             OnLog("Subscription deleted (its servers were removed with it).");
         }
 
+        private void RetryPendingSubscriptions()
+        {
+            List<int> pending;
+            lock (_lock)
+            {
+                if (_pendingSubscriptions.Count == 0) return;
+                pending = new List<int>(_pendingSubscriptions);
+                _pendingSubscriptions.Clear();
+            }
+            OnLog("Retrying " + pending.Count +
+                  " subscription refresh(es) through the tunnel.");
+            _ = Task.Run(async () =>
+            {
+                foreach (int id in pending)
+                {
+                    try { await RefreshSubscriptionAsync(id).ConfigureAwait(false); }
+                    catch (Exception ex)
+                    {
+                        OnLog("ERROR: subscription retry failed: " + ex.Message);
+                    }
+                }
+            });
+        }
+
         public async Task RefreshAllSubscriptionsAsync()
         {
             foreach (var sub in SubscriptionsSnapshot())
@@ -625,6 +826,39 @@ namespace UnbarWindows
                     OnLog("ERROR: subscription refresh failed: " + ex.Message);
                 }
             }
+        }
+
+        // Connected: the core fetches through the tunnel itself.
+        // That is the only route that works in VPN mode with
+        // Share LAN off (no user HTTP proxy runs, direct fetch is
+        // kill-switch blocked) and it keeps the subscription host
+        // off the local network. Proxy mode keeps the old
+        // proxy-then-direct fallback if the core fetch fails.
+        private async Task<SubscriptionClient.FetchResult> FetchSubscriptionBodyAsync(
+            string url, bool connected, int proxyPort,
+            string proxyUser, string proxyPass)
+        {
+            if (connected)
+            {
+                try
+                {
+                    string body = await Connection.FetchThroughTunnelAsync(url)
+                        .ConfigureAwait(false);
+                    OnLog("Subscription fetch route: tunnel (host: " +
+                          SafeHost(url) + ").");
+                    return SubscriptionClient.ParseBody(body);
+                }
+                catch (Exception ex)
+                {
+                    if (Connection.ActiveMode == ConnectionMode.Vpn) throw;
+                    OnLog("Subscription tunnel fetch failed (" + ex.Message +
+                          "); falling back to proxy/direct.");
+                }
+            }
+            return await SubscriptionClient.FetchAsync(url, proxyPort, proxyUser, proxyPass,
+                    route => OnLog("Subscription fetch route: " + route +
+                                   " (host: " + SafeHost(url) + ")."))
+                .ConfigureAwait(false);
         }
 
         // Fetches one subscription and replaces only its servers.
@@ -656,11 +890,25 @@ namespace UnbarWindows
                 int proxyPort = connected ? Settings.HttpPort : 0;
                 string proxyUser = connected && Settings.ProxyAuthEnabled ? Settings.ProxyUser : null;
                 string proxyPass = connected && Settings.ProxyAuthEnabled ? Settings.ProxyPassword : null;
-                SubscriptionClient.FetchResult fetched =
-                    await SubscriptionClient.FetchAsync(sub.Url, proxyPort, proxyUser, proxyPass,
-                        route => OnLog("Subscription fetch route: " + route +
-                                       " (host: " + SafeHost(sub.Url) + ")."))
+                // A link edited while its refresh runs
+                // is fetched again: the old link's servers never land
+                // under the new link.
+                string fetchUrl;
+                lock (_lock) { fetchUrl = sub.Url; }
+                SubscriptionClient.FetchResult fetched;
+                int fetches = 0;
+                while (true)
+                {
+                    string url = fetchUrl;
+                    fetched = await FetchSubscriptionBodyAsync(url, connected,
+                            proxyPort, proxyUser, proxyPass)
                         .ConfigureAwait(false);
+                    string current;
+                    lock (_lock) { current = sub.Url; }
+                    if (string.Equals(current, fetchUrl, StringComparison.Ordinal) || ++fetches >= 3) break;
+                    OnLog("Subscription link changed during the refresh; fetching the new link.");
+                    fetchUrl = current;
+                }
 
                 int skipped = fetched.Skipped;
                 List<StoredServer> accepted = new List<StoredServer>();
@@ -672,6 +920,14 @@ namespace UnbarWindows
                     foreach (var s in Subscriptions) if (s.Id == id) stillExists = true;
                     if (!stillExists)
                         return new SubscriptionRefreshResult { Success = false, Error = "deleted" };
+                    // Checked under the lock that merges: a link edited
+                    // after the last fetch (or still changing after
+                    // three) never gets the old link's servers.
+                    if (!string.Equals(sub.Url, fetchUrl, StringComparison.Ordinal))
+                    {
+                        OnLog("Subscription link changed during the refresh; nothing was stored.");
+                        return new SubscriptionRefreshResult { Success = false, Error = Strings.Get("sub_link_changed") };
+                    }
 
                     var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                     foreach (var server in Servers)
@@ -705,12 +961,12 @@ namespace UnbarWindows
                             existing.ResolversCsv = cfg.ResolversCsv ?? string.Empty;
                             existing.Country = string.IsNullOrWhiteSpace(cfg.Country) ? "IR" : cfg.Country;
                             existing.IsSubscription = true;
-                            existing.SubscriptionUrl = sub.Url;
+                            existing.SubscriptionUrl = fetchUrl;
                             accepted.Add(existing);
                         }
                         else
                         {
-                            accepted.Add(StoredServer.FromConfig(cfg, 0, true, sub.Url, id));
+                            accepted.Add(StoredServer.FromConfig(cfg, 0, true, fetchUrl, id));
                         }
                     }
 
@@ -739,6 +995,17 @@ namespace UnbarWindows
                 int selectedBefore;
                 lock (_lock)
                 {
+                    // Again after the disconnect await: the merge below
+                    // must belong to the link that was fetched.
+                    bool gone = true;
+                    foreach (var s in Subscriptions) if (s.Id == id) gone = false;
+                    if (gone)
+                        return new SubscriptionRefreshResult { Success = false, Error = "deleted" };
+                    if (!string.Equals(sub.Url, fetchUrl, StringComparison.Ordinal))
+                    {
+                        OnLog("Subscription link changed during the refresh; nothing was stored.");
+                        return new SubscriptionRefreshResult { Success = false, Error = Strings.Get("sub_link_changed") };
+                    }
                     selectedBefore = SelectedServerId;
                     var kept = new List<StoredServer>();
                     foreach (var server in Servers)
@@ -782,6 +1049,11 @@ namespace UnbarWindows
             }
             catch (Exception ex)
             {
+                if (Connection == null || !Connection.IsConnected)
+                {
+                    lock (_lock) { _pendingSubscriptions.Add(id); }
+                    OnLog("Subscription refresh will retry through the tunnel after connecting.");
+                }
                 OnLog("ERROR: subscription refresh failed (host: " + SafeHost(sub.Url) + "): " + ex.Message);
                 return new SubscriptionRefreshResult { Success = false, Error = ex.Message };
             }
@@ -911,18 +1183,20 @@ namespace UnbarWindows
 
 // ---- Fastest / Auto-switch / manual connect ----
         //
-        // Android parity, wired for real in 1.0.6-beta2:
-        //  - Fastest (off by default) tests every server on every
-        //    manual connect and connects to the fastest reachable
-        //    one; turning it on also picks once, right away.
-        //    Turning it off mid-round cancels the pick: the user's
-        //    selection is left exactly as it was.
-        //  - Auto-switch (on by default) feeds each status poll to
-        //    the core's FailoverPolicy: about 45 s without a signed
-        //    answer reconnects or moves the session to another
-        //    healthy server. It changes the session server only,
-        //    never the user's selected server, and turning it off
-        //    cancels any pending move.
+        // Android parity:
+        // - Fastest (off by default) tests every server on every
+        // manual connect and connects to the fastest reachable
+        // one; turning it on also picks once, right away.
+        // Turning it off mid-round cancels the pick: the user's
+        // selection is left exactly as it was.
+        // - Auto-switch (off for a fresh install since the 1.0.8
+        // parity work, like Android; saved settings keep their
+        // value) feeds each status poll to
+        // the core's FailoverPolicy: about 45 s without a signed
+        // answer reconnects or moves the session to another
+        // healthy server. It changes the session server only,
+        // never the user's selected server, and turning it off
+        // cancels any pending move.
         // Internal reconnects (mode switch, failover itself) never
         // trigger Fastest: only a manual connect does.
 
@@ -959,11 +1233,15 @@ namespace UnbarWindows
         public async Task<StoredServer> MeasureAndPickFastestAsync()
         {
             if (Settings == null || !Settings.Fastest) return null;
+            // Captured before waiting on the gate: a manual pick (or an
+            // off toggle) made while an earlier round still holds the
+            // gate cancels this round too, instead of being folded into
+            // the generation it then reads.
+            int generation = Volatile.Read(ref _fastestGeneration);
             await _fastestGate.WaitAsync().ConfigureAwait(false);
             try
             {
                 if (!Settings.Fastest) return null;
-                int generation = Volatile.Read(ref _fastestGeneration);
                 Func<bool> stillWanted = () => Settings.Fastest &&
                     Volatile.Read(ref _fastestGeneration) == generation;
                 if (ServersSnapshot().Count > 0)
@@ -1016,27 +1294,74 @@ namespace UnbarWindows
                 return false;
             if (Interlocked.CompareExchange(ref _manualConnecting, 1, 0) != 0)
                 return false;
+            int manualGeneration = Volatile.Read(ref _manualConnectGeneration);
             try
             {
                 StoredServer server = SelectedServer;
                 if (server == null) return false;
                 CancelAutoSwitch();
-                if (Settings.Fastest && ServersSnapshot().Count > 0)
+                if (Settings.Fastest && ServersSnapshot().Count > 1)
                 {
                     StoredServer best = await MeasureAndPickFastestAsync()
                         .ConfigureAwait(false);
                     // Cancelled/off/unreachable: connect to the
                     // user's current selection, unchanged.
+                    // Disconnect during the Fastest round cancels
+                    // the whole manual connect (it must not fall
+                    // back to connecting the current selection).
+                    if (Volatile.Read(ref _manualConnectGeneration) != manualGeneration)
+                        return false;
                     server = best ?? SelectedServer;
                     if (server == null) return false;
                 }
                 await FailoverCallAsync("reset", server.Id).ConfigureAwait(false);
+                if (Volatile.Read(ref _manualConnectGeneration) != manualGeneration)
+                    return false;
+                int generation = Volatile.Read(ref _autoSwitchGeneration);
                 bool ok = await Connection.ConnectAsync(server, Settings)
                     .ConfigureAwait(false);
                 if (ok)
+                {
                     await FailoverCallAsync("connected", server.Id)
                         .ConfigureAwait(false);
-                return ok;
+                    return true;
+                }
+                // With Auto switch on, a connect that
+                // fails moves on to the server the policy picks, each
+                // tried once per chain, until one connects, none is
+                // left, or Auto switch is turned off / the user acts.
+                StoredServer failed = server;
+                while (Settings.AutoSwitch && ServersSnapshot().Count > 1 &&
+                    Volatile.Read(ref _manualConnectGeneration) == manualGeneration &&
+                    Volatile.Read(ref _autoSwitchGeneration) == generation &&
+                    !Connection.IsConnected && !Connection.IsBusy)
+                {
+                    ControlApiClient.FailoverResult failResult =
+                        await Connection.FailoverAsync(new ControlApiClient.FailoverRequest
+                        {
+                            Action = "connectFailed",
+                            ServerId = failed.Id,
+                            Candidates = FailoverCandidates(),
+                        }).ConfigureAwait(false);
+                    StoredServer next = failResult == null || failResult.NextId <= 0
+                        ? null : FindServer((int)failResult.NextId);
+                    if (next == null)
+                    {
+                        OnLog("Auto-switch: the connect failed and no other server is left to try.");
+                        break;
+                    }
+                    if (!Settings.AutoSwitch ||
+                        Volatile.Read(ref _autoSwitchGeneration) != generation)
+                        break;
+                    OnLog("Auto-switch: the connect failed; trying another saved server.");
+                    if (await Connection.ConnectAsync(next, Settings).ConfigureAwait(false))
+                    {
+                        await FailoverCallAsync("connected", next.Id).ConfigureAwait(false);
+                        return true;
+                    }
+                    failed = next;
+                }
+                return false;
             }
             finally
             {
@@ -1047,6 +1372,7 @@ namespace UnbarWindows
         // Manual disconnect cancels any pending automatic step.
         public async Task DisconnectAsync()
         {
+            Interlocked.Increment(ref _manualConnectGeneration);
             CancelFastestSelection();
             CancelAutoSwitch();
             if (Connection != null)

@@ -53,7 +53,7 @@ namespace UnbarWindows
                 handler.UseProxy = false;
             }
             var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(20) };
-            client.DefaultRequestHeaders.UserAgent.ParseAdd("UnbarWindows/1.0.6");
+            client.DefaultRequestHeaders.UserAgent.ParseAdd(UpdateChecker.UserAgent);
             return client;
         }
 
@@ -108,15 +108,21 @@ namespace UnbarWindows
                     }
                     if (routeLog != null) routeLog(proxyPort > 0 ? "direct (tunnel failed)" : "direct");
                 }
-                catch (Exception)
+                catch (Exception ex)
                 {
                     // Prefer the tunnel error when connected: it is
                     // the route the user expected to work.
-                    if (lastError != null) throw lastError;
-                    throw;
+                    throw DescribeFetchError(lastError ?? ex);
                 }
             }
 
+            return ParseBody(body);
+        }
+
+        // Parse a subscription body fetched elsewhere (the core's
+        // through-tunnel fetch). Same entry rules as FetchAsync.
+        public static FetchResult ParseBody(string body)
+        {
             var result = new FetchResult
             {
                 Configs = new List<ServerConfig>(),
@@ -139,10 +145,26 @@ namespace UnbarWindows
             return result;
         }
 
+        // HttpClient.Timeout surfaces as TaskCanceledException
+        // ("A task was canceled" in every field log), which reads
+        // like the user cancelled. Name it as the timeout it is,
+        // and keep the inner reason of a request failure.
+        private static Exception DescribeFetchError(Exception ex)
+        {
+            if (ex is TaskCanceledException || ex is OperationCanceledException)
+                return new TimeoutException(
+                    "subscription fetch timed out after 20 seconds", ex);
+            var http = ex as HttpRequestException;
+            if (http != null && http.InnerException != null)
+                return new HttpRequestException(
+                    http.Message + " (" + http.InnerException.Message + ")", ex);
+            return ex;
+        }
+
         // Entry extraction mirrors Android SubscriptionFetcher.parseBody:
-        //   [ {...}, {...} ]  JSON array of config objects
-        //   { ... }           single config object
-        //   unbar://...       one link per line (# comments skipped)
+        // [ {...}, {...} ] JSON array of config objects
+        // {... } single config object
+        // unbar://... one link per line (# comments skipped)
         // A JSON array may also hold link strings; those are unquoted
         // and parsed as links. Anything else is handed to
         // ServerLink.Parse, which rejects it and counts as an error.

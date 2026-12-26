@@ -89,6 +89,8 @@ namespace UnbarWindows
                 AppState.Current.OnLog("ERROR: unhandled exception (" + source + "): " +
                     (ex != null ? ex.GetType().Name + ": " + ex.Message : "unknown") +
                     " Details in crash.log.");
+                // The process may end right after: write it now.
+                AppState.Current.FlushLog();
             }
             catch (Exception) { /* app log may not be ready yet */ }
             ShowMessage(ex, true);
@@ -136,13 +138,11 @@ namespace UnbarWindows
                 string detail = ex != null
                     ? ex.GetType().Name + ": " + ex.Message
                     : "Unknown error";
-                MessageBox.Show(
-                    (fatal
-                        ? "Unbar hit an unexpected error and has to close.\n\n"
-                        : "Unbar hit an unexpected background error.\n\n") +
-                    detail + "\n\n" +
-                    "Details were written to:\n" + LogPath,
-                    "Unbar", MessageBoxButton.OK, MessageBoxImage.Error);
+                Dialogs.MessageDialog.Show(null, "Unbar",
+                    Strings.Get(fatal ? "crash_fatal" : "crash_background") +
+                    "\n\n" + detail + "\n\n" +
+                    Strings.Get("crash_details_written") + "\n" + LogPath,
+                    Strings.Get("dialog_ok"));
             }
             catch (Exception)
             {

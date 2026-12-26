@@ -352,8 +352,11 @@ session as failed and end it (vectors: `bad_frames`).
 **PADDING** (`0x00`). The receiver stops parsing at the first PADDING byte. Everything after it is
 padding, whatever its value.
 
-**PING** (`0x01`). Asks for an acknowledgement and carries nothing else. The reference
-implementation parses PING but never sends it.
+**PING** (`0x01`). Asks for an acknowledgement and carries nothing else. In an upstream
+packet with size_class > 0 it also asks the server to pad its answer (with PADDING frames)
+up to the size-class limit: an answer-size trial, so the client can tell whether an answer
+of that size really crosses the network even while idle. A server that does not pad still
+answers normally; the client then only learns the size from real download data.
 
 **ACK** (`0x02`). `count (varint) || largest (varint) || first_length (varint) || {gap (varint)
 || length (varint)} × (count − 1)`. The ranges are listed highest first. The first range is
@@ -554,7 +557,13 @@ None of this affects compatibility, but it's most of why Soar performs as it doe
 - **Name length** starts at 101 characters on every path, since some networks drop longer names.
   After 3 successes it probes 253 with a fully padded packet.
 - **Answer size** starts at class 0 (512 bytes) and is trialled upward against a 512-byte baseline.
-  A size is kept only if its loss isn't significantly worse than the baseline's.
+  A size is kept only if its loss isn't significantly worse than the baseline's, and only
+  answers actually larger than the previous class's cap count as proof: an idle answer is
+  small whatever cap was requested. Trial queries carry PING so the server pads its answer
+  to the cap under trial. Step-down verdicts compare query fates symmetrically on both
+  sides (small idle successes count as fates, never as proof), a late actually-large
+  answer cancels its recorded size loss in place, and a failed ceiling is retried after
+  a bounded, growing cooldown rather than pinning the path for the whole session.
 - **The tail of a transfer is sent twice,** on different paths when there are any, so the last
   packet doesn't cost a timeout.
 - **AAAA fallback:** a path whose TXT queries are REFUSED switches to AAAA.

@@ -8,7 +8,6 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
-using System.Windows.Media.Imaging;
 using System.Windows.Input;
 using System.Windows.Threading;
 using Forms = System.Windows.Forms;
@@ -67,7 +66,7 @@ namespace UnbarWindows
         private Forms.ToolStripMenuItem _trayExitItem;
         private bool _exiting;
         private string _currentPage = "home";
-        // Toast (design proposal 9): one timer, replace-on-show.
+        // Toast: one timer, replace-on-show.
         private readonly DispatcherTimer _toastTimer =
             new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(2500) };
         private int _toastGeneration;
@@ -106,9 +105,15 @@ namespace UnbarWindows
         private void OnLoaded(object sender, RoutedEventArgs e)
         {
             AppState.Current.Initialize(Dispatcher);
-            AppState.Current.LogLine += (s, line) => { /* pages show the log; the shell does not keep one */ };
+            // Custom colours need the loaded settings: re-apply the
+            // palette once they are there (App startup applied the
+            // theme before AppState existed).
+            if (ColorPalette.IsCustom)
+            {
+                try { ThemeManager.ReapplyFromSettings(); }
+                catch (Exception) { /* keep the brand colours */ }
+            }
             AppState.Current.Connection.CoreDied += (s, reason) => OnCoreDied(reason);
-            AppState.Current.Connection.LogLine += (s, line) => { /* surfaced on the Logs page */ };
             AppState.Current.SettingsChanged += (s, args) => Dispatcher.Invoke(() =>
             {
                 ApplyShellLanguage();
@@ -151,14 +156,12 @@ namespace UnbarWindows
             ThemeManager.ThemeChanged += (s, args) => Dispatcher.Invoke(() =>
             {
                 ApplyTrayTheme();
-                ApplySidebarLockup();
                 // Nav brushes are resource references and follow
                 // the theme swap by themselves; repaint anyway so
                 // the selection state is re-asserted with the theme.
                 PaintNavSelection();
             });
             ApplyShellLanguage();
-            ApplySidebarLockup();
             if (!string.IsNullOrWhiteSpace(App.StartupProxyRestoreSummary))
                 AppState.Current.OnLog("Startup proxy restore: " + App.StartupProxyRestoreSummary);
             AppState.Current.OnLog("App started: Unbar for Windows " + UpdateChecker.CurrentVersion +
@@ -168,6 +171,21 @@ namespace UnbarWindows
                 ConnectionModes.ToWire(AppState.Current.Settings.EffectiveConnectionMode) + ".");
             PaintModeSelector();
             ShowPage("home");
+            // A core crash report from an earlier run is read before
+            // the core starts again, and shown once.
+            string coreCrash = CoreCrashReport.Take();
+            if (coreCrash != null)
+                Dispatcher.BeginInvoke(new Action(() => CoreCrashReport.Show(this, coreCrash)),
+                    System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            // Upgrading from 1.0.6 turned diagnostic logs
+            // off (Android's default): say so once, so a bug report
+            // does not arrive without a log.
+            if (SettingsStore.LastLoadLogsTurnedOff)
+            {
+                AppState.Current.OnLog("Diagnostic logs were turned off by the upgrade (the new default); turn them on in Settings to keep unbar.log.");
+                Dispatcher.BeginInvoke(new Action(() => Toast.ShowErrorKey("logs_off_after_upgrade")),
+                    System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            }
             _ = EnsureCoreInBackgroundAsync();
             // Discover a kill-switch hold left by a previous run
             // (crash, service restart) so the blocked state and
@@ -209,7 +227,7 @@ namespace UnbarWindows
         private void ApplyShellLanguage()
         {
             FlowDirection = Strings.Direction;
-            // Nav content is icon + label (design proposal 5), so
+            // Nav content is icon + label, so
             // the language updates the label text only — never
             // Button.Content, which would replace the icon. The
             // accessible name follows the label, as it did when
@@ -245,15 +263,6 @@ namespace UnbarWindows
             UpdateTrayIcon();
         }
 
-        // Sidebar brand: the final approved lockup artwork, light on
-        // the light theme and the dedicated dark lockup on dark —
-        // the same assets and swap rule as the About hero.
-        private void ApplySidebarLockup()
-        {
-            SidebarLockupImage.Source = new BitmapImage(new Uri(
-                "pack://application:,,,/Assets/lockup-" + (ThemeManager.IsDark ? "dark" : "light") + ".png"));
-        }
-
         // The tray menu is WinForms, so its colours come from the
         // ThemeManager palette directly (the WPF brushes do not apply
         // to it). Re-applied on every theme change.
@@ -268,7 +277,8 @@ namespace UnbarWindows
 
         // Paints the Android classic selector from the saved mode:
         // selected VPN solid blue / selected Proxy solid orange,
-        // white text; unselected transparent with muted text.
+        // white-or-black on-colour text; unselected transparent
+        // with muted text.
         // Disabled while connecting/switching. The hold panel is
         // visible on every screen while the kill switch is
         // holding traffic blocked, with explicit retry/release —
@@ -282,8 +292,12 @@ namespace UnbarWindows
                 : ConnectionMode.Proxy;
             var connection = state != null ? state.Connection : null;
             bool busy = connection != null && connection.IsBusy;
-            PaintModeSegment(ModeVpnButton, mode == ConnectionMode.Vpn, "BrandBlue");
-            PaintModeSegment(ModeProxyButton, mode == ConnectionMode.Proxy, "BrandOrange");
+            // VPN = primary (#1A5BAA light / #6E9FDB dark), Proxy =
+            // accent; both take white-or-black on-colour text
+            // (white on the light blue, black on the dark blue
+            // and on both default oranges).
+            PaintModeSegment(ModeVpnButton, mode == ConnectionMode.Vpn, "PrimaryBrush", "OnPrimaryBrush");
+            PaintModeSegment(ModeProxyButton, mode == ConnectionMode.Proxy, "AccentBrush", "OnAccentBrush");
             bool vpnKnownUnavailable = connection != null &&
                 connection.VpnServiceAvailable == false;
             ModeVpnButton.IsEnabled = !busy && !vpnKnownUnavailable;
@@ -332,14 +346,18 @@ namespace UnbarWindows
             if (_trayModeItem != null) _trayModeItem.Enabled = !busy;
         }
 
-        private void PaintModeSegment(Button button, bool selected, string brushKey)
+        private void PaintModeSegment(Button button, bool selected, string brushKey, string foregroundKey)
         {
-            button.Background = selected
-                ? (Brush)FindResource(brushKey)
-                : Brushes.Transparent;
-            button.Foreground = selected
-                ? Brushes.White
-                : (Brush)FindResource("MutedBrush");
+            if (selected)
+            {
+                button.SetResourceReference(Control.BackgroundProperty, brushKey);
+                button.SetResourceReference(Control.ForegroundProperty, foregroundKey);
+            }
+            else
+            {
+                button.Background = Brushes.Transparent;
+                button.SetResourceReference(Control.ForegroundProperty, "MutedBrush");
+            }
         }
 
         private async void ModeButton_Click(object sender, RoutedEventArgs e)
@@ -360,7 +378,7 @@ namespace UnbarWindows
         // selector and the tray checkmark. A tray switch that fails
         // also brings the window forward, because the toast and the
         // kill-switch hold panel are invisible while hidden.
-        private async Task SwitchModeFromShellAsync(ConnectionMode target, bool fromTray)
+        internal async Task SwitchModeFromShellAsync(ConnectionMode target, bool fromTray)
         {
             var state = AppState.Current;
             if (state == null || state.Settings == null || state.Connection == null)
@@ -385,7 +403,7 @@ namespace UnbarWindows
             if (!ok && !string.IsNullOrEmpty(state.Connection.LastErrorKey))
             {
                 if (fromTray) { Show(); Activate(); }
-                ShowToast(Strings.Get(state.Connection.LastErrorKey));
+                ShowToast(Strings.Get(state.Connection.LastErrorKey), true);
             }
         }
 
@@ -396,7 +414,7 @@ namespace UnbarWindows
             var server = state.SelectedServer;
             if (server == null)
             {
-                ShowToast(Strings.Get("no_server"));
+                ShowToast(Strings.Get("no_server"), true);
                 return;
             }
             try
@@ -405,9 +423,9 @@ namespace UnbarWindows
                 PaintModeSelector();
                 UpdateTrayIcon();
                 if (!ok && !string.IsNullOrEmpty(state.Connection.LastErrorKey))
-                    ShowToast(Strings.Get(state.Connection.LastErrorKey));
+                    ShowToast(Strings.Get(state.Connection.LastErrorKey), true);
                 else if (ok && state.Connection.KillSwitchHolding)
-                    ShowToast(Strings.Get("vpn_release_failed"));
+                    ShowToast(Strings.Get("vpn_release_failed"), true);
             }
             catch (Exception ex)
             {
@@ -426,13 +444,13 @@ namespace UnbarWindows
                     .ConfigureAwait(true);
                 PaintModeSelector();
                 UpdateTrayIcon();
-                ShowToast(Strings.Get(released ? "vpn_released" : "vpn_release_failed"));
+                ShowToast(Strings.Get(released ? "vpn_released" : "vpn_release_failed"), !released);
             }
             catch (Exception ex)
             {
                 state.OnLog("ERROR: hold release failed: " + ex.Message);
                 PaintModeSelector();
-                ShowToast(Strings.Get("vpn_release_failed"));
+                ShowToast(Strings.Get("vpn_release_failed"), true);
             }
         }
 
@@ -463,7 +481,7 @@ namespace UnbarWindows
             AutomationProperties.SetName(button, text);
         }
 
-        // Selected nav item (design proposal 5, NavigationView
+        // Selected nav item (design, NavigationView
         // style): tinted background, brand-blue icon + label
         // (PrimaryBrush, so it follows the theme) and the orange
         // selection bar at the start edge, which the NavButton
@@ -483,22 +501,17 @@ namespace UnbarWindows
                     kv.Value.SetResourceReference(Control.BackgroundProperty, "SurfaceVariantBrush");
                 else
                     kv.Value.ClearValue(Control.BackgroundProperty);
+                // (Android FloatingTabBar) The selected page's
+                // label is orange (SemiBold), the others
+                // onSurfaceVariant; the light-blue PrimaryBrush label
+                // read as cyan on the dark sidebar. The icons are
+                // two-tone blue/orange in every state, like the
+                // Android stat icons.
                 kv.Value.SetResourceReference(Control.ForegroundProperty,
-                    selected ? "PrimaryBrush" : "TextBrush");
+                    selected ? "PrimaryBrush" : "MutedBrush");
             }
         }
 
-        // Sub-pages (Network test, Logs, History, Geo) are shown inside
-        // the Settings page's host in the full UI; this helper lets any
-        // page ask the shell to open Settings at a given sub-page.
-        public void ShowSettingsSubPage(string subPage)
-        {
-            ShowPage("settings");
-            if (_pageCache.TryGetValue("settings", out var page) && page is SettingsPage settings)
-            {
-                settings.ShowSubPage(subPage);
-            }
-        }
 
         private void NavButton_Click(object sender, RoutedEventArgs e)
         {
@@ -508,7 +521,7 @@ namespace UnbarWindows
             }
         }
 
-        // ---- Toast (design proposal 9) ----
+        // ---- Toast ----
 
         // Floating success/info pill at the bottom of the window:
         // copy, save and refresh confirmations land here instead
@@ -524,16 +537,24 @@ namespace UnbarWindows
         // safe default (proposal 3), and serious errors (core
         // died, Telegram would not open, crash, second instance)
         // stay modal or in their persistent status line.
-        public void ShowToast(string message)
+        public void ShowToast(string message, bool isError = false)
         {
             if (string.IsNullOrWhiteSpace(message)) return;
             int generation = ++_toastGeneration;
             ToastText.Text = message;
+            ToastCheck.Visibility = isError ? Visibility.Collapsed : Visibility.Visible;
+            ToastWarningIcon.Visibility = isError ? Visibility.Visible : Visibility.Collapsed;
+            ToastHost.SetResourceReference(Border.BorderBrushProperty,
+                isError ? "AccentBrush" : "OutlineBrush");
+            ToastHost.BorderThickness = new Thickness(isError ? 1.5 : 1);
+            AutomationProperties.SetLiveSetting(ToastHost,
+                isError ? AutomationLiveSetting.Assertive : AutomationLiveSetting.Polite);
             AutomationProperties.SetName(ToastHost, message);
             ToastHost.Visibility = Visibility.Visible;
             ToastHost.BeginAnimation(OpacityProperty,
                 new DoubleAnimation(1, TimeSpan.FromMilliseconds(150)));
             _toastTimer.Stop();
+            _toastTimer.Interval = TimeSpan.FromMilliseconds(isError ? 5000 : 2500);
             _toastTimer.Tag = generation;
             _toastTimer.Start();
         }
@@ -565,11 +586,11 @@ namespace UnbarWindows
             bool holding = AppState.Current != null &&
                 AppState.Current.Connection != null &&
                 AppState.Current.Connection.KillSwitchHolding;
-            MessageBox.Show(
+            Dialogs.MessageDialog.Show(this, Strings.Get("core_died_title"),
                 holding
                     ? Strings.Get("vpn_core_died_hold")
                     : Strings.F("core_died_body", "reason", reason),
-                Strings.Get("core_died_title"), MessageBoxButton.OK, MessageBoxImage.Warning);
+                Strings.Get("dialog_ok"));
             PaintModeSelector();
             ShowPage(_currentPage);
         }
@@ -713,7 +734,7 @@ namespace UnbarWindows
                 tooltip += "  \u2193 " + FormatFullRate(connection.DownRate) +
                     "  \u2191 " + FormatFullRate(connection.UpRate);
             }
-            // NotifyIcon.Text is capped (127 chars on .NET Framework).
+            // NotifyIcon.Text is capped (127 chars on.NET Framework).
             if (tooltip.Length > 120) tooltip = tooltip.Substring(0, 120);
             _trayIcon.Text = tooltip;
         }
@@ -826,15 +847,16 @@ namespace UnbarWindows
             if (server == null)
             {
                 Show(); Activate();
-                ShowToast(Strings.Get("toast_no_server"));
+                ShowToast(Strings.Get("toast_no_server"), true);
                 return;
             }
             Show();
             Activate();
+            // Fastest / Auto switch apply here too (AppState).
             bool ok = await state.ConnectAsync().ConfigureAwait(true);
             PaintModeSelector();
             if (!ok && !string.IsNullOrEmpty(state.Connection.LastErrorKey))
-                ShowToast(Strings.Get(state.Connection.LastErrorKey));
+                ShowToast(Strings.Get(state.Connection.LastErrorKey), true);
         }
 
         // Closing the window goes to the tray and the proxy stays on
@@ -858,6 +880,10 @@ namespace UnbarWindows
                 connection.SetSystemProxy(false);
             }
             AppState.Current.OnLog("App exiting (tray Exit).");
+            if (AppState.Current.Usage != null) AppState.Current.Usage.Flush();
+            // A parked session pool write is saved before the core stops.
+            try { if (AppState.Current.PoolSaver != null) AppState.Current.PoolSaver.Flush(); }
+            catch (Exception) { }
             await connection.ShutdownAsync().ConfigureAwait(false);
             connection.Dispose();
             Dispatcher.Invoke(() =>

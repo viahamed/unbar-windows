@@ -1,6 +1,6 @@
 package core
 
-// Network test (1.0.5): one tap answers "what gets through on THIS
+// Network test: one tap answers "what gets through on THIS
 // network?" for the DNS-only shutdown Unbar is built for. It is a
 // read-only diagnostic: it never changes the running tunnel, the
 // resolver memory or any setting. The app decides what to do with the
@@ -9,17 +9,17 @@ package core
 // Stages, each over the resolvers the app passes in (system DNS first,
 // then remembered and custom ones):
 //
-//  1. Plain DNS: an A query for example.com over UDP and TCP/53. Shows
-//     whether ordinary DNS works at all through each resolver.
-//  2. Zone reach: a TXT query for a random name under the server's
-//     zone, over UDP and TCP. The Unbar server answers such a name with
-//     NOERROR/NODATA, so an answer means the resolver forwards our
-//     queries to the server; SERVFAIL or silence means the delegation
-//     is blocked on this resolver. When TXT fails, AAAA is tried too
-//     (the record type Soar falls back to).
-//  3. Tunnel: a short Soar handshake over the resolvers that reached
-//     the zone. Each path that carries an authenticated answer reports
-//     its transport, record type, answer size and RTT.
+// 1. Plain DNS: an A query for example.com over UDP and TCP/53. Shows
+// whether ordinary DNS works at all through each resolver.
+// 2. Zone reach: a TXT query for a random name under the server's
+// zone, over UDP and TCP. The Unbar server answers such a name with
+// NOERROR/NODATA, so an answer means the resolver forwards our
+// queries to the server; SERVFAIL or silence means the delegation
+// is blocked on this resolver. When TXT fails, AAAA is tried too
+// (the record type Soar falls back to).
+// 3. Tunnel: a short Soar handshake over the resolvers that reached
+// the zone. Each path that carries an authenticated answer reports
+// its transport, record type, answer size and RTT.
 //
 // The result carries a recommendation (TCP mode and answer size) and a
 // plain-text report for sharing. The report never includes the server
@@ -46,10 +46,21 @@ import (
 
 const (
 	netTestQueryTimeout = 3 * time.Second
-	netTestMaxResolvers = 12 // stage 1-2 cap; the app sends its best first
-	netTestMaxVet       = 8  // stage 3 cap
-	netTestVetTimeout   = 25 * time.Second
-	netTestParallel     = 6
+	netTestMaxResolvers = 12               // stage 1-2 cap; the app sends its best first
+	netTestMaxVet       = 8                // stage 3 cap
+	netTestVetTimeout   = 45 * time.Second // whole stage 3: verify, then size search
+	// Stage 3 splits in two. Verify: until every resolver has an
+	// authenticated path, at most netTestVerifyWait (the old 25s vet).
+	// Size: then, while some verified path has not finished its answer-
+	// size search, up to netTestSizeWait more. With a padding server
+	// (unbar-server 1.0.11+) idle answers fill the cap, so trials prove
+	// themselves in seconds; without padding nothing above 512 can be
+	// proven while idle, so after netTestNoPadWait with no evidence the
+	// vet stops as before.
+	netTestVerifyWait = 25 * time.Second
+	netTestSizeWait   = 20 * time.Second
+	netTestNoPadWait  = 8 * time.Second
+	netTestParallel   = 6
 
 	dnsTypeA   = 1
 	dnsTypeTXT = 16
@@ -345,19 +356,34 @@ func netTestVet(ctx context.Context, zone string, key []byte, country string, ma
 	}
 	out := map[string]soar.PathStat{}
 	unique := countUnique(addrs)
+	start := time.Now()
+	var sizeStart time.Time // zero until the size phase begins
 	for {
+		cur := map[string]soar.PathStat{}
 		for _, p := range vc.PathStats() {
 			if !p.Verified {
 				continue
 			}
-			prev, ok := out[p.Resolver]
+			prev, ok := cur[p.Resolver]
 			// Keep the better path per resolver: UDP over TCP, then lower RTT.
 			if !ok || (prev.Transport == "tcp" && p.Transport == "udp") ||
 				(prev.Transport == p.Transport && p.RTT > 0 && p.RTT < prev.RTT) {
-				out[p.Resolver] = p
+				cur[p.Resolver] = p
 			}
 		}
-		if len(out) >= unique {
+		// Newer stats replace older ones; a path that stopped being
+		// listed keeps its last verified stats.
+		for k, v := range cur {
+			out[k] = v
+		}
+		now := time.Now()
+		if sizeStart.IsZero() && (len(out) >= unique || now.Sub(start) >= netTestVerifyWait) {
+			if len(out) == 0 {
+				return out
+			}
+			sizeStart = now
+		}
+		if !sizeStart.IsZero() && netTestSizeDone(out, now.Sub(sizeStart)) {
 			return out
 		}
 		select {
@@ -366,6 +392,29 @@ func netTestVet(ctx context.Context, zone string, key []byte, country string, ma
 		case <-time.After(500 * time.Millisecond):
 		}
 	}
+}
+
+// netTestSizeDone reports whether the size phase of the vet can stop:
+// every path has settled its answer size, the phase ran out of time, or
+// (no padding server) nothing above 512 has been proven or failed after
+// netTestNoPadWait, so waiting longer cannot prove anything.
+func netTestSizeDone(paths map[string]soar.PathStat, elapsed time.Duration) bool {
+	if elapsed >= netTestSizeWait {
+		return true
+	}
+	settled, evidence := true, false
+	for _, p := range paths {
+		if !p.SizeSettled {
+			settled = false
+		}
+		if p.AnswerLimit > 512 || p.SizeFailed {
+			evidence = true
+		}
+	}
+	if settled {
+		return true
+	}
+	return !evidence && elapsed >= netTestNoPadWait
 }
 
 func summarizeNetTest(rows []NetTestRow, noServer bool, userMaxAnswer int) NetTestSummary {
@@ -446,10 +495,11 @@ func summarizeNetTest(rows []NetTestRow, noServer bool, userMaxAnswer int) NetTe
 	if maxLimit > 0 {
 		s.RecMaxAnswer = recommendedAnswerSize(maxLimit, anySizeFailed)
 		// (1.0.5-beta5, claim 14): the suggestion must not exceed
-		// the user's manual setting — a manual 512 must never be
-		// answered with Auto (0) or a bigger class for this
-		// network. 0 here means the user is on Auto: no cap.
-		if userMaxAnswer > 0 && (s.RecMaxAnswer == 0 || s.RecMaxAnswer > userMaxAnswer) {
+		// the user's manual cap below the top size — a manual 512
+		// must never be answered with Auto (0) or a bigger class
+		// for this network. 0 (Auto) and manual 1232 impose no cap
+		// here: a top-size result suggests Auto, never forced 1232.
+		if userMaxAnswer > 0 && userMaxAnswer < 1232 && (s.RecMaxAnswer == 0 || s.RecMaxAnswer > userMaxAnswer) {
 			s.RecMaxAnswer = userMaxAnswer
 		}
 	}
@@ -459,8 +509,8 @@ func summarizeNetTest(rows []NetTestRow, noServer bool, userMaxAnswer int) NetTe
 
 // recommendedAnswerSize maps the largest answer size a verified path
 // accepted to the Soar class it proved (512+48k), not to the nearest
-// Settings chip below it (1.0.5): rounding 1136 down to 992 threw
-// away up to 224 bytes per answer. 1232 (the top class) is Auto (0);
+// Settings chip below it: rounding 1136 down to 992 threw
+// away up to 224 bytes per answer. 1232 (the top class) suggests Auto (0), not manual forced 1232;
 // below 512 the smallest class is all that is left.
 // (1.0.5-beta5, 512 bug): a 512 limit with NO bigger size ever
 // failed means the vet ended before any size trial ran — nothing
@@ -671,7 +721,7 @@ func splitResolverCsv(s string) []string {
 		if p == "" {
 			continue
 		}
-		// netip (2026-12-04): accepts a zoned link-local IPv6 network
+		// netip: accepts a zoned link-local IPv6 network
 		// DNS server ("[fe80::1%wlan0]:53"), which net.ParseIP rejects.
 		if _, err := netip.ParseAddr(strings.Trim(p, "[]")); err != nil {
 			h, _, err := net.SplitHostPort(p)

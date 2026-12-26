@@ -158,6 +158,7 @@ type heldQuery struct {
 	addr     net.Addr
 	upPN     uint64
 	limit    int
+	pad      bool // client asked (PING) for the answer padded to limit: an answer-size trial
 	at       time.Time
 	answered bool
 	timer    *time.Timer // its hold expiry; stopped when answered early
@@ -473,7 +474,7 @@ func (ss *srvSession) onQuery(q *query, addr net.Addr, p []byte) {
 		ss.lastSeen = now
 		ss.used.Store(true)
 	}
-	hq := &heldQuery{q: q, addr: addr, upPN: pn, limit: min(512+48*limitClass, q.edns), at: now}
+	hq := &heldQuery{q: q, addr: addr, upPN: pn, limit: min(512+48*limitClass, q.edns), pad: ss.rxPing && limitClass > 0, at: now}
 	hold := min(time.Duration(holdClass)*100*time.Millisecond, ss.srv.cfg.MaxHold)
 	var out []sendItem
 	if ss.abandoned.contains(pn) {
@@ -587,6 +588,15 @@ func (ss *srvSession) answerPktLocked(hq *heldQuery, now time.Time) (sendItem, *
 	held := min(now.Sub(hq.at)/(10*time.Millisecond), 255)
 	plain := []byte{byte(held), 0}
 	pn, plain, _, pkt := ss.build(plain, budget-2, now, hq.upPN)
+	if hq.pad {
+		// Answer-size trial: fill the answer to the requested limit with
+		// padding, or an idle small answer would "prove" a size that never
+		// crossed the network. Only on the client's PING request, so the
+		// cost is bounded by the trial; old clients never ask.
+		for len(plain) < budget {
+			plain = append(plain, frPadding)
+		}
+	}
 	if budget > 0 {
 		plain[1] = byte(min(ss.pendingBytes()/budget, 255))
 	}

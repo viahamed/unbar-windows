@@ -1,6 +1,6 @@
 package core
 
-// Automatic server failover (1.0.5).
+// Automatic server failover.
 //
 // The policy decides, from the tunnel's own liveness signals, when the
 // server the app is connected to has stopped answering and which saved
@@ -10,37 +10,37 @@ package core
 // verdicts (reconnect the same server, or switch to the server it picks).
 //
 // Signals (from Tunnel.Stats(), see livenessMs):
-//   - serverSilentMs: how long the server has left the client's queries
-//     unanswered. Only an answer the server authenticated resets it, so a
-//     resolver (or a censor) cannot fake liveness. Idle polls run at least
-//     every 10 s while a session is up, so a live server never stays silent
-//     for long; an idle client that asks nothing reads 0, never "silent".
-//   - resolverErrAgoMs: how long ago a resolver last returned an error
-//     answer (SERVFAIL, REFUSED, an unsigned NXDOMAIN). A resolver that
-//     answers is reachable, so silence while resolvers keep erroring points
-//     at the server or its zone, not at the resolvers or the local network.
+// - serverSilentMs: how long the server has left the client's queries
+// unanswered. Only an answer the server authenticated resets it, so a
+// resolver (or a censor) cannot fake liveness. Idle polls run at least
+// every 10 s while a session is up, so a live server never stays silent
+// for long; an idle client that asks nothing reads 0, never "silent".
+// - resolverErrAgoMs: how long ago a resolver last returned an error
+// answer (SERVFAIL, REFUSED, an unsigned NXDOMAIN). A resolver that
+// answers is reachable, so silence while resolvers keep erroring points
+// at the server or its zone, not at the resolvers or the local network.
 //
 // Rules:
-//  1. No verdict while the network is down, within networkSettleMs of a
-//     network change, or within connectGraceMs of a connect: those
-//     silences are not the server's fault.
-//  2. An outage is serverSilentMs >= silentLimitMs.
-//  3. Outage with server-side evidence (recent resolver errors) -> switch
-//     server at once.
-//  4. Outage without it (could be the resolvers or the path) -> reconnect
-//     the same server first, which also re-runs resolver discovery. A
-//     second outage on that server within sameServerWindowMs of that
-//     reconnect -> switch server.
-//  5. Every outage puts the server in a cooldown (2, 4, 8 ... min, capped
-//     at 30 min) during which it is not picked as a failover target. A
-//     server that stays healthy for stableMs has its failure count reset.
-//  6. A failover chain never retries a server it already tried; the chain
-//     ends when a server becomes stable. With no candidate left, the
-//     caller reconnects the current server (runtime) or gives up (connect).
-//  7. Candidates are ordered: the user's own server first (when it is not
-//     cooling down), then servers whose last test was healthy by latency,
-//     then untested ones, then ones whose last test failed. Test results
-//     older than testStaleMs count as untested.
+// 1. No verdict while the network is down, within networkSettleMs of a
+// network change, or within connectGraceMs of a connect: those
+// silences are not the server's fault.
+// 2. An outage is serverSilentMs >= silentLimitMs.
+// 3. Outage with server-side evidence (recent resolver errors) -> switch
+// server at once.
+// 4. Outage without it (could be the resolvers or the path) -> reconnect
+// the same server first, which also re-runs resolver discovery. A
+// second outage on that server within sameServerWindowMs of that
+// reconnect -> switch server.
+// 5. Every outage puts the server in a cooldown (2, 4, 8... min, capped
+// at 30 min) during which it is not picked as a failover target. A
+// server that stays healthy for stableMs has its failure count reset.
+// 6. A failover chain never retries a server it already tried; the chain
+// ends when a server becomes stable. With no candidate left, the
+// caller reconnects the current server (runtime) or gives up (connect).
+// 7. Candidates are ordered: the user's own server first (when it is not
+// cooling down), then servers whose last test was healthy by latency,
+// then untested ones, then ones whose last test failed. Test results
+// older than testStaleMs count as untested.
 //
 // A manual connect (Reset) clears everything: the user's choice always
 // wins, and the app never switches back on its own while the current
@@ -204,7 +204,7 @@ type failoverCandidate struct {
 }
 
 // Next picks the server to switch to from the app's saved servers
-// (candidatesJSON: [{"id":1,"healthy":true,"latencyMs":420,"testedAtMs":...}, ...]).
+// (candidatesJSON: [{"id":1,"healthy":true,"latencyMs":420,"testedAtMs":...},...]).
 // It returns -1 when no server is left: every other one was already tried
 // in this chain or is cooling down.
 func (f *FailoverPolicy) Next(candidatesJSON string, nowMs int64) int64 {

@@ -82,7 +82,7 @@ namespace UnbarWindows
 
         // One lock for every save: a UI toggle and a background
         // refresh saving at the same moment used to share one
-        // .tmp file and one of them failed (and was silently lost).
+        //.tmp file and one of them failed (and was silently lost).
         private static readonly object SaveLock = new object();
 
         public static void Save<T>(string path, T value)
@@ -98,7 +98,7 @@ namespace UnbarWindows
                         serializer.WriteObject(stream, value);
                         File.WriteAllText(tmp, Encoding.UTF8.GetString(stream.ToArray()), Encoding.UTF8);
                     }
-                    // Atomic-ish replace: the .tmp is fully written
+                    // Atomic-ish replace: the.tmp is fully written
                     // before it becomes the live file, so a crash
                     // mid-save cannot corrupt it.
                     File.Copy(tmp, path, true);
@@ -182,22 +182,164 @@ namespace UnbarWindows
     // holds it in clear text.
     public static class SettingsStore
     {
+        // True when Load changed the stored settings (a migration ran
+        // or a missing field got its default); the caller saves.
+        public static bool LastLoadMigrated { get; private set; }
+
+        // True when this load's upgrade turned diagnostic logs off
+        // (a pre-1.0.8 file with logs on): the app says so once.
+        public static bool LastLoadLogsTurnedOff { get; private set; }
+
         public static AppSettings Load()
         {
             AppSettings settings = JsonStore.Load<AppSettings>(AppDataPaths.SettingsFile);
-            // Android parity: Auto already probes up to 1232 bytes,
-            // so beta 1's separate manual "1232" was redundant and
-            // its chip was removed. Migrate any stored value to
-            // Auto (the core's 0) instead of leaving no chip
-            // selected.
-            if (string.Equals(settings.DnsSize, "1232", StringComparison.OrdinalIgnoreCase))
-                settings.DnsSize = "auto";
+            LastLoadMigrated = Migrate(settings);
             return settings;
         }
 
+        // DataContractJsonSerializer does not run the constructor, so a
+        // field missing from an older file loads as null/0: give every
+        // newer field its default here.
+        //
+        // Version 2:
+        // - Auto switch is off until the user turns it on (Android
+        // 1.0.6). Before Windows 1.0.6 it never ran, so a stored
+        // "on" was only the old default; a 1.0.6 file keeps its own.
+        // - Diagnostic logs are off by default; they
+        // now also make the core keep dial destinations.
+        // - The imported resolver list moves out of the scan pools
+        // (SavedPools["import"] held both) into ImportedResolvers.
+        // - Manual 1232 is a real answer size again:
+        // nothing to migrate; Auto stays Auto.
+        private static bool Migrate(AppSettings s)
+        {
+            bool changed = false;
+            if (s.SavedPools == null) { s.SavedPools = new Dictionary<string, string>(); changed = true; }
+            if (s.ImportedResolvers == null) { s.ImportedResolvers = string.Empty; changed = true; }
+            if (s.ImportFileName == null) { s.ImportFileName = string.Empty; changed = true; }
+            if (s.NetworkPoolOrder == null) { s.NetworkPoolOrder = new List<string>(); changed = true; }
+            if (s.LastScans == null) { s.LastScans = new Dictionary<string, CompletedScan>(); changed = true; }
+            if (s.PoolMeta == null) { s.PoolMeta = new Dictionary<string, List<PoolEntry>>(); changed = true; }
+            if (s.NetworkSettingsList == null) { s.NetworkSettingsList = new List<NetworkSettings>(); changed = true; }
+            if (string.IsNullOrEmpty(s.ColorMode)) { s.ColorMode = "unbar"; changed = true; }
+            if (s.ColorMain == null) { s.ColorMain = string.Empty; changed = true; }
+            if (s.ColorAccent == null) { s.ColorAccent = string.Empty; changed = true; }
+            // Version 3 (Android migrateIranGeoBypassDefault): Iran geo
+            // bypass is on by default for new installs. Windows always
+            // wrote bypassEnabled, so before version 3 a stored "off" was
+            // only the old default: it becomes the legacy-off marker and
+            // the stored value is cleared, so the install keeps reading
+            // off. A stored "on" was the user's choice and is kept.
+            // A fresh install never reaches here (no file = defaults).
+            if (s.SettingsVersion < 3)
+            {
+                if (s.BypassStored != true && s.IranGeoBypassLegacyOff == null)
+                {
+                    s.BypassStored = null;
+                    s.IranGeoBypassLegacyOff = true;
+                }
+            }
+            if (s.SettingsVersion < 2)
+            {
+                // A file written by Windows 1.0.6 carries connectionMode
+                // (the constructor does not run on load, so older files
+                // read null). 1.0.6 ran Auto switch for real, so its
+                // stored value is the user's and is kept; before 1.0.6
+                // a stored "on" was only the old default.
+                bool from106 = s.ConnectionMode != null;
+                if (!from106) s.AutoSwitch = false;
+                // Android's default (off) is kept; the app tells the
+                // user once that logs went off (1.0.6: null meant on).
+                if (s.LogsEnabled != false) LastLoadLogsTurnedOff = true;
+                s.LogsEnabled = false;
+                string imported;
+                if (string.IsNullOrEmpty(s.ImportedResolvers) &&
+                    s.SavedPools.TryGetValue("import", out imported) &&
+                    !string.IsNullOrWhiteSpace(imported))
+                {
+                    s.ImportedResolvers = imported;
+                }
+                // 1.0.6 kept the Import list's scan pool apart under
+                // "import-saved" ("import" held the imported list
+                // itself): that pool becomes the Import pool.
+                string importPool;
+                if (s.SavedPools.TryGetValue("import-saved", out importPool))
+                {
+                    if (string.IsNullOrWhiteSpace(importPool)) s.SavedPools.Remove("import");
+                    else s.SavedPools["import"] = importPool;
+                    s.SavedPools.Remove("import-saved");
+                }
+                else if (from106)
+                {
+                    // 1.0.6 with no saved Import pool: "import" was
+                    // only the imported list, not a pool.
+                    s.SavedPools.Remove("import");
+                }
+            }
+            // Version 4 (Android UpgradeRunner clearAllPools): the
+            // saved resolver pools were kept by the old scan logic (every
+            // responding resolver, one Custom / Import pool for any list);
+            // forget them once so the next scan saves only Soar-verified
+            // resolvers under the per-list keys. The lists, the mode and
+            // every other setting are kept.
+            if (s.SettingsVersion < 4)
+            {
+                s.SavedPools.Clear();
+                s.NetworkPoolOrder.Clear();
+                s.LastScans.Clear();
+                s.PoolMeta.Clear();
+            }
+            // Version 5: a saved pool is only the best 24. Older
+            // builds saved every verified resolver (Saved showed
+            // e.g. 1641); keep each pool's best 24 (already best
+            // first), its measurements and the finished-scan rows.
+            if (s.SettingsVersion < 5)
+            {
+                foreach (string key in new List<string>(s.SavedPools.Keys))
+                {
+                    string csv = s.SavedPools[key];
+                    if (string.IsNullOrWhiteSpace(csv)) continue;
+                    var kept = new List<string>();
+                    var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    foreach (string part in csv.Split(','))
+                    {
+                        string addr = part.Trim();
+                        if (addr.Length == 0 || !seen.Add(addr)) continue;
+                        kept.Add(addr);
+                        if (kept.Count >= ResolverLists.SeedCount) break;
+                    }
+                    s.SavedPools[key] = string.Join(",", kept.ToArray());
+                    List<PoolEntry> meta;
+                    if (s.PoolMeta.TryGetValue(key, out meta) && meta != null)
+                    {
+                        var keep = new HashSet<string>(kept, StringComparer.OrdinalIgnoreCase);
+                        meta.RemoveAll(e => e == null || e.Addr == null || !keep.Contains(e.Addr));
+                    }
+                }
+                foreach (CompletedScan scan in s.LastScans.Values)
+                    if (scan != null && scan.Rows != null &&
+                        scan.Rows.Count > ResolverLists.SeedCount)
+                        scan.Rows.RemoveRange(ResolverLists.SeedCount,
+                            scan.Rows.Count - ResolverLists.SeedCount);
+            }
+            if (s.SettingsVersion < AppSettings.CurrentSettingsVersion)
+            {
+                s.SettingsVersion = AppSettings.CurrentSettingsVersion;
+                changed = true;
+            }
+            return changed;
+        }
+
+        // One writer at a time (a save queued to the UI thread can meet
+        // one made at exit on another thread).
+        private static readonly object SaveLock = new object();
+
         public static void Save(AppSettings settings)
         {
-            JsonStore.Save(AppDataPaths.SettingsFile, settings);
+            lock (SaveLock)
+            {
+                JsonStore.Save(AppDataPaths.SettingsFile, settings);
+            }
         }
     }
 }

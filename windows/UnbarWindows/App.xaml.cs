@@ -9,16 +9,17 @@ using System.Windows.Input;
 namespace UnbarWindows
 {
     // Application entry. Review doc decisions:
-    //   18 — single instance (a named mutex); closing the window goes to
-    //        the tray, real exit is only from the tray menu.
-    //   22 — TLS 1.2 on Windows 7 via AppContext switches in the app
-    //        itself (no Admin, no registry writes); the installer checks
-    //        KB3140245. Never silently fall back to HTTP or old TLS.
-    //   S11 — the dirty-flag proxy restore runs at startup, BEFORE
-    //        anything else, so a crash in the previous run cannot leave
-    //        the user's internet broken.
+    // 18 — single instance (a named mutex); closing the window goes to
+    // the tray, real exit is only from the tray menu.
+    // 22 — TLS 1.2 on Windows 7 via AppContext switches in the app
+    // itself (no Admin, no registry writes); the installer checks
+    // KB3140245. Never silently fall back to HTTP or old TLS.
+    // S11 — the dirty-flag proxy restore runs at startup, BEFORE
+    // anything else, so a crash in the previous run cannot leave
+    // the user's internet broken.
     public partial class App : Application
     {
+        private static bool _restoreProxyOnly;
         private static Mutex _singleInstanceMutex;
         private static bool _ownsSingleInstanceMutex;
 
@@ -27,6 +28,25 @@ namespace UnbarWindows
 
         protected override void OnStartup(StartupEventArgs e)
         {
+            // Uninstaller mode: restore the system proxy from the
+            // dirty-flag file and exit without a window, tray icon
+            // or single-instance mutex, so uninstall can then
+            // delete every Unbar data folder. Exit code 0 only
+            // when the restore completed (or nothing was dirty).
+            foreach (string arg in e.Args)
+            {
+                if (string.Equals(arg, "--restore-system-proxy",
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    _restoreProxyOnly = true;
+                    bool ok;
+                    try { ProxyRestoreStore.RestoreIfNeeded(out ok); }
+                    catch (Exception) { ok = false; }
+                    Shutdown(ok ? 0 : 1);
+                    return;
+                }
+            }
+
             // Crash handler + log before anything else, so a startup
             // failure is recorded and shown instead of dying silently.
             CrashLog.Install();
@@ -38,9 +58,8 @@ namespace UnbarWindows
             _ownsSingleInstanceMutex = createdNew;
             if (!createdNew)
             {
-                MessageBox.Show(
-                    "Unbar is already running. Use the tray icon to show it.",
-                    "Unbar", MessageBoxButton.OK, MessageBoxImage.Information);
+                Dialogs.MessageDialog.Show(null, "Unbar",
+                    Strings.Get("already_running"), Strings.Get("dialog_ok"));
                 Shutdown();
                 return;
             }
@@ -86,6 +105,9 @@ namespace UnbarWindows
             Microsoft.Win32.SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
 
             base.OnStartup(e);
+            // No StartupUri: the window is created here so the
+            // uninstaller mode above never creates it.
+            new MainWindow().Show();
         }
 
         private void OnUserPreferenceChanged(object sender, Microsoft.Win32.UserPreferenceChangedEventArgs e)
@@ -96,7 +118,15 @@ namespace UnbarWindows
 
         protected override void OnExit(ExitEventArgs e)
         {
+            if (_restoreProxyOnly) { base.OnExit(e); return; }
             Microsoft.Win32.SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
+            try { if (AppState.Current.Usage != null) AppState.Current.Usage.Flush(); }
+            catch (Exception) { /* exiting anyway */ }
+            try { if (AppState.Current.PoolSaver != null) AppState.Current.PoolSaver.Flush(); }
+            catch (Exception) { /* exiting anyway */ }
+            // Lines still queued for unbar.log (written every 250 ms).
+            try { AppState.Current.FlushLog(); }
+            catch (Exception) { /* exiting anyway */ }
             if (_singleInstanceMutex != null)
             {
                 // Only the owning instance may release; the second
@@ -122,11 +152,16 @@ namespace UnbarWindows
     // elliptical arcs and short buttons looked like ovals).
     public sealed class PillRadiusConverter : IValueConverter
     {
+        public const double ButtonCornerRadius = 12;
+
         public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
         {
             double height = value is double ? (double)value : 0;
             if (double.IsNaN(height) || height <= 0) return new CornerRadius(0);
-            return new CornerRadius(height / 2);
+            // Buttons are rounded rectangles with 12 px
+            // corners, not pills; a button lower than 24 px keeps
+            // half its height so the corners never overlap.
+            return new CornerRadius(Math.Min(ButtonCornerRadius, height / 2));
         }
 
         public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
@@ -135,8 +170,8 @@ namespace UnbarWindows
         }
     }
 
-    // Type scale for code-built text (design proposal 6): the
-    // same fixed steps as the Type11-Type28 tokens in App.xaml,
+    // Type scale for code-built text: the
+    // same fixed steps as the Type11-Type24 tokens in App.xaml,
     // which every XAML FontSize references. Keep the two lists in
     // sync; no other font size may appear anywhere, and text is
     // never scaled by a transform.
@@ -146,15 +181,10 @@ namespace UnbarWindows
         public const double Small = 12;
         public const double Body = 13;
         public const double BodyLarge = 14;
-        public const double Subtitle = 15;
-        public const double Emphasis = 16;
         public const double Heading = 18;
-        public const double DialogTitle = 20;
-        public const double PageTitle = 24;
-        public const double Display = 28;
     }
 
-    // Sidebar navigation selection (design proposal 5): the shell
+    // Sidebar navigation selection: the shell
     // marks the current page's nav button with this attached
     // property and the NavButton template paints the orange
     // selection bar at the start edge (NavigationView style) while

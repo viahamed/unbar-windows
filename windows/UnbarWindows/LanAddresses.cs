@@ -7,14 +7,14 @@ using System.Net.Sockets;
 namespace UnbarWindows
 {
     // The computer's LAN IPv4 address(es), best first — shared by
-    // the Settings LAN section (16716b0) and the Telegram proxy QR
-    // (the phone needs the LAN address, never 127.0.0.1).
+    // the Settings LAN section and the Device connection QR
+    // (the other device needs the LAN address, never 127.0.0.1).
     public static class LanAddresses
     {
     // Private IPv4 addresses of the up network interfaces,
     // best first. Loopback, link-local (169.254.x.x) and tunnel
     // interfaces never count. Virtual adapters (VMware,
-    // VirtualBox, Hyper-V, Docker, WSL, Tailscale, ...) are
+    // VirtualBox, Hyper-V, Docker, WSL, Tailscale,...) are
     // dropped when a real adapter exists, but kept when they
     // are the only address — never hide the only way in.
     // Adapters with a gateway and private-range addresses sort

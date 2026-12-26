@@ -46,6 +46,8 @@ namespace UnbarWindows.Pages
             _syncingBypass = true;
             try { BypassSwitch.IsChecked = s.BypassEnabled; }
             finally { _syncingBypass = false; }
+            BypassWarningText.Text = Strings.Get("bypass_warning");
+            BypassWarningBox.Visibility = s.BypassEnabled ? Visibility.Visible : Visibility.Collapsed;
             if (!BypassBox.IsKeyboardFocusWithin) BypassBox.Text = s.BypassList ?? string.Empty;
             // Fill the counts (ranges / domains) from the core when it
             // is running; the saved version/date above stay until then.
@@ -131,9 +133,12 @@ namespace UnbarWindows.Pages
             bool previous = _state.Settings.BypassEnabled;
             _state.Settings.BypassEnabled = BypassSwitch.IsChecked == true;
             _state.SaveSettings();
+            BypassWarningBox.Visibility = _state.Settings.BypassEnabled ? Visibility.Visible : Visibility.Collapsed;
+            // Applied to the live connection right away (VPN and
+            // Proxy alike, /v1/live-settings), like Android.
             if (_state.Connection != null && _state.Connection.IsConnected &&
                 previous != _state.Settings.BypassEnabled)
-                Toast.Show(Strings.Get("routing_next_connect"));
+                _ = _state.Connection.ApplyLiveSettingsAsync(_state.Settings);
         }
 
         private void BypassBox_LostFocus(object sender, RoutedEventArgs e)
@@ -154,9 +159,8 @@ namespace UnbarWindows.Pages
             {
                 BypassBox.Text = normalized;
                 if (_state.Connection != null && _state.Connection.IsConnected)
-                    Toast.Show(Strings.Get("routing_next_connect"));
-                else
-                    Toast.ShowKey("toast_saved");
+                    _ = _state.Connection.ApplyLiveSettingsAsync(_state.Settings);
+                Toast.ShowKey("toast_saved");
             }
         }
     }

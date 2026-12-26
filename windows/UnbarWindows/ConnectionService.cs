@@ -1,6 +1,6 @@
 using System;
-using System.Collections.Generic;
 using System.Security.Cryptography;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Threading;
 
@@ -8,7 +8,7 @@ namespace UnbarWindows
 {
     // Owns the unbar-core sidecar lifecycle, the control API, connect /
     // disconnect, status polling, the system-proxy set/restore, and
-    // (1.0.6) the VPN service orchestration: prepare (WFP kill/DNS
+    // the VPN service orchestration: prepare (WFP kill/DNS
     // hold) -> core connect in VPN mode -> service start with the
     // returned internal SOCKS port, with fail-closed rollback and
     // mode switching that never runs Proxy and VPN together. The
@@ -19,7 +19,7 @@ namespace UnbarWindows
     // on thread-pool threads (ConfigureAwait(false)) and marshal back to
     // the dispatcher only to raise events. Events are raised on the UI
     // thread so pages can update controls directly.
-    public sealed class ConnectionService : IDisposable
+    public sealed partial class ConnectionService : IDisposable
     {
         private const int PollIntervalMs = 1000;
         private const int MaxConsecutivePollFailures = 3;
@@ -32,6 +32,7 @@ namespace UnbarWindows
         private ControlApiClient _api;
         private readonly VpnServiceClient _vpn = new VpnServiceClient();
         private bool _connecting;
+        private volatile bool _connectCancelRequested;
         private bool _disconnecting;
         private bool _switching;
         private bool _connected;
@@ -54,6 +55,7 @@ namespace UnbarWindows
         // traffic is blocked and the UI offers release/retry; it
         // is never released silently.
         private ConnectionMode _activeMode = ConnectionMode.Proxy;
+        private int _activeHttpPort;
         private bool _vpnVerified;
         private bool _killSwitchHolding;
         private string _vpnServiceState = "idle";
@@ -102,9 +104,14 @@ namespace UnbarWindows
         // ConnectionChanged: that event also drives session history
         // recording and must only fire on real connect/disconnect.
         public event EventHandler<DisplayStatus> DisplayStatusChanged;
+        // Raised on whatever thread produced the line (the core's
+        // stderr reader, a poll continuation, the UI thread).
         public event EventHandler<string> LogLine;
         public event EventHandler<string> CoreDied;
         public event EventHandler<bool> ConnectionChanged;
+        // Raised (on any thread) after a resolver scan started, from
+        // Home or Settings, so the other page notices it.
+        public event EventHandler ScanStarted;
         // Raised (UI thread) whenever mode / VPN-service / hold
         // state changes, so the sidebar selector, the hold panel
         // and the proxy-only UI repaint at once.
@@ -119,13 +126,39 @@ namespace UnbarWindows
         public event EventHandler<bool> SystemProxyPreferenceChanged;
 
         public bool IsConnected { get { return _connected; } }
-        public bool IsConnecting { get { return _connecting || _switching; } }
-        public bool IsSwitching { get { return _switching; } }
+
+        // HTTPS GET through the live tunnel via the core. Used by
+        // subscription refresh, which must not fetch directly
+        // while connected (kill switch blocks it in VPN mode and
+        // it would leak the subscription host either way).
+        public async Task<string> FetchThroughTunnelAsync(string url)
+        {
+            if (!_connected || _api == null)
+                throw new InvalidOperationException("not connected");
+            return await _api.FetchHttpsAsync(url).ConfigureAwait(false);
+        }
         public bool IsBusy { get { return _connecting || _disconnecting || _switching; } }
+        public bool IsDisconnecting { get { return _disconnecting; } }
+
+        // User pressed Disconnect while a connect is in flight
+        // (Android: the footer stays enabled while connecting).
+        // The attempt checks this after every await and rolls back
+        // through the same fail-closed path as a failed connect:
+        // the core is disconnected and a kill-switch hold is kept,
+        // never silently released.
+        public void CancelConnect()
+        {
+            if (_connecting) _connectCancelRequested = true;
+        }
+
+        private void ThrowIfConnectCancelled()
+        {
+            if (_connectCancelRequested)
+                throw new OperationCanceledException("connect cancelled by the user");
+        }
         public ConnectionMode ActiveMode { get { return _activeMode; } }
         public bool KillSwitchHolding { get { return _killSwitchHolding; } }
         public bool VpnVerified { get { return _vpnVerified; } }
-        public string VpnServiceState { get { return _vpnServiceState; } }
         public bool? VpnServiceAvailable { get { return _vpnServiceAvailable; } }
         // Strings key for the last connect/switch failure, or
         // null. Callers toast it; the detail stays in the log
@@ -140,6 +173,13 @@ namespace UnbarWindows
         public bool SystemProxyOn { get; private set; }
         public DisplayStatus CurrentDisplay { get { return _statusTracker.Current; } }
         public StoredServer CurrentServer { get { return _currentServer; } }
+        // (Android pinSessionPool) The pool the live session saves its
+        // verified resolvers into, pinned when its connect request was
+        // built (ResolverLists.PoolKey; null = none, e.g. Network mode
+        // without a network), and the probe list handed to the core at
+        // that connect. Set before ConnectionChanged(true) is raised.
+        public string SessionPoolKey { get; private set; }
+        public string SessionProbeResolvers { get; private set; }
         // Last /v1/status seen (poll or one-off fetch); Settings
         // reads the core's effective Auto values from it.
         public ControlApiClient.StatusInfo LastStatus { get; private set; }
@@ -172,43 +212,22 @@ namespace UnbarWindows
 
         public void Dispose()
         {
-            RaiseOnUi(() => _pollTimer.Stop());
+            UiDispatcher.Run(_dispatcher, () => _pollTimer.Stop());
             if (_api != null) _api.Dispose();
             if (_core != null) _core.Dispose();
-        }
-
-        // Every event is raised on the UI thread through here, and
-        // a throwing subscriber can never poison the background
-        // operation that raised it (a connect must not roll back
-        // because a page repaint threw, and the 1 s poll must not
-        // crash the app). Log lines use BeginInvoke: they are
-        // frequent and nothing depends on their completion.
-        private void RaiseOnUi(Action raise)
-        {
-            if (_dispatcher.CheckAccess())
-            {
-                try { raise(); } catch (Exception) { }
-            }
-            else
-            {
-                try { _dispatcher.Invoke(() => { try { raise(); } catch (Exception) { } }); }
-                catch (Exception) { /* dispatcher shutting down */ }
-            }
         }
 
         private void Log(string message)
         {
             EventHandler<string> handler = LogLine;
             if (handler == null) return;
-            if (_dispatcher.CheckAccess())
-            {
-                try { handler(this, message); } catch (Exception) { }
-            }
-            else
-            {
-                try { _dispatcher.BeginInvoke(new Action(() => { try { handler(this, message); } catch (Exception) { } })); }
-                catch (Exception) { }
-            }
+            // Raised on the caller's thread: the only
+            // subscriber (AppState.OnLog) is thread-safe and only
+            // queues the line. Posting every line to the UI thread
+            // (one dispatcher item per core stderr line, at Normal
+            // priority, above input and rendering) is what froze the
+            // window under the core's diagnostic trace.
+            try { handler(this, message); } catch (Exception) { }
         }
 
         // Log every display-state transition once (connecting,
@@ -227,14 +246,14 @@ namespace UnbarWindows
         private void RaiseStatus(ControlApiClient.StatusInfo status)
         {
             EventHandler<ControlApiClient.StatusInfo> handler = StatusUpdated;
-            if (handler != null) RaiseOnUi(() => handler(this, status));
+            if (handler != null) UiDispatcher.Run(_dispatcher, () => handler(this, status));
         }
 
         private void RaiseConnectionChanged()
         {
             EventHandler<bool> handler = ConnectionChanged;
             bool connected = _connected;
-            if (handler != null) RaiseOnUi(() => handler(this, connected));
+            if (handler != null) UiDispatcher.Run(_dispatcher, () => handler(this, connected));
         }
 
         // Abandoned tasks (timeout races, early poll returns) must
@@ -255,21 +274,21 @@ namespace UnbarWindows
             EventHandler<DisplayStatus> handler = DisplayStatusChanged;
             if (handler == null) return;
             DisplayStatus current = _statusTracker.Current;
-            RaiseOnUi(() => handler(this, current));
+            UiDispatcher.Run(_dispatcher, () => handler(this, current));
         }
 
         private void RaiseVpnStateChanged()
         {
             EventHandler handler = VpnStateChanged;
             if (handler == null) return;
-            RaiseOnUi(() => handler(this, EventArgs.Empty));
+            UiDispatcher.Run(_dispatcher, () => handler(this, EventArgs.Empty));
         }
 
         private void RaiseUserMessage(string key)
         {
             EventHandler<string> handler = UserMessageKey;
             if (handler == null || string.IsNullOrEmpty(key)) return;
-            RaiseOnUi(() => handler(this, key));
+            UiDispatcher.Run(_dispatcher, () => handler(this, key));
         }
 
         // One place that feeds the tracker, so every transition
@@ -284,6 +303,28 @@ namespace UnbarWindows
             _statusTracker.Update(state, silentMs, everAuth,
                 _killSwitchHolding, isStatsTick, _activeMode, _vpnVerified);
             LogDisplayTransition();
+        }
+
+        // Recompute the pill from the last core snapshot after a
+        // verification flag flips outside ApplyStatus. Without
+        // this, VpnStateChanged repainted the tracker's stale
+        // Reconnecting/Authenticating state and Protected only
+        // appeared on a later poll — or not at all if that poll
+        // was dropped by the re-entrancy guard.
+        private void RefreshDisplayFromLastStatus()
+        {
+            if (!_connected || LastStatus == null) return;
+            CoreConnectionState state = _connecting
+                ? CoreConnectionState.Connecting
+                : _disconnecting
+                    ? CoreConnectionState.Disconnecting
+                    : LastStatus.Connected
+                        ? CoreConnectionState.Connected
+                        : CoreConnectionState.Disconnected;
+            UpdateDisplay(state,
+                LastStatus.ServerSilentMs < 0 ? 0 : LastStatus.ServerSilentMs,
+                LastStatus.ServerEverAuth);
+            RaiseDisplayStatusChanged();
         }
 
         private static string RandomHex(int byteCount)
@@ -305,13 +346,18 @@ namespace UnbarWindows
             return CoreProcess.FindCoreExe();
         }
 
+        // How many times a core process was started: a scan that saw
+        // this change under it ran on a core that is gone.
+        private int _coreStarts;
+        public int CoreStarts { get { return Volatile.Read(ref _coreStarts); } }
+
         public async Task<bool> EnsureCoreAsync()
         {
             if (_core != null && _core.IsRunning && _api != null) return true;
             _coreDead = false;
             _core = new CoreProcess();
             _core.LogLine += (sender, line) => Log(line);
-            _core.Exited += (sender, e) => RaiseOnUi(() => OnCoreExited());
+            _core.Exited += (sender, e) => UiDispatcher.Run(_dispatcher, () => OnCoreExited());
             try
             {
                 string coreExe = CoreProcess.FindCoreExe();
@@ -323,6 +369,7 @@ namespace UnbarWindows
                 }
                 _coreArch = CoreProcess.ArchForExe(coreExe);
                 int port = await _core.StartAsync(coreExe, 1080, 8080).ConfigureAwait(false);
+                Interlocked.Increment(ref _coreStarts);
                 _api = new ControlApiClient("127.0.0.1", port, _core.Token);
                 ControlApiClient.VersionInfo version = await _api.GetVersionAsync().ConfigureAwait(false);
                 CoreVersion = "core: " + version.Core + " (Soar " + version.Soar + ", " + version.Toolchain + ")";
@@ -482,7 +529,7 @@ namespace UnbarWindows
             if (!SystemProxyOn || _systemProxyPreference) return;
             _systemProxyPreference = true;
             EventHandler<bool> handler = SystemProxyPreferenceChanged;
-            if (handler != null) RaiseOnUi(() => handler(this, true));
+            if (handler != null) UiDispatcher.Run(_dispatcher, () => handler(this, true));
         }
 
         private async Task<bool> ConnectInternalAsync(
@@ -514,13 +561,15 @@ namespace UnbarWindows
                 return false;
             }
 
-            // Proxy credentials are only needed in Proxy mode. Auth
-            // off sends empty credentials (stored ones kept in
-            // DPAPI) with the explicit auth:false flag.
+            // Proxy credentials are needed whenever the user
+            // proxies will run: Proxy mode, or VPN mode with Share
+            // LAN on. Auth off sends empty credentials (stored ones
+            // kept in DPAPI) with the explicit auth:false flag.
             bool authOn = settings.ProxyAuthEnabled;
-            string proxyUser = !vpn && authOn ? settings.ProxyUser : string.Empty;
-            string proxyPass = !vpn && authOn ? settings.ProxyPassword : string.Empty;
-            if (!vpn && authOn &&
+            bool userProxy = !vpn || settings.Lan;
+            string proxyUser = userProxy && authOn ? settings.ProxyUser : string.Empty;
+            string proxyPass = userProxy && authOn ? settings.ProxyPassword : string.Empty;
+            if (userProxy && authOn &&
                 (string.IsNullOrWhiteSpace(proxyUser) ||
                  string.IsNullOrWhiteSpace(proxyPass)))
             {
@@ -528,6 +577,27 @@ namespace UnbarWindows
                 Log("ERROR: the proxy username and password must not be empty (Settings → Local proxy).");
                 return false;
             }
+            // The resolver plan first: a mode that cannot run (Network
+            // mode with no network DNS, an empty Custom list) fails
+            // here with a clear message, before anything starts
+            // (before the VPN service is touched, in VPN mode too).
+            ControlApiClient.ConnectRequest proxyRequest;
+            string sessionPoolKey;
+            string sessionProbe;
+            try
+            {
+                proxyRequest = server.ToConnectRequest(settings, proxyUser, proxyPass, mode);
+                sessionPoolKey = ResolverLists.PoolKey(settings);
+                sessionProbe = proxyRequest.ProbeResolvers ?? string.Empty;
+            }
+            catch (InvalidOperationException ex)
+            {
+                LastErrorKey = "connect_failed";
+                Log("ERROR: connect refused: " + ex.Message);
+                Toast.ShowError(ex.Message);
+                return false;
+            }
+            _connectCancelRequested = false;
             if (!await EnsureCoreAsync().ConfigureAwait(false))
             {
                 LastErrorKey = "connect_failed";
@@ -536,6 +606,7 @@ namespace UnbarWindows
 
             _connecting = true;
             _activeMode = mode;
+            _activeHttpPort = settings.HttpPort;
             _activeKillSwitch = settings.KillSwitchEnabled;
             _activeLanDirect = settings.LanDirectEnabled;
             _vpnVerified = false;
@@ -550,16 +621,20 @@ namespace UnbarWindows
                 (vpn
                     ? ", kill switch: " + (_activeKillSwitch ? "on" : "off") +
                       ", LAN direct: " + (_activeLanDirect ? "on" : "off")
-                    : ", LAN: " + (settings.Lan ? "on" : "off") +
-                      ", proxy auth: " + (authOn ? "on" : "off") +
+                    : string.Empty) +
+                ", LAN share: " + (settings.Lan ? "on" : "off") +
+                (userProxy
+                    ? ", proxy auth: " + (authOn ? "on" : "off") +
                       ", SOCKS port: " + settings.SocksPort +
-                      ", HTTP port: " + settings.HttpPort) +
+                      ", HTTP port: " + settings.HttpPort
+                    : string.Empty) +
                 ", geo bypass: " + (settings.BypassEnabled ? "on" : "off") +
                 ", bypass entries: " + bypassCount +
                 ", bandwidth caps KB/s: " + settings.BwDown + "/" + settings.BwUp +
                 ", TCP mode: " + settings.TcpMode +
                 ", DNS answer size: " + settings.DnsSize +
-                ", MTU: " + settings.Mtu + ")...");
+                ", MTU: " + settings.Mtu +
+                ", resolvers: " + ResolverLists.Mode(settings) + ")...");
 
             bool coreConnected = false;
             bool prepareAttempted = false;
@@ -568,13 +643,13 @@ namespace UnbarWindows
                 if (!vpn)
                 {
                     ControlApiClient.ConnectResult result = await _api.ConnectAsync(
-                        server.ToConnectRequest(settings, proxyUser, proxyPass, mode))
-                        .ConfigureAwait(false);
+                        proxyRequest).ConfigureAwait(false);
+                    coreConnected = true;
+                    ThrowIfConnectCancelled();
                     if (result != null && !string.IsNullOrEmpty(result.Mode) &&
                         !string.Equals(result.Mode, "proxy", StringComparison.OrdinalIgnoreCase))
                         throw new InvalidOperationException(
                             "core connected in an unexpected mode");
-                    coreConnected = true;
                 }
                 else
                 {
@@ -584,10 +659,12 @@ namespace UnbarWindows
                     if (SystemProxyOn) SetSystemProxy(false);
 
                     int mtu = await ResolveMtuAsync(settings).ConfigureAwait(false);
+                    ThrowIfConnectCancelled();
                     prepareAttempted = true;
                     VpnServiceClient.Response prepared = await _vpn.PrepareAsync(
                         _activeKillSwitch, _activeLanDirect, _coreArch, mtu)
                         .ConfigureAwait(false);
+                    ThrowIfConnectCancelled();
                     _vpnServiceAvailable = true;
                     _vpnServiceState = prepared.State ?? "prepared";
                     if (prepared.PhysicalInterfaceIndex <= 0 ||
@@ -603,16 +680,28 @@ namespace UnbarWindows
                     // service is verified running, the display must
                     // not claim Protected.
                     _killSwitchHolding = _activeKillSwitch;
+                    // From here the best route may go to
+                    // Wintun: "this network" is the physical interface
+                    // the service pinned (Network-mode lists, pools and
+                    // per-network settings).
+                    NetworkIdentity.PinVpnSession(prepared.PhysicalInterfaceIndex, 0);
 
                     // Fresh per-session internal SOCKS credentials:
                     // crypto RNG hex, never stored, never logged.
                     string vpnUser = RandomHex(16);
                     string vpnPass = RandomHex(32);
+                    ControlApiClient.ConnectRequest vpnRequest = server.ToConnectRequest(
+                        settings, proxyUser, proxyPass,
+                        mode, vpnUser, vpnPass, prepared.PhysicalInterfaceIndex);
+                    // The session's pool and probe list follow the
+                    // request actually sent (built on the pinned
+                    // physical network).
+                    sessionPoolKey = ResolverLists.PoolKey(settings);
+                    sessionProbe = vpnRequest.ProbeResolvers ?? string.Empty;
                     ControlApiClient.ConnectResult result = await _api.ConnectAsync(
-                        server.ToConnectRequest(settings, string.Empty, string.Empty,
-                            mode, vpnUser, vpnPass, prepared.PhysicalInterfaceIndex))
-                        .ConfigureAwait(false);
+                        vpnRequest).ConfigureAwait(false);
                     coreConnected = true;
+                    ThrowIfConnectCancelled();
                     if (result == null || !result.Ok ||
                         !string.Equals(result.Mode, "vpn", StringComparison.OrdinalIgnoreCase) ||
                         result.VpnSocksPort < 1 || result.VpnSocksPort > 65535)
@@ -625,6 +714,7 @@ namespace UnbarWindows
                         _activeKillSwitch, _activeLanDirect, _coreArch,
                         result.VpnSocksPort, vpnUser, vpnPass, mtu)
                         .ConfigureAwait(false);
+                    ThrowIfConnectCancelled();
                     _vpnServiceState = started.State ?? "running";
                     if (!started.IsState("running") ||
                         started.AdapterInterfaceIndex <= 0 ||
@@ -638,10 +728,14 @@ namespace UnbarWindows
                     }
                     _vpnVerified = true;
                     _killSwitchHolding = false;
+                    NetworkIdentity.PinVpnSession(started.PhysicalInterfaceIndex, started.AdapterInterfaceIndex);
                     Log("VPN service running (adapter verified, kill switch " +
                         (_activeKillSwitch ? "active" : "off") + ").");
                 }
 
+                ThrowIfConnectCancelled();
+                SessionPoolKey = sessionPoolKey;
+                SessionProbeResolvers = sessionProbe;
                 _connected = true;
                 _connecting = false;
                 _currentServer = server;
@@ -680,6 +774,11 @@ namespace UnbarWindows
                     Log("Connected (tunnel establishing in the background).");
                     RaiseConnectionChanged();
                 });
+                // The tracker still holds Connecting from the
+                // start of the attempt; move it to the connected
+                // path now (Authenticating until the first poll
+                // proves auth, then Protected / Proxy ready).
+                UpdateDisplay(CoreConnectionState.Connected, 0, false);
                 RaiseVpnStateChanged();
                 RaiseDisplayStatusChanged();
                 // First status right away instead of after the
@@ -693,13 +792,17 @@ namespace UnbarWindows
                 _connecting = false;
                 _connected = false;
                 _currentServer = null;
+                NetworkIdentity.ClearVpnSession();
                 _vpnVerified = false;
                 bool unavailable = ex is VpnServiceClient.UnavailableException;
+                bool cancelled = ex is OperationCanceledException;
                 if (unavailable) _vpnServiceAvailable = false;
-                LastErrorKey = unavailable ? "vpn_unavailable"
+                LastErrorKey = cancelled ? null
+                    : unavailable ? "vpn_unavailable"
                     : vpn ? "vpn_service_failed"
                     : "connect_failed";
-                Log("ERROR: connect failed: " + ex.Message);
+                Log(cancelled ? "Connect cancelled by the user."
+                    : "ERROR: connect failed: " + ex.Message);
 
                 // Roll back fail-closed. Core first (its tunnel
                 // must not outlive a failed VPN start), then the
@@ -729,6 +832,40 @@ namespace UnbarWindows
                 RaiseVpnStateChanged();
                 _dispatcher.Invoke(() => RaiseConnectionChanged());
                 return false;
+            }
+        }
+
+        // Routing / bandwidth / logging changes on the live
+        // connection, without a reconnect (Android applies them live
+        // too). No-op while disconnected: the next connect carries
+        // the same values.
+        public async Task ApplyLiveSettingsAsync(AppSettings settings)
+        {
+            if (settings == null || !_connected || _api == null) return;
+            // The same validated list a connect sends (VPN and Proxy
+            // alike); an invalid list leaves the live one unchanged
+            // (the Geo page shows the error inline).
+            string bypassNormalized;
+            int bypassCount;
+            string bypassError;
+            bool bypassValid = RoutingSettingsValidator.TryNormalizeBypassList(
+                settings.BypassList, out bypassNormalized, out bypassCount, out bypassError);
+            if (!bypassValid)
+                Log("WARN: the custom bypass list is not valid; the live list is unchanged.");
+            try
+            {
+                await _api.LiveSettingsAsync(new ControlApiClient.LiveSettingsRequest
+                {
+                    GeoBypass = settings.BypassEnabled,
+                    BypassDomains = bypassValid ? bypassNormalized : null,
+                    UploadLimitBps = Math.Max(0, (long)settings.BwUp) * 1024L,
+                    DownloadLimitBps = Math.Max(0, (long)settings.BwDown) * 1024L,
+                    DiagnosticLogs = settings.LogsEnabled == true
+                }).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                Log("Live settings not applied (they apply on the next connect): " + ex.Message);
             }
         }
 
@@ -916,7 +1053,14 @@ namespace UnbarWindows
 
         public async Task DisconnectAsync()
         {
-            if (!_connected && !_connecting) return;
+            if (_connecting && !_connected)
+            {
+                // Disconnect during connecting cancels the attempt;
+                // ConnectInternal rolls back fail-closed.
+                CancelConnect();
+                return;
+            }
+            if (!_connected) return;
             if (IsBusy && !_connected) return;
             // Intentional disconnect: the hold is released as part
             // of it (the user asked for their network back).
@@ -998,6 +1142,7 @@ namespace UnbarWindows
             _connected = false;
             _connecting = false;
             _currentServer = null;
+            NetworkIdentity.ClearVpnSession();
             _vpnVerified = false;
             UpdateDisplay(CoreConnectionState.Disconnected, 0, false);
             RaiseDisplayStatusChanged();
@@ -1100,7 +1245,7 @@ namespace UnbarWindows
                     _pollFailures++;
                     if (_pollFailures >= MaxConsecutivePollFailures)
                     {
-                        RaiseOnUi(() => _pollTimer.Stop());
+                        UiDispatcher.Run(_dispatcher, () => _pollTimer.Stop());
                         _ = OnCoreDeadAsync("status polling failed " + MaxConsecutivePollFailures + " times in a row");
                     }
                     return;
@@ -1142,7 +1287,8 @@ namespace UnbarWindows
                     try
                     {
                         var paths = await statsTask.ConfigureAwait(false);
-                        rawQualityScore = ComputeQualityScore(paths);
+                        rawQualityScore = ComputeQualityScore(paths,
+                            status.ServerSilentMs < 0 ? 0 : status.ServerSilentMs);
                     }
                     catch (Exception)
                     {
@@ -1172,37 +1318,45 @@ namespace UnbarWindows
             }
         }
 
-        // Android TunnelManager.computeQualityScore, mirrored exactly
-        // (same inputs, same formula — nothing invented): live paths
-        // are verified && !suspended; -1 when there are none; mean
-        // loss over the live paths; the median RTT (upper median,
-        // index size/2); rttPenalty = min(40, max(0, (median-80)/10));
-        // redundancyPenalty = (1 - live/total) * 20; score = 100 -
+        // Android TunnelManager.computeQualityScore (1.0.8
+        // recalibration), mirrored exactly: live paths are verified
+        // && !suspended; -1 when there are none; a server silent for
+        // 10 s or more scores 10 (one bar) whatever the paths say;
+        // redundancy counts only paths that are not unvetted
+        // discovery candidates (at least the live ones); mean loss
+        // over the live paths; the median RTT (upper median, index
+        // size/2); rttPenalty = min(40, max(0, (median-300)/20)) —
+        // a DNS tunnel's ~300 ms is normal, not a penalty;
+        // redundancyPenalty = (1 - live/counted) * 20; score = 100 -
         // meanLoss*60 - rttPenalty - redundancyPenalty, clamped
         // 0..100, rounded half away from zero (Kotlin roundToInt).
         // The inputs come from /v1/stats ("pathStats": Soar PathStat
-        // entries with verified / suspended / rtt in nanoseconds /
-        // loss 0..1). Unknown loss is 0 on the wire (see the core),
-        // which counts as clean, like Android's lossValue.
-        public static int ComputeQualityScore(System.Collections.Generic.List<ControlApiClient.StatsPath> paths)
+        // entries with verified / suspended / candidate / rtt in
+        // nanoseconds / loss 0..1).
+        public static int ComputeQualityScore(System.Collections.Generic.List<ControlApiClient.StatsPath> paths, long serverSilentMs = 0)
         {
             if (paths == null) return -1;
-            var liveRttMs = new System.Collections.Generic.List<double>();
+            var liveRttMs = new System.Collections.Generic.List<long>();
             double lossSum = 0;
             int liveCount = 0;
+            int counted = 0;
             foreach (var p in paths)
             {
-                if (p == null || !p.Verified || p.Suspended) continue;
+                if (p == null) continue;
+                if (!p.Candidate || p.Verified) counted++;
+                if (!p.Verified || p.Suspended) continue;
                 liveCount++;
                 lossSum += p.Loss;
-                liveRttMs.Add(p.RttNs / 1000000.0);
+                liveRttMs.Add(p.RttNs / 1000000L);
             }
             if (liveCount == 0) return -1;
+            if (serverSilentMs >= 10000) return 10;
+            if (counted < liveCount) counted = liveCount;
             double meanLoss = lossSum / liveCount;
             liveRttMs.Sort();
-            double medianRtt = liveRttMs[liveCount / 2];
-            double rttPenalty = Math.Min(40.0, Math.Max(0.0, (medianRtt - 80.0) / 10.0));
-            double redundancyPenalty = (1.0 - (double)liveCount / paths.Count) * 20.0;
+            long medianRtt = liveRttMs[liveCount / 2];
+            double rttPenalty = Math.Min(40.0, Math.Max(0.0, (medianRtt - 300L) / 20.0));
+            double redundancyPenalty = (1.0 - (double)liveCount / counted) * 20.0;
             double score = 100.0 - meanLoss * 60.0 - rttPenalty - redundancyPenalty;
             if (score < 0) score = 0;
             if (score > 100) score = 100;
@@ -1310,9 +1464,11 @@ namespace UnbarWindows
                 if (verified)
                 {
                     _servicePollFailures = 0;
+                    NetworkIdentity.PinVpnSession(status.PhysicalInterfaceIndex, status.AdapterInterfaceIndex);
                     if (!_vpnVerified)
                     {
                         _vpnVerified = true;
+                        RefreshDisplayFromLastStatus();
                         RaiseVpnStateChanged();
                     }
                     return true;
@@ -1321,7 +1477,10 @@ namespace UnbarWindows
                 await HandleVpnServiceFailureAsync(
                     "service state is " + _vpnServiceState +
                     " with killSwitchActive=" + status.KillSwitchActive +
-                    ", lanDirect=" + status.LanDirect)
+                    ", lanDirect=" + status.LanDirect +
+                    (string.IsNullOrWhiteSpace(status.LastError)
+                        ? string.Empty
+                        : "; service last error: " + status.LastError))
                     .ConfigureAwait(false);
                 return false;
             }
@@ -1370,6 +1529,7 @@ namespace UnbarWindows
                 _connected = false;
                 _connecting = false;
                 _currentServer = null;
+                NetworkIdentity.ClearVpnSession();
                 if (_activeKillSwitch)
                 {
                     try
@@ -1446,6 +1606,7 @@ namespace UnbarWindows
             _connected = false;
             _connecting = false;
             _currentServer = null;
+            NetworkIdentity.ClearVpnSession();
             _vpnVerified = false;
             Log("ERROR: the core died (" + reason + ").");
             if (wasVpn)
@@ -1518,216 +1679,5 @@ namespace UnbarWindows
             }
         }
 
-        // ---- Resolver scan ----
-
-        public async Task<ControlApiClient.ScanInfo> GetScanAsync()
-        {
-            if (_api == null) return new ControlApiClient.ScanInfo();
-            return await _api.GetScanAsync().ConfigureAwait(false);
-        }
-
-        // Starts a resolver scan. Like Android it works while
-        // disconnected: the core sidecar is started if needed and
-        // the selected server's config is sent, so the scan vets
-        // resolvers against that server without a tunnel. While
-        // connected the core scans on the live tunnel as before.
-        public async Task<bool> ScanStartAsync(StoredServer server, AppSettings settings)
-        {
-            if (server == null) return false;
-            if (!await EnsureCoreAsync().ConfigureAwait(false)) return false;
-            try
-            {
-                await _api.ScanStartAsync(server.ToScanStartRequest(settings)).ConfigureAwait(false);
-                Log("Resolver scan started (mode: " + settings.ScanOver +
-                    ", " + (_connected ? "on the live tunnel" : "standalone") + ").");
-                return true;
-            }
-            catch (Exception ex)
-            {
-                Log("ERROR: could not start the scan: " + ex.Message);
-                return false;
-            }
-        }
-
-        // Returns false when the core rejected/never got the
-        // request, so the UI never shows a stopped/paused scan
-        // that is still running.
-        public async Task<bool> ScanStopAsync()
-        {
-            if (_api == null) return false;
-            try { await _api.ScanStopAsync().ConfigureAwait(false); Log("Resolver scan stopped by the user."); return true; }
-            catch (Exception ex) { Log("Scan stop error: " + ex.Message); return false; }
-        }
-
-        // Returns false when the core rejected/never got the
-        // request, so the UI never shows a stopped/paused scan
-        // that is still running.
-        public async Task<bool> ScanPauseAsync()
-        {
-            if (_api == null) return false;
-            try { await _api.ScanPauseAsync().ConfigureAwait(false); Log("Resolver scan paused."); return true; }
-            catch (Exception ex) { Log("Scan pause error: " + ex.Message); return false; }
-        }
-
-        // Returns false when the core rejected/never got the
-        // request, so the UI never shows a stopped/paused scan
-        // that is still running.
-        public async Task<bool> ScanResumeAsync()
-        {
-            if (_api == null) return false;
-            try { await _api.ScanResumeAsync().ConfigureAwait(false); Log("Resolver scan resumed."); return true; }
-            catch (Exception ex) { Log("Scan resume error: " + ex.Message); return false; }
-        }
-
-        // ---- Network test + geo files (1.0.5 core endpoints) ----
-
-        public async Task<EndpointStartResult> NetTestStartAsync(string systemResolvers, string resolvers, string zone, string pubkey)
-        {
-            var result = new EndpointStartResult();
-            if (_api == null) return result;
-            try
-            {
-                await _api.NetTestStartAsync(new ControlApiClient.NetTestStartRequest
-                {
-                    SystemResolvers = systemResolvers ?? string.Empty,
-                    Resolvers = resolvers ?? string.Empty,
-                    Zone = zone,
-                    Pubkey = pubkey
-                }).ConfigureAwait(false);
-                result.Started = true;
-                return result;
-            }
-            catch (ControlApiClient.ApiException ex)
-            {
-                if (ex.StatusCode == 404) result.NoEndpoint = true;
-                else if (ex.StatusCode == 409) result.AlreadyRunning = true;
-                else { result.Error = ex.Message; Log("ERROR: could not start the network test: " + ex.Message); }
-                return result;
-            }
-            catch (Exception ex)
-            {
-                result.Error = ex.Message;
-                Log("ERROR: could not start the network test: " + ex.Message);
-                return result;
-            }
-        }
-
-        public async Task<ControlApiClient.NetTestResult> GetNetTestAsync()
-        {
-            if (_api == null) return null;
-            return await _api.GetNetTestAsync().ConfigureAwait(false);
-        }
-
-        public async Task<bool> NetTestStopAsync()
-        {
-            if (_api == null) return false;
-            try { await _api.NetTestStopAsync().ConfigureAwait(false); return true; }
-            catch (Exception ex) { Log("Network test stop error: " + ex.Message); return false; }
-        }
-
-        public async Task<EndpointStartResult> GeoRefreshAsync()
-        {
-            var result = new EndpointStartResult();
-            if (_api == null) return result;
-            try
-            {
-                await _api.GeoRefreshAsync().ConfigureAwait(false);
-                result.Started = true;
-                return result;
-            }
-            catch (ControlApiClient.ApiException ex)
-            {
-                if (ex.StatusCode == 404) result.NoEndpoint = true;
-                else if (ex.StatusCode == 409) result.AlreadyRunning = true;
-                else { result.Error = ex.Message; Log("ERROR: could not start the geo update: " + ex.Message); }
-                return result;
-            }
-            catch (Exception ex)
-            {
-                result.Error = ex.Message;
-                Log("ERROR: could not start the geo update: " + ex.Message);
-                return result;
-            }
-        }
-
-        public async Task<ControlApiClient.GeoFilesInfo> GetGeoAsync()
-        {
-            if (_api == null) return null;
-            return await _api.GetGeoAsync().ConfigureAwait(false);
-        }
-
-        // Outcome of a NetTestStartAsync / GeoRefreshAsync call: the
-        // caller needs more than true/false — 404 means the core has
-        // no such endpoint (old core: fall back), 409 means one is
-        // already running (just poll for it).
-        public sealed class EndpointStartResult
-        {
-            public bool Started { get; set; }
-            public bool NoEndpoint { get; set; }
-            public bool AlreadyRunning { get; set; }
-            public string Error { get; set; }
-        }
-
-        // ---- System proxy (WinINet; honest label: only apps that use the
-        // system proxy are covered — SOCKS is never set in WinINet). ----
-
-        public bool SetSystemProxy(bool enable, int httpPort = 8080)
-        {
-            // The system proxy is a Proxy-mode feature: in VPN
-            // mode it stays off (the preference is restored when
-            // Proxy mode connects again).
-            if (enable && _activeMode == ConnectionMode.Vpn &&
-                (_connected || _connecting || _switching))
-            {
-                Log("WARN: system proxy refused while VPN mode is active.");
-                return false;
-            }
-            if (enable == SystemProxyOn) return true;
-            if (enable)
-            {
-                var applied = new SystemProxy.ProxySetting
-                {
-                    Enabled = true,
-                    ProxyServer = SystemProxy.ProxyServerForPort(httpPort),
-                    Bypass = SystemProxy.ProxyBypass
-                };
-                try
-                {
-                    bool rasFailed;
-                    var previous = SystemProxy.GetCurrent(null);
-                    ProxyRestoreStore.SaveBeforeApply(previous, applied);
-                    var results = SystemProxy.SetForAllConnections(applied, out rasFailed);
-                    int okCount = 0;
-                    foreach (var r in results) if (r.Value) okCount++;
-                    // Read back the LAN entry and verify WinINet stored
-                    // exactly what was applied; a mismatch (the old
-                    // ANSI/Unicode bug stored address "h", port 80)
-                    // must surface as failure, not silent success.
-                    var readBack = SystemProxy.GetCurrent(null);
-                    if (!readBack.Enabled || !string.Equals(readBack.ProxyServer, applied.ProxyServer, StringComparison.Ordinal))
-                    {
-                        Log("ERROR: system proxy read-back mismatch (stored: " + readBack + ").");
-                        ProxyRestoreStore.RestoreIfNeeded();
-                        return false;
-                    }
-                    SystemProxyOn = true;
-                    Log("System proxy set on " + okCount + "/" + results.Count + " connection(s)" +
-                        (rasFailed ? " (RAS enumeration failed; LAN only)" : "") + ".");
-                    return true;
-                }
-                catch (Exception ex)
-                {
-                    Log("ERROR: could not set the system proxy: " + ex.Message);
-                    return false;
-                }
-            }
-            else
-            {
-                string summary = ProxyRestoreStore.RestoreIfNeeded();
-                SystemProxyOn = false;
-                Log("System proxy restore: " + summary);
-                return true;
-            }
-        }
     }
 }

@@ -17,18 +17,20 @@ namespace UnbarWindows
     // crash). XAML therefore references the theme brushes with
     // {DynamicResource} so existing elements repaint when the
     // instance is swapped; code that resolves a brush once must
-    // re-resolve it on ThemeChanged. Brand blue #1A5BAA / orange
-    // #F7853A are the same in both themes and are never touched here.
+    // re-resolve it on ThemeChanged. Brand blue #1A5BAA is the same
+    // in both themes; the accent is #F7853A light / #F7954A dark
+    // (Android DefaultAccentLight/Dark), or the custom accent
+    // exactly as picked in both themes (ColorPalette).
     //
-    // Palettes (preview Space tokens):
-    //   Light: bg #F2F6FB, surface #FFFFFF, surface-var #E9F0F8,
-    //          surface-low #F6F9FD, text #172338, muted #5B6B82,
-    //          outline #DCE5F0, disabled #E9F0F8.
-    //   Dark:  bg #101722, surface #18212E, surface-var #202B3A,
-    //          surface-low #141C28, text #E3EAF3, muted #8FA0B6,
-    //          outline #273345, disabled #2A3646.
-    //   Grey #8A94A6 (the disconnected pill / unselected marks) is the
-    //   same in both themes: a mid grey that reads on light and dark.
+    // Palettes (preview tokens):
+    // Light: bg #F2F6FB, surface #FFFFFF, surface-var #E9F0F8,
+    // surface-low #F6F9FD, text #172338, muted #5B6B82,
+    // outline #DCE5F0, disabled #E9F0F8.
+    // Dark: bg #101722, surface #18212E, surface-var #202B3A,
+    // surface-low #141C28, text #E3EAF3, muted #8FA0B6,
+    // outline #273345, disabled #2A3646.
+    // Grey #8A94A6 (the disconnected pill / unselected marks) is the
+    // same in both themes: a mid grey that reads on light and dark.
     //
     // "system" follows Windows: AppsUseLightTheme = 0 means dark.
     // The shell re-checks on a system theme change (see App.xaml.cs).
@@ -87,18 +89,29 @@ namespace UnbarWindows
                 SetBrush(app.Resources, "SurfaceBrush", Surface);
                 SetBrush(app.Resources, "SurfaceVariantBrush", SurfaceVariant);
                 SetBrush(app.Resources, "SurfaceLowBrush", SurfaceLow);
-                SetBrush(app.Resources, "PrimaryBrush", ColorFrom(dark ? "#6E9FDB" : "#1A5BAA"));
+                Color primary = ColorFrom(dark ? "#6E9FDB" : "#1A5BAA");
+                SetBrush(app.Resources, "PrimaryBrush", primary);
+                // On-colours are white or black only, defaults
+                // included: white on #1A5BAA (light), black on
+                // #6E9FDB (dark); custom colours below.
+                SetBrush(app.Resources, "OnPrimaryBrush", ColorPalette.ReadableOn(primary));
                 SetBrush(app.Resources, "TextBrush", Text);
                 SetBrush(app.Resources, "MutedBrush", Muted);
                 SetBrush(app.Resources, "OutlineBrush", Outline);
                 SetBrush(app.Resources, "DisabledBrush", Disabled);
-                // Scrollbar thumb (design proposal 8): blue-grey
+                // Scrollbar thumb: blue-grey
                 // on both surfaces, darker/lighter on hover.
                 SetBrush(app.Resources, "ScrollThumbBrush", ColorFrom(dark ? "#36465C" : "#C3CFDE"));
                 SetBrush(app.Resources, "ScrollThumbHoverBrush", ColorFrom(dark ? "#5B6B82" : "#8FA3BC"));
                 // GreyBrush is the same colour in both themes; set it
                 // once so code that reads it never finds it missing.
                 SetBrush(app.Resources, "GreyBrush", ColorFrom("#8A94A6"));
+                // Switch off track/border (Android UnbarSwitch).
+                SetBrush(app.Resources, "SwitchOffTrackBrush", ColorFrom(dark ? "#2B3646" : "#E3E7EA"));
+                SetBrush(app.Resources, "SwitchOffBorderBrush", ColorFrom(dark ? "#465469" : "#C9D2DA"));
+                // Brand colours: Unbar's blue/orange or the user's
+                // own pair (ColorPalette, Android).
+                ColorPalette.ApplyTo(app.Resources, dark);
             }
 
             if (ThemeChanged != null) ThemeChanged(null, EventArgs.Empty);
@@ -147,21 +160,253 @@ namespace UnbarWindows
             return false;
         }
 
-        private static void SetBrush(ResourceDictionary resources, string key, Color color)
+        internal static void SetBrush(ResourceDictionary resources, string key, Color color)
         {
             if (resources == null) return;
             // Replace, never mutate: the App.xaml brushes are frozen
             // (Application resources are sealed at load), so setting
-            // .Color on the existing instance throws. Elements using
+            //.Color on the existing instance throws. Elements using
             // {DynamicResource} pick the new instance up at once.
             var brush = new SolidColorBrush(color);
             brush.Freeze();
             resources[key] = brush;
         }
 
-        private static Color ColorFrom(string hex)
+        internal static Color ColorFrom(string hex)
         {
             return (Color)ColorConverter.ConvertFromString(hex);
+        }
+    }
+
+    // Colours (Android ColorsSection / UnbarPalette): Unbar (the
+    // brand blue and orange) or Custom, where the user picks the main
+    // and the accent colour freely. One pick serves both themes and is
+    // used exactly as picked; text on filled controls turns white or
+    // black by itself (readableOn), and Settings warns when a pick
+    // is hard to read on the cards (contrast below 3:1). Main replaces
+    // BrandBlue / PrimaryBrush, accent replaces
+    // BrandOrange; the two icon layers (IconPrimaryBrush /
+    // IconAccentBrush, Android BrandVector) follow the same pair and
+    // the UDP tag tint follows the main colour.
+    public static class ColorPalette
+    {
+        public static readonly Color DefaultMain = Color.FromRgb(0x1A, 0x5B, 0xAA);
+        public static readonly Color DefaultMainLight = Color.FromRgb(0x6E, 0x9F, 0xDB);
+        public static readonly Color DefaultAccent = Color.FromRgb(0xF7, 0x85, 0x3A);
+        public static readonly Color DefaultAccentDark = Color.FromRgb(0xF7, 0x95, 0x4A);
+
+        private static AppSettings CurrentSettings()
+        {
+            try
+            {
+                AppState state = AppState.Current;
+                return state == null ? null : state.Settings;
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+        }
+
+        public static bool IsCustom
+        {
+            get
+            {
+                AppSettings s = CurrentSettings();
+                return s != null && string.Equals(s.ColorMode, "custom", StringComparison.OrdinalIgnoreCase);
+            }
+        }
+
+        // The picked pair (kept while Unbar is selected, so choosing
+        // Custom again brings it back); the brand pair when none.
+        public static Color PickedMain
+        {
+            get { AppSettings s = CurrentSettings(); return Parse(s == null ? null : s.ColorMain, DefaultMain); }
+        }
+
+        public static Color PickedAccent
+        {
+            get { AppSettings s = CurrentSettings(); return Parse(s == null ? null : s.ColorAccent, DefaultAccent); }
+        }
+
+        public static Color Main { get { return IsCustom ? PickedMain : DefaultMain; } }
+        public static Color Accent { get { return IsCustom ? PickedAccent : DefaultAccent; } }
+
+        internal static void ApplyTo(ResourceDictionary resources, bool dark)
+        {
+            if (resources == null) return;
+            // The default accent is #F7853A in light and #F7954A
+            // in dark; a custom accent is used exactly as picked
+            // in both themes. Its on-colour is white or black
+            // only (black on both default oranges). The icon
+            // primary layer follows the main colour (light blue
+            // #6E9FDB in dark by default).
+            Color accent = IsCustom ? PickedAccent
+                : (dark ? DefaultAccentDark : DefaultAccent);
+            Color onAccent = ReadableOn(accent);
+            Color iconPrimary = IsCustom ? PickedMain
+                : (dark ? DefaultMainLight : DefaultMain);
+            if (!IsCustom)
+            {
+                ThemeManager.SetBrush(resources, "BrandBlue", DefaultMain);
+            }
+            else
+            {
+                Color main = PickedMain;
+                ThemeManager.SetBrush(resources, "BrandBlue", main);
+                ThemeManager.SetBrush(resources, "PrimaryBrush", main);
+                ThemeManager.SetBrush(resources, "OnPrimaryBrush", ReadableOn(main));
+                ThemeManager.SetBrush(resources, "TagBlueBg", Color.FromArgb(0x29, main.R, main.G, main.B));
+            }
+            if (!IsCustom)
+                ThemeManager.SetBrush(resources, "TagBlueBg",
+                    Color.FromArgb(0x29, DefaultMain.R, DefaultMain.G, DefaultMain.B));
+            ThemeManager.SetBrush(resources, "BrandOrange", accent);
+            ThemeManager.SetBrush(resources, "AccentBrush", accent);
+            ThemeManager.SetBrush(resources, "AccentTintBrush",
+                Color.FromArgb(0x29, accent.R, accent.G, accent.B));
+            ThemeManager.SetBrush(resources, "AccentBorderBrush",
+                Color.FromArgb(0x73, accent.R, accent.G, accent.B));
+            ThemeManager.SetBrush(resources, "IconPrimaryBrush", iconPrimary);
+            ThemeManager.SetBrush(resources, "IconAccentBrush", accent);
+            ThemeManager.SetBrush(resources, "OnAccentBrush", onAccent);
+            resources["WarningIconBrush"] = BuildWarningIcon(iconPrimary, accent, AlignmentX.Left);
+            resources["WarningIconBrushRtl"] = BuildWarningIcon(iconPrimary, accent, AlignmentX.Right);
+        }
+
+        // Two-layer warning icon (Android ic_warning): primary
+        // outline, accent exclamation. Rebuilt here because a
+        // DrawingBrush in App.xaml cannot follow DynamicResource
+        // colour swaps; WarningText references it dynamically.
+        private static DrawingBrush BuildWarningIcon(Color primary, Color accent, AlignmentX alignment)
+        {
+            var outline = new GeometryDrawing
+            {
+                Geometry = Geometry.Parse(
+                    "M12,3.8 L21,19.4 C21.35,20.05 20.88,20.8 20.14,20.8 " +
+                    "L3.86,20.8 C3.12,20.8 2.65,20.05 3,19.4 Z"),
+                Pen = new Pen(new SolidColorBrush(primary), 1.8)
+                {
+                    StartLineCap = PenLineCap.Round,
+                    EndLineCap = PenLineCap.Round,
+                    LineJoin = PenLineJoin.Round
+                }
+            };
+            var stem = new GeometryDrawing
+            {
+                Geometry = Geometry.Parse("M12,9.6 L12,14.6"),
+                Pen = new Pen(new SolidColorBrush(accent), 2.2)
+                {
+                    StartLineCap = PenLineCap.Round,
+                    EndLineCap = PenLineCap.Round
+                }
+            };
+            var dot = new GeometryDrawing
+            {
+                Geometry = new EllipseGeometry(new Point(12, 17.6), 1.25, 1.25),
+                Brush = new SolidColorBrush(accent)
+            };
+            var group = new DrawingGroup { Transform = new ScaleTransform(0.75, 0.75) };
+            group.Children.Add(outline);
+            group.Children.Add(stem);
+            group.Children.Add(dot);
+            var brush = new DrawingBrush(group)
+            {
+                Stretch = Stretch.None,
+                AlignmentX = alignment,
+                AlignmentY = AlignmentY.Top
+            };
+            brush.Freeze();
+            return brush;
+        }
+
+        // White or black only, whichever has the higher WCAG
+        // contrast on the fill (defaults and custom colours
+        // alike). The two contrasts are exactly equal when
+        // (L + 0.05)^2 = 1.05 * 0.05, i.e. at relative luminance
+        // L = sqrt - 0.05 = 0.1791287847...; black reads
+        // better above it, white at or below it.
+        private const double WhiteBlackEqualityLuminance = 0.17912878474779198;
+
+        public static Color ReadableOn(Color bg)
+        {
+            return Luminance(bg) > WhiteBlackEqualityLuminance
+                ? Colors.Black : Colors.White;
+        }
+
+        // WCAG contrast ratio, 1 to 21.
+        public static double Contrast(Color fg, Color bg)
+        {
+            double a = Luminance(fg) + 0.05;
+            double b = Luminance(bg) + 0.05;
+            return a > b ? a / b : b / a;
+        }
+
+        public static double Luminance(Color c)
+        {
+            return 0.2126 * Channel(c.R) + 0.7152 * Channel(c.G) + 0.0722 * Channel(c.B);
+        }
+
+        private static double Channel(byte v)
+        {
+            double c = v / 255.0;
+            return c <= 0.03928 ? c / 12.92 : Math.Pow((c + 0.055) / 1.055, 2.4);
+        }
+
+        public static Color Parse(string hex, Color fallback)
+        {
+            if (string.IsNullOrWhiteSpace(hex)) return fallback;
+            try
+            {
+                object o = ColorConverter.ConvertFromString(hex.Trim());
+                if (o is Color c) return Color.FromRgb(c.R, c.G, c.B);
+            }
+            catch (Exception) { }
+            return fallback;
+        }
+
+        public static string ToHex(Color c)
+        {
+            return "#" + c.R.ToString("X2") + c.G.ToString("X2") + c.B.ToString("X2");
+        }
+
+        // HSL <-> RGB for the free picker (hue 0..360, s/l 0..1),
+        // the same model as Android's ColorUtils.
+        public static Color FromHsl(double h, double s, double l)
+        {
+            h = ((h % 360) + 360) % 360;
+            double c = (1 - Math.Abs(2 * l - 1)) * s;
+            double x = c * (1 - Math.Abs((h / 60.0) % 2 - 1));
+            double m = l - c / 2;
+            double r = 0, g = 0, b = 0;
+            if (h < 60) { r = c; g = x; }
+            else if (h < 120) { r = x; g = c; }
+            else if (h < 180) { g = c; b = x; }
+            else if (h < 240) { g = x; b = c; }
+            else if (h < 300) { r = x; b = c; }
+            else { r = c; b = x; }
+            return Color.FromRgb(ToByte(r + m), ToByte(g + m), ToByte(b + m));
+        }
+
+        public static void ToHsl(Color color, out double h, out double s, out double l)
+        {
+            double r = color.R / 255.0, g = color.G / 255.0, b = color.B / 255.0;
+            double max = Math.Max(r, Math.Max(g, b));
+            double min = Math.Min(r, Math.Min(g, b));
+            double d = max - min;
+            l = (max + min) / 2;
+            if (d == 0) { h = 0; s = 0; return; }
+            s = d / (1 - Math.Abs(2 * l - 1));
+            if (max == r) h = 60 * (((g - b) / d) % 6);
+            else if (max == g) h = 60 * ((b - r) / d + 2);
+            else h = 60 * ((r - g) / d + 4);
+            if (h < 0) h += 360;
+        }
+
+        private static byte ToByte(double v)
+        {
+            int i = (int)Math.Round(v * 255);
+            return (byte)Math.Max(0, Math.Min(255, i));
         }
     }
 }

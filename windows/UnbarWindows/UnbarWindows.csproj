@@ -47,6 +47,7 @@
     <Reference Include="System" />
     <Reference Include="System.Core" />
     <Reference Include="System.Drawing" />
+    <Reference Include="System.Web.Extensions" />
     <Reference Include="System.Net.Http" />
     <Reference Include="System.Runtime.Serialization" />
     <Reference Include="System.Security" />
@@ -72,7 +73,7 @@
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
     </Page>
-    <Page Include="Dialogs\TelegramProxyDialog.xaml">
+    <Page Include="Dialogs\ShareProxyDialog.xaml">
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
     </Page>
@@ -89,6 +90,18 @@
       <SubType>Designer</SubType>
     </Page>
     <Page Include="Dialogs\DeleteConfirmDialog.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Dialogs\ConfirmDialog.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Dialogs\MessageDialog.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Dialogs\ColorPickerDialog.xaml">
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
     </Page>
@@ -135,7 +148,11 @@
       <SubType>Code</SubType>
     </Compile>
     <Compile Include="ControlApiClient.cs" />
+    <Compile Include="ScanTracker.cs" />
+    <Compile Include="SessionPoolSaver.cs" />
     <Compile Include="CrashLog.cs" />
+    <Compile Include="CoreCrashReport.cs" />
+    <Compile Include="CountryNames.cs" />
     <Compile Include="ThemeManager.cs" />
     <Compile Include="Toast.cs" />
     <Compile Include="Strings.cs" />
@@ -146,15 +163,25 @@
     <Compile Include="ServerLink.cs" />
     <Compile Include="SystemProxy.cs" />
     <Compile Include="Models.cs" />
+    <Compile Include="ConnectionMode.cs" />
+    <Compile Include="UiDispatcher.cs" />
+    <Compile Include="PasswordReveal.cs" />
+    <Compile Include="ChipPaint.cs" />
+    <Compile Include="ScanUi.cs" />
     <Compile Include="DpapiStore.cs" />
     <Compile Include="Stores.cs" />
     <Compile Include="SubscriptionClient.cs" />
     <Compile Include="UpdateChecker.cs" />
     <Compile Include="ConnectionService.cs" />
-    <Compile Include="TelegramHandler.cs" />
+    <Compile Include="ConnectionService.Scan.cs" />
     <Compile Include="VpnServiceClient.cs" />
     <Compile Include="AutostartManager.cs" />
     <Compile Include="AppState.cs" />
+    <Compile Include="AppState.Import.cs" />
+    <Compile Include="BackupManager.cs" />
+    <Compile Include="ResolverLists.cs" />
+    <Compile Include="UsageRecorder.cs" />
+    <Compile Include="Strings.Parity.cs" />
     <Compile Include="Pages\HomePage.xaml.cs">
       <DependentUpon>HomePage.xaml</DependentUpon>
       <SubType>Code</SubType>
@@ -163,11 +190,13 @@
       <DependentUpon>ServersPage.xaml</DependentUpon>
       <SubType>Code</SubType>
     </Compile>
-    <Compile Include="Dialogs\TelegramProxyDialog.xaml.cs">
-      <DependentUpon>TelegramProxyDialog.xaml</DependentUpon>
+    <Compile Include="QrCode.cs" />
+    <Compile Include="ShareProxyLinks.cs" />
+    <Compile Include="Dialogs\DialogWindow.cs" />
+    <Compile Include="Dialogs\ShareProxyDialog.xaml.cs">
+      <DependentUpon>ShareProxyDialog.xaml</DependentUpon>
       <SubType>Code</SubType>
     </Compile>
-    <Compile Include="QrCode.cs" />
     <Compile Include="LanAddresses.cs" />
     <Compile Include="Dialogs\AddDialog.xaml.cs">
       <DependentUpon>AddDialog.xaml</DependentUpon>
@@ -185,6 +214,18 @@
       <DependentUpon>DeleteConfirmDialog.xaml</DependentUpon>
       <SubType>Code</SubType>
     </Compile>
+    <Compile Include="Dialogs\ConfirmDialog.xaml.cs">
+      <DependentUpon>ConfirmDialog.xaml</DependentUpon>
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="Dialogs\MessageDialog.xaml.cs">
+      <DependentUpon>MessageDialog.xaml</DependentUpon>
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="Dialogs\ColorPickerDialog.xaml.cs">
+      <DependentUpon>ColorPickerDialog.xaml</DependentUpon>
+      <SubType>Code</SubType>
+    </Compile>
     <Compile Include="Dialogs\ExportDialog.xaml.cs">
       <DependentUpon>ExportDialog.xaml</DependentUpon>
       <SubType>Code</SubType>
@@ -193,6 +234,7 @@
       <DependentUpon>SettingsPage.xaml</DependentUpon>
       <SubType>Code</SubType>
     </Compile>
+    <Compile Include="Pages\SettingsPage.Scan.cs" />
     <Compile Include="Pages\NetworkTestPage.xaml.cs">
       <DependentUpon>NetworkTestPage.xaml</DependentUpon>
       <SubType>Code</SubType>
@@ -218,6 +260,7 @@
       <SubType>Code</SubType>
     </Compile>
     <Compile Include="Properties\AssemblyInfo.cs" />
+    <Compile Include="Properties\BuildVersion.cs" />
   </ItemGroup>
   <ItemGroup>
     <!-- Image assets (Build Action: Resource, referenced from XAML
@@ -227,9 +270,16 @@
     <Resource Include="Assets\btb.png" />
     <!-- Final approved Unbar lockup (wordmark + "by Break The
          Barriers", branding/svg/logo-tagline-*.svg rasterised at 4x)
-         for the About hero; light/dark swap with the theme. -->
+         for the About hero only; light/dark swap with the theme and
+         the brand colours never follow custom colours there. -->
     <Resource Include="Assets\lockup-light.png" />
     <Resource Include="Assets\lockup-dark.png" />
+    <!-- Alpha masks split from that exact lockup for the main-app
+         sidebar: "Un" primary/custom main, "bar" accent/custom
+         accent, tagline muted. -->
+    <Resource Include="Assets\lockup-primary-mask.png" />
+    <Resource Include="Assets\lockup-accent-mask.png" />
+    <Resource Include="Assets\lockup-muted-mask.png" />
     <!-- Multi-size app icon (16-256) from the final square Unbar
          artwork; also the ApplicationIcon above, so the exe,
          shortcuts, taskbar and uninstall entry all show it. -->

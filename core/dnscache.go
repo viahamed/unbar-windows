@@ -1,19 +1,19 @@
-// Package core — shared DNS response cache (1.0.3).
+// Package core — shared DNS response cache.
 //
 // One cache serves both data planes: the iOS TUN stack (tunstack.go
 // answerDNS) and the Android SOCKS5 DNS path (doh.go resolveViaDoH).
 // Before 1.0.3 each kept its own map with a fixed 60 s lifetime whose
 // expired entries were never deleted.
 //
-//   - LRU, capped at dnsCacheCap entries.
-//   - Lifetime = the response's minimum RR TTL (answer + authority, so
-//     a negative answer's SOA TTL counts), clamped to
-//     [dnsCacheMinTTL, dnsCacheMaxTTL].
-//   - A served reply has every RR TTL decremented by the time it has
-//     spent in the cache, and the caller's transaction ID stamped on it.
-//   - Serve-stale (RFC 8767): when the upstream query fails, an entry
-//     up to dnsCacheStaleWindow past expiry is served with TTL
-//     dnsCacheStaleTTL on every RR.
+// - LRU, capped at dnsCacheCap entries.
+// - Lifetime = the response's minimum RR TTL (answer + authority, so
+// a negative answer's SOA TTL counts), clamped to
+// [dnsCacheMinTTL, dnsCacheMaxTTL].
+// - A served reply has every RR TTL decremented by the time it has
+// spent in the cache, and the caller's transaction ID stamped on it.
+// - Serve-stale (RFC 8767): when the upstream query fails, an entry
+// up to dnsCacheStaleWindow past expiry is served with TTL
+// dnsCacheStaleTTL on every RR.
 //
 // Keyed by resolver + query bytes with the 2-byte transaction ID zeroed.
 package core
@@ -101,7 +101,8 @@ func validDNSReply(query, resp []byte) bool {
 }
 
 // dnsQuestionEcho reports whether resp carries the same number of
-// questions as query and its question section echoes query's byte for
+// questions as query and its question section (only; never the OPT or
+// other records after it) echoes query's byte for
 // byte (case-insensitive in the name, via dnsQuestionEqual — resolvers
 // may apply 0x20 case randomisation or echo a normalised name).
 func dnsQuestionEcho(query, resp []byte) bool {
@@ -111,11 +112,23 @@ func dnsQuestionEcho(query, resp []byte) bool {
 	if binary.BigEndian.Uint16(resp[4:6]) != binary.BigEndian.Uint16(query[4:6]) {
 		return false
 	}
-	q := query[12:]
-	if len(resp) < 12+len(q) {
+	// (1.0.7, C1) Compare the question section only. query[12:] also
+	// holds the EDNS0 OPT record (ARCOUNT 1) that most stub resolvers
+	// add, which a response never echoes right after its question, so
+	// comparing the whole tail dropped every valid answer to an EDNS
+	// query. Walk QDCOUNT names like classifyAnswer does.
+	qend := 12
+	for i := 0; i < int(binary.BigEndian.Uint16(query[4:6])); i++ {
+		n, ok := skipDNSName(query, qend)
+		if !ok || n+4 > len(query) {
+			return false
+		}
+		qend = n + 4
+	}
+	if len(resp) < qend {
 		return false
 	}
-	return dnsQuestionEqual(resp[12:12+len(q)], q)
+	return dnsQuestionEqual(resp[12:qend], query[12:qend])
 }
 
 // Len returns the number of entries (fresh or stale) held.

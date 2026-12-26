@@ -4,7 +4,7 @@ using System.Windows.Controls;
 
 namespace UnbarWindows
 {
-    // Toast (design proposal 9): short success/info feedback —
+    // Toast: short success/info feedback —
     // copied, saved, refreshed — as a floating pill at the bottom
     // of the main window instead of a modal MessageBox the user
     // must dismiss. The host lives in MainWindow.xaml, never
@@ -21,15 +21,27 @@ namespace UnbarWindows
     {
         public static void Show(string message)
         {
+            Show(message, false);
+        }
+
+        // Error/warning toast: Android WarningBox treatment — orange
+        // (custom accent) frame and two-layer warning icon.
+        public static void ShowError(string message)
+        {
+            Show(message, true);
+        }
+
+        private static void Show(string message, bool isError)
+        {
             if (string.IsNullOrWhiteSpace(message)) return;
             Application app = Application.Current;
             if (app == null) return;
             var window = app.MainWindow as MainWindow;
             if (window == null) return;
             if (window.Dispatcher.CheckAccess())
-                window.ShowToast(message);
+                window.ShowToast(message, isError);
             else
-                window.Dispatcher.BeginInvoke(new Action(() => window.ShowToast(message)));
+                window.Dispatcher.BeginInvoke(new Action(() => window.ShowToast(message, isError)));
         }
 
         // Show a localized string by key (Strings.Get), for the
@@ -37,6 +49,11 @@ namespace UnbarWindows
         public static void ShowKey(string key)
         {
             Show(Strings.Get(key));
+        }
+
+        public static void ShowErrorKey(string key)
+        {
+            ShowError(Strings.Get(key));
         }
     }
 
@@ -56,7 +73,7 @@ namespace UnbarWindows
             }
             catch (Exception ex)
             {
-                Toast.Show(Strings.F("copy_fail", "e", ex.Message));
+                Toast.ShowError(Strings.F("copy_fail", "e", ex.Message));
                 return false;
             }
         }
@@ -71,13 +88,13 @@ namespace UnbarWindows
             }
             catch (Exception ex)
             {
-                Toast.Show(Strings.F("paste_fail", "e", ex.Message));
+                Toast.ShowError(Strings.F("paste_fail", "e", ex.Message));
                 return null;
             }
         }
     }
 
-    // Inline field error (design proposal 9): the message sits
+    // Inline field error: the message sits
     // under its field (orange bold, like the Add/Import dialog
     // errors) instead of a modal the user must dismiss before
     // fixing the value. Show on a failed save/validate, Clear as

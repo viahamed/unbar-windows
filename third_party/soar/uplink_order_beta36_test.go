@@ -32,6 +32,7 @@ func TestUplinkOldestBulkFirst(t *testing.T) {
 	// Lift the peer's flow-control limit so only scheduling decides the order.
 	s.mu.Lock()
 	a.smax, b.smax, c.smax = 1<<20, 1<<20, 1<<20
+	a.openedClosed, b.openedClosed, c.openedClosed = true, true, true // (beta28) the server's dials succeeded
 	ackFirstChunkForTest(a)
 	ackFirstChunkForTest(b)
 	s.mu.Unlock()
@@ -76,7 +77,7 @@ func TestDownlinkStillRoundRobin(t *testing.T) {
 	b := s.peerStream(4)
 	s.mu.Unlock()
 	if a == nil || b == nil {
-		t.Skip("peer stream ids differ in this build")
+		t.Fatal("peer streams 0 and 4 not accepted")
 	}
 	for _, st := range []*stream{a, b} {
 		st.wdl.set(time.Now().Add(50 * time.Millisecond))

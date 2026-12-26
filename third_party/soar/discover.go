@@ -7,7 +7,6 @@ import (
 	"encoding/binary"
 	mrand "math/rand/v2"
 	"net/netip"
-	"os"
 	"strings"
 	"time"
 )
@@ -67,23 +66,6 @@ func (d *Discovery) setDefaults() {
 		d.Pace = 20 * time.Millisecond
 	}
 	d.Country = strings.ToLower(strings.TrimSpace(d.Country))
-}
-
-// systemResolvers is the device's own resolvers; a variable so tests can isolate from the host.
-var systemResolvers = func() []string {
-	b, err := os.ReadFile("/etc/resolv.conf")
-	if err != nil {
-		return nil
-	}
-	var out []string
-	for _, line := range strings.Split(string(b), "\n") {
-		if f := strings.Fields(line); len(f) >= 2 && f[0] == "nameserver" {
-			if a, err := netip.ParseAddr(f[1]); err == nil {
-				out = append(out, netip.AddrPortFrom(a, 53).String())
-			}
-		}
-	}
-	return out
 }
 
 // candidates lists resolvers to vet, in order: cached, extra, the country's

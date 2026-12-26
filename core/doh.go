@@ -35,7 +35,7 @@ func (t *Tunnel) getDoHClient() *http.Client {
 			},
 			MaxIdleConns:        2,
 			MaxIdleConnsPerHost: 2,
-			// (1.0.5-beta48) At most 4 DoH connections per endpoint, so a
+			// At most 4 DoH connections per endpoint, so a
 			// burst of lookups waits for a free connection instead of
 			// opening one tunnel stream and TLS handshake per query.
 			MaxConnsPerHost:     4,
@@ -83,7 +83,7 @@ func (t *Tunnel) fetchDoH(resolver string, query []byte) []byte {
 	id0, id1 := msg[0], msg[1]
 	msg[0], msg[1] = 0, 0
 	url := dohURLForResolver(resolver)
-	// (1.0.5-beta48) singleflight: identical queries in flight at the
+	// singleflight: identical queries in flight at the
 	// same time (same endpoint, same bytes once the ID is zeroed) share
 	// one DoH request instead of each opening its own tunnel stream and
 	// TLS handshake. Each caller gets its own copy with its ID restored.
@@ -139,7 +139,7 @@ func (t *Tunnel) dohRequest(url string, msg []byte) []byte {
 }
 
 // dohCall is one DoH request in flight that later identical queries
-// wait on (1.0.5-beta48).
+// wait on.
 type dohCall struct {
 	done chan struct{}
 	resp []byte
