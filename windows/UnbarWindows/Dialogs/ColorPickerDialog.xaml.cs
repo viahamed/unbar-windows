@@ -53,9 +53,6 @@ namespace UnbarWindows.Dialogs
             var text = new SolidColorBrush(ColorPalette.ReadableOn(c));
             text.Freeze();
             PreviewPillText.Foreground = text;
-            HueSlider.Foreground = fill;
-            SatSlider.Foreground = fill;
-            LightSlider.Foreground = fill;
         }
 
         private void ApplyButton_Click(object sender, RoutedEventArgs e)

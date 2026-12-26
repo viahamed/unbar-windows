@@ -25,11 +25,11 @@ Verifies, against the working tree:
     dialog button keeps a zero margin in a button row
     (compact styles carry no margin, so neighbours stuck
     together, user QA 2026-12-26);
-  * the colour picker keeps no Window.Resources of its own and
-    the ColourSlider style stays global in App.xaml with no
-    ancestor bindings, and the Support heart stays Android's
-    filled accent Favorite (opening the picker crashed the app
-    and the heart rendered as a broken outline, user QA
+  * the colour picker keeps no Window.Resources and no custom
+    Slider template/style at all (stock WPF sliders only), and
+    the Support heart stays Android's filled accent Favorite
+    (opening the picker from either colour circle crashed the
+    app and the heart rendered as a broken outline, user QA
     2026-12-26);
   * every Compile/Page/ApplicationDefinition/Resource file named in
     UnbarWindows.csproj exists, and every .cs/.xaml file under
@@ -176,10 +176,10 @@ def main():
     )
     if "Window.Resources" in picker:
         errors.append("ColorPickerDialog.xaml regained Window.Resources")
-    if 'x:Key="ColourSlider" TargetType="Slider"' not in app_xaml:
-        errors.append("App.xaml lost the global ColourSlider style")
-    if "AncestorType=Slider" in app_xaml or "AncestorType={x:Type Slider}" in app_xaml:
-        errors.append("ColourSlider regained an ancestor binding")
+    if "ColourSlider" in app_xaml or "ColourSlider" in picker:
+        errors.append("colour picker regained the custom ColourSlider")
+    if 'TargetType="Slider"' in app_xaml or 'TargetType="Slider"' in picker:
+        errors.append("colour picker regained a custom Slider template")
     about_page = (APP / "Pages" / "AboutPage.xaml").read_text(
         encoding="utf-8"
     )

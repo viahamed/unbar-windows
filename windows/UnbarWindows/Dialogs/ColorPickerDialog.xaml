@@ -18,11 +18,11 @@
                     </Border>
                 </StackPanel>
                 <TextBlock x:Name="HueLabel" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" />
-                <Slider x:Name="HueSlider" Style="{StaticResource ColourSlider}" Minimum="0" Maximum="360" SmallChange="1" LargeChange="10" FlowDirection="LeftToRight" ValueChanged="Slider_ValueChanged" Margin="0,2,0,8" />
+                <Slider x:Name="HueSlider" Height="28" FocusVisualStyle="{x:Null}" Minimum="0" Maximum="360" SmallChange="1" LargeChange="10" FlowDirection="LeftToRight" ValueChanged="Slider_ValueChanged" Margin="0,2,0,8" />
                 <TextBlock x:Name="SatLabel" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" />
-                <Slider x:Name="SatSlider" Style="{StaticResource ColourSlider}" Minimum="0" Maximum="1" SmallChange="0.01" LargeChange="0.1" FlowDirection="LeftToRight" ValueChanged="Slider_ValueChanged" Margin="0,2,0,8" />
+                <Slider x:Name="SatSlider" Height="28" FocusVisualStyle="{x:Null}" Minimum="0" Maximum="1" SmallChange="0.01" LargeChange="0.1" FlowDirection="LeftToRight" ValueChanged="Slider_ValueChanged" Margin="0,2,0,8" />
                 <TextBlock x:Name="LightLabel" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" />
-                <Slider x:Name="LightSlider" Style="{StaticResource ColourSlider}" Minimum="0" Maximum="1" SmallChange="0.01" LargeChange="0.1" FlowDirection="LeftToRight" ValueChanged="Slider_ValueChanged" Margin="0,2,0,0" />
+                <Slider x:Name="LightSlider" Height="28" FocusVisualStyle="{x:Null}" Minimum="0" Maximum="1" SmallChange="0.01" LargeChange="0.1" FlowDirection="LeftToRight" ValueChanged="Slider_ValueChanged" Margin="0,2,0,0" />
         </StackPanel>
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
             <Button x:Name="CancelButton" Style="{StaticResource CompactOutlineButton}" IsCancel="True" Click="CancelButton_Click" />

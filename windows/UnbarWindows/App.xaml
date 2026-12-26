@@ -500,54 +500,6 @@
                 </Setter.Value>
             </Setter>
         </Style>
-        <!-- Colour picker sliders: track and thumb in the picked
-             colour (Foreground set from code-behind). Global, not
-             Window.Resources in the dialog: that dialog crashed the
-             app on open on a real machine (user QA 2026-12-26), and
-             its template was the only Window.Resources in any
-             dialog. No ancestor bindings either; the thumb inherits
-             Foreground from the slider. -->
-        <Style x:Key="ColourSlider" TargetType="Slider">
-            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-            <Setter Property="Height" Value="28" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Slider">
-                        <Grid>
-                            <Border Height="6" CornerRadius="3" VerticalAlignment="Center"
-                                    Background="{TemplateBinding Foreground}" Opacity="0.35" />
-                            <Track x:Name="PART_Track">
-                                <Track.DecreaseRepeatButton>
-                                    <RepeatButton Style="{StaticResource ScrollTrackButton}" Command="{x:Static Slider.DecreaseLarge}" />
-                                </Track.DecreaseRepeatButton>
-                                <Track.IncreaseRepeatButton>
-                                    <RepeatButton Style="{StaticResource ScrollTrackButton}" Command="{x:Static Slider.IncreaseLarge}" />
-                                </Track.IncreaseRepeatButton>
-                                <Track.Thumb>
-                                    <Thumb Width="22" Height="22" Cursor="Hand">
-                                        <Thumb.Template>
-                                            <ControlTemplate TargetType="Thumb">
-                                                <Ellipse x:Name="ThumbDot" Fill="{TemplateBinding Foreground}"
-                                                         Stroke="{DynamicResource SurfaceBrush}" StrokeThickness="2" />
-                                                <ControlTemplate.Triggers>
-                                                    <Trigger Property="IsDragging" Value="True">
-                                                        <Setter TargetName="ThumbDot" Property="Stroke" Value="{DynamicResource TextBrush}" />
-                                                        <Setter TargetName="ThumbDot" Property="StrokeThickness" Value="3" />
-                                                    </Trigger>
-                                                    <Trigger Property="IsMouseOver" Value="True">
-                                                        <Setter TargetName="ThumbDot" Property="Stroke" Value="{DynamicResource TextBrush}" />
-                                                    </Trigger>
-                                                </ControlTemplate.Triggers>
-                                            </ControlTemplate>
-                                        </Thumb.Template>
-                                    </Thumb>
-                                </Track.Thumb>
-                            </Track>
-                        </Grid>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
         <Style TargetType="ScrollBar">
             <Setter Property="Width" Value="12" />
             <Setter Property="MinWidth" Value="12" />
