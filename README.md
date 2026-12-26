@@ -164,6 +164,13 @@ This release brings the Windows app to Android 1.0.8 parity:
   confirmation with key fingerprints, **custom colours**, DNS answer size
   Auto / 512 / 1232, Auto MTU, usage counted from every DNS byte, and a
   three-step scan progress on Home.
+- Subscriptions sit in one collapsible card and refresh through the
+  tunnel (no direct fallback in VPN mode); the scan saves only the best
+  24 verified resolvers, and Streams shows the active count out of 256.
+- In Proxy mode, "Protected" beside "Proxy ready" shows the server
+  tunnel is authenticated and answering. Uninstalling removes
+  everything (settings, servers, subscriptions, history, logs and data
+  folders) after restoring the previous Windows system proxy.
 
 ## Build from source
 
@@ -370,6 +377,13 @@ WireGuard LLC است و بدون تغییر عرضه می‌شود.)
   اضافه شود؟» با اثر انگشت کلید، **رنگ‌های سفارشی**، اندازهٔ پاسخ DNS
   خودکار / ۵۱۲ / ۱۲۳۲، MTU خودکار، شمارش مصرف از همهٔ بایت‌های DNS و
   پیشرفت سه‌مرحله‌ای اسکن در خانه.
+- اشتراک‌ها داخل یک کارت کشویی‌اند و از راه تونل تازه می‌شوند (در VPN
+  جایگزین مستقیم ندارند)؛ اسکن فقط بهترین ۲۴ ریزالور تأییدشده را ذخیره
+  می‌کند و Streams شمار فعال از 256 را نشان می‌دهد.
+- در حالت پراکسی، «محافظت‌شده» کنار «پراکسی آماده» وضعیت سرور را نشان
+  می‌دهد. حذف نصب همه‌چیز را پاک می‌کند (تنظیمات، سرورها، اشتراک‌ها،
+  تاریخچه، لاگ‌ها و پوشه‌های داده) بعد از برگرداندن پراکسی سیستمی قبلی
+  ویندوز.
 
 ## لایسنس
 
