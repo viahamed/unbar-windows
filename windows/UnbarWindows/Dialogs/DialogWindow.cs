@@ -1,6 +1,7 @@
 using System;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using Microsoft.Win32;
 
 namespace UnbarWindows.Dialogs
@@ -15,6 +16,16 @@ namespace UnbarWindows.Dialogs
         protected DialogWindow()
         {
             FlowDirection = Strings.Direction;
+            // Same text rendering as MainWindow. Set in code, not
+            // as DialogWindowStyle Setters: the Setter form threw
+            // XamlParseException when a dialog first opened and
+            // closed the app (field log 2026-12-26).
+            TextOptions.SetTextFormattingMode(
+                this, TextFormattingMode.Display);
+            TextOptions.SetTextRenderingMode(
+                this, TextRenderingMode.ClearType);
+            TextOptions.SetTextHintingMode(
+                this, TextHintingMode.Fixed);
         }
 
         // Window title and the in-dialog title line always carry

@@ -31,10 +31,10 @@ Verifies, against the working tree:
     (opening the picker from either colour circle crashed the
     app and the heart rendered as a broken outline, user QA
     2026-12-26);
-  * attached properties in Setter use parenthesised syntax
-    (Property="(TextOptions.TextFormattingMode)"); the bare
-    dotted form throws XamlParseException when the style is
-    first applied, crashing every dialog (log 2026-12-26);
+  * no TextOptions Setter in any style (the bare dotted form
+    throws XamlParseException when a dialog first opens and
+    the parenthesised form fails to compile with MC4003;
+    DialogWindow sets TextOptions in code, log 2026-12-26);
   * no .ShowDialog() outside DialogWindow.ShowSafe/ShowFileSafe
     and MessageDialog.Show (every dialog opens guarded, so a
     dialog failure can never close the app; colour picker and
@@ -138,13 +138,13 @@ def main():
     for path in sorted(APP.rglob("*.xaml")):
         for prop in re.findall(r'<Setter[^>]*Property="([^"]+)"',
                                path.read_text(encoding="utf-8")):
-            if "." in prop and not (prop.startswith("(")
-                                    and prop.endswith(")")):
+            if "TextOptions." in prop:
                 errors.append(
                     f"{path.relative_to(ROOT)}: Setter Property "
-                    f"{prop!r} needs parentheses around the "
-                    "attached property or WPF throws "
-                    "XamlParseException at runtime")
+                    f"{prop!r} must not set TextOptions in a "
+                    "style (XamlParseException at runtime / "
+                    "MC4003 at compile time); DialogWindow "
+                    "sets TextOptions in code")
 
     app_xaml = (APP / "App.xaml").read_text(encoding="utf-8")
     for needle in ('x:Name="Track" Grid.Column="0" Width="40" Height="24"',
@@ -216,7 +216,10 @@ def main():
                 "open dialogs through DialogWindow.ShowSafe")
     dialog_window = (APP / "Dialogs" / "DialogWindow.cs").read_text(
         encoding="utf-8")
-    for needle in ("ShowSafe<T>", "ShowFileSafe<T>", "dialog_open_fail"):
+    for needle in ("ShowSafe<T>", "ShowFileSafe<T>", "dialog_open_fail",
+                   "TextOptions.SetTextFormattingMode",
+                   "TextOptions.SetTextRenderingMode",
+                   "TextOptions.SetTextHintingMode"):
         if needle not in dialog_window:
             errors.append(f"DialogWindow.cs lost its guard {needle!r}")
 

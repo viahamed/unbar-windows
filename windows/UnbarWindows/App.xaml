@@ -1032,9 +1032,11 @@
             <Setter Property="Background" Value="{DynamicResource AppBackground}" />
             <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
             <Setter Property="FontWeight" Value="Medium" />
-            <Setter Property="(TextOptions.TextFormattingMode)" Value="Display" />
-            <Setter Property="(TextOptions.TextRenderingMode)" Value="ClearType" />
-            <Setter Property="(TextOptions.TextHintingMode)" Value="Fixed" />
+            <!-- TextOptions are set in DialogWindow's constructor:
+                 as style Setters they threw XamlParseException
+                 when a dialog first opened (log 2026-12-26), and
+                 the parenthesised attached-property form does
+                 not compile (MC4003). -->
         </Style>
         <Style x:Key="DialogFrame" TargetType="Border">
             <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
