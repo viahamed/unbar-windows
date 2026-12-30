@@ -1,6 +1,6 @@
 package core
 
-// IPv6 support (2026-12-04, Hamed: "IPv6 should work like IPv4
+// IPv6 support (2026-12-04, viahamed: "IPv6 should work like IPv4
 // everywhere, used automatically when available and skipped when not,
 // nothing silently dropped that could work").
 //
@@ -65,6 +65,21 @@ func ipv6StateName(s int32) string {
 // right now (the check said so). Nil-safe for tests.
 func (t *Tunnel) ipv6Usable() bool {
 	return t != nil && t.ipv6State.Load() == ipv6StateOK
+}
+
+// appIPv6Usable reports whether an app IPv6 destination can actually
+// be carried on the path app traffic takes right now. The Psiphon
+// exit has no IPv6 (beta6 phone log 2026-12-28: server IPv6 ok, so
+// AAAA was handed out, then every IPv6 dial through Psiphon was
+// refused or hung and data stuck), so while Psiphon is on app IPv6
+// is unusable even when the Unbar server itself has IPv6 egress:
+// AAAA gets NODATA and IPv6 dials fail at once, apps fall back to
+// IPv4 immediately. Geo-bypassed Iranian destinations are the one
+// exception (dialled direct, see localDNSAnswer/acceptIPv6), and
+// Psiphon's own upstream connections are unaffected (dialInternal
+// still uses the tunnel's IPv6). Nil-safe for tests.
+func (t *Tunnel) appIPv6Usable() bool {
+	return t.ipv6Usable() && !t.psiphonEnabled()
 }
 
 // isIPv6Literal reports whether host (no port, no brackets) is an IPv6
@@ -253,19 +268,39 @@ func (t *Tunnel) mergeNetworkProbeLocked(netRes []string) {
 // list and Discovery candidates for Start from res (the explicit list
 // Start derived) and the stored candidates. Caller holds t.mu.
 //
-// - Built-in mode (Discovery on): this session's network DNS servers
-// join — the ones a network test found carrying the tunnel lead the
-// explicit seed, the others lead the candidates — and Soar vets them
-// like any other resolver.
-// - Without an IPv6 route on the phone (v6 false) IPv6 resolvers are
-// left out, so they neither hold a Discovery slot nor delay the
-// start. An explicit list that is ALL IPv6 is kept as is (the client
-// then reports the failure as before, rather than "no resolvers").
-func (t *Tunnel) sessionResolverListsLocked(res []string, discoveryEnabled, v6 bool) (outRes, candidates []string) {
+//   - Built-in mode (Discovery on): this session's network DNS servers
+//     join — the ones a network test found carrying the tunnel lead the
+//     explicit seed, the others lead the candidates — and Soar vets them
+//     like any other resolver.
+//   - Without an IPv6 route on the phone (v6 false) IPv6 resolvers are
+//     left out, so they neither hold a Discovery slot nor delay the
+//     start. An explicit list that is ALL IPv6 is kept as is (the client
+//     then reports the failure as before, rather than "no resolvers").
+func (t *Tunnel) sessionResolverListsLocked(res []string, discoveryEnabled, v6 bool, country string) (outRes, candidates []string) {
 	candidates = append([]string(nil), t.discoveryCandidates...)
 	if discoveryEnabled {
 		res = mergeFront(t.networkResolversPreferred, res)
 		candidates = mergeFront(t.networkResolvers, candidates)
+		// (1.1.0) One built-in list, all tested the same way: the
+		// public resolvers are discovery candidates too, vetted
+		// and ranked by the same loss/quality/speed score as
+		// every Iranian resolver instead of only ever appearing
+		// in a scan. No reserved slots: they earn their place
+		// or not. They are interleaved through the Iranian
+		// list (interleaveResolvers), not appended after the
+		// remembered pool: Soar vets candidates before its
+		// bundled in-country list, so a solid block of 183
+		// public candidates delayed the first Iranian vetting
+		// by ~1 min. Soar dedups its bundled entries against
+		// the queue, so the Iranian entries here simply take
+		// their interleaved place. A non-IR discovery country
+		// has no core list to interleave with; public
+		// candidates follow the remembered pool as before.
+		if country == "" || strings.EqualFold(country, "IR") {
+			candidates = mergeFront(candidates, interleaveResolvers(bundledIRResolvers, bundledPublicResolvers))
+		} else {
+			candidates = mergeFront(candidates, bundledPublicResolvers)
+		}
 	}
 	if f := dropIPv6Resolvers(res, v6); len(f) > 0 {
 		res = f
@@ -451,6 +486,9 @@ func (t *Tunnel) noteIPv6DialResult(ok bool) {
 	}
 	if ok {
 		t.ipv6Fails.Store(0)
+		t.ipv6FailMu.Lock()
+		t.ipv6LastFailHost = ""
+		t.ipv6FailMu.Unlock()
 		return
 	}
 	if t.ipv6Fails.Add(1) < ipv6FailsToRecheck {
@@ -466,20 +504,72 @@ func (t *Tunnel) noteIPv6DialResult(ok bool) {
 	}
 }
 
+// ipv6FailureEvidence reports whether a failed IPv6 tunnel dial or
+// stream says anything about the server's IPv6 egress. Timeouts
+// (tunnel congestion), cancellations, a refused port at the
+// destination and tunnel/session-level errors (stream cap, session
+// lost, tunnel stopped) happen to IPv4 just the same: three of
+// them in a row used to switch AAAA off until the next re-check.
+func ipv6FailureEvidence(err error) bool {
+	if err == nil ||
+		errors.Is(err, errIPv6Unavailable) ||
+		errors.Is(err, errTunnelStopped) ||
+		errors.Is(err, context.Canceled) ||
+		errors.Is(err, context.DeadlineExceeded) {
+		return false
+	}
+	var ne net.Error
+	if errors.As(err, &ne) && ne.Timeout() {
+		return false
+	}
+	msg := strings.ToLower(err.Error())
+	for _, s := range []string{"refused", "too many streams", "session", "timeout", "timed out"} {
+		if strings.Contains(msg, s) {
+			return false
+		}
+	}
+	return true
+}
+
+// noteIPv6Failure feeds one failed IPv6 tunnel dial/stream to dest
+// ("host:port" or a bare host) into the check, but only when the
+// error is IPv6 evidence (ipv6FailureEvidence) and dest differs from
+// the last counted failure: one dead destination retried by an app
+// must not look like the server losing IPv6.
+func (t *Tunnel) noteIPv6Failure(dest string, err error) {
+	if t == nil || !ipv6FailureEvidence(err) {
+		return
+	}
+	host := dest
+	if h, _, e := net.SplitHostPort(dest); e == nil {
+		host = h
+	}
+	t.ipv6FailMu.Lock()
+	repeat := host != "" && host == t.ipv6LastFailHost
+	t.ipv6LastFailHost = host
+	t.ipv6FailMu.Unlock()
+	if repeat {
+		return
+	}
+	t.noteIPv6DialResult(false)
+}
+
 // --- DNS: AAAA follows the IPv6 state ---
 
 // localDNSAnswer answers query locally when it must not go upstream: an
-// AAAA question while IPv6 does not work through the tunnel gets an
+// AAAA question while app IPv6 cannot be carried (no IPv6 through the
+// tunnel, or Psiphon on — its exit is IPv4-only) gets an
 // empty NOERROR (NODATA), so apps use IPv4 at once instead of trying an
 // IPv6 address that would only be refused. nil means "resolve normally".
 // Shared by the TUN stack and the SOCKS5 DNS paths (FWD_UDP and UDP
 // ASSOCIATE). A nil tunnel (tests) never answers locally.
 //
-// One exception: with geo bypass on and an IPv6 route on the phone, the
-// AAAA of an Iranian domain is resolved, since its IPv6 address is
-// dialled directly (bypass), not through the tunnel.
+// Exceptions: with an IPv6 route on the phone, the AAAA of a domain
+// that is dialled directly is resolved — an Iranian domain with geo
+// bypass on, or a user-bypass domain (bypassed regardless of geo) —
+// since its IPv6 address never enters the tunnel/Psiphon exit.
 func (t *Tunnel) localDNSAnswer(query []byte) []byte {
-	if t == nil || t.ipv6Usable() {
+	if t == nil || t.appIPv6Usable() {
 		return nil
 	}
 	qtype, ok := dnsQueryType(query)
@@ -488,9 +578,10 @@ func (t *Tunnel) localDNSAnswer(query []byte) []byte {
 	}
 	if t.deviceIPv6.Load() {
 		t.mu.Lock()
-		geoOn, geo := t.geoOn, t.geo
+		geoOn, geo, bypass := t.geoOn, t.geo, t.bypass
 		t.mu.Unlock()
-		if name, ok := dnsQuestionName(query); ok && geoOn && geo != nil && geo.isIranianDomain(name) {
+		if name, ok := dnsQuestionName(query); ok &&
+			(userBypassMatch(name, bypass) || geoOn && geo != nil && geo.isIranianDomain(name)) {
 			return nil
 		}
 	}

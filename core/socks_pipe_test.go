@@ -548,3 +548,138 @@ loop:
 	a2.Close()
 	b2.Close()
 }
+
+// (1.1.0) The stall/trickle reapers exempt the internal Psiphon
+// upstream pipes (Psiphon's own server connections idle/trickle by
+// design; reaping one tears its tunnel down), Telegram streams,
+// and every app dial through Psiphon (beta17 AT drop: a
+// psiphonConn has no tunnel ACK signal, so a download pausing
+// behind the DNS tunnel's bulk pipe was stall/trickle-reaped
+// mid-stream). All would be downstream-stall reaped at the first
+// watchdog tick without the exemption: upstream flowed,
+// downstream silent, grace long past. Plain tunnel pipes stay
+// reaped (TestPipeDownstreamStallFreesStuckPipe,
+// TestPipeRateReaperFreesTricklingPipe).
+func TestPipeReapersExemptInternalPsiphonAndTelegram(t *testing.T) {
+	oldGrace := pipeGraceTimeout
+	pipeGraceTimeout = 200 * time.Millisecond
+	defer func() { pipeGraceTimeout = oldGrace }()
+	cases := []struct {
+		name   string
+		server *socksServer
+		wrap   func(net.Conn) net.Conn
+	}{
+		{"internal upstream", &socksServer{internal: true}, func(c net.Conn) net.Conn { return c }},
+		{"psiphon telegram", &socksServer{}, func(c net.Conn) net.Conn {
+			return &psiphonConn{Conn: c, dest: "149.154.167.50:443", telegram: true}
+		}},
+		{"psiphon app dial", &socksServer{}, func(c net.Conn) net.Conn {
+			return &psiphonConn{Conn: c, dest: "example.com:443"}
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			a1, a2 := tcpPair(t)
+			b1, b2 := tcpPair(t)
+			done := make(chan struct{})
+			go func() { tc.server.pipe(a1, tc.wrap(b1)); close(done) }()
+			time.Sleep(10 * time.Millisecond)
+			if _, err := a2.Write([]byte("hi")); err != nil {
+				t.Fatal(err)
+			}
+			buf := make([]byte, 2)
+			if _, err := io.ReadFull(b2, buf); err != nil {
+				t.Fatal(err)
+			}
+			// Past the first 1s watchdog tick and the 200ms grace.
+			select {
+			case <-done:
+				t.Fatal("pipe reaped despite exemption")
+			case <-time.After(1600 * time.Millisecond):
+			}
+			a2.Close()
+			b2.Close()
+			select {
+			case <-done:
+			case <-time.After(5 * time.Second):
+				t.Fatal("pipe did not return after both sides closed")
+			}
+		})
+	}
+	if isTelegramConn(&psiphonConn{dest: "example.com:443"}) {
+		t.Fatal("non-Telegram psiphonConn flagged Telegram")
+	}
+}
+
+// (1.1.0, beta17) The half-close grace exempts the same pipes as
+// the stall/trickle reapers: internal upstream, Psiphon app
+// dials and Telegram. After the app half-closes, the remaining
+// direction may stay quiet far past the grace while bytes drain
+// through the DNS tunnel (a Write blocked on Psiphon's local
+// buffer stamps no activity); grace-reaping it cut live streams.
+// The pipe must still deliver late downstream bytes and end when
+// both sides close. Plain pipes stay grace-reaped
+// (TestPipeGraceTimeoutFreesStuckDirection).
+func TestPipeGraceExemptInternalPsiphonAndTelegram(t *testing.T) {
+	oldGrace := pipeGraceTimeout
+	pipeGraceTimeout = 200 * time.Millisecond
+	defer func() { pipeGraceTimeout = oldGrace }()
+	cases := []struct {
+		name   string
+		server *socksServer
+		wrap   func(net.Conn) net.Conn
+	}{
+		{"internal upstream", &socksServer{internal: true}, func(c net.Conn) net.Conn { return c }},
+		{"psiphon app dial", &socksServer{}, func(c net.Conn) net.Conn {
+			return &psiphonConn{Conn: c, dest: "example.com:443"}
+		}},
+		{"psiphon telegram", &socksServer{}, func(c net.Conn) net.Conn {
+			return &psiphonConn{Conn: c, dest: "149.154.167.50:443", telegram: true}
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			a1, a2 := tcpPair(t)
+			b1, b2 := tcpPair(t)
+			done := make(chan struct{})
+			go func() { tc.server.pipe(a1, tc.wrap(b1)); close(done) }()
+			if _, err := a2.Write([]byte("hi")); err != nil {
+				t.Fatal(err)
+			}
+			buf := make([]byte, 2)
+			if _, err := io.ReadFull(b2, buf); err != nil {
+				t.Fatal(err)
+			}
+			// App half-closes; downstream then stays quiet
+			// well past the 200ms grace.
+			if err := a2.(*net.TCPConn).CloseWrite(); err != nil {
+				t.Fatal(err)
+			}
+			select {
+			case <-done:
+				t.Fatal("pipe grace-reaped despite exemption")
+			case <-time.After(800 * time.Millisecond):
+			}
+			// Late downstream bytes still deliver.
+			if _, err := b2.Write([]byte("yo")); err != nil {
+				t.Fatalf("remote side closed by grace: %v", err)
+			}
+			if _, err := io.ReadFull(a2, buf); err != nil || string(buf) != "yo" {
+				t.Fatalf("late downstream = %q, %v", buf, err)
+			}
+			a2.Close()
+			b2.Close()
+			select {
+			case <-done:
+			case <-time.After(5 * time.Second):
+				t.Fatal("pipe did not return after both sides closed")
+			}
+		})
+	}
+	if !isPsiphonConn(&psiphonConn{dest: "example.com:443"}) {
+		t.Fatal("psiphonConn not detected")
+	}
+	if isPsiphonConn(&net.TCPConn{}) {
+		t.Fatal("plain conn flagged Psiphon")
+	}
+}

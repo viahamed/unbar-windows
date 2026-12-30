@@ -39,6 +39,28 @@ func schemeErr(u *url.URL) error {
 	return errors.New(FetchErrScheme + "other")
 }
 
+// fetchNetworkErr maps a client/body error to the FetchErrNetwork
+// form with the URL stripped at the source: http.Client wraps
+// failures in *url.Error carrying the full URL, and a subscription
+// URL's path is a bearer token — it must never reach the app's
+// error text or logs. Our own prefixed errors (scheme, too many
+// redirects) pass through unchanged.
+func fetchNetworkErr(err error) error {
+	for {
+		var ue *url.Error
+		if !errors.As(err, &ue) {
+			break
+		}
+		err = ue.Err
+	}
+	for _, prefix := range []string{FetchErrScheme, FetchErrStatus, FetchErrTooLarge, FetchErrNetwork} {
+		if strings.HasPrefix(err.Error(), prefix) {
+			return err
+		}
+	}
+	return fmt.Errorf("%s%v", FetchErrNetwork, err)
+}
+
 // FetchHTTPS GETs rawURL through the tunnel and returns the body as text.
 // Only HTTPS is allowed, for the URL and for every redirect (at most 5).
 // accept is the Accept header ("" for none); maxBytes caps the body.
@@ -82,11 +104,7 @@ func fetchHTTPSWith(client *http.Client, rawURL, accept string, maxBytes int64) 
 	req.Header.Set("User-Agent", "Unbar-Android")
 	resp, err := client.Do(req)
 	if err != nil {
-		var ue *url.Error
-		if errors.As(err, &ue) && strings.HasPrefix(ue.Err.Error(), FetchErrScheme) {
-			return "", ue.Err
-		}
-		return "", fmt.Errorf("%s%v", FetchErrNetwork, err)
+		return "", fetchNetworkErr(err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
@@ -94,7 +112,7 @@ func fetchHTTPSWith(client *http.Client, rawURL, accept string, maxBytes int64) 
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxBytes+1))
 	if err != nil {
-		return "", fmt.Errorf("%s%v", FetchErrNetwork, err)
+		return "", fetchNetworkErr(err)
 	}
 	if int64(len(body)) > maxBytes {
 		return "", errors.New(FetchErrTooLarge + "body")

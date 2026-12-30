@@ -24,7 +24,12 @@ namespace UnbarWindows
     // 5. CONNECTED, never authenticated, silent >= 30s -> BLOCKED (orange).
     // 6. CONNECTED, authenticated, silent >= 15s -> NOT_ANSWERING (orange),
     // immediate entry, no debounce.
-    // 7. CONNECTED, authenticated, silent < 15s -> PROXY_READY
+    // 7. CONNECTED, authenticated, silent < 15s, but Psiphon
+    // enabled and not yet connected -> CONNECTING, or BLOCKED
+    // once pending >= 30s: traffic is held fail-closed until
+    // Psiphon connects, so the pill must never read
+    // Protected/Proxy-ready in that stretch (Android rule 7).
+    // 8. CONNECTED, authenticated, silent < 15s -> PROXY_READY
     // (orange, Proxy mode) or PROTECTED (blue, VPN mode with
     // the service verified); VPN without verification ->
     // RECONNECTING, never PROTECTED.
@@ -134,10 +139,14 @@ namespace UnbarWindows
             bool killSwitchHolding,
             bool isStatsTick = false,
             ConnectionMode mode = ConnectionMode.Proxy,
-            bool vpnVerified = false)
+            bool vpnVerified = false,
+            bool psiphonEnabled = false,
+            bool psiphonConnected = false,
+            long psiphonPendingMs = 0)
         {
             DisplayStatus raw = ComputeRaw(state, serverSilentMs, serverEverAuth,
-                killSwitchHolding, mode, vpnVerified);
+                killSwitchHolding, mode, vpnVerified,
+                psiphonEnabled, psiphonConnected, psiphonPendingMs);
             DisplayStatus next;
             if (Current == DisplayStatus.NotAnswering)
             {
@@ -146,7 +155,14 @@ namespace UnbarWindows
                     _goodTicks = 0;
                     next = DisplayStatus.NotAnswering;
                 }
-                else if (raw == DisplayStatus.Protected || raw == DisplayStatus.ProxyReady)
+                else if (raw == DisplayStatus.Protected || raw == DisplayStatus.ProxyReady ||
+                    // Server answering again but Psiphon still
+                    // pending: same exit hysteresis, so the pill
+                    // cannot flap between NOT_ANSWERING and the
+                    // Psiphon state.
+                    (psiphonEnabled && !psiphonConnected &&
+                        (raw == DisplayStatus.Connecting ||
+                         raw == DisplayStatus.Blocked)))
                 {
                     if (isStatsTick && serverSilentMs < NotAnsweringExitMs)
                     {
@@ -185,14 +201,17 @@ namespace UnbarWindows
             return next;
         }
 
-        // The hysteresis-free rules 1-7, in priority order.
+        // The hysteresis-free rules 1-8, in priority order.
         private static DisplayStatus ComputeRaw(
             CoreConnectionState state,
             long serverSilentMs,
             bool serverEverAuth,
             bool killSwitchHolding,
             ConnectionMode mode,
-            bool vpnVerified)
+            bool vpnVerified,
+            bool psiphonEnabled = false,
+            bool psiphonConnected = false,
+            long psiphonPendingMs = 0)
         {
             // Rule 1: kill-switch hold. With no tunnel up the
             // traffic is blocked (the hold is doing its job and
@@ -223,6 +242,16 @@ namespace UnbarWindows
             if (serverSilentMs >= NotAnsweringMs)
             {
                 return DisplayStatus.NotAnswering;
+            }
+            // Rule 7: Psiphon on but not connected yet — app
+            // traffic is held fail-closed, so this outranks
+            // Protected/Proxy-ready. Connecting first, Blocked
+            // after the same 30s the never-authenticated rule uses.
+            if (psiphonEnabled && !psiphonConnected)
+            {
+                return psiphonPendingMs >= BlockedMs
+                    ? DisplayStatus.Blocked
+                    : DisplayStatus.Connecting;
             }
             // Healthy. Proxy mode is Proxy ready (orange), never
             // Protected. VPN mode is Protected (blue) only with

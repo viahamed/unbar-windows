@@ -30,3 +30,9 @@ func newTunDevice(fd int, t *Tunnel) (*tunDevice, error) {
 func (d *tunDevice) close() error {
 	return nil
 }
+
+// resetAppConns mirrors tunstack.go's Psiphon-change cut. There is
+// no TUN stack on Windows: app streams arrive through the internal
+// SOCKS bridge (hev) and the user proxies, which
+// cutAppStreamsForPsiphonChange closes separately.
+func (d *tunDevice) resetAppConns() {}

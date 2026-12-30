@@ -315,13 +315,25 @@ const (
 	// credit term reaches 32+128 = 160.)
 	pollCreditMax   = 128
 	pollCreditDecay = 5 * time.Second
-	lateGrace       = 3 * time.Second
-	helloRetry      = time.Second
-	maxHelloPaths   = 16
+	// carrierIdleFloorAge is how long the Psiphon carrier may
+	// receive nothing (with no backlog/credit/pending/hole)
+	// before its 96 poll floor decays to the plain 32 floor.
+	carrierIdleFloorAge = 30 * time.Second
+	lateGrace           = 3 * time.Second
+	helloRetry          = time.Second
+	maxHelloPaths       = 16
 	// idlePollFirst is the first gap between slow polls while no data is flowing; the
 	// gap doubles after each idle poll, to idlePollMax. See fillLocked.
 	idlePollFirst = 500 * time.Millisecond
 	idlePollMax   = 10 * time.Second
+	// idlePollMaxScreenOff is the idle-poll gap cap while the host
+	// reports the screen off (SetScreenOn): nobody is waiting on
+	// the tunnel, so a truly idle session polls at most twice a
+	// minute. It stays well under the server's 2-minute session
+	// idle timeout and Config.SessionIdle (90s), and it only ever
+	// paces a truly idle session — busy sessions never arm the
+	// gap (see fillLocked), so an upload is never slowed.
+	idlePollMaxScreenOff = 30 * time.Second
 	// warmupPollCap caps outstanding polls while a session is warming up (no
 	// verified path yet, or the first warmupWindow after the first hello), so
 	// polls can't crowd data and verification out of the path windows. See
@@ -368,6 +380,7 @@ type Client struct {
 	// in-flight total after many paths were suspended at once; it rises by
 	// collapseStep every collapseStepEvery. Guarded by Client.mu.
 	collapseCap           int
+	screenOff             atomic.Bool   // host screen state (SetScreenOn); paces idle polls
 	fleetAlive, fleetSusp atomic.Int32  // (beta25) published for close records
 	abandonedUp           atomic.Uint64 // (beta26) across sessions
 	sentUp, retxUp        atomic.Uint64 // (beta27) stream payload put on the wire, and the re-sent part, across sessions
@@ -834,6 +847,40 @@ func (c *Client) Close() error {
 }
 
 func (c *Client) wake() { signal(c.wakeCh) }
+
+// SetScreenOn tells the client whether the host screen is on.
+// With it off, a truly idle session's slow poll gap may grow to
+// idlePollMaxScreenOff instead of idlePollMax (battery/data).
+// Turning the screen back on clamps an already-armed long gap
+// back to the screen-on cap and makes the next idle poll due at
+// once (then wakes the loop): after up to 30s of screen-off gaps
+// path health may be stale, and the first dial after wake should
+// not land on a dead path. Safe to call at any time; hosts that
+// never call it keep the screen-on behaviour.
+func (c *Client) SetScreenOn(on bool) {
+	c.screenOff.Store(!on)
+	if on {
+		c.mu.Lock()
+		if cs := c.sess; cs != nil {
+			if cs.idleGap > idlePollMax {
+				cs.idleGap = idlePollMax
+			}
+			if now := time.Now(); cs.idleAt.After(now) {
+				cs.idleAt = now
+			}
+		}
+		c.mu.Unlock()
+	}
+	c.wake()
+}
+
+// idlePollCap is the current idle-poll gap cap.
+func (c *Client) idlePollCap() time.Duration {
+	if c.screenOff.Load() {
+		return idlePollMaxScreenOff
+	}
+	return idlePollMax
+}
 
 // DialContext opens a stream to addr (host:port) through the tunnel.
 func (c *Client) DialContext(ctx context.Context, network, addr string) (net.Conn, error) {
@@ -1874,9 +1921,19 @@ func (p *path) sizeTruncated(class int, now time.Time) {
 }
 
 func (c *Client) expireLocked(now time.Time) {
+	// (1.1.0 beta20) A carrier hole may form after a query expired
+	// and its lost report was deferred; while the hole blocks the
+	// ordered carrier at zero, deferred reports go out at once
+	// (see failLocked).
+	carrierHole := false
+	if cs := c.sess; cs != nil && cs.session != nil {
+		cs.mu.Lock()
+		carrierHole = cs.carrierHoleLocked()
+		cs.mu.Unlock()
+	}
 	for txn, q := range c.pending {
 		if q.expired {
-			if !q.lostDue.IsZero() && !now.Before(q.lostDue) {
+			if !q.lostDue.IsZero() && (carrierHole || !now.Before(q.lostDue)) {
 				c.reportLostLocked(q)
 			}
 			if now.After(q.deadline.Add(lateGrace)) {
@@ -2022,6 +2079,18 @@ func (c *Client) failLocked(q *pendingQuery, now time.Time, refused bool) {
 	cs.declareLost(q.pn)
 	if refused || !q.expired {
 		cs.queueLostLocked(q.pn)
+	} else if cs.carrierHoleLocked() {
+		// (1.1.0 beta20) The Psiphon carrier is one ordered stream:
+		// out-of-order bytes behind a missing piece deliver nothing,
+		// so the download sits at zero for the whole lostReportDelay
+		// plus the re-send round trip. Report at once while a hole
+		// blocks the carrier; the cost is a duplicate re-send
+		// (dropped by offset) for each answer that still arrives
+		// late during the hole, against seconds of zero — and
+		// every genuinely lost data answer is a future hole
+		// repaired early. Non-Psiphon sessions keep the beta36
+		// delay.
+		cs.queueLostLocked(q.pn)
 	} else {
 		// (beta36) The server re-sends a reply the moment it hears the
 		// query was lost, so a late answer then arrives twice. In the
@@ -2104,7 +2173,37 @@ func (cs *clientSession) wantQueries() int {
 	if cs.backlog == saturatedBacklog {
 		backlogTerm += cs.wantBonus
 	}
-	return max(32, backlogTerm, 32+min(int(cs.pollCredit), 128))
+	floor := 32
+	// (1.1.0) While the Psiphon carrier stream is active the poll
+	// floor is 96, not 32. All Psiphon traffic is inside that one
+	// ordered stream: when a lost answer stalls it, no data
+	// answers arrive, poll credit decays, and want collapsed to
+	// the 32 floor exactly when queries were needed to clock
+	// acks, grants and hole repair back — then the burst refilled
+	// credit and polls flooded, overshooting into loss again
+	// (beta19 burst/zero sawtooth). 96 stays under the server's
+	// 128 held-query cap and under every other guard (path
+	// windows, per-resolver rate cap, loss-gated MaxInflight),
+	// and applies only while a priority stream exists, so
+	// non-Psiphon tuning is unchanged.
+	// The 96 floor decays back to 32 when the carrier is idle:
+	// no bytes waiting, no server backlog, no hole, no poll
+	// credit and nothing received on it for carrierIdleFloorAge.
+	// An idle Psiphon tunnel otherwise held 96 polls outstanding
+	// indefinitely (battery/data) for traffic that is not there;
+	// the first new byte/backlog/credit restores 96 at once.
+	// Caller holds cs.mu.
+	now := time.Now()
+	for _, st := range cs.streams {
+		if st != nil && st.upPriority {
+			if cs.backlog > 0 || cs.pollCredit >= 1 || st.wantsSend() ||
+				len(st.rgot) > 0 || now.Sub(st.upLastDown) < carrierIdleFloorAge {
+				floor = 96
+			}
+			break
+		}
+	}
+	return max(floor, backlogTerm, 32+min(int(cs.pollCredit), 128))
 }
 
 // decayPollCredit halves the poll bucket per pollCreditDecay with no data answers.
@@ -2372,6 +2471,7 @@ func (c *Client) fillLocked(now time.Time) {
 	cs.mu.Lock()
 	cs.scanHolesLocked(now)
 	cs.mu.Unlock()
+	prioUrgentUsed := false // (1.1.0 beta20) one gate-jumping query per pass
 	for {
 		for _, q := range c.passAdded {
 			count(q)
@@ -2389,9 +2489,31 @@ func (c *Client) fillLocked(now time.Time) {
 		light := cs.lightWaitingLocked() || repair
 		want := cs.wantQueries()
 		backlog := cs.backlog
+		prioGate, prioUrgent := cs.prioGateLocked(now)
+		prioGate = hasData && prioGate
+		prioUrgent = prioUrgent || repair
 		cs.mu.Unlock()
 		if !hasData && polls >= want {
 			return
+		}
+		// (1.1.0 beta19/20) Pacing gate for the Psiphon carrier:
+		// carrier bytes of any amount (download ACKs, window
+		// adjusts, genuine upload) do not justify queries beyond
+		// want+32 in one pass; they ride the top-up queries that
+		// answers and expiries clock back in. Bounds liveQ near
+		// the designed operating point (want floor 96 + 32 = the
+		// server's 128 held cap, growing with backlog/credit)
+		// instead of draining 16 KiB of accumulated ACKs with
+		// ~160 queries at once (beta20 liveQ 253-285, want 96).
+		// One urgent query per pass still jumps the gate so
+		// control frames, loss reports and hole repairs leave at
+		// once; build packs them first. No deadlock: polls below
+		// the cap send at once, and every answer/expiry refills.
+		if prioGate && inflight >= want+32 {
+			if !prioUrgent || prioUrgentUsed {
+				return
+			}
+			prioUrgentUsed = true
 		}
 		// (1.0.7-beta19) Slot reserve by limiting bulk, never by adding
 		// queries (the beta13 lesson): with only bulk upload waiting, new data
@@ -2452,7 +2574,7 @@ func (c *Client) fillLocked(now time.Time) {
 				cs.idleGap = idlePollFirst
 			}
 			cs.idleAt = now.Add(cs.idleGap)
-			cs.idleGap = min(2*cs.idleGap, idlePollMax)
+			cs.idleGap = min(2*cs.idleGap, c.idlePollCap())
 		}
 		c.sendDataLocked(cs, p, now, true)
 	}

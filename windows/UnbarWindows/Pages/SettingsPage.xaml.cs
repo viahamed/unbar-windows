@@ -13,10 +13,10 @@ using Microsoft.Win32;
 
 namespace UnbarWindows.Pages
 {
-    // Full Settings page, in Android order: Connection,
-    // Resolvers (+ the 3-stage scan), Protection, Routing, Local SOCKS
-    // proxy, Share connection, Bandwidth limit, Appearance & language,
-    // Backup, System & diagnostics. Sub-pages (network test, logs,
+    // Full Settings page, in Android 1.1.0 order: Connection,
+    // Resolvers (+ the 3-stage scan), Psiphon, Routing, Protection,
+    // Local proxy, Share connection, Bandwidth limit, Appearance &
+    // language, Backup, System & diagnostics. Sub-pages (network test, logs,
     // history) are hosted inside this page; the shell opens them
     // through ShowSubPage.
     //
@@ -52,8 +52,8 @@ namespace UnbarWindows.Pages
         // A manual scan is starting or running (any list): the list and
         // transport choices are locked meanwhile.
         private bool ScanBusy { get { return _state != null && _state.Scans != null && _state.Scans.Busy; } }
-        // Saved-resolver lists show only the first 5, like Android;
-        // the pool itself holds only the best 24.
+        // Saved-resolver box: 5 rows visible, best 24 listed,
+        // the stored pool holds the best 96 (1.1.0).
 
         // Autostart toggle bookkeeping: _updatingAutostart guards the
         // Checked/Unchecked handler while Refresh() sets the toggle
@@ -120,6 +120,7 @@ namespace UnbarWindows.Pages
             Dispatcher.Invoke(() =>
             {
                 UpdateAutoValues();
+                UpdatePsiphonStatus();
                 _ = RefreshPathDiagAsync(false);
             });
         }
@@ -160,6 +161,7 @@ namespace UnbarWindows.Pages
                 UpdateLanNote();
                 UpdateAuthNote();
                 UpdateAutoValues();
+                UpdatePsiphonStatus();
                 _ = RefreshPathDiagAsync(true);
             });
         }
@@ -397,6 +399,7 @@ namespace UnbarWindows.Pages
             PaintChipGroup(s.Theme, ThemeSystemChip, ThemeLightChip, ThemeDarkChip);
             UpdateColorsPanel();
 
+            RefreshPsiphon();
             RenderScan();
             if (_pathDiagExpanded)
             {
@@ -444,15 +447,18 @@ namespace UnbarWindows.Pages
                 new SettingsSection { Card = ResSection, Keywords =
                     "resolvers resolver scan custom import network dns saved udp list " +
                     "ریزالور اسکن سفارشی وارد کردن شبکه ذخیره شده لیست فهرست" },
-                new SettingsSection { Card = ProtectionSection, Keywords =
-                    "vpn protection kill switch lan direct local network service " +
-                    "محافظت قطع اینترنت شبکه محلی مستقیم سرویس" },
+                new SettingsSection { Card = PsiphonSection, Keywords =
+                    "psiphon exit country auto fastest home " +
+                    "سایفون کشور خروجی خودکار سریع‌ترین صفحه اصلی" },
                 new SettingsSection { Card = RoutingSection, Keywords =
                     "routing geo bypass iran custom list version update " +
                     "مسیریابی جغرافیایی عبور ایران لیست سفارشی نسخه به‌روزرسانی" },
+                new SettingsSection { Card = ProtectionSection, Keywords =
+                    "vpn protection kill switch lan direct local network service " +
+                    "محافظت قطع اینترنت شبکه محلی مستقیم سرویس" },
                 new SettingsSection { Card = ProxySection, Keywords =
                     "local socks proxy http port username password credentials authentication telegram " +
-                    "پراکسی پروکسی محلی پورت نام کاربری رمز عبور احراز هویت تلگرام" },
+                    "پراکسی محلی پورت نام کاربری رمز عبور احراز هویت تلگرام" },
                 new SettingsSection { Card = ShareSection, Keywords =
                     "share connection lan local network address devices " +
                     "اشتراک اتصال شبکه محلی آدرس دستگاه" },
@@ -732,7 +738,8 @@ namespace UnbarWindows.Pages
         }
 
         // Saved box header and footer: "Copy all N" copies the
-        // saved best-24 pool shown in the box.
+        // whole stored pool (best 96); the box lists the best 24
+        // and the footer counts the rest.
         private void UpdateSavedBoxChrome(int count)
         {
             CultureInfo inv = CultureInfo.InvariantCulture;
@@ -2052,7 +2059,7 @@ namespace UnbarWindows.Pages
 
         private void PathDiagCopyButton_Click(object sender, RoutedEventArgs e)
         {
-            if (!ClipboardSafe.TryCopy(PathDiagnosticsReport(_pathDiagPaths), false)) return;
+            if (!ClipboardSafe.TryCopy(LogScrub.ScrubForExport(PathDiagnosticsReport(_pathDiagPaths)), false)) return;
             Toast.Show(Strings.Get("path_diag_copied"));
         }
 

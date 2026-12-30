@@ -1,7 +1,13 @@
 package core
 
 import (
+	"context"
+	"crypto/x509"
 	"encoding/binary"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -222,5 +228,91 @@ func TestNetTestSizeDone(t *testing.T) {
 		if got := netTestSizeDone(c.paths, c.elapsed); got != c.want {
 			t.Errorf("%s: got %v, want %v", c.name, got, c.want)
 		}
+	}
+}
+
+// (1.1.0) Poisoning check: one.one.one.one only ever answers
+// 1.1.1.1 / 1.0.0.1, so any other A record is forged.
+func TestAnswerPoisoned(t *testing.T) {
+	q := buildDNSQueryType(0x1234, plainName, dnsTypeA)
+	real := fakeResponse(q, 0, dnsTypeA)
+	// fakeResponse writes 1.2.3.4; rewrite to 1.1.1.1 for the real case.
+	copy(real[len(real)-4:], []byte{1, 1, 1, 1})
+	if answerPoisoned(real) {
+		t.Fatal("real answer flagged poisoned")
+	}
+	forged := fakeResponse(q, 0, dnsTypeA) // 1.2.3.4
+	if !answerPoisoned(forged) {
+		t.Fatal("forged answer not flagged")
+	}
+	if answerPoisoned(fakeResponse(q, 0, 0)) {
+		t.Fatal("empty answer flagged poisoned")
+	}
+	if answerPoisoned([]byte{1, 2, 3}) {
+		t.Fatal("short packet flagged poisoned")
+	}
+}
+
+func TestSummarizePoisoned(t *testing.T) {
+	rows := []NetTestRow{
+		{Resolver: "192.0.2.1", PlainUDP: ntOK, Poisoned: true},
+		{Resolver: "192.0.2.2", PlainUDP: ntOK},
+	}
+	s := summarizeNetTest(rows, true, 0)
+	if s.Poisoned != 1 || s.PlainWorks != 2 {
+		t.Fatalf("summary = %+v", s)
+	}
+}
+
+// (1.1.0) Direct check: a verified TLS handshake, not a bare TCP
+// connect (a middlebox answering SYN-ACK itself read as "works").
+// Cancel is unknown, never blocked.
+func TestNetTestDirectTCPVerifiedTLS(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	defer srv.Close()
+	u, err := url.Parse(srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	roots := x509.NewCertPool()
+	roots.AddCert(srv.Certificate())
+	target := []struct{ addr, name string }{{u.Host, "127.0.0.1"}}
+	if got := netTestDirectTCPWith(context.Background(), target, roots); got != ntDirectWorks {
+		t.Fatalf("verified TLS: %q, want works", got)
+	}
+	// Wrong hostname: certificate does not verify.
+	wrong := []struct{ addr, name string }{{u.Host, "one.one.one.one"}}
+	if got := netTestDirectTCPWith(context.Background(), wrong, roots); got != ntDirectBlocked {
+		t.Fatalf("wrong name: %q, want blocked", got)
+	}
+	// Plain TCP listener (accepts, never speaks TLS): blocked.
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go func(c net.Conn) { time.Sleep(time.Second); c.Close() }(c)
+		}
+	}()
+	plain := []struct{ addr, name string }{{ln.Addr().String(), "127.0.0.1"}}
+	if got := netTestDirectTCPWith(context.Background(), plain, roots); got != ntDirectBlocked {
+		t.Fatalf("plain TCP: %q, want blocked", got)
+	}
+	// Cancelled before a verdict: unknown.
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if got := netTestDirectTCPWith(ctx, target, roots); got != ntDirectUnknown {
+		t.Fatalf("cancelled: %q, want unknown", got)
+	}
+	// Report wording for unknown.
+	r := NetTestResult{StartedAt: 1764666000000, Summary: NetTestSummary{DirectTCPState: ntDirectUnknown}}
+	if rep := netTestReport(r); !strings.Contains(rep, "Direct internet (TCP/443, no DNS): unknown") {
+		t.Fatalf("report:\n%s", rep)
 	}
 }

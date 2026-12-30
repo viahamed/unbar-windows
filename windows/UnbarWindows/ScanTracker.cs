@@ -14,7 +14,7 @@ namespace UnbarWindows
     // - The scan's pool key (ResolverLists.PoolKey) is pinned when the
     // scan starts: the results land in the list that was scanned,
     // not in whatever list is shown when the scan finishes.
-    // - Only the best 24 of the scan's own Soar-verified resolvers
+    // - Only the best 96 of the scan's own Soar-verified resolvers
     // (/v1/scan "verified") become the pool, best first; a scan
     // that verified nothing saves nothing. Verified (stage 2) may
     // be far larger than Saved (stage 3).
@@ -330,9 +330,9 @@ namespace UnbarWindows
                     if (r != null && !string.IsNullOrWhiteSpace(r.Addr) && seen.Add(r.Addr.Trim()))
                         rows.Add(new ScanResolver { Addr = r.Addr.Trim(), RttMs = r.RttMs, Loss = r.Loss, Transport = r.Transport ?? string.Empty });
             rows.Sort((a, b) => Score(a).CompareTo(Score(b)));
-            if (rows.Count > ResolverLists.SeedCount)
-                rows.RemoveRange(ResolverLists.SeedCount,
-                    rows.Count - ResolverLists.SeedCount);
+            if (rows.Count > ResolverLists.PoolCap)
+                rows.RemoveRange(ResolverLists.PoolCap,
+                    rows.Count - ResolverLists.PoolCap);
             return rows;
         }
 
@@ -352,7 +352,7 @@ namespace UnbarWindows
             {
                 string a = part.Trim();
                 if (a.Length > 0) rows.Add(new ScanResolver { Addr = a, RttMs = -1, Transport = string.Empty });
-                if (rows.Count >= ResolverLists.SeedCount) break;
+                if (rows.Count >= ResolverLists.PoolCap) break;
             }
             return rows;
         }

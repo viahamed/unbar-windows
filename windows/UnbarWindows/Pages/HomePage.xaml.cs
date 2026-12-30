@@ -14,7 +14,7 @@ namespace UnbarWindows.Pages
     // + stat tiles + scan card. The honest status pill is fed
     // by ConnectionService (DisplayStatusTracker); the stats come from
     // /v1/status on the 1 s poll. The scan card shows the shared
-    // Android scan flow (chips, orange Scan/Stop pill,
+    // Android scan flow (chips, main-colour Scan/Stop pill,
     // filling-line stepper, stage names + counts, progress +
     // percent); the saved-resolvers frame lives in Settings.
     public partial class HomePage : UserControl, IPageRefreshable
@@ -211,6 +211,7 @@ namespace UnbarWindows.Pages
             TodayLabel.Text = Strings.Get("usage_today");
             MonthLabel.Text = Strings.Get("usage_month");
             UpdateScanChips();
+            RefreshPsiphonHome();
             UpdateConnectButton();
             // The tag alone carries the status now; keep its label in
             // the current language even before the first status poll.
@@ -593,19 +594,32 @@ namespace UnbarWindows.Pages
             // The session server, not the selected one: after an
             // Auto-switch move they differ, and Home must show the
             // server actually carrying the tunnel (ShownServerName).
-            if (status.Connected && !string.IsNullOrWhiteSpace(status.ServerIP))
+            RefreshPsiphonHome();
+            // Psiphon exit IP + country only while the setting is
+            // on AND Psiphon is connected: while Psiphon is on but
+            // not connected, no IP row (never the Unbar server's —
+            // traffic is held, that is not the exit). No Psiphon
+            // tag beside the IP: the Psiphon row says it.
+            bool psiphonOn = _state != null && _state.Settings != null &&
+                _state.Settings.PsiphonEnabled && status.PsiphonConnected;
+            string exitIp = psiphonOn ? status.PsiphonExitIP
+                : _state != null && _state.Settings != null &&
+                  _state.Settings.PsiphonEnabled ? string.Empty
+                : status.ServerIP;
+            if (status.Connected && !string.IsNullOrWhiteSpace(exitIp))
             {
                 // (Android HomeScreen) The name on its own row;
                 // under it one soft chip: the country's full name in
                 // the app language (SemiBold), a muted dot, then the
                 // IP muted and left-to-right. No country: the IP alone.
                 ServerText.Text = ShownServerName();
-                string country = CountryNames.FullName(status.ServerCountry);
+                string country = CountryNames.FullName(
+                    psiphonOn ? status.PsiphonExitCountry : status.ServerCountry);
                 bool hasCountry = !string.IsNullOrEmpty(country);
                 CountryText.Text = hasCountry ? country : string.Empty;
                 CountryText.Visibility = hasCountry ? Visibility.Visible : Visibility.Collapsed;
                 CountryDot.Visibility = hasCountry ? Visibility.Visible : Visibility.Collapsed;
-                IpText.Text = status.ServerIP;
+                IpText.Text = exitIp;
                 IpChip.Visibility = Visibility.Visible;
             }
             else
@@ -973,8 +987,8 @@ namespace UnbarWindows.Pages
                         RespondingResolvers = done.Responding,
                         ScanVerifiedCount = done.Verified,
                         SavedCount = done.Rows == null
-                            ? Math.Min(done.Verified, ResolverLists.SeedCount)
-                            : Math.Min(done.Rows.Count, ResolverLists.SeedCount)
+                            ? Math.Min(done.Verified, ResolverLists.PoolCap)
+                            : Math.Min(done.Rows.Count, ResolverLists.PoolCap)
                     };
                 ScanStatusText.Text = tracker.StatusFor(key) ?? string.Empty;
             }

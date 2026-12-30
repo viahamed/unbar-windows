@@ -392,3 +392,49 @@ func TestShareCustomCredentials(t *testing.T) {
 		t.Fatalf("long password: %v", err)
 	}
 }
+
+// A username with an empty password (or the reverse) is refused:
+// either half pair would look protected while anyone can pass.
+func TestSocksHalfPairRejected(t *testing.T) {
+	for _, c := range [][2]string{{"user", ""}, {"", "pass"}} {
+		if _, err := newSocksServer(0, c[0], c[1], NewTunnel()); err == nil {
+			t.Fatalf("newSocksServer(%q, %q) accepted a half pair", c[0], c[1])
+		}
+		if err := NewTunnel().StartSocks(0, c[0], c[1]); err == nil {
+			t.Fatalf("StartSocks(%q, %q) accepted a half pair", c[0], c[1])
+		}
+	}
+}
+
+// The plain-HTTP share copy is idle-bound: an origin that sends a
+// little then stalls must not hold the session forever, while data
+// that keeps moving flows through.
+func TestCopyShareHTTPIdleDeadline(t *testing.T) {
+	old := shareHTTPIdleTimeout
+	shareHTTPIdleTimeout = 100 * time.Millisecond
+	defer func() { shareHTTPIdleTimeout = old }()
+
+	srcClient, srcServer := net.Pipe()
+	dstClient, dstServer := net.Pipe()
+	defer srcClient.Close()
+	defer dstClient.Close()
+	done := make(chan struct{})
+	go func() {
+		copyShareHTTP(dstServer, srcServer)
+		close(done)
+	}()
+	go func() {
+		_, _ = srcClient.Write([]byte("hello"))
+		// Then stall: no more bytes, connection stays open.
+	}()
+	buf := make([]byte, 5)
+	_ = dstClient.SetReadDeadline(time.Now().Add(2 * time.Second))
+	if _, err := io.ReadFull(dstClient, buf); err != nil || string(buf) != "hello" {
+		t.Fatalf("copied %q, err %v", buf, err)
+	}
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("copyShareHTTP did not stop after the idle timeout")
+	}
+}

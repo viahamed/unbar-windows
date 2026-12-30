@@ -205,7 +205,7 @@
                            HorizontalAlignment="Left"
                            FontSize="{StaticResource Type11}"
                            Foreground="{DynamicResource MutedBrush}"
-                           Text="Unbar Version 1.0.8" />
+                           Text="Unbar Version 1.1.0" />
             </Grid>
         </Border>
 

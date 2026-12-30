@@ -289,10 +289,10 @@ namespace UnbarWindows
                 s.LastScans.Clear();
                 s.PoolMeta.Clear();
             }
-            // Version 5: a saved pool is only the best 24. Older
-            // builds saved every verified resolver (Saved showed
-            // e.g. 1641); keep each pool's best 24 (already best
-            // first), its measurements and the finished-scan rows.
+            // Version 5: a saved pool is capped (best 96 since
+            // 1.1.0). Older builds saved every verified resolver;
+            // keep each pool's best (already best first), its
+            // measurements and the finished-scan rows.
             if (s.SettingsVersion < 5)
             {
                 foreach (string key in new List<string>(s.SavedPools.Keys))
@@ -306,7 +306,7 @@ namespace UnbarWindows
                         string addr = part.Trim();
                         if (addr.Length == 0 || !seen.Add(addr)) continue;
                         kept.Add(addr);
-                        if (kept.Count >= ResolverLists.SeedCount) break;
+                        if (kept.Count >= ResolverLists.PoolCap) break;
                     }
                     s.SavedPools[key] = string.Join(",", kept.ToArray());
                     List<PoolEntry> meta;
@@ -318,9 +318,9 @@ namespace UnbarWindows
                 }
                 foreach (CompletedScan scan in s.LastScans.Values)
                     if (scan != null && scan.Rows != null &&
-                        scan.Rows.Count > ResolverLists.SeedCount)
-                        scan.Rows.RemoveRange(ResolverLists.SeedCount,
-                            scan.Rows.Count - ResolverLists.SeedCount);
+                        scan.Rows.Count > ResolverLists.PoolCap)
+                        scan.Rows.RemoveRange(ResolverLists.PoolCap,
+                            scan.Rows.Count - ResolverLists.PoolCap);
             }
             if (s.SettingsVersion < AppSettings.CurrentSettingsVersion)
             {

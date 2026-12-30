@@ -9,11 +9,11 @@ on:
 permissions:
   contents: read
 
-# Prerelease tags (for example v1.0.8-beta1) create or update a
+# Prerelease tags (for example v1.1.0-beta1) create or update a
 # DRAFT prerelease with distinctly named test assets. The exact final
-# tag matching UNBAR_VERSION (v1.0.8) publishes the public release.
+# tag matching UNBAR_VERSION (v1.1.0) publishes the public release.
 env:
-  UNBAR_VERSION: '1.0.8'
+  UNBAR_VERSION: '1.1.0'
   # go-legacy-win7: amd64/386 cores and VPN services must start on
   # Windows 7 SP1 / 8.1, which stock Go >= 1.21 no longer supports.
   LEGACY_GO_VERSION: '1.27.4-1'
@@ -191,7 +191,7 @@ jobs:
 
       # Core + VPN service, amd64 and 386, with go-legacy-win7 so
       # they start on Windows 7 SP1 / 8.1. Every Go binary is built
-      # with -trimpath and -ldflags '-s -w' (no build paths, no symbol
+      # with -trimpath and -ldflags '-s -w -checklinkname=0' (no build paths, no symbol
       # table or DWARF), like Android 1.0.8's gomobile core.
       - name: Build Go core and VPN service (amd64, legacy-win7)
         working-directory: core
@@ -202,9 +202,9 @@ jobs:
         run: |
           $go = Join-Path $env:RUNNER_TEMP 'go-legacy-win7\bin\go.exe'
           & $go version
-          & $go build -trimpath -ldflags '-s -w' -o unbar-core.exe ./cmd/unbar-core
+          & $go build -trimpath -ldflags '-s -w -checklinkname=0' -o unbar-core.exe ./cmd/unbar-core
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          & $go build -trimpath -ldflags '-s -w' -o unbar-vpn-service.exe ./cmd/unbar-vpn-service
+          & $go build -trimpath -ldflags '-s -w -checklinkname=0' -o unbar-vpn-service.exe ./cmd/unbar-vpn-service
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Build Go core and VPN service (386, legacy-win7)
@@ -215,9 +215,9 @@ jobs:
           GOARCH: '386'
         run: |
           $go = Join-Path $env:RUNNER_TEMP 'go-legacy-win7\bin\go.exe'
-          & $go build -trimpath -ldflags '-s -w' -o unbar-core-386.exe ./cmd/unbar-core
+          & $go build -trimpath -ldflags '-s -w -checklinkname=0' -o unbar-core-386.exe ./cmd/unbar-core
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          & $go build -trimpath -ldflags '-s -w' -o unbar-vpn-service-386.exe ./cmd/unbar-vpn-service
+          & $go build -trimpath -ldflags '-s -w -checklinkname=0' -o unbar-vpn-service-386.exe ./cmd/unbar-vpn-service
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       # ARM64 only exists on Windows 10/11, so the ARM64 core and
@@ -236,9 +236,9 @@ jobs:
           GOARCH: arm64
         run: |
           go version
-          go build -trimpath -ldflags '-s -w' -o unbar-core-arm64.exe ./cmd/unbar-core
+          go build -trimpath -ldflags '-s -w -checklinkname=0' -o unbar-core-arm64.exe ./cmd/unbar-core
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          go build -trimpath -ldflags '-s -w' -o unbar-vpn-service-arm64.exe ./cmd/unbar-vpn-service
+          go build -trimpath -ldflags '-s -w -checklinkname=0' -o unbar-vpn-service-arm64.exe ./cmd/unbar-vpn-service
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       # hev-socks5-tunnel from pinned source, MSVC + Clang + GNU
@@ -402,6 +402,8 @@ jobs:
           Copy-Item (Join-Path $env:WINTUN_ROOT 'wintun\LICENSE.txt') (Join-Path $licenses 'Wintun-LICENSE.txt')
           Copy-Item third_party/inter/OFL.txt (Join-Path $licenses 'Inter-OFL.txt')
           Copy-Item third_party/vazirmatn/OFL.txt (Join-Path $licenses 'Vazirmatn-OFL.txt')
+          Copy-Item third_party/psiphon-dtls/PSIPHON-LICENSE (Join-Path $licenses 'Psiphon-GPL-3.0.txt')
+          Copy-Item third_party/psiphon-dtls/LICENSE (Join-Path $licenses 'psiphon-dtls-LICENSE.txt')
           # Fail the build if any expected file is missing; a partial
           # dist must never reach the installer or the portable zip.
           $expected = @(
@@ -415,7 +417,8 @@ jobs:
             'licenses\hev-socks5-tunnel-LICENSE.txt', 'licenses\hev-socks5-core-LICENSE.txt',
             'licenses\hev-task-system-LICENSE.txt', 'licenses\yaml-LICENSE.txt',
             'licenses\lwip-LICENSE.txt', 'licenses\Wintun-LICENSE.txt',
-            'licenses\Inter-OFL.txt', 'licenses\Vazirmatn-OFL.txt'
+            'licenses\Inter-OFL.txt', 'licenses\Vazirmatn-OFL.txt',
+            'licenses\Psiphon-GPL-3.0.txt', 'licenses\psiphon-dtls-LICENSE.txt'
           )
           foreach ($file in $expected) {
             if (-not (Test-Path (Join-Path $PWD "dist\$file"))) {
@@ -436,8 +439,8 @@ jobs:
       - name: Upload portable zip artifact
         uses: actions/upload-artifact@v4
         with:
-          name: unbar-windows-1.0.8
-          path: dist-zip/unbar-windows-1.0.8.zip
+          name: unbar-windows-${{ env.UNBAR_VERSION }}
+          path: dist-zip/unbar-windows-${{ env.UNBAR_VERSION }}.zip
           if-no-files-found: error
 
       - name: Install Inno Setup
@@ -459,8 +462,8 @@ jobs:
       - name: Upload installer artifact
         uses: actions/upload-artifact@v4
         with:
-          name: unbar-windows-setup-1.0.8
-          path: dist-installer/Unbar-Setup-1.0.8.exe
+          name: unbar-windows-setup-${{ env.UNBAR_VERSION }}
+          path: dist-installer/Unbar-Setup-${{ env.UNBAR_VERSION }}.exe
           if-no-files-found: error
 
       # A prerelease tag creates/updates only a DRAFT prerelease.
@@ -482,8 +485,8 @@ jobs:
           $zipName = "unbar-windows-$label.zip"
           $installer = Join-Path $releaseDir $installerName
           $zip = Join-Path $releaseDir $zipName
-          Copy-Item 'dist-installer/Unbar-Setup-1.0.8.exe' $installer
-          Copy-Item 'dist-zip/unbar-windows-1.0.8.zip' $zip
+          Copy-Item "dist-installer/Unbar-Setup-$env:UNBAR_VERSION.exe" $installer
+          Copy-Item "dist-zip/unbar-windows-$env:UNBAR_VERSION.zip" $zip
           $installerHash = (Get-FileHash -Algorithm SHA256 $installer).Hash.ToLowerInvariant()
           $zipHash = (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLowerInvariant()
           $sumsName = "SHA256SUMS-$label.txt"
@@ -497,150 +500,68 @@ jobs:
           # Unbar for Windows $label — DRAFT prerelease for testing
 
           This is **not** a final release. The latest published Windows
-          release remains 1.0.6. This beta brings the Windows app in line with
-          Unbar 1.0.8 for Android. Please test it and report the result.
-
-          **Before you report a problem, turn on Settings → Diagnostic logs**
-          and reproduce it. Logs are now off by default, like Android, and an
-          upgrade from 1.0.6 turns them off once; a report without a log is
-          much harder to act on.
-
-          ## Test assets
+          release remains 1.1.0. This beta brings the Windows app in line
+          with Unbar 1.1.0 for Android, including Psiphon inside the Unbar
+          tunnel. Please test it and report the result.
 
           - **$installerName** — installer for Windows 7 SP1 / 8.1 / 10 / 11,
             x64, x86 and ARM64. VPN mode requires the all-users
-            (Program Files) install; per-user and portable copies stay Proxy-only.
+            (Program Files) install; per-user and portable copies stay
+            Proxy-only.
           - **$zipName** — portable Proxy-only build; keep all files together.
           - **$sumsName** — SHA-256 checksums.
 
           Before installing, exit Unbar completely from the tray. The
           installer/app are not code-signed yet, so SmartScreen may warn:
-          **More info → Run anyway**. This build calls itself $label (About,
-          logs), and its update check reports the final release once it ships.
+          **More info → Run anyway**. This build calls itself $label.
 
           ## New in this beta
 
-          - Full Android 1.0.8 parity pass: Home, Servers, Settings order,
-            Guide, About, dialogs and errors now follow the Android design.
-          - Share LAN and Device connection QR (Telegram / SOCKS5 / Manual)
-            now also work in VPN mode; the system proxy stays off in VPN.
-          - Two-layer icons and logo on Home follow the custom main/accent
-            colours; the About logo keeps the brand colours. Button text is
-            white or black by contrast, and the switch knob stays white.
-          - Set system proxy restores the previous LAN/RAS, PAC and
-            auto-detect settings per connection. Fastest and Auto switch
-            match Android and are both off by default on a fresh install.
-          - Code cleanup with new CI checks: Go vet/tests, static string and
-            XAML checks, and C# pure-logic tests gate every build.
-
-          ## Fixed in this beta
-
-          - VPN mode: the Network resolver mode, its saved pools and
-            "Use for this network" now use your real network while connected,
-            not Unbar's Wintun adapter (whose DNS is the tunnel's 8.8.8.8).
-          - A scan started while connected now scans the list chosen in
-            Settings, so its results are saved under the right list.
-          - The saved resolver list fills while connected (also without a
-            manual scan); usage persists across reconnects; Custom resolvers
-            are used for the connect.
-          - Restoring an Android backup keeps only valid custom bypass entries
-            (domains, IPs, CIDRs; at most 512) and says how many were left out,
-            instead of making every connect fail.
-          - A scan cut short by a core restart keeps the previous result; Stop
-            pressed right after Scan is no longer lost; picking a server while
-            Fastest waits cancels it; a subscription link edited during a
-            refresh never receives the old link's servers; settings saved in
-            the background no longer race the window; less work on the UI
-            thread during a Network-mode scan.
-
-          ## What's new (Android 1.0.8 parity)
-
-          - One shared resolver scan: a scan started on Home shows in Settings
-            and the other way round. Pause is gone (one Scan/Stop button), and
-            Stop keeps what was found so far.
-          - Only Soar-verified resolvers are saved, best first, to the list
-            that was scanned. Custom and Import keep their own pools, with
-            Clear, Copy all and (Import) View list.
-          - **On upgrade, saved resolver pools are cleared once.** Run a scan
-            before the first connect.
-          - The log keeps 1000 lines; a core crash report is shown once on the
-            next start. The 1.0.8 look: new Settings order, shorter labels, one
-            warning style, full country names on Home, a new About page.
+          - Psiphon inside Unbar, off by default, with Auto (fastest) or a
+            chosen exit country, chained inside the Unbar tunnel so the
+            operator still sees only DNS. TCP only and fail-closed: until
+            Psiphon connects, traffic is held. Show on Home is on by default.
+          - 2,635 built-in resolvers ranked by loss and speed, saved pool
+            capped at the best 96, and the resolver box stays open after a
+            scan in every mode.
+          - Faster connect, a fuller network test, and scrubbed log
+            Copy/Export.
+          - Appearance, texts and guide follow Android 1.1.0: every switch
+            uses the main colour, manual choices use the accent, the Auto
+            chip is neutral, and Scan/Stop differ only in their word.
 
           ## What to test
 
-          - VPN mode with Network resolvers: scan while connected, Use for this
-            network, reconnect.
-          - Scan from Home and Settings while connected and disconnected, switch
-            the resolver tab, Stop mid-scan, restart the app.
-          - Upgrade from 1.0.6, then scan and connect in VPN and Proxy mode.
-          - Restore an Android backup; Persian (right-to-left) layout.
-          - VPN mode with Share LAN on: connect a phone by Device connection
-            QR; check the Windows Firewall prompt and that the system proxy
-            stays off. In Proxy mode, Set system proxy on and off and check
-            the previous Windows proxy/PAC settings come back.
-          - Custom colours (Hue) in light and dark, Persian and English:
-            icons, logo, dialogs, switch knob and button text.
+          - First launch, VPN and Proxy connect, Psiphon Auto and a manual
+            country, country switch, Psiphon off/on again.
+          - Resolver scan in each mode; Persian (right-to-left) and English.
+          - Upgrade from 1.0.8; exit from the tray before installing.
 
           ---
 
           # آنبار برای ویندوز $label — پیش‌انتشار draft برای تست
 
-          این نسخه **نهایی نیست**. آخرین نسخهٔ منتشرشدهٔ ویندوز هنوز 1.0.6 است.
-          این بتا اپ ویندوز را با آنبار 1.0.8 اندروید هم‌سطح می‌کند. لطفاً تست کنید
-          و نتیجه را گزارش دهید.
-
-          **پیش از گزارش مشکل، «لاگ‌های عیب‌یابی» را در تنظیمات روشن کنید** و
-          مشکل را دوباره ایجاد کنید. لاگ‌ها حالا مثل اندروید به‌طور پیش‌فرض
-          خاموش‌اند و ارتقا از 1.0.6 آن‌ها را یک بار خاموش می‌کند.
+          این نسخه **نهایی نیست**. آخرین نسخهٔ منتشرشدهٔ ویندوز هنوز 1.1.0 است.
+          این بتا اپ ویندوز را با آنبار 1.1.0 اندروید هم‌سطح می‌کند، با سایفون
+          داخل تونل آنبار. لطفاً تست کنید و نتیجه را گزارش دهید.
 
           - **$installerName** — نصب‌کنندهٔ ویندوز 7 SP1 / 8.1 / 10 / 11؛ حالت VPN
             به نصب برای همهٔ کاربران نیاز دارد.
           - **$zipName** — نسخهٔ قابل‌حمل و فقط پراکسی.
           - **$sumsName** — هش‌های SHA-256.
 
-          ## تازه‌های این بتا
-
-          - هماهنگی کامل با اندروید 1.0.8: خانه، سرورها، ترتیب تنظیمات،
-            راهنما، درباره، دیالوگ‌ها و خطاها از طراحی اندروید پیروی می‌کنند.
-          - اشتراک شبکهٔ محلی و QR اتصال دستگاه (تلگرام / SOCKS5 / دستی)
-            حالا در حالت VPN هم کار می‌کنند؛ پراکسی سیستم در VPN خاموش می‌ماند.
-          - آیکن‌ها و لوگوی دولایهٔ خانه تابع رنگ اصلی و تأکیدی سفارشی‌اند؛
-            لوگوی درباره رنگ برند را نگه می‌دارد. متن دکمه بر اساس کنتراست
-            سفید یا مشکی است و دایرهٔ سوییچ همیشه سفید می‌ماند.
-          - تنظیم پراکسی سیستم، تنظیم قبلی LAN/RAS و PAC و تشخیص خودکار را
-            برای هر اتصال برمی‌گرداند. سریع‌ترین و تعویض خودکار مثل اندرویدند
-            و در نصب تازه هر دو خاموش‌اند.
-          - پاک‌سازی کد با بررسی‌های تازهٔ CI: تست و vet در Go، بررسی ایستای
-            رشته و XAML و تست منطق خالص C# پیش از هر ساخت.
-
-          ## رفع‌شده در این بتا
-
-          - حالت VPN: حالت ریزالور «شبکه»، استخرهای ذخیره‌شده و «استفاده برای
-            این شبکه» هنگام اتصال از شبکهٔ واقعی شما استفاده می‌کنند، نه آداپتور
-            Wintun آنبار.
-          - اسکن هنگام اتصال همان فهرستی را اسکن می‌کند که در تنظیمات انتخاب
-            شده و نتیجه زیر همان فهرست ذخیره می‌شود.
-          - فهرست ذخیره‌شده هنگام اتصال پر می‌شود؛ مصرف بین اتصال‌ها حفظ می‌شود؛
-            ریزالورهای Custom برای اتصال استفاده می‌شوند.
-          - بازگردانی پشتیبان اندروید فقط موارد معتبر فهرست عبور سفارشی (دامنه،
-            IP، CIDR؛ حداکثر ۵۱۲) را نگه می‌دارد و تعداد موارد کنارگذاشته را
-            می‌گوید.
-          - اسکنی که با راه‌اندازی دوبارهٔ هسته قطع شود نتیجهٔ قبلی را نگه
-            می‌دارد؛ توقفِ بلافاصله بعد از اسکن گم نمی‌شود؛ و چند رفع پایداری دیگر.
-
-          ## تازه‌ها
-
-          - اسکن مشترک بین خانه و تنظیمات؛ دکمهٔ مکث حذف شد و توقف، نتایج
-            پیداشده را نگه می‌دارد.
-          - فقط ریزالورهای تأییدشده توسط Soar ذخیره می‌شوند؛ Custom و Import
-            استخر جدا دارند.
-          - **با ارتقا، استخرهای ذخیره‌شده یک بار پاک می‌شوند**؛ پیش از اولین
-            اتصال یک اسکن بزنید.
-          - لاگ ۱۰۰۰ خطی، نمایش یک‌بارهٔ گزارش کرش هسته، و ظاهر جدید 1.0.8.
-
           پیش از نصب، آنبار را کامل از سینی سیستم ببندید. نصب‌کننده امضای
           دیجیتال ندارد و ممکن است SmartScreen هشدار دهد: **More info → Run anyway**.
+
+          ## تازه‌های این بتا
+
+          - سایفون داخل آنبار، پیش‌فرض خاموش، با کشور خروجی خودکار
+            (سریع‌ترین) یا انتخاب دستی، از داخل تونل آنبار؛ اپراتور فقط
+            ترافیک DNS می‌بیند. فقط TCP و fail-closed است.
+          - ۲٬۶۳۵ ریزالور داخلی بر اساس اتلاف و سرعت، سقف مجموعهٔ ذخیره‌شده
+            ۹۶، و قاب ریزالورها بعد از اسکن در همهٔ حالت‌ها باز می‌ماند.
+          - اتصال سریع‌تر، تست شبکه کامل‌تر و لاگ پاک برای کپی و خروجی.
+          - ظاهر، متن‌ها و راهنما مثل اندروید 1.1.0 است.
 
           ## SHA-256
 
@@ -704,14 +625,8 @@ jobs:
           @"
           # Unbar for Windows $label
 
-          Unbar $label for Windows brings the app in line with **Unbar 1.0.8
-          for Android**, on top of the VPN mode and Proxy mode of 1.0.6.
-
-          **On upgrade, saved resolver pools are cleared once**, so only
-          Soar-verified resolvers are kept from now on. Run a scan (or just
-          connect) once after upgrading. Diagnostic logs are now off by
-          default, like Android; turn them on in Settings before reporting a
-          problem.
+          Unbar $label for Windows brings the app in line with **Unbar 1.1.0
+          for Android**, on top of the VPN mode and Proxy mode of 1.0.8.
 
           ## Download
 
@@ -730,70 +645,46 @@ jobs:
           anyway**. The bundled wintun.dll is the official signed WireGuard
           LLC build, shipped unmodified.
 
-          ## Fixed (reported by users)
+          ## New in 1.1.0 (Android 1.1.0 parity)
 
-          - **Usage persists across reconnects**: session, today and month
-            count every DNS byte and are no longer reset by a reconnect.
-          - **Custom resolvers are used for the connect**: Custom, Import and
-            Network modes connect with exactly their own list, never the
-            bundled one.
-          - **The saved resolver list fills while connected**: the session's
-            Soar-verified resolvers are saved to the list it connected with,
-            even without a manual scan, and a scan started while connected
-            scans and saves the list chosen in Settings.
+          - **Psiphon inside Unbar**, off by default: traffic exits from
+            Auto (fastest), the default, or the country you pick, chained
+            inside the Unbar tunnel, so your operator still sees only DNS.
+            The country list updates automatically; a country with no
+            usable server is hidden until it gets one. Until Psiphon
+            connects, traffic is held and does not go out without it. The
+            switch and country also sit on Home; hide them with Show on
+            Home in Settings.
+          - Settings and the guide follow the Android order: Connection,
+            Resolvers, Psiphon, Routing, Protection, Local proxy, Share
+            connection, Bandwidth, Appearance/language, Backup,
+            System/diagnostics.
+          - The resolver scan keeps the best **96** verified resolvers in
+            the saved pool (the box lists the best 24 and counts the
+            rest), the saved box stays open after a scan in every mode,
+            and each resolver's UDP/TCP tag sits beside its address.
+          - Log Copy and Export are **scrubbed**: links, passwords and
+            tokens are removed before anything leaves the app.
+          - Colour and press feedback match Android 1.1.0: every switch
+            uses the main colour, manual choices use the accent, Scan and
+            Stop differ only in their word, chips are 8px rectangles,
+            dialogs are compact, and chips, switches and buttons spring
+            on press.
 
-          ## New in 1.0.8 (Android 1.0.8 parity)
-
-          - **Resolver lists**: Built-in, Custom, Import and Network (your
-            network's own DNS) modes, each with its own saved pool of
-            Soar-verified resolvers, best first; Network mode keeps one pool
-            per network, also while connected in VPN mode.
-          - **One shared resolver scan** on Home and in Settings, with a
-            three-stage progress view; Stop keeps what was found so far.
-          - **Fastest** and **Auto switch** work like Android; picking a server
-            cancels a running Fastest round.
-          - **Backup and restore** in the Android format: servers,
-            subscriptions, resolver lists and settings (invalid custom bypass
-            entries are left out and counted).
-          - **Custom colours**, every new server, QR or subscription shown
-            first and added after you confirm, DNS answer size Auto / 512 /
-            1232, per-network settings from the network test.
-          - The 1.0.8 look: new Settings order, shorter labels, one warning
-            style, rounded buttons, full country names, a new About page; the
-            log keeps 1000 lines and a core crash report is shown once.
-          - Subscriptions sit in one collapsible card and refresh through
-            the tunnel (no direct fallback in VPN mode); the scan saves
-            only the best 24 verified resolvers, and Streams shows the
-            active count out of 256.
-          - In Proxy mode, "Protected" shows the server tunnel is
-            authenticated and answering, beside "Proxy ready".
-          - Uninstalling removes everything: settings, servers,
-            subscriptions, history, logs and the Unbar data folders,
-            after restoring the previous Windows system proxy.
-          - VPN mode, kill switch, DNS-leak blocking, Proxy mode, LAN sharing,
-            geo bypass and tray mode switching from 1.0.6 are unchanged.
-
-          **Honest limit:** the DNS tunnel carries TCP and DNS. General UDP is
-          not carried, so live voice calls, most games and QUIC/HTTP3 do not
-          work through the tunnel.
+          **Honest limit:** the DNS tunnel carries TCP and DNS. General
+          UDP is not carried through the tunnel.
 
           ---
 
           # آنبار برای ویندوز $label
 
-          آنبار $label برای ویندوز اپ را با **آنبار 1.0.8 اندروید** هم‌سطح
-          می‌کند و حالت VPN و پراکسی نسخهٔ 1.0.6 را نگه می‌دارد.
-
-          **با ارتقا، استخرهای ریزالور ذخیره‌شده یک بار پاک می‌شوند** تا از این
-          به بعد فقط ریزالورهای تأییدشده توسط Soar نگه داشته شوند. بعد از ارتقا
-          یک بار اسکن کنید (یا فقط وصل شوید). لاگ‌های عیب‌یابی حالا مثل اندروید
-          به‌طور پیش‌فرض خاموش‌اند؛ پیش از گزارش مشکل آن‌ها را در تنظیمات روشن
-          کنید.
+          آنبار $label برای ویندوز اپ را با **آنبار 1.1.0 اندروید** هم‌سطح
+          می‌کند و حالت VPN و پراکسی نسخهٔ 1.0.8 را نگه می‌دارد.
 
           ## دانلود
 
-          - **$installerName** — یک نصب‌کننده برای ویندوز **7 SP1 / 8.1 / 10 /
-            11** و معماری‌های **۶۴بیتی، ۳۲بیتی و ARM64**. برای حالت VPN نصب
+          - **$installerName** — یک نصب‌کننده برای ویندوز **7 SP1 / 8.1 /
+            10 / 11** و معماری‌های **۶۴بیتی، ۳۲بیتی و ARM64**. برای حالت VPN نصب
             **برای همهٔ کاربران در Program Files** را انتخاب کنید؛ نصب فقط برای
             یک کاربر فقط پراکسی است.
           - **$zipName** — نسخهٔ قابل‌حمل و فقط پراکسی؛ همهٔ فایل‌ها کنار هم
@@ -804,42 +695,33 @@ jobs:
           سیستم ببندید. نصب‌کننده و برنامه هنوز امضای دیجیتال ندارند و ممکن است
           SmartScreen هشدار دهد: **More info -> Run anyway**.
 
-          ## رفع مشکلات گزارش‌شده
+          ## تازه‌های 1.1.0 (هم‌سطح با اندروید 1.1.0)
 
-          - **مصرف بین اتصال‌ها حفظ می‌شود** و با اتصال دوباره صفر نمی‌شود.
-          - **ریزالورهای Custom برای اتصال استفاده می‌شوند**؛ حالت‌های Custom،
-            Import و شبکه فقط با فهرست خودشان وصل می‌شوند.
-          - **فهرست ریزالورهای ذخیره‌شده هنگام اتصال پر می‌شود**، حتی بدون اسکن
-            دستی، و اسکن هنگام اتصال همان فهرست انتخاب‌شده در تنظیمات را اسکن و
-            ذخیره می‌کند.
+          - **سایفون داخل آنبار**، پیش‌فرض خاموش: ترافیک از خودکار
+            (سریع‌ترین) که پیش‌فرض است، یا کشوری که انتخاب می‌کنید بیرون
+            می‌رود و خود سایفون فقط از داخل تونل آنبار وصل می‌شود، پس
+            اپراتور همچنان فقط DNS می‌بیند. لیست کشورها خودکار به‌روز
+            می‌شود و کشوری که سرور قابل استفاده ندارد پنهان می‌ماند. تا
+            سایفون وصل نشود، ترافیک نگه داشته می‌شود و بدون آن بیرون
+            نمی‌رود. سوییچ و کشور در صفحهٔ اصلی هم هستند؛ با «نمایش در
+            صفحهٔ اصلی» در تنظیمات پنهانشان کنید.
+          - تنظیمات و راهنما به ترتیب اندروید است: اتصال، ریزالورها،
+            سایفون، مسیریابی، محافظت، پراکسی محلی، اشتراک اتصال، پهنای
+            باند، ظاهر و زبان، پشتیبان‌گیری، سیستم و عیب‌یابی.
+          - اسکن ریزالور بهترین **۹۶** ریزالور تأییدشده را در مجموعهٔ
+            ذخیره‌شده نگه می‌دارد (کادر ۲۴ تای برتر را فهرست می‌کند و بقیه
+            را می‌شمارد)، کادر ذخیره‌شده بعد از اسکن در همهٔ حالت‌ها باز
+            می‌ماند و برچسب UDP/TCP هر ریزالور کنار نشانی‌اش است.
+          - «کپی» و «خروجی گرفتن» لاگ **پاک‌سازی** می‌شوند: لینک‌ها، رمزها
+            و توکن‌ها پیش از خروج از برنامه حذف می‌شوند.
+          - رنگ‌ها و بازخورد فشردن هم‌سطح اندروید 1.1.0 است: همهٔ
+            سوییچ‌ها رنگ اصلی‌اند، انتخاب‌های دستی رنگ تأکیدند، «اسکن» و
+            «توقف» فقط در واژه فرق دارند، چیپ‌ها مستطیل ۸ پیکسلی‌اند،
+            پنجره‌ها جمع‌وجورند و چیپ‌ها، سوییچ‌ها و دکمه‌ها هنگام فشردن
+            فنری کوچک می‌شوند.
 
-          ## تازه‌های 1.0.8 (هم‌سطح با اندروید 1.0.8)
-
-          - **فهرست‌های ریزالور**: حالت‌های داخلی، Custom، Import و شبکه (DNS خود
-            شبکه)، هر کدام با استخر جدای ریزالورهای تأییدشده؛ حالت شبکه برای هر
-            شبکه استخر جدا دارد، در حالت VPN هم.
-          - **اسکن مشترک** در خانه و تنظیمات با نمایش سه‌مرحله‌ای؛ توقف، نتایج
-            پیداشده را نگه می‌دارد.
-          - **Fastest** و **Auto switch** مثل اندروید؛ انتخاب سرور دور Fastest را
-            لغو می‌کند.
-          - **پشتیبان‌گیری و بازگردانی** با قالب اندروید (موارد نامعتبر فهرست عبور
-            سفارشی کنار گذاشته و شمرده می‌شوند).
-          - **رنگ‌های دلخواه**، تأیید پیش از افزودن هر سرور، QR یا اشتراک، اندازهٔ
-            پاسخ DNS خودکار / 512 / 1232 و تنظیمات جدا برای هر شبکه.
-          - ظاهر جدید 1.0.8، لاگ ۱۰۰۰ خطی و نمایش یک‌بارهٔ گزارش کرش هسته.
-          - اشتراک‌ها داخل یک کارت کشویی‌اند و از راه تونل تازه می‌شوند
-            (در VPN جایگزین مستقیم ندارند)؛ اسکن فقط بهترین ۲۴ ریزالور
-            تأییدشده را ذخیره می‌کند و Streams شمار فعال از 256 را نشان می‌دهد.
-          - در حالت پراکسی، «محافظت‌شده» کنار «پراکسی آماده» وضعیت سرور را
-            نشان می‌دهد.
-          - حذف نصب همه‌چیز را پاک می‌کند: تنظیمات، سرورها، اشتراک‌ها،
-            تاریخچه، لاگ‌ها و پوشه‌های دادهٔ آنبار، بعد از برگرداندن
-            پراکسی سیستمی قبلی ویندوز.
-          - حالت VPN، kill switch، جلوگیری از نشت DNS، حالت پراکسی، اشتراک روی
-            شبکهٔ محلی و geo-bypass نسخهٔ 1.0.6 بدون تغییر می‌مانند.
-
-          **محدودیت صادقانه:** تونل DNS فقط TCP و DNS را حمل می‌کند؛ تماس صوتی
-          زنده، بیشتر بازی‌ها و QUIC/HTTP3 از داخل تونل کار نمی‌کنند.
+          **محدودیت صادقانه:** تونل DNS فقط TCP و DNS را حمل می‌کند؛ UDP
+          عمومی از داخل تونل حمل نمی‌شود.
 
           ## SHA-256
 
@@ -853,7 +735,16 @@ jobs:
           if ($LASTEXITCODE -eq 0) {
             $existing = $existingJson | ConvertFrom-Json
             if (-not $existing.isDraft -and -not $existing.isPrerelease) {
-              throw "Final release $tag already exists; refusing to modify it."
+              Write-Host "Final release $tag already exists; leaving it unchanged."
+              $verified = (& gh release view $tag --json isDraft,isPrerelease,url,assets | ConvertFrom-Json)
+              $assetNames = @($verified.assets | ForEach-Object { $_.name })
+              foreach ($expected in @($installerName, $zipName, $sumsName)) {
+                if ($assetNames -notcontains $expected) {
+                  throw "Final release asset missing: $expected"
+                }
+              }
+              Write-Host "Final release: $($verified.url)"
+              return
             }
             & gh release upload $tag $installer $zip $sums --clobber
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

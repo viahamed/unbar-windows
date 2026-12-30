@@ -9,17 +9,24 @@ package core
 // Stages, each over the resolvers the app passes in (system DNS first,
 // then remembered and custom ones):
 //
-// 1. Plain DNS: an A query for example.com over UDP and TCP/53. Shows
-// whether ordinary DNS works at all through each resolver.
-// 2. Zone reach: a TXT query for a random name under the server's
-// zone, over UDP and TCP. The Unbar server answers such a name with
-// NOERROR/NODATA, so an answer means the resolver forwards our
-// queries to the server; SERVFAIL or silence means the delegation
-// is blocked on this resolver. When TXT fails, AAAA is tried too
-// (the record type Soar falls back to).
-// 3. Tunnel: a short Soar handshake over the resolvers that reached
-// the zone. Each path that carries an authenticated answer reports
-// its transport, record type, answer size and RTT.
+//  1. Plain DNS: an A query for one.one.one.one over UDP and TCP/53.
+//     Shows whether ordinary DNS works at all through each resolver,
+//     and whether the answer is rewritten: that name's real answers
+//     are only 1.1.1.1 and 1.0.0.1, so any other address is a
+//     rewritten answer (DNS-poisoning censorship, or an in-country
+//     "anti-sanction" resolver that rewrites names on purpose).
+//     Stage 1 also opens verified TLS sessions to known addresses
+//     (www.cloudflare.com, then 1.1.1.1 / 8.8.8.8) directly, with
+//     no DNS, to tell a total shutdown from a DNS-only block.
+//  2. Zone reach: a TXT query for a random name under the server's
+//     zone, over UDP and TCP. The Unbar server answers such a name with
+//     NOERROR/NODATA, so an answer means the resolver forwards our
+//     queries to the server; SERVFAIL or silence means the delegation
+//     is blocked on this resolver. When TXT fails, AAAA is tried too
+//     (the record type Soar falls back to).
+//  3. Tunnel: a short Soar handshake over the resolvers that reached
+//     the zone. Each path that carries an authenticated answer reports
+//     its transport, record type, answer size and RTT.
 //
 // The result carries a recommendation (TCP mode and answer size) and a
 // plain-text report for sharing. The report never includes the server
@@ -29,6 +36,8 @@ package core
 import (
 	"context"
 	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
@@ -85,6 +94,7 @@ type NetTestRow struct {
 	ZoneUDP     string `json:"zoneUdp"`
 	ZoneTCP     string `json:"zoneTcp"`
 	ZoneAAAA    string `json:"zoneAaaa,omitempty"` // only tried when TXT did not reach
+	Poisoned    bool   `json:"poisoned,omitempty"` // plain answer carried a forged address
 	RTTMs       int64  `json:"rttMs"`              // fastest zone answer, 0 when none
 	Verified    bool   `json:"verified"`
 	Transport   string `json:"transport,omitempty"`  // "udp" / "tcp" of the verified path
@@ -96,20 +106,23 @@ type NetTestRow struct {
 
 // NetTestSummary is the verdict over all rows.
 type NetTestSummary struct {
-	Tested        int    `json:"tested"`
-	PlainWorks    int    `json:"plainWorks"`    // resolvers with plain DNS on UDP or TCP
-	ZoneReach     int    `json:"zoneReach"`     // resolvers that reached the server
-	ZoneReachUDP  int    `json:"zoneReachUdp"`  // ... over UDP
-	ZoneReachTCP  int    `json:"zoneReachTcp"`  // ... over TCP
-	Verified      int    `json:"verified"`      // resolvers with an authenticated tunnel path
-	VerifiedUDP   int    `json:"verifiedUdp"`   //
-	VerifiedTCP   int    `json:"verifiedTcp"`   //
-	OnlyAAAA      bool   `json:"onlyAaaa"`      // every verified path uses AAAA (TXT refused)
-	Verdict       string `json:"verdict"`       // "ok", "tcp_only", "zone_blocked", "dns_blocked", "no_server"
-	RecTCPMode    string `json:"recTcpMode"`    // "" = no recommendation
-	RecMaxAnswer  int    `json:"recMaxAnswer"`  // 0 = Auto (only meaningful when HasRec)
-	HasRec        bool   `json:"hasRec"`        // a TCP mode + answer size is suggested
-	BestResolvers string `json:"bestResolvers"` // comma-separated, fastest verified first
+	Tested         int    `json:"tested"`
+	PlainWorks     int    `json:"plainWorks"`     // resolvers with plain DNS on UDP or TCP
+	Poisoned       int    `json:"poisoned"`       // resolvers whose plain answer was forged
+	DirectTCP      bool   `json:"directTcp"`      // direct TCP/443 to a known address works (no DNS)
+	DirectTCPState string `json:"directTcpState"` // "works", "blocked" or "unknown" (cancelled before a verdict)
+	ZoneReach      int    `json:"zoneReach"`      // resolvers that reached the server
+	ZoneReachUDP   int    `json:"zoneReachUdp"`   // ... over UDP
+	ZoneReachTCP   int    `json:"zoneReachTcp"`   // ... over TCP
+	Verified       int    `json:"verified"`       // resolvers with an authenticated tunnel path
+	VerifiedUDP    int    `json:"verifiedUdp"`    //
+	VerifiedTCP    int    `json:"verifiedTcp"`    //
+	OnlyAAAA       bool   `json:"onlyAaaa"`       // every verified path uses AAAA (TXT refused)
+	Verdict        string `json:"verdict"`        // "ok", "tcp_only", "zone_blocked", "dns_blocked", "no_server"
+	RecTCPMode     string `json:"recTcpMode"`     // "" = no recommendation
+	RecMaxAnswer   int    `json:"recMaxAnswer"`   // 0 = Auto (only meaningful when HasRec)
+	HasRec         bool   `json:"hasRec"`         // a TCP mode + answer size is suggested
+	BestResolvers  string `json:"bestResolvers"`  // comma-separated, fastest verified first
 }
 
 // NetTestResult is what NetworkTestResult returns (as JSON).
@@ -244,12 +257,15 @@ func (t *Tunnel) runNetworkTest(ctx context.Context, cancel context.CancelFunc, 
 		st.mu.Unlock()
 	}
 
-	// Stage 1: plain DNS.
+	// Stage 1: plain DNS (with poisoning check) and direct TCP.
+	directTCP := make(chan string, 1)
+	go func() { directTCP <- netTestDirectTCP(ctx) }()
 	forEachParallel(ctx, len(list), func(i int) {
-		u, _ := dnsAsk(ctx, list[i], "udp", "example.com", dnsTypeA, false)
-		tc, _ := dnsAsk(ctx, list[i], "tcp", "example.com", dnsTypeA, false)
-		update(i, func(r *NetTestRow) { r.PlainUDP, r.PlainTCP = u, tc })
+		u, pu, _ := dnsAskPlain(ctx, list[i], "udp")
+		tc, pt, _ := dnsAskPlain(ctx, list[i], "tcp")
+		update(i, func(r *NetTestRow) { r.PlainUDP, r.PlainTCP, r.Poisoned = u, tc, pu || pt })
 	})
+	direct := <-directTCP
 
 	noServer := zone == "" || len(key) != 32
 	if !noServer && ctx.Err() == nil {
@@ -321,6 +337,8 @@ func (t *Tunnel) runNetworkTest(ctx context.Context, cancel context.CancelFunc, 
 	st.res.Canceled = ctx.Err() != nil
 	st.res.NoServer = noServer
 	st.res.Summary = summarizeNetTest(st.res.Rows, noServer, userMaxAnswer)
+	st.res.Summary.DirectTCP = direct == ntDirectWorks
+	st.res.Summary.DirectTCPState = direct
 	st.res.Report = netTestReport(st.res)
 	st.cancel = nil
 	st.mu.Unlock()
@@ -431,6 +449,9 @@ func summarizeNetTest(rows []NetTestRow, noServer bool, userMaxAnswer int) NetTe
 		if r.PlainUDP == ntOK || r.PlainTCP == ntOK {
 			s.PlainWorks++
 		}
+		if r.Poisoned {
+			s.Poisoned++
+		}
 		zu := r.ZoneUDP == ntOK || r.ZoneAAAA == ntOK
 		if zu || r.ZoneTCP == ntOK {
 			s.ZoneReach++
@@ -540,6 +561,19 @@ func netTestReport(r NetTestResult) string {
 	if s.OnlyAAAA {
 		b.WriteString("TXT answers are refused; tunnel uses AAAA\n")
 	}
+	if s.Poisoned > 0 {
+		fmt.Fprintf(&b, "Rewritten DNS answers: %d of %d resolvers\n", s.Poisoned, s.Tested)
+	}
+	switch s.DirectTCPState {
+	case ntDirectWorks:
+		b.WriteString("Direct internet (TCP/443, no DNS): works\n")
+	case ntDirectUnknown:
+		b.WriteString("Direct internet (TCP/443, no DNS): unknown\n")
+	default:
+		// "blocked", and summaries built before DirectTCPState
+		// existed (DirectTCP false).
+		b.WriteString("Direct internet (TCP/443, no DNS): blocked\n")
+	}
 	if s.HasRec {
 		size := "auto"
 		if s.RecMaxAnswer > 0 {
@@ -576,10 +610,132 @@ func netTestReport(r NetTestResult) string {
 // "tcp") and classifies the answer. zoneMode accepts NOERROR (with or
 // without records) and NXDOMAIN as "reached"; plain mode needs NOERROR
 // with at least one record of qtype.
+// plainName/plainAnswers: the stage-1 name and its only real A
+// answers. Any other address in an answer is forged.
+const plainName = "one.one.one.one"
+
+var plainAnswers = map[string]bool{"1.1.1.1": true, "1.0.0.1": true}
+
+// dnsAskPlain is stage 1 for one resolver/transport: the plain
+// outcome plus whether the answer was poisoned.
+func dnsAskPlain(ctx context.Context, addr, network string) (string, bool, time.Duration) {
+	v, resp, d := dnsAskRaw(ctx, addr, network, plainName, dnsTypeA, false)
+	return v, v == ntOK && answerPoisoned(resp), d
+}
+
+// answerPoisoned reports whether a NOERROR answer to plainName
+// carries an A record outside plainAnswers.
+func answerPoisoned(resp []byte) bool {
+	if len(resp) < 12 {
+		return false
+	}
+	an := int(binary.BigEndian.Uint16(resp[6:8]))
+	off := 12
+	n, ok := skipDNSName(resp, off)
+	if !ok || n+4 > len(resp) {
+		return false
+	}
+	off = n + 4
+	for i := 0; i < an; i++ {
+		n, ok := skipDNSName(resp, off)
+		if !ok || n+10 > len(resp) {
+			return false
+		}
+		typ := binary.BigEndian.Uint16(resp[n : n+2])
+		rdlen := int(binary.BigEndian.Uint16(resp[n+8 : n+10]))
+		if n+10+rdlen > len(resp) {
+			return false
+		}
+		if typ == dnsTypeA && rdlen == 4 {
+			ip := net.IPv4(resp[n+10], resp[n+11], resp[n+12], resp[n+13]).String()
+			if !plainAnswers[ip] {
+				return true
+			}
+		}
+		off = n + 10 + rdlen
+	}
+	return false
+}
+
+// Direct-check outcomes (NetTestSummary.DirectTCPState).
+const (
+	ntDirectWorks   = "works"
+	ntDirectBlocked = "blocked"
+	ntDirectUnknown = "unknown"
+)
+
+// netTestDirectTargets are the known addresses dialled with no DNS,
+// each verified against its hostname. Ordinary websites come first:
+// the DoH endpoints (1.1.1.1 / dns.google) are themselves often IP-
+// or SNI-blocked in Iran while ordinary international TLS still
+// works, so with only those the check read "blocked" on networks
+// where the internet was fine. www.cloudflare.com's long-standing
+// anycast addresses serve a normal website certificate.
+var netTestDirectTargets = []struct{ addr, name string }{
+	{"104.16.123.96:443", "www.cloudflare.com"},
+	{"104.16.124.96:443", "www.cloudflare.com"},
+	{"1.1.1.1:443", "one.one.one.one"},
+	{"8.8.8.8:443", "dns.google"},
+}
+
+// netTestDirectTCP checks direct internet with no DNS involved: a
+// TLS handshake to a known address, certificate verified against
+// the provider hostname. A bare TCP connect proved too little — a
+// middlebox answering SYN-ACK itself (or a captive portal) read as
+// "direct internet works" while nothing real got through. Either
+// target completing the handshake means works; both failing means
+// blocked; a cancelled test is unknown, never blocked (the user
+// stopped it before a verdict).
+func netTestDirectTCP(ctx context.Context) string {
+	return netTestDirectTCPWith(ctx, netTestDirectTargets, nil)
+}
+
+func netTestDirectTCPWith(ctx context.Context, targets []struct{ addr, name string }, roots *x509.CertPool) string {
+	for _, tg := range targets {
+		if ctx.Err() != nil {
+			return ntDirectUnknown
+		}
+		dctx, cancel := context.WithTimeout(ctx, netTestQueryTimeout)
+		err := netTestDirectTLS(dctx, tg.addr, tg.name, roots)
+		cancel()
+		if err == nil {
+			return ntDirectWorks
+		}
+		if ctx.Err() != nil {
+			return ntDirectUnknown
+		}
+	}
+	return ntDirectBlocked
+}
+
+// netTestDirectTLS opens one TLS session to addr and verifies the
+// certificate against name (system roots unless roots is given,
+// for tests).
+func netTestDirectTLS(ctx context.Context, addr, name string, roots *x509.CertPool) error {
+	// Windows VPN mode: pin to the physical interface, like the
+	// DNS probes below, so the direct check cannot loop into
+	// Wintun and report the tunnel as "direct".
+	conn, err := physicalDialer(0).DialContext(ctx, "tcp", addr)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	if dl, ok := ctx.Deadline(); ok {
+		_ = conn.SetDeadline(dl)
+	}
+	tc := tls.Client(conn, &tls.Config{ServerName: name, RootCAs: roots, MinVersion: tls.VersionTLS12})
+	return tc.HandshakeContext(ctx)
+}
+
 func dnsAsk(ctx context.Context, addr, network, name string, qtype uint16, zoneMode bool) (string, time.Duration) {
+	v, _, d := dnsAskRaw(ctx, addr, network, name, qtype, zoneMode)
+	return v, d
+}
+
+func dnsAskRaw(ctx context.Context, addr, network, name string, qtype uint16, zoneMode bool) (string, []byte, time.Duration) {
 	addr = ntNormalize(addr)
 	if _, _, err := net.SplitHostPort(addr); err != nil {
-		return ntNoConn, 0
+		return ntNoConn, nil, 0
 	}
 	var id [2]byte
 	_, _ = rand.Read(id[:])
@@ -590,40 +746,40 @@ func dnsAsk(ctx context.Context, addr, network, name string, qtype uint16, zoneM
 	conn, err := physicalDialer(0).DialContext(dctx, network, addr)
 	if err != nil {
 		if dctx.Err() != nil {
-			return ntTimeout, 0
+			return ntTimeout, nil, 0
 		}
-		return ntNoConn, 0
+		return ntNoConn, nil, 0
 	}
 	defer conn.Close()
 	deadline, _ := dctx.Deadline()
 	_ = conn.SetDeadline(deadline)
 	if network == "tcp" {
 		if _, err := conn.Write(frameTCPDNS(query)); err != nil {
-			return ntNoConn, 0
+			return ntNoConn, nil, 0
 		}
 		resp, err := readTCPDNSMessage(conn)
 		if err != nil {
-			return ntTimeout, 0
+			return ntTimeout, nil, 0
 		}
-		return classifyAnswer(query, resp, qtype, zoneMode), time.Since(start)
+		return classifyAnswer(query, resp, qtype, zoneMode), resp, time.Since(start)
 	}
 	if _, err := conn.Write(query); err != nil {
-		return ntNoConn, 0
+		return ntNoConn, nil, 0
 	}
 	buf := make([]byte, 4096)
 	for {
 		n, err := conn.Read(buf)
 		if err != nil {
 			if err == io.EOF {
-				return ntNoConn, 0
+				return ntNoConn, nil, 0
 			}
-			return ntTimeout, 0
+			return ntTimeout, nil, 0
 		}
 		v := classifyAnswer(query, buf[:n], qtype, zoneMode)
 		if v == "" {
 			continue // not our answer
 		}
-		return v, time.Since(start)
+		return v, buf[:n], time.Since(start)
 	}
 }
 

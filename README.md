@@ -1,36 +1,44 @@
 # Unbar for Windows
 
-**Unbar 1.0.8 for Windows** — the graphical Windows version of
+**Unbar 1.1.0 for Windows** — the graphical Windows version of
 [Unbar](https://github.com/viahamed/unbar), the DNS-tunnel client based on
 [Soar](https://github.com/getlantern/soar), by **Break The Barriers**.
 Built for total blackouts, when DNS is the only way out.
 
-> **Unbar 1.0.8 for Windows is the final public release.** It brings
-> the Windows app in line with Android 1.0.8, with full VPN mode
-> (all-users installation) beside the local Proxy mode.
+> **Unbar 1.1.0 for Windows is the final public release.** It brings
+> the Windows app in line with Android 1.1.0, including Psiphon
+> inside the Unbar tunnel, with full VPN mode (all-users
+> installation) beside the local Proxy mode.
 > The interface uses embedded Inter for English/Latin text and digits
 > and embedded Vazirmatn for Persian/Arabic script.
 > SHA-256 checksums are in the release notes and in
-> `SHA256SUMS-1.0.8.txt` on the release page.
+> `SHA256SUMS-1.1.0.txt` on the release page.
 
-Website: [unbar.cc](https://unbar.cc) · Android/iOS:
-[viahamed/unbar](https://github.com/viahamed/unbar) · Server:
+Website: [unbar.cc](https://unbar.cc) · Android:
+[viahamed/unbar](https://github.com/viahamed/unbar) · iOS:
+[viahamed/unbar-ios](https://github.com/viahamed/unbar-ios) · Linux dashboard:
+[viahamed/Unbar-dashboard](https://github.com/viahamed/Unbar-dashboard) · Server:
 [viahamed/unbar-server](https://github.com/viahamed/unbar-server)
 
 ## Download
 
-Get **Unbar 1.0.8** from the
-[release page](https://github.com/viahamed/unbar-windows/releases/tag/v1.0.8):
+Get **Unbar 1.1.0** from the
+[release page](https://github.com/viahamed/unbar-windows/releases/tag/v1.1.0):
 
-- [**`Unbar-Setup-1.0.8.exe`**](https://github.com/viahamed/unbar-windows/releases/download/v1.0.8/Unbar-Setup-1.0.8.exe)
+- [**`Unbar-Setup-1.1.0.exe`**](https://github.com/viahamed/unbar-windows/releases/download/v1.1.0/Unbar-Setup-1.1.0.exe)
   — one installer for every supported Windows and architecture (see
   below). Choose the all-users installation for VPN mode; a per-user
   installation stays Proxy-only.
-- [**`unbar-windows-1.0.8.zip`**](https://github.com/viahamed/unbar-windows/releases/download/v1.0.8/unbar-windows-1.0.8.zip)
+- [**`unbar-windows-1.1.0.zip`**](https://github.com/viahamed/unbar-windows/releases/download/v1.1.0/unbar-windows-1.1.0.zip)
   — portable Proxy-only version; keep all files together in one folder,
   the UI starts the core next to it.
-- [**`SHA256SUMS-1.0.8.txt`**](https://github.com/viahamed/unbar-windows/releases/download/v1.0.8/SHA256SUMS-1.0.8.txt)
+- [**`SHA256SUMS-1.1.0.txt`**](https://github.com/viahamed/unbar-windows/releases/download/v1.1.0/SHA256SUMS-1.1.0.txt)
   — SHA-256 checksums for both files.
+
+Sizes and SHA-256: `Unbar-Setup-1.1.0.exe` 22,614,781 bytes,
+`a593e33a4378456048e28ce507c37b659b4243485a44d062eaeb40f54a96677e`;
+`unbar-windows-1.1.0.zip` 35,424,297 bytes,
+`d1fc251df29a539d73ecbac922159028b574dc598ca8a42deb4f992ac6cd8177`.
 
 The installer and the app are not code-signed yet, so Windows SmartScreen
 may show "Windows protected your PC". Choose **More info → Run anyway**.
@@ -145,6 +153,34 @@ fall back to TCP where they support it.
   connection running in the tray.
 - Update check (check-only; nothing is downloaded automatically).
 
+## New in 1.1.0
+
+This version brings the Windows app to Android 1.1.0 parity:
+
+- **Psiphon inside Unbar**, off by default: traffic exits from Auto
+  (fastest), the default, or the country you pick, chained inside
+  the Unbar tunnel, so your operator still sees only DNS. The
+  country list updates automatically; a country with no usable
+  server is hidden until it gets one, and a chosen country that
+  disappears returns to Auto. Until Psiphon connects, traffic is
+  held and does not go out without it, and the Home card shows
+  Psiphon's exit IP and country only once it is connected. The
+  switch and country also sit on Home; hide them with Show on Home
+  in Settings.
+- Settings follow the Android order: Connection, Resolvers,
+  Psiphon, Routing, Protection, Local proxy, Share connection,
+  Bandwidth, Appearance/language, Backup, System/diagnostics. The
+  guide follows the same order.
+- The resolver scan keeps the best **96** verified resolvers in the
+  saved pool (the box lists the best 24 and counts the rest), and
+  the saved box stays open after a scan in every mode.
+- Log Copy and Export are **scrubbed**: links, passwords and tokens
+  are removed before anything leaves the app.
+- Colour and press feedback match Android 1.1.0: every switch uses
+  the main colour, manual choices use the accent, Scan and Stop
+  differ only in their word, chips are 8px rectangles, dialogs are
+  compact, and chips, switches and buttons spring on press.
+
 ## New in 1.0.8
 
 This release brings the Windows app to Android 1.0.8 parity:
@@ -164,6 +200,13 @@ This release brings the Windows app to Android 1.0.8 parity:
   confirmation with key fingerprints, **custom colours**, DNS answer size
   Auto / 512 / 1232, Auto MTU, usage counted from every DNS byte, and a
   three-step scan progress on Home.
+- Subscriptions sit in one collapsible card and refresh through the
+  tunnel (no direct fallback in VPN mode); the scan saves only the best
+  24 verified resolvers, and Streams shows the active count out of 256.
+- In Proxy mode, "Protected" beside "Proxy ready" shows the server
+  tunnel is authenticated and answering. Uninstalling removes
+  everything (settings, servers, subscriptions, history, logs and data
+  folders) after restoring the previous Windows system proxy.
 
 ## Build from source
 
@@ -196,7 +239,7 @@ source (MSVC + Clang + GNU make, like upstream), the official signed
 Wintun 0.14.1 DLLs (hash- and signature-verified, unmodified), the
 portable zip and the Inno Setup installer (`installer/unbar.iss`) on
 every `v*` tag. Third-party versions, hashes and licenses are recorded
-in [`third_party/NOTICES.md`](https://github.com/viahamed/unbar-windows/blob/v1.0.8/third_party/NOTICES.md) and shipped in the package's `licenses/`
+in [`third_party/NOTICES.md`](https://github.com/viahamed/unbar-windows/blob/v1.1.0/third_party/NOTICES.md) and shipped in the package's `licenses/`
 folder.
 
 ## Layout
@@ -216,40 +259,45 @@ installer/            Inno Setup script
 "Break The Barriers" names and logos are trademarks of Break The Barriers.
 Bundled
 third-party components keep their own licenses; see
-[`third_party/NOTICES.md`](https://github.com/viahamed/unbar-windows/blob/v1.0.8/third_party/NOTICES.md).
+[`third_party/NOTICES.md`](https://github.com/viahamed/unbar-windows/blob/v1.1.0/third_party/NOTICES.md).
 
 ---
 
 # آنبار برای ویندوز
 
-**آنبار 1.0.8 برای ویندوز** — نسخهٔ گرافیکی ویندوزِ
+**آنبار 1.1.0 برای ویندوز** — نسخهٔ گرافیکی ویندوزِ
 [آنبار](https://github.com/viahamed/unbar)، کلاینت تونل DNS بر پایهٔ
 Soar، از **Break The Barriers**. ساخته‌شده برای قطعی کامل اینترنت، وقتی
 DNS تنها راه خروج است.
 
-> **آنبار 1.0.8 برای ویندوز نسخهٔ نهایی و عمومی است.** برنامهٔ ویندوز
-> هم‌سطح اندروید 1.0.8 شده و حالت VPN کامل (با نصب برای همهٔ کاربران)
-> کنار حالت پراکسی محلی است.
-> هش‌های SHA-256 در توضیحات انتشار و فایل `SHA256SUMS-1.0.8.txt`
+> **آنبار 1.1.0 برای ویندوز نسخهٔ نهایی و عمومی است.** برنامهٔ ویندوز
+> هم‌سطح اندروید 1.1.0 شده، با سایفون داخل تونل آنبار و حالت VPN
+> کامل (با نصب برای همهٔ کاربران) کنار حالت پراکسی محلی.
+> هش‌های SHA-256 در توضیحات انتشار و فایل `SHA256SUMS-1.1.0.txt`
 > در صفحهٔ انتشار آمده‌اند.
 
 وب‌سایت: [unbar.cc](https://unbar.cc)
 
 ## دانلود
 
-**آنبار 1.0.8** را از
-[صفحهٔ انتشار](https://github.com/viahamed/unbar-windows/releases/tag/v1.0.8)
+**آنبار 1.1.0** را از
+[صفحهٔ انتشار](https://github.com/viahamed/unbar-windows/releases/tag/v1.1.0)
 بگیرید:
 
-- [**`Unbar-Setup-1.0.8.exe`**](https://github.com/viahamed/unbar-windows/releases/download/v1.0.8/Unbar-Setup-1.0.8.exe)
+- [**`Unbar-Setup-1.1.0.exe`**](https://github.com/viahamed/unbar-windows/releases/download/v1.1.0/Unbar-Setup-1.1.0.exe)
   — یک نصب‌کننده برای همهٔ ویندوزها و معماری‌های پشتیبانی‌شده. برای
   حالت VPN نصب برای همهٔ کاربران را انتخاب کنید؛ نصب فقط برای یک
   کاربر فقط پراکسی است.
-- [**`unbar-windows-1.0.8.zip`**](https://github.com/viahamed/unbar-windows/releases/download/v1.0.8/unbar-windows-1.0.8.zip)
+- [**`unbar-windows-1.1.0.zip`**](https://github.com/viahamed/unbar-windows/releases/download/v1.1.0/unbar-windows-1.1.0.zip)
   — نسخهٔ قابل‌حمل و فقط پراکسی؛ همهٔ فایل‌ها باید کنار هم در یک
   پوشه بمانند.
-- [**`SHA256SUMS-1.0.8.txt`**](https://github.com/viahamed/unbar-windows/releases/download/v1.0.8/SHA256SUMS-1.0.8.txt)
+- [**`SHA256SUMS-1.1.0.txt`**](https://github.com/viahamed/unbar-windows/releases/download/v1.1.0/SHA256SUMS-1.1.0.txt)
   — هش SHA-256 هر دو فایل.
+
+حجم و SHA-256: ‏`Unbar-Setup-1.1.0.exe` ‏22,614,781 بایت،
+`a593e33a4378456048e28ce507c37b659b4243485a44d062eaeb40f54a96677e`؛
+`unbar-windows-1.1.0.zip` ‏35,424,297 بایت،
+`d1fc251df29a539d73ecbac922159028b574dc598ca8a42deb4f992ac6cd8177`.
 
 نصب‌کننده و برنامه هنوز امضای دیجیتال ندارند، پس ممکن است SmartScreen
 ویندوز هشدار نشان دهد؛ از **More info** گزینهٔ **Run anyway** را بزنید.
@@ -351,6 +399,35 @@ WireGuard LLC است و بدون تغییر عرضه می‌شود.)
   در تری نگه می‌دارد.
 - بررسی به‌روزرسانی (فقط بررسی؛ چیزی خودکار دانلود نمی‌شود).
 
+## تازه‌های 1.1.0
+
+این نسخه برنامهٔ ویندوز را هم‌سطح اندروید 1.1.0 می‌کند:
+
+- **سایفون داخل آنبار**، پیش‌فرض خاموش: ترافیک از خودکار
+  (سریع‌ترین) که پیش‌فرض است، یا کشوری که انتخاب می‌کنید بیرون
+  می‌رود و خود سایفون فقط از داخل تونل آنبار وصل می‌شود، پس
+  اپراتور همچنان فقط DNS می‌بیند. لیست کشورها خودکار به‌روز
+  می‌شود؛ کشوری که سرور قابل استفاده ندارد پنهان می‌ماند تا وقتی
+  سرور بگیرد و اگر کشور انتخابی از لیست حذف شود، سایفون به خودکار
+  برمی‌گردد. تا سایفون وصل نشود، ترافیک نگه داشته می‌شود و بدون
+  آن بیرون نمی‌رود و کارت صفحهٔ اصلی آی‌پی و کشور خروجی سایفون را
+  فقط بعد از اتصالش نشان می‌دهد. سوییچ و کشور در صفحهٔ اصلی هم
+  هستند؛ با «نمایش در صفحهٔ اصلی» در تنظیمات پنهانشان کنید.
+- تنظیمات به ترتیب اندروید است: اتصال، ریزالورها، سایفون،
+  مسیریابی، محافظت، پراکسی محلی، اشتراک اتصال، پهنای باند، ظاهر و
+  زبان، پشتیبان‌گیری، سیستم و عیب‌یابی. راهنما هم همین ترتیب را
+  دارد.
+- اسکن ریزالور بهترین **۹۶** ریزالور تأییدشده را در مجموعهٔ
+  ذخیره‌شده نگه می‌دارد (کادر ۲۴ تای برتر را فهرست می‌کند و بقیه
+  را می‌شمارد) و کادر ذخیره‌شده بعد از اسکن در همهٔ حالت‌ها باز
+  می‌ماند.
+- «کپی» و «خروجی گرفتن» لاگ **پاک‌سازی** می‌شوند: لینک‌ها، رمزها و
+  توکن‌ها پیش از خروج از برنامه حذف می‌شوند.
+- رنگ‌ها و بازخورد فشردن هم‌سطح اندروید 1.1.0 است: همهٔ سوییچ‌ها
+  رنگ اصلی‌اند، انتخاب‌های دستی رنگ تأکیدند، «اسکن» و «توقف» فقط
+  در واژه فرق دارند، چیپ‌ها مستطیل ۸ پیکسلی‌اند، پنجره‌ها جمع‌وجورند
+  و چیپ‌ها، سوییچ‌ها و دکمه‌ها هنگام فشردن فنری کوچک می‌شوند.
+
 ## تازه‌های 1.0.8
 
 این نسخه برنامهٔ ویندوز را هم‌سطح اندروید 1.0.8 می‌کند:
@@ -370,6 +447,13 @@ WireGuard LLC است و بدون تغییر عرضه می‌شود.)
   اضافه شود؟» با اثر انگشت کلید، **رنگ‌های سفارشی**، اندازهٔ پاسخ DNS
   خودکار / ۵۱۲ / ۱۲۳۲، MTU خودکار، شمارش مصرف از همهٔ بایت‌های DNS و
   پیشرفت سه‌مرحله‌ای اسکن در خانه.
+- اشتراک‌ها داخل یک کارت کشویی‌اند و از راه تونل تازه می‌شوند (در VPN
+  جایگزین مستقیم ندارند)؛ اسکن فقط بهترین ۲۴ ریزالور تأییدشده را ذخیره
+  می‌کند و Streams شمار فعال از 256 را نشان می‌دهد.
+- در حالت پراکسی، «محافظت‌شده» کنار «پراکسی آماده» وضعیت سرور را نشان
+  می‌دهد. حذف نصب همه‌چیز را پاک می‌کند (تنظیمات، سرورها، اشتراک‌ها،
+  تاریخچه، لاگ‌ها و پوشه‌های داده) بعد از برگرداندن پراکسی سیستمی قبلی
+  ویندوز.
 
 ## لایسنس
 

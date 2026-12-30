@@ -167,6 +167,9 @@
     <Compile Include="UiDispatcher.cs" />
     <Compile Include="PasswordReveal.cs" />
     <Compile Include="ChipPaint.cs" />
+    <Compile Include="PressScale.cs" />
+    <Compile Include="LogScrub.cs" />
+    <Compile Include="PsiphonUi.cs" />
     <Compile Include="ScanUi.cs" />
     <Compile Include="DpapiStore.cs" />
     <Compile Include="Stores.cs" />
@@ -186,6 +189,7 @@
       <DependentUpon>HomePage.xaml</DependentUpon>
       <SubType>Code</SubType>
     </Compile>
+    <Compile Include="Pages\HomePage.Psiphon.cs" />
     <Compile Include="Pages\ServersPage.xaml.cs">
       <DependentUpon>ServersPage.xaml</DependentUpon>
       <SubType>Code</SubType>
@@ -235,6 +239,7 @@
       <SubType>Code</SubType>
     </Compile>
     <Compile Include="Pages\SettingsPage.Scan.cs" />
+    <Compile Include="Pages\SettingsPage.Psiphon.cs" />
     <Compile Include="Pages\NetworkTestPage.xaml.cs">
       <DependentUpon>NetworkTestPage.xaml</DependentUpon>
       <SubType>Code</SubType>

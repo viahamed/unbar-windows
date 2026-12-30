@@ -16,9 +16,9 @@ namespace UnbarWindows
     // userCandidatesForSettings, probeListForSettings):
     //
     // Built-in: the bundled Iran list with Discovery; a saved scan
-    // pool holds only the best 24 and seeds the session with them.
+    // pool holds the best 96 (1.1.0) and seeds the session with the best 24.
     // Custom / Import: only the user's own list (no bundled list, no
-    // Discovery); a saved pool for that list (best 24) seeds it and
+    // Discovery); a saved pool for that list (best 96) seeds it and
     // the list goes as user candidates.
     // Network: only the current network's own DNS
     // servers, with a saved pool per network. Other modes no longer
@@ -30,13 +30,16 @@ namespace UnbarWindows
     // the normalised, sorted list, so an edited or newly imported list
     // never reuses the old list's resolvers) and "network#<key>" (one
     // per network, at most 16, oldest dropped). A pool holds only
-    // the best 24 resolvers a scan verified with Soar, best first;
-    // every write and read enforces that cap, so Saved can never
-    // show the whole verified count (user QA 2026-12-26: 1641).
+    // the best 96 resolvers a scan verified with Soar (1.1.0 pool
+    // cap; a manual scan still checks the whole list, the cap only
+    // limits what is stored), best first; every write and read
+    // enforces that cap. The session seed stays the best 24.
     public static class ResolverLists
     {
-        // Android ResolverHealthStore.SEED_COUNT.
+        // Android ResolverHealthStore.SEED_COUNT (session seed)
+        // and the 1.1.0 stored-pool cap.
         public const int SeedCount = 24;
+        public const int PoolCap = 96;
         public const int MaxNetworkPools = 16;
         private const string NetworkPoolPrefix = "network#";
 
@@ -128,7 +131,7 @@ namespace UnbarWindows
                 if (addr.Length == 0 || !seen.Add(addr)) continue;
                 if (allowed != null && !allowed.Contains(addr)) continue;
                 result.Add(addr);
-                if (result.Count >= SeedCount) break;
+                if (result.Count >= PoolCap) break;
             }
             return result;
         }
@@ -155,7 +158,7 @@ namespace UnbarWindows
                     string addr = (a ?? string.Empty).Trim();
                     if (addr.Length == 0 || !seen.Add(addr)) continue;
                     list.Add(addr);
-                    if (list.Count >= SeedCount) break;
+                    if (list.Count >= PoolCap) break;
                 }
             s.SavedPools.Remove(key);
             s.SavedPools[key] = string.Join(",", list.ToArray());
@@ -196,7 +199,7 @@ namespace UnbarWindows
                     {
                         addrs.Add(e.Addr.Trim());
                         rows.Add(e);
-                        if (rows.Count >= SeedCount) break;
+                        if (rows.Count >= PoolCap) break;
                     }
             if (s.PoolMeta == null) s.PoolMeta = new Dictionary<string, List<PoolEntry>>();
             s.PoolMeta[key] = rows;
@@ -227,7 +230,7 @@ namespace UnbarWindows
                 result.Add(meta.TryGetValue(addr, out m)
                     ? new PoolEntry { Addr = addr, RttMs = m.RttMs, Loss = m.Loss, Transport = m.Transport ?? string.Empty, CheckedAtMs = m.CheckedAtMs }
                     : new PoolEntry { Addr = addr, RttMs = -1, Loss = null, Transport = string.Empty, CheckedAtMs = 0 });
-                if (result.Count >= SeedCount) break;
+                if (result.Count >= PoolCap) break;
             }
             return result;
         }

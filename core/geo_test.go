@@ -104,14 +104,14 @@ func TestGeoLearnFromDNS(t *testing.T) {
 		r = append(r, 0xC0, 12, 0, 1, 0, 1, 0, 0, 0, 30, 0, 4, ip[0], ip[1], ip[2], ip[3])
 		return
 	}
-	q, r := mk("www.digikala.com", [4]byte{198, 51, 100, 7})
-	g.learnFromDNS(q, r)
-	if !g.isIranian("198.51.100.7") {
+	q, r := mk("www.digikala.com", [4]byte{45, 51, 100, 7})
+	g.learnFromDNS(q, r, true, nil)
+	if !g.isIranian("45.51.100.7") {
 		t.Fatal("IP of a listed domain should be learned")
 	}
-	q, r = mk("example.com", [4]byte{198, 51, 100, 8})
-	g.learnFromDNS(q, r)
-	if g.isIranian("198.51.100.8") {
+	q, r = mk("example.com", [4]byte{45, 51, 100, 8})
+	g.learnFromDNS(q, r, true, nil)
+	if g.isIranian("45.51.100.8") {
 		t.Fatal("IP of a non-listed domain must not be learned")
 	}
 }

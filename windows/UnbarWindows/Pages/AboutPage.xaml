@@ -8,7 +8,8 @@
                  lockup | thin rule | Break The Barriers mark, always LTR),
                  a full-width divider, the tagline with a 3 px orange accent
                  bar at its start (the second line muted), and chips "App
-                 <version>", "Soar <version>", "GPL-3.0". No blue band and
+                 <version> · Psiphon · GPL-3.0" and "Soar <version> ·
+                 Apache-2.0". No blue band and
                  no facts strip. The lockup and BTB tile swap for the dark
                  theme in code-behind. -->
             <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource HeroCardRadius}" Effect="{StaticResource CardShadow}" Padding="20" Margin="0,0,0,14">
@@ -45,13 +46,10 @@
                     </Grid>
                     <WrapPanel Margin="0,16,0,0">
                         <Border Style="{StaticResource CapsuleLarge}" Background="{DynamicResource SurfaceVariantBrush}" Margin="0,0,6,6">
-                            <TextBlock x:Name="AppChipText" Text="App 1.0.8" Style="{StaticResource CapsuleText}" Foreground="{DynamicResource TextBrush}" />
+                            <TextBlock x:Name="AppChipText" Text="App 1.1.0 · Psiphon · GPL-3.0" Style="{StaticResource CapsuleText}" Foreground="{DynamicResource TextBrush}" />
                         </Border>
                         <Border Style="{StaticResource CapsuleLarge}" Background="{DynamicResource SurfaceVariantBrush}" Margin="0,0,6,6">
-                            <TextBlock x:Name="CoreChipText" Text="Soar v0.2.6" Style="{StaticResource CapsuleText}" Foreground="{DynamicResource TextBrush}" />
-                        </Border>
-                        <Border Style="{StaticResource CapsuleLarge}" Background="{DynamicResource SurfaceVariantBrush}" Margin="0,0,6,6">
-                            <TextBlock Text="GPL-3.0" Style="{StaticResource CapsuleText}" Foreground="{DynamicResource TextBrush}" FlowDirection="LeftToRight" />
+                            <TextBlock x:Name="CoreChipText" Text="Soar v0.2.6 · Apache-2.0" Style="{StaticResource CapsuleText}" Foreground="{DynamicResource TextBrush}" />
                         </Border>
                     </WrapPanel>
                 </StackPanel>
@@ -232,7 +230,7 @@
             <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource CardRadius}" Effect="{StaticResource CardShadow}" Padding="18">
                 <StackPanel>
                     <TextBlock x:Name="UpdatesTitleText" Text="Updates" FontSize="{StaticResource Type15}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" />
-                    <TextBlock x:Name="UpdatesSubText" Text="Check-only, with a download link; there is no automatic update. Current version is 1.0.8"
+                    <TextBlock x:Name="UpdatesSubText" Text="Check-only, with a download link; there is no automatic update. Current version is 1.1.0"
                                FontSize="{StaticResource Type13}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,6,0,10" />
                     <StackPanel Orientation="Horizontal">
                         <Button x:Name="CheckUpdatesButton" Content="Check for update" Style="{StaticResource CompactBlueButton}"

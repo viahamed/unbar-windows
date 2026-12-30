@@ -521,11 +521,18 @@ func fetchGeo(ctx context.Context, client *http.Client) (geoDownload, geoMeta, e
 // real, implausibly large, or too broad to be one country's ranges. A
 // refused download (or on-disk copy) leaves the last good lists in
 // place: callers only write/swap data after checkGeo succeeds.
+// Prefixes overlapping non-global space (private, loopback,
+// link-local, ...) are dropped, not refused with the whole list: a
+// poisoned or sloppy list must never make the phone dial its own
+// network direct, but one such entry should not kill geo updates
+// either. A prefix lying wholly in non-global space is dropped
+// before the breadth checks (dropping makes it harmless however
+// broad); the breadth/coverage refusals then run before the
+// remaining overlap drop, so a default route — which only partly
+// overlaps non-global space — is still refused outright rather
+// than silently filtered into an acceptable list.
 func checkGeo(ranges, domains string) (*geoData, error) {
 	d := &geoData{prefixes: parseGeoRanges(ranges), domains: parseGeoDomains(domains)}
-	if len(d.prefixes) < geoMinRanges {
-		return nil, geoErrWith(geoErrBadFile, fmt.Errorf("ranges list too short (%d)", len(d.prefixes)))
-	}
 	if len(d.prefixes) > geoMaxRanges {
 		return nil, geoErrWith(geoErrBadFile, fmt.Errorf("ranges list too long (%d)", len(d.prefixes)))
 	}
@@ -544,6 +551,13 @@ func checkGeo(ranges, domains string) (*geoData, error) {
 			d.prefixes[i] = netip.PrefixFrom(a.Unmap(), p.Bits()-96).Masked()
 		}
 	}
+	kept := d.prefixes[:0]
+	for _, p := range d.prefixes {
+		if !prefixWhollyNonGlobal(p) {
+			kept = append(kept, p)
+		}
+	}
+	d.prefixes = kept
 	var ipv4Addrs, ipv6Units uint64
 	for _, p := range d.prefixes {
 		if p.Addr().Is4() {
@@ -565,6 +579,20 @@ func checkGeo(ranges, domains string) (*geoData, error) {
 				}
 			}
 		}
+	}
+	// Drop every remaining prefix touching non-global space (see
+	// the function comment), including one that only partly
+	// overlaps it: the public remainder is not split out, it is
+	// simply not bypassed.
+	kept = d.prefixes[:0]
+	for _, p := range d.prefixes {
+		if !prefixOverlapsNonGlobal(p) {
+			kept = append(kept, p)
+		}
+	}
+	d.prefixes = kept
+	if len(d.prefixes) < geoMinRanges {
+		return nil, geoErrWith(geoErrBadFile, fmt.Errorf("ranges list too short (%d)", len(d.prefixes)))
 	}
 	return d, nil
 }

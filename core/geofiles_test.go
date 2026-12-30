@@ -50,7 +50,7 @@ func bigGeoLists() (ranges, domains string) {
 	var r, d strings.Builder
 	r.WriteString("payload:\n")
 	for i := 0; i < geoMinRanges; i++ {
-		fmt.Fprintf(&r, "  - '10.%d.%d.0/24'\n", i/256, i%256)
+		fmt.Fprintf(&r, "  - '45.%d.%d.0/24'\n", i/256, i%256)
 	}
 	for i := 0; i < geoMinDomains; i++ {
 		fmt.Fprintf(&d, "domain:site%d.com\n", i)
@@ -252,7 +252,7 @@ func geoRangesWith(extra ...string) string {
 		fmt.Fprintf(&b, "  - '%s'\n", e)
 	}
 	for i := 0; len(extra)+i < geoMinRanges; i++ {
-		fmt.Fprintf(&b, "  - '10.%d.%d.0/24'\n", i/256, i%256)
+		fmt.Fprintf(&b, "  - '45.%d.%d.0/24'\n", i/256, i%256)
 	}
 	return b.String()
 }
@@ -276,7 +276,7 @@ func TestCheckGeoRejectsBroadPrefixes(t *testing.T) {
 	}
 	// Legitimate broadest blocks (today's list: /12 and /26) and the
 	// allowed headroom pass.
-	accept := []string{"2.176.0.0/12", "1.0.0.0/11", "2a0e::/26", "2001::/24", "10.202.10.10/31"}
+	accept := []string{"2.176.0.0/12", "1.0.0.0/11", "2a0e::/26", "2a01::/24", "45.202.10.10/31"}
 	for _, p := range accept {
 		if _, err := checkGeo(geoRangesWith(p), domains); err != nil {
 			t.Errorf("checkGeo with %s: err %v, want accept", p, err)
@@ -302,8 +302,8 @@ func TestCheckGeoRejectsExcessiveCoverageAndCount(t *testing.T) {
 	_, domains := bigGeoLists()
 	// 17 individually-allowed /11s cover more than the IPv4 cap.
 	var v4 []string
-	for i := 0; i < 17; i++ {
-		v4 = append(v4, fmt.Sprintf("%d.0.0.0/11", i*8))
+	for _, first := range []int{8, 16, 24, 32, 40, 48, 56, 64, 72, 80, 88, 104, 112, 120, 128, 136, 144} {
+		v4 = append(v4, fmt.Sprintf("%d.0.0.0/11", first))
 	}
 	if _, err := checkGeo(geoRangesWith(v4...), domains); err == nil ||
 		!strings.Contains(err.Error(), "too much IPv4") {
@@ -315,7 +315,7 @@ func TestCheckGeoRejectsExcessiveCoverageAndCount(t *testing.T) {
 	// 65 individually-allowed IPv6 /24s exceed the IPv6 cap.
 	var v6 []string
 	for i := 0; i < 65; i++ {
-		v6 = append(v6, fmt.Sprintf("2001:%x::/24", i))
+		v6 = append(v6, fmt.Sprintf("2a01:%x::/24", i))
 	}
 	if _, err := checkGeo(geoRangesWith(v6...), domains); err == nil ||
 		!strings.Contains(err.Error(), "too much IPv6") {
@@ -327,7 +327,7 @@ func TestCheckGeoRejectsExcessiveCoverageAndCount(t *testing.T) {
 	// Entry-count caps.
 	var many strings.Builder
 	for i := 0; i <= geoMaxRanges; i++ {
-		fmt.Fprintf(&many, "10.%d.%d.%d/32\n", i/65536, (i/256)%256, i%256)
+		fmt.Fprintf(&many, "45.%d.%d.%d/32\n", i/65536, (i/256)%256, i%256)
 	}
 	if _, err := checkGeo(many.String(), domains); err == nil ||
 		!strings.Contains(err.Error(), "too long") {

@@ -90,11 +90,12 @@ namespace UnbarWindows
             return Strings.F("st_verified", "n", Num(count));
         }
 
-        // Saved is the best-24 pool, never the whole verified
-        // count; cap here too so no surface can show 1641 again.
+        // Saved is the stored pool (cap 96), never the whole
+        // verified count; cap here too so no surface can show
+        // the raw verified count again.
         public static string Saved(long count)
         {
-            long capped = Math.Max(0, Math.Min(count, ResolverLists.SeedCount));
+            long capped = Math.Max(0, Math.Min(count, ResolverLists.PoolCap));
             return Strings.F("st_saved", "n", Num(capped));
         }
 
@@ -105,8 +106,9 @@ namespace UnbarWindows
                 : 0.0;
         }
 
-        // The one Scan / Stop button: accent Scan pill, tinted
-        // Stop while running. Settings uses the long label.
+        // The one Scan / Stop button: main colour, same design
+        // in both states — only the word changes (1.1.0).
+        // Settings uses the long label.
         public static void PaintScanButton(Button button, bool running,
             bool enabled, bool longLabel)
         {

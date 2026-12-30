@@ -70,29 +70,35 @@ var irResolversData string
 // safety net for entries without a port: a bare entry would fail in
 // the client's addPathLocked, which calls net.ResolveUDPAddr("udp", r) and
 // REQUIRES a port — that was the 1.0.9 "no usable resolvers" bug.
-// the merged file carries 33 duplicate IPs; the loader
-// dedupes them, so the list is 2391 entries, not 2424.
-// 71 global/cloud resolvers removed (see the test comment);
-// this file is Iranian-only. public unfiltered resolvers
-// are kept in a separate file behind it — see bundledResolvers.
+// (1.0.33): the merged file carries duplicate IPs; the loader
+// dedupes them. The list is 2,452 entries.
+// (1.0.35): global/cloud resolvers removed (see the test comment);
+// this file is Iranian-only. Public resolvers live in
+// public-resolvers.txt — see bundledResolvers.
 var bundledIRResolvers = parseBundledResolverList(irResolversData)
 
 //go:embed public-resolvers.txt
 var publicResolversData string
 
-// bundledPublicResolvers (2026-12-04, Hamed's request) is the short list
-// of public, UNFILTERED resolvers (Google, Cloudflare, Quad9 unsecured,
-// AdGuard non-filtering, DNS.SB, Control D unfiltered), IPv4 and IPv6,
-// each checked against the provider's documentation (see the file). It
-// reverses the 1.0.35 "Iranian-only" rule on purpose, but only behind
-// the Iranian list: see bundledResolvers.
+// bundledPublicResolvers (2026-12-04, viahamed's request; synced
+// 2026-12-27) is the list of 183 public resolvers — every public
+// provider/variant that can carry plain DNS on port 53, family
+// filtering included; only encrypted-DNS-only services (no port 53,
+// e.g. Mullvad, UncensoredDNS) are left out, since the tunnel cannot
+// pass through them. IPv4 and IPv6, each checked against the
+// provider's documentation (see the file). They form one built-in
+// list with the Iranian resolvers, ranked together by
+// loss/quality/speed with no reserved slots: see bundledResolvers
+// and interleaveResolvers.
 var bundledPublicResolvers = parseBundledResolverList(publicResolversData)
 
-// bundledResolvers is the full built-in list: the Iranian list first (in
-// file order, so Iranian resolvers are still tried and scanned first),
-// then the public unfiltered resolvers. Entries in both lists appear
-// once, at their Iranian position. This is what Discovery-OFF mode and
-// the Test scan use as "the built-in list".
+// bundledResolvers is the full built-in list (2,635 = 2,452 Iranian
+// + 183 public): the Iranian list first (in file order), then the
+// public resolvers. Entries in both lists appear once, at their
+// Iranian position. This is what Discovery-OFF mode and the Test
+// scan use as "the built-in list"; Discovery mode interleaves the
+// two instead (interleaveResolvers) so neither queue blocks the
+// other.
 var bundledResolvers = func() []string {
 	out := append([]string(nil), bundledIRResolvers...)
 	seen := make(map[string]struct{}, len(out))
@@ -107,6 +113,44 @@ var bundledResolvers = func() []string {
 	}
 	return out
 }()
+
+// interleaveResolvers merges secondary into primary spread evenly
+// through it (proportional to their sizes), preserving each list's
+// internal order and dropping duplicates. Discovery candidates use
+// it for the public resolvers inside the Iranian list: Soar vets
+// candidates before its bundled in-country list, so appending all
+// 183 public resolvers as candidates queued them ahead of every
+// Iranian resolver and delayed the first Iranian vetting by ~1 min
+// (183 candidates at discovery concurrency, most timing out).
+// Interleaved, Iranian resolvers lead the queue and public ones
+// join throughout; both are then ranked by the same
+// loss/quality/speed score — one list, no reserved slots.
+func interleaveResolvers(primary, secondary []string) []string {
+	total := len(primary) + len(secondary)
+	out := make([]string, 0, total)
+	seen := make(map[string]struct{}, total)
+	pi, si := 0, 0
+	for i := 0; i < total; i++ {
+		// Bresenham-style spread: take from secondary exactly
+		// when its proportional share of the output grows.
+		takeSecondary := si < len(secondary) &&
+			(pi >= len(primary) || (i+1)*len(secondary)/total > i*len(secondary)/total)
+		var next string
+		if takeSecondary {
+			next = secondary[si]
+			si++
+		} else {
+			next = primary[pi]
+			pi++
+		}
+		if _, dup := seen[next]; dup {
+			continue
+		}
+		seen[next] = struct{}{}
+		out = append(out, next)
+	}
+	return out
+}
 
 // parseBundledResolverList reads one embedded resolver file: one
 // "IP:port" (IPv6 as "[addr]:port") per line, "#" comments and blank
@@ -360,11 +404,30 @@ type Tunnel struct {
 	// by t.mu. Cleared when the process restarts (next session).
 	// (1.0.7, L9) One service now; ip-api.com (primary) was dropped.
 	geoBlockedUntil time.Time
-	// dohOnce/dohClient: a shared DNS-over-HTTPS client whose
+	// dohClientMu/dohClient: a shared DNS-over-HTTPS client whose
 	// connections ride the DNS tunnel (see doh.go). Created lazily,
 	// once; shared by the TUN data plane and the SOCKS5 UDP relay.
-	dohOnce   sync.Once
+	dohClientMu sync.Mutex
+	// psiphon is the Psiphon-in-Unbar state (psiphon.go); nil
+	// until SetPsiphon. Guarded by mu for the pointer itself.
+	psiphon   *psiphonState
 	dohClient *http.Client
+	// dohKey/dohCtx/dohCancel bind dohClient to one Psiphon
+	// generation (mode + dohEpoch, doh.go): a toggle, country
+	// change or Auto reconnect rotates to a fresh transport and
+	// cancels the old generation's in-flight requests, so a
+	// pooled connection dialled on the old exit never carries a
+	// query for the new one. Guarded by dohClientMu.
+	dohKey    string
+	dohCtx    context.Context
+	dohCancel context.CancelFunc
+	// dohBypassClient: geo/manual-bypass names resolve through
+	// the Unbar tunnel only, never the Psiphon exit (a foreign
+	// CDN answer would then be dialled direct from the real IP).
+	dohBypassClient *http.Client
+	dohBypassKey    string
+	dohBypassCtx    context.Context
+	dohBypassCancel context.CancelFunc
 	// dohMu/dohCalls: DoH requests in flight, keyed by endpoint and
 	// ID-zeroed query, so identical concurrent queries share one
 	// request (1.0.5-beta48, doh.go dohDo).
@@ -455,7 +518,7 @@ type Tunnel struct {
 	// resolvers configured at Start (explicit list). Discovery mode with
 	// an empty list uses the tunnel client's bundled resolvers, whose count
 	// the client does not expose — Stats reports the probe-list count
-	// (the bundled 2,307) instead, so the UI always has a real total.
+	// (the bundled 2,635) instead, so the UI always has a real total.
 	resolverTotal int
 	// resolvers is the explicit resolver list passed to the tunnel client (host:port).
 	resolvers []string
@@ -634,6 +697,11 @@ type Tunnel struct {
 	ipv6CheckedAt atomic.Int64
 	ipv6Fails     atomic.Int32
 	ipv6Kick      chan struct{}
+	// ipv6FailMu / ipv6LastFailHost: the destination of the last
+	// counted IPv6 failure, so one dead destination failing
+	// repeatedly counts once (noteIPv6Failure).
+	ipv6FailMu       sync.Mutex
+	ipv6LastFailHost string
 	// deviceIPv6 is whether the phone itself has a usable IPv6 route
 	// on its physical network (deviceHasIPv6), read at Start and by
 	// every background probe round: IPv6 resolvers are skipped without
@@ -646,13 +714,20 @@ type Tunnel struct {
 	// Guarded by mu.
 	networkResolvers          []string
 	networkResolversPreferred []string
+	// dnsSession is this Tunnel's process-unique DNS epoch seed
+	// (doh.go): the shared DNS cache outlives a Tunnel, so its
+	// namespace must never repeat across reconnects — answers fetched
+	// through one server/exit are not served (fresh or stale) as if
+	// fetched through the next. Guarded by mu; 0 until assigned
+	// (NewTunnel, or lazily by psiphonMode for a literal Tunnel).
+	dnsSession int64
 }
 
 // NewTunnel creates a Tunnel. It is not started; call Start.
 // (1.0.4, M6): the core starts with geo bypass off until the app applies the stored/fresh-install choice — .ir traffic goes
 // through the tunnel unless the user explicitly opts in.
 func NewTunnel() *Tunnel {
-	t := &Tunnel{geoOn: false, mtu: 1400, stopCh: make(chan struct{}), startupSem: make(chan struct{}, maxStartupStreams), ipv6Kick: make(chan struct{}, 1)}
+	t := &Tunnel{geoOn: false, mtu: 1400, stopCh: make(chan struct{}), startupSem: make(chan struct{}, maxStartupStreams), ipv6Kick: make(chan struct{}, 1), dnsSession: nextDNSEpoch()}
 	t.state.Store("stopped")
 	t.geo = newGeoBypass()
 	return t
@@ -875,7 +950,7 @@ func (t *Tunnel) Start(zone, serverKeyB64, resolvers string, discoveryEnabled bo
 		log.Printf("event=ipv6_device available=false")
 	}
 	var candidates []string
-	res, candidates = t.sessionResolverListsLocked(res, discoveryEnabled, v6)
+	res, candidates = t.sessionResolverListsLocked(res, discoveryEnabled, v6, country)
 	t.ipv6State.Store(ipv6StateUnknown)
 	t.ipv6CheckedAt.Store(0)
 	if netRes := t.sessionNetworkResolversLocked(); len(netRes) > 0 {
@@ -912,7 +987,7 @@ func (t *Tunnel) Start(zone, serverKeyB64, resolvers string, discoveryEnabled bo
 	// Strictly per-mode: in Custom mode the probe list is
 	// the custom list even when it is empty (scan nothing) — it does
 	// NOT inherit `res`' bundled fallback, so Test never silently
-	// scans the built-in 2,486 (2,462 Iranian + 24 public) in Custom mode.
+	// scans the built-in 2,635 (2,452 Iranian + 183 public) in Custom mode.
 	probeList := expanded
 	if len(userList) > 0 {
 		// the full user list, not just the seed.
@@ -934,22 +1009,44 @@ func (t *Tunnel) Start(zone, serverKeyB64, resolvers string, discoveryEnabled bo
 		return err
 	}
 	t.client = client
+	// The screen state may already be off (connect from a tile
+	// or Always-on with the screen dark): hand it to the client
+	// so its idle polls pace for battery from the first gap.
+	client.SetScreenOn(!t.screenOff.Load())
 	t.zone = zone
 	// Verify the tunnel by dialing a well-known host through it. This also
 	// warms the session so the first real connection is fast.
-	go t.probe()
-	// Find the server IP (IP-echo through the tunnel) so Stats can
-	// report it on the status card.
-	go t.resolveServerIP()
-	// Find the server country alongside it; the IP display never
-	// waits on the geo lookup (see resolveServerCountry).
-	go t.resolveServerCountry()
-	// Re-probe the remembered healthy resolvers (top 24) with a
-	// real DNS query, every 30s, so Resolver Health reflects
-	// reality instead of assuming all healthy. The full list is
-	// scanned ONLY by the manual Test button.
-	go t.probeResolversLoop()
-	// Is IPv6 usable through the tunnel? Checked once
+	// (1.1.0, faster connect) The probe goes first and alone: the
+	// server-IP, country and healthy-resolver lookups used to dial
+	// at the same moment and compete with the handshake for the
+	// first stream slots. They start once the probe lands, or
+	// after 5s if it is still running, so a slow handshake never
+	// delays them for long and the first real traffic wins.
+	probeDone := make(chan struct{})
+	go func() {
+		defer close(probeDone)
+		t.probe()
+	}()
+	go func() {
+		select {
+		case <-probeDone:
+		case <-time.After(5 * time.Second):
+		case <-t.stopCh:
+			return
+		}
+		// Find the server IP (IP-echo through the tunnel) so Stats can
+		// report it on the status card.
+		go t.resolveServerIP()
+		// Find the server country alongside it; the IP display never
+		// waits on the geo lookup (see resolveServerCountry).
+		go t.resolveServerCountry()
+		// Re-probe the remembered healthy resolvers (top 24) with a
+		// real DNS query, every 30s, so Resolver Health reflects
+		// reality instead of assuming all healthy. The full list is
+		// scanned ONLY by the manual Test button.
+		go t.probeResolversLoop()
+	}()
+	// (2026-12-04) Is IPv6 usable through the tunnel? Checked once
 	// connected, then re-checked (ipv6.go).
 	go t.ipv6CheckLoop()
 	// A connection can stay up for days: check hourly whether
@@ -957,6 +1054,12 @@ func (t *Tunnel) Start(zone, serverKeyB64, resolvers string, discoveryEnabled bo
 	// actual download on geo bypass, connected state and its daily
 	// attempt limit).
 	go t.geoAutoUpdateLoop()
+	// (1.1.0) Psiphon, when the user enabled it, starts now that
+	// the Unbar client exists: its server connections ride this
+	// tunnel via the internal upstream SOCKS (psiphon.go).
+	// In a goroutine: Start holds t.mu, which the Psiphon
+	// check needs; it proceeds as soon as Start returns.
+	go t.startPsiphonIfEnabled()
 	return nil
 }
 
@@ -966,7 +1069,7 @@ func (t *Tunnel) probe() {
 	start := time.Now()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	conn, err := t.Dial(ctx, "tcp", "example.com:443")
+	conn, err := t.dialInternal(ctx, "tcp", "example.com:443")
 	if err != nil {
 		return
 	}
@@ -989,7 +1092,7 @@ func (t *Tunnel) probe() {
 func (t *Tunnel) tunnelHTTPClient(timeout time.Duration) *http.Client {
 	tr := &http.Transport{
 		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
-			return t.Dial(ctx, network, addr)
+			return t.dialInternal(ctx, network, addr)
 		},
 		TLSHandshakeTimeout: 15 * time.Second,
 		DisableKeepAlives:   true,
@@ -1304,7 +1407,7 @@ func (t *Tunnel) resolveServerIP() {
 	// (1.0.5-beta4, battery) No keep-alive: see tunnelHTTPClient.
 	tr := &http.Transport{
 		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
-			return t.Dial(ctx, network, addr)
+			return t.dialInternal(ctx, network, addr)
 		},
 		TLSHandshakeTimeout: 15 * time.Second,
 		DisableKeepAlives:   true,
@@ -1363,10 +1466,9 @@ func fetchEgressIP(client *http.Client) string {
 // resolverProbe is one resolver's stage-1 (plain DNS + RTT) result
 // from the last full probe round.
 type resolverProbe struct {
-	Responding  bool
-	RTTMs       int64
-	LastChecked time.Time
-	// Transport is which transports answered the stage-1
+	Responding bool
+	RTTMs      int64
+	// Transport (1.0.3) is which transports answered the stage-1
 	// probe: "udp", "tcp" or "udp+tcp"; "" when not responding.
 	Transport string
 }
@@ -1380,7 +1482,7 @@ const healthyProbeEvictMisses = 3
 // (top 24) with a real DNS query every 30s, so Resolver Health
 // reflects reality instead of assuming all healthy. This is the
 // cheap permanent probe: 16 queries per round, not the full
-// 2,307. The full list is scanned ONLY by the manual Test button
+// 2,635. The full list is scanned ONLY by the manual Test button
 // (TestResolvers). A resolver that misses 3 probes in a row is
 // evicted from the healthy list, so the healthy count shrinks
 // and the user knows to re-run Test for replacements.
@@ -1421,7 +1523,7 @@ var (
 // comma-separated string (gomobile binds a plain string, the
 // same as Start/SetProbeResolvers). The Kotlin / Swift side
 // calls it after a scan lands (and at connect, with the stored
-// pool), so the loop never needs the full 2,307. An empty string
+// pool), so the loop never needs the full 2,635. An empty string
 // means the loop has nothing to probe until a full scan supplies
 // one. It also resets every miss counter and the rotation cursor
 // to 0, since a fresh list is healthy by definition.
@@ -1685,12 +1787,12 @@ func nextHealthyCursor(prev []string, start, count int, cur []string) int {
 // SetProbeResolvers sets the full resolver list the stage-1 prober
 // and the Test button scan use, from the current settings — without
 // starting a tunnel. It mirrors how Start derives the probe list:
-// Built-in mode (discovery on) scans the bundled Iranian list;
+// Built-in mode (discovery on) scans the bundled list;
 // Custom mode (discovery off) scans only the given list. Strictly
 // per-mode: an empty custom list means an empty probe list
 // (the scan is a no-op) — it no longer falls back to the bundled
 // list, so Test in Custom mode never silently scans the built-in
-// 2,486. A fresh tunnel object has an empty probe list (only Start
+// 2,635. A fresh tunnel object has an empty probe list (only Start
 // sets it), so without this the Test button on a never-connected
 // tunnel would be a no-op.
 func (t *Tunnel) SetProbeResolvers(resolvers string, discoveryEnabled bool) {
@@ -1732,7 +1834,7 @@ func (t *Tunnel) TestResolvers() {
 }
 
 // scanWorkers is the full scan's fixed probe concurrency: with a 2s
-// per-probe deadline the worst case for the 2,486 built-in list is
+// per-probe deadline the worst case for the 2,635 built-in list is
 // ~2.5 min.
 const scanWorkers = 32
 
@@ -1884,9 +1986,7 @@ func (t *Tunnel) probeResolversOnce() {
 					t.respondingResolvers.Add(1)
 				}
 				resMu.Lock()
-				// 1.0.3: LastChecked is when THIS probe finished,
-				// not when the scan started.
-				results[addr] = resolverProbe{Responding: healthy, RTTMs: rtt.Milliseconds(), LastChecked: time.Now(), Transport: transport}
+				results[addr] = resolverProbe{Responding: healthy, RTTMs: rtt.Milliseconds(), Transport: transport}
 				resMu.Unlock()
 			}
 		}()
@@ -2158,7 +2258,7 @@ func probeResolver(addr string) (bool, time.Duration) {
 	}
 	defer conn.Close()
 	// 2s deadline (was 3s): with 32 concurrent probes the worst
-	// case for the 2,486 built-in list is ~2.5 min instead of ~15.
+	// case for the 2,635 built-in list is ~2.5 min instead of ~15.
 	_ = conn.SetDeadline(time.Now().Add(probeResolverTimeout))
 	id := uint16(rand.Intn(0x10000))
 	query := buildDNSQuery(id, "example.com")
@@ -2464,6 +2564,7 @@ func (t *Tunnel) Dial(ctx context.Context, network, addr string) (net.Conn, erro
 		// would store it. A fixed string carries the same meaning.
 		return nil, errors.New("soar: bad address")
 	}
+	bypassFailed := false
 	if t.shouldBypass(host, geoOn, bypass) {
 		// geo-bypassed dials go direct first, but a
 		// direct path that is broken must NOT hang the dial for
@@ -2471,7 +2572,35 @@ func (t *Tunnel) Dial(ctx context.Context, network, addr string) (net.Conn, erro
 		// direct with a short timeout; on failure fall back to
 		// the tunnel so the destination still connects.
 		directCtx, cancel := context.WithTimeout(ctx, bypassDirectDialTimeout)
-		conn, derr := physicalDialer(0).DialContext(directCtx, network, addr)
+		// Windows VPN mode: pin the direct dial to the physical
+		// interface so it cannot loop into Wintun; the anti-rebind
+		// Control below chains after the physical one.
+		d := physicalDialer(0)
+		if _, err := netip.ParseAddr(strings.Trim(host, "[]")); err != nil {
+			// Hostname bypass: the system resolver must not
+			// rebind it onto the phone LAN/loopback. Control
+			// sees the resolved IP before connect; reject
+			// non-global answers. An explicit private-IP
+			// bypass rule (IP literal above) stays allowed.
+			physical := d.Control
+			d.Control = func(network, address string, c syscall.RawConn) error {
+				if physical != nil {
+					if err := physical(network, address, c); err != nil {
+						return err
+					}
+				}
+				h, _, err := net.SplitHostPort(address)
+				if err != nil {
+					return errors.New("bypass: bad resolved address")
+				}
+				a, err := netip.ParseAddr(h)
+				if err != nil || !isGlobalAddr(a) {
+					return errors.New("bypass: non-global resolved address")
+				}
+				return nil
+			}
+		}
+		conn, derr := d.DialContext(directCtx, network, addr)
 		cancel()
 		if derr == nil {
 			return conn, nil
@@ -2481,12 +2610,94 @@ func (t *Tunnel) Dial(ctx context.Context, network, addr string) (net.Conn, erro
 		// <dst-ip>:<port>: connect:...", so %v would put the
 		// bypassed destination in the log on every fallback.
 		log.Printf("event=bypass_fallback direct_err_kind=%s", dialErrKind(derr))
+		bypassFailed = true
 		// Fall through to the tunnel dial below.
+	}
+	if bypassFailed {
+		// A geo-bypassed destination whose direct path failed
+		// falls back to the Unbar tunnel, as before Psiphon —
+		// never out through Psiphon: it was meant to stay off
+		// the foreign exit entirely. Marked as a fallback so a
+		// Psiphon toggle/country change, which does not move
+		// its path, does not cut it (cutAppStreamsForPsiphonChange
+		// cuts only *countingConn / *psiphonConn).
+		conn, err := t.dialInternal(ctx, network, addr)
+		if err != nil {
+			return nil, err
+		}
+		return &bypassFallbackConn{Conn: conn}, nil
 	}
 	// (2026-12-04, IPv6): an IPv6 destination while the IPv6 check
 	// says the server has no IPv6 egress fails at once, so the app
 	// falls back to IPv4 instead of waiting on a stream the server
 	// will refuse. Unknown (check still running) still tries.
+	// (1.1.0) Same while Psiphon is on: its exit is IPv4-only, so
+	// an IPv6 dial through it only hangs/refuses (beta6 phone log
+	// 2026-12-28, data stuck). Geo-bypassed destinations above
+	// already went direct (or fell back to the tunnel) and never
+	// reach here.
+	if isIPv6Literal(host) && (t.ipv6State.Load() == ipv6StateNo || t.psiphonEnabled()) {
+		return nil, errIPv6Unavailable
+	}
+	// (1.1.0) Psiphon on: app traffic exits through Psiphon from
+	// the chosen country. Fail-closed while Psiphon is not up yet
+	// (dialPsiphon errors) — never leak out through Unbar alone.
+	// Geo-bypassed destinations above still go direct.
+	// Private/special IPv4 literals are refused locally, Psiphon
+	// on or off: a Psiphon exit abroad cannot reach them, and
+	// with Psiphon off the Unbar server would dial them from ITS
+	// network (SSRF into the server's LAN) while the phone's own
+	// LAN stays unreachable either way. Not dialled direct:
+	// that would let a DNS answer rebind apps onto the phone's
+	// LAN/loopback (see nonGlobalPrefixes). User bypass rules
+	// ran above, so a LAN range the user explicitly bypassed
+	// still goes direct; the TUN bridge's own 10.0.0.x
+	// addressing never reaches Dial.
+	if psiphonLocalOnlyAddr(host) {
+		return nil, errPsiphonLocalDest
+	}
+	if t.psiphonEnabled() {
+		return t.dialPsiphon(ctx, network, addr)
+	}
+	return t.dialTunnel(ctx, client, network, addr)
+}
+
+// bypassFallbackConn is a geo-bypassed destination's tunnel
+// fallback stream (see Dial). Its own type keeps it out of the
+// Psiphon-change cut; Unwrap and the half-close methods keep every
+// wrapper-walking helper (ack signal, uplink queue, CloseWrite)
+// working through it.
+type bypassFallbackConn struct{ net.Conn }
+
+func (c *bypassFallbackConn) Unwrap() net.Conn  { return c.Conn }
+func (c *bypassFallbackConn) CloseWrite() error { return closeWriteErr(c.Conn) }
+func (c *bypassFallbackConn) CloseRead() error  { return closeReadErr(c.Conn) }
+
+// dialInternal dials straight into the DNS tunnel for the core's own
+// traffic (probe, IP/country lookups, DoH, subscription fetch, and
+// Psiphon's upstream connections): never through Psiphon, never
+// geo-bypassed direct. This is what keeps Psiphon's server
+// connections inside the Unbar tunnel without looping.
+func (t *Tunnel) dialInternal(ctx context.Context, network, addr string) (net.Conn, error) {
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		return nil, errors.New("soar: bad address")
+	}
+	// Private/special literals and localhost names are refused
+	// here too, not only on the app path: internal callers dial
+	// hosts taken from subscription/geo/DoH/Psiphon data, and a
+	// private literal would make the Unbar server dial its own
+	// LAN/loopback (SSRF) — never a legitimate internal target,
+	// which is always a public endpoint or a hostname.
+	if psiphonLocalOnlyAddr(host) {
+		return nil, errPsiphonLocalDest
+	}
+	t.mu.Lock()
+	client := t.client
+	t.mu.Unlock()
+	if client == nil {
+		return nil, errors.New("tunnel not started")
+	}
 	if isIPv6Literal(host) && t.ipv6State.Load() == ipv6StateNo {
 		return nil, errIPv6Unavailable
 	}
@@ -2576,6 +2787,14 @@ func newDialTimingConn(c net.Conn, dialID int64, dialStart time.Time) *dialTimin
 // Unwrap returns the wrapped connection, so the SOCKS
 // pipe watchdog can reach the Soar stream's AckedBytes (see ackedBytesOf).
 func (c *dialTimingConn) Unwrap() net.Conn { return c.Conn }
+
+// CloseWrite/CloseRead half-close the wrapped connection. The
+// embedded net.Conn does not promote them (they are not in the
+// interface), so without these the pipe's half-close was silently
+// lost at the outermost wrapper and the peer never saw FIN until
+// the full close.
+func (c *dialTimingConn) CloseWrite() error { return closeWriteErr(c.Conn) }
+func (c *dialTimingConn) CloseRead() error  { return closeReadErr(c.Conn) }
 
 func (c *dialTimingConn) Read(b []byte) (int, error) {
 	if !connOpLogEnabled.Load() { // (1.0.7, M8) D4 off with diagnostics off
@@ -2686,6 +2905,12 @@ func newStartupConn(c net.Conn, release func()) *startupConn {
 // pipe watchdog can reach the Soar stream's AckedBytes (see ackedBytesOf).
 func (c *startupConn) Unwrap() net.Conn { return c.Conn }
 
+// CloseWrite/CloseRead half-close the wrapped connection (see
+// dialTimingConn). A half-close does not end the startup phase —
+// the first response is still awaited — so the slot is not released.
+func (c *startupConn) CloseWrite() error { return closeWriteErr(c.Conn) }
+func (c *startupConn) CloseRead() error  { return closeReadErr(c.Conn) }
+
 func (c *startupConn) Read(b []byte) (int, error) {
 	n, err := c.Conn.Read(b)
 	if n > 0 {
@@ -2701,22 +2926,16 @@ func (c *startupConn) Close() error {
 	return c.Conn.Close()
 }
 
-// shouldBypass reports whether host routes directly instead of through the
-// tunnel:.ir domains, Iranian IPs, or a user bypass entry.
-func (t *Tunnel) shouldBypass(host string, geoOn bool, bypass []string) bool {
-	h := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(host)), ".")
-	// IPs learned from DNS answers for a bypassed domain (VPN mode
-	// sees only the IP at connect time) go direct. Checked before
-	// the geoOn gate: custom-list domains learn too, and the custom
-	// list applies even with geo bypass off.
-	if ip, err := netip.ParseAddr(h); err == nil && t.geo.isLearned(ip.Unmap()) {
-		return true
-	}
+// userBypassMatch reports whether host matches a user bypass entry
+// (the entry itself or a subdomain of it).
+func userBypassMatch(host string, bypass []string) bool {
+	h := strings.TrimSuffix(strings.ToLower(strings.Trim(host, "[]")), ".")
 	for _, b := range bypass {
 		b = normalizeBypassEntry(b)
 		if b == "" {
 			continue
 		}
+		// Windows custom lists also carry IP and CIDR entries.
 		if prefix, err := netip.ParsePrefix(b); err == nil {
 			if ip, err := netip.ParseAddr(h); err == nil && prefix.Contains(ip.Unmap()) {
 				return true
@@ -2727,65 +2946,46 @@ func (t *Tunnel) shouldBypass(host string, geoOn bool, bypass []string) bool {
 			return true
 		}
 	}
-	if !geoOn {
+	return false
+}
+
+// shouldBypass reports whether host routes directly instead of through the
+// tunnel: .ir domains, Iranian IPs, or a user bypass entry. An IP a
+// user-bypass domain resolved to (learned from its DNS answer) also
+// routes direct, geo on or off — in VPN mode the connect carries only
+// the IP, so without the learned entry the domain rule never fired.
+func (t *Tunnel) shouldBypass(host string, geoOn bool, bypass []string) bool {
+	if userBypassMatch(host, bypass) {
+		return true
+	}
+	if t.geo != nil {
+		if ip, err := netip.ParseAddr(strings.Trim(host, "[]")); err == nil &&
+			t.geo.isUserLearned(ip) {
+			return true
+		}
+	}
+	if !geoOn || t.geo == nil {
 		return false
 	}
 	return t.geo.isIranian(host)
 }
 
-// normalizeBypassEntry canonicalizes one custom bypass entry:
-// trimmed, lower-case, no leading "*." and no trailing dot.
-func normalizeBypassEntry(entry string) string {
-	e := strings.TrimSpace(strings.ToLower(entry))
-	e = strings.TrimPrefix(e, "*.")
-	e = strings.TrimSuffix(e, ".")
-	return e
-}
-
-// splitBypassList splits a user bypass list on commas, semicolons,
-// whitespace and newlines (the UI edits one entry per line; older
-// callers pass comma-separated), normalizes and dedupes.
-func splitBypassList(list string) []string {
-	fields := strings.FieldsFunc(list, func(r rune) bool {
-		return r == ',' || r == ';' || r == ' ' || r == '\t' || r == '\r' || r == '\n'
-	})
-	seen := make(map[string]bool, len(fields))
-	var out []string
-	for _, f := range fields {
-		e := normalizeBypassEntry(f)
-		if e == "" || seen[e] {
-			continue
-		}
-		seen[e] = true
-		out = append(out, e)
-	}
-	return out
-}
-
-// learnDNSBypass records the A/AAAA addresses in a DNS response when
-// the queried name is bypassed (custom list, or Iranian with geo
-// bypass on), so the IP-only connect that follows in VPN mode goes
-// direct. Called from the SOCKS DNS path (resolveDNS).
-func (t *Tunnel) learnDNSBypass(query, resp []byte) {
-	if resp == nil {
-		return
-	}
-	name, ok := dnsQuestionName(query)
-	if !ok {
+// learnBypassFromDNS is the one place both data planes teach the
+// bypass rules from a DNS answer: the SOCKS resolveDNS path (Android
+// VPN + SOCKS mode) and the TUN answerDNS path (iOS) both call it
+// with every upstream/cache answer, so an Iranian or user-bypass
+// domain's IPs are learned identically everywhere. (The SOCKS path
+// never learned at all before, and user-bypass domains were learned
+// nowhere.)
+func (t *Tunnel) learnBypassFromDNS(query, resp []byte) {
+	if t == nil || resp == nil {
 		return
 	}
 	t.mu.Lock()
-	geoOn, bypass := t.geoOn, t.bypass
+	geoOn, geo, bypass := t.geoOn, t.geo, t.bypass
 	t.mu.Unlock()
-	for _, b := range bypass {
-		b = normalizeBypassEntry(b)
-		if b != "" && (name == b || strings.HasSuffix(name, "."+b)) {
-			t.geo.learnFromDNSForced(query, resp)
-			return
-		}
-	}
-	if geoOn {
-		t.geo.learnFromDNS(query, resp)
+	if geo != nil {
+		geo.learnFromDNS(query, resp, geoOn, bypass)
 	}
 }
 
@@ -2830,6 +3030,9 @@ func (t *Tunnel) DetachTun() error {
 // username the SOCKS handshake offers no-auth and the password would
 // silently never be checked, so a user who set only a password would
 // believe the proxy is protected when it is open to any local app.
+// The reverse half pair is rejected too: a username with an empty
+// password is auth anyone can pass (and many clients cannot send an
+// empty password at all), so it must never look protected either.
 func (t *Tunnel) StartSocks(port int, username, password string) error {
 	return t.StartSocksOn("127.0.0.1", port, username, password, false, username != "")
 }
@@ -2846,8 +3049,8 @@ func (t *Tunnel) StartSocks(port int, username, password string) error {
 // explicit client choice; the control API only accepts auth:false
 // when the client says so explicitly).
 func (t *Tunnel) StartSocksOn(host string, port int, username, password string, lan bool, auth bool) error {
-	if password != "" && username == "" {
-		return errors.New("SOCKS password requires a username")
+	if (username == "") != (password == "") {
+		return errors.New("SOCKS needs both a username and a password, or neither")
 	}
 	if auth && (username == "" || password == "") {
 		return errors.New("proxy authentication requires credentials")
@@ -3013,11 +3216,21 @@ func ConnTraceEnabled() bool {
 
 // SetScreenOn tells the core whether the phone's screen is on
 // (1.0.5-beta4, battery). With the screen off the background resolver
-// probe runs every 2 min instead of 30s, over UDP only. The default is
-// on, so a host that never calls this keeps the screen-on behaviour.
-// Safe to call at any time, before or after Start.
+// probe runs every 2 min instead of 30s, over UDP only. (1.1.0) It
+// also forwards to the Soar client: a truly idle session's slow
+// poll gap may then grow to 30s instead of 10s. Busy sessions
+// (an upload, open streams) never arm that gap, so traffic is
+// never slowed. The default is on, so a host that never calls
+// this keeps the screen-on behaviour. Safe to call at any time,
+// before or after Start.
 func (t *Tunnel) SetScreenOn(on bool) {
 	t.screenOff.Store(!on)
+	t.mu.Lock()
+	client := t.client
+	t.mu.Unlock()
+	if client != nil {
+		client.SetScreenOn(on)
+	}
 }
 
 // SetGeoBypass enables or disables bypassing Iranian domains and IPs.
@@ -3038,8 +3251,45 @@ func (t *Tunnel) SetGeoBypass(enabled bool) {
 // Windows UI edits one per line).
 func (t *Tunnel) SetBypassDomains(domains string) {
 	t.mu.Lock()
-	defer t.mu.Unlock()
+	// Windows lists may carry IPs/CIDRs and one entry per line;
+	// splitBypassList normalizes and dedupes (Android passes CSV).
 	t.bypass = splitBypassList(domains)
+	geo := t.geo
+	t.mu.Unlock()
+	// IPs learned from the old list's domains must not stay direct
+	// under the new one.
+	if geo != nil {
+		geo.clearUserLearned()
+	}
+}
+
+// normalizeBypassEntry canonicalizes one custom bypass entry:
+// trimmed, lower-case, no leading "*." and no trailing dot.
+func normalizeBypassEntry(entry string) string {
+	e := strings.TrimSpace(strings.ToLower(entry))
+	e = strings.TrimPrefix(e, "*.")
+	e = strings.TrimSuffix(e, ".")
+	return e
+}
+
+// splitBypassList splits a user bypass list on commas, semicolons,
+// whitespace and newlines (the UI edits one entry per line; older
+// callers pass comma-separated), normalizes and dedupes.
+func splitBypassList(list string) []string {
+	fields := strings.FieldsFunc(list, func(r rune) bool {
+		return r == ',' || r == ';' || r == ' ' || r == '\t' || r == '\r' || r == '\n'
+	})
+	seen := make(map[string]bool, len(fields))
+	var out []string
+	for _, f := range fields {
+		e := normalizeBypassEntry(f)
+		if e == "" || seen[e] {
+			continue
+		}
+		seen[e] = true
+		out = append(out, e)
+	}
+	return out
 }
 
 // SetPhysicalInterfaceIndex pins the core's own physical sockets
@@ -3107,6 +3357,10 @@ func (t *Tunnel) StopInternalSocks() error {
 // disconnect must never wait on it.
 func (t *Tunnel) Stop() error {
 	t.stopOnce.Do(func() { close(t.stopCh) })
+	// (1.1.0) Psiphon stops with the tunnel; its controller and
+	// internal upstream SOCKS close before the client does.
+	t.stopPsiphon()
+	t.stopDoH()
 	t.mu.Lock()
 	tun := t.tun
 	t.tun = nil
@@ -3240,6 +3494,30 @@ func dialErrKind(err error) string {
 	if err == nil {
 		return "none"
 	}
+	// Psiphon fail-closed/refused first: fixed kinds, no
+	// addresses, so every held dial maps to the same stored
+	// string and the app log coalesces the flood.
+	if errors.Is(err, errPsiphonNotReady) {
+		return "psiphon not connected"
+	}
+	if errors.Is(err, errPsiphonSwitchCut) {
+		return "psiphon switch"
+	}
+	if errors.Is(err, errPsiphonLocalDest) {
+		return "psiphon local dest"
+	}
+	if errors.Is(err, errPsiphonSocksRefused) {
+		return "psiphon socks refused"
+	}
+	if errors.Is(err, errPsiphonSocksFailed) {
+		return "psiphon socks failed"
+	}
+	if errors.Is(err, errPsiphonDial) {
+		return "psiphon error"
+	}
+	if errors.Is(err, context.Canceled) {
+		return "cancelled"
+	}
 	var addrErr *net.AddrError
 	if errors.As(err, &addrErr) {
 		return "invalid address"
@@ -3293,6 +3571,21 @@ func dialErrKind(err error) string {
 // no host, port or address anywhere in it.
 func redactedDialError(err error) string {
 	switch dialErrKind(err) {
+	case "psiphon not connected":
+		// Exact wording the app log coalesces on.
+		return "psiphon not connected yet"
+	case "psiphon switch":
+		return "psiphon switch: in-flight dial cut"
+	case "psiphon local dest":
+		return "psiphon: private destination refused locally"
+	case "psiphon socks refused":
+		return "psiphon socks: connect refused" + psiphonPortClassSuffix(err)
+	case "psiphon socks failed":
+		return "psiphon socks: connect failed" + psiphonPortClassSuffix(err)
+	case "psiphon error":
+		return "psiphon dial error"
+	case "cancelled":
+		return "dial cancelled"
 	case "invalid address":
 		return "invalid address"
 	case "ipv6 unavailable":
@@ -3309,8 +3602,6 @@ func redactedDialError(err error) string {
 		return "connection closed"
 	case "eof":
 		return "connection ended"
-	case "cancelled":
-		return "dial cancelled"
 	case "reset":
 		return "connection reset"
 	default:
@@ -3702,6 +3993,7 @@ func (t *Tunnel) Stats() string {
 	t.mu.Lock()
 	networkResolvers := append([]string{}, t.sessionNetworkResolversLocked()...)
 	t.mu.Unlock()
+	psiphonStats := t.psiphonSnapshot()
 	b, _ := json.Marshal(map[string]interface{}{
 		"up":   t.up.Load(),
 		"down": t.down.Load(),
@@ -3775,6 +4067,18 @@ func (t *Tunnel) Stats() string {
 		// This session's network DNS servers
 		// (SetNetworkResolvers): never to be stored in the pool.
 		"networkResolvers": networkResolvers,
+		// (1.1.0) Psiphon-in-Unbar state for Settings/Home.
+		"psiphonEnabled":         psiphonStats.Enabled,
+		"psiphonConnected":       psiphonStats.Connected,
+		"psiphonRunning":         psiphonStats.Running,
+		"psiphonAttempts":        psiphonStats.Attempts,
+		"psiphonLastErr":         psiphonStats.LastErr,
+		"psiphonRegion":          psiphonStats.Region,
+		"psiphonRegions":         psiphonStats.Regions,
+		"psiphonRegionsReported": psiphonStats.RegionsReported,
+		"psiphonExitIP":          psiphonStats.ExitIP,
+		"psiphonExitCountry":     psiphonStats.ExitCtry,
+		"psiphonProgress":        psiphonStats.Progress,
 	})
 	return string(b)
 }
@@ -3801,7 +4105,7 @@ func (t *Tunnel) Test() string {
 	host := testHosts[int(testHostCounter.Add(1)-1)%len(testHosts)]
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	conn, err := t.Dial(ctx, "tcp", host)
+	conn, err := t.dialInternal(ctx, "tcp", host)
 	if err != nil {
 		return err.Error()
 	}
@@ -3836,6 +4140,12 @@ func (c *countingConn) Close() error {
 // Unwrap returns the wrapped connection, so the SOCKS
 // pipe watchdog can reach the Soar stream's AckedBytes (see ackedBytesOf).
 func (c *countingConn) Unwrap() net.Conn { return c.Conn }
+
+// CloseWrite/CloseRead half-close the wrapped connection (see
+// dialTimingConn): this is the outermost tunnel wrapper, the one
+// the SOCKS pipe and the TUN stack actually hold.
+func (c *countingConn) CloseWrite() error { return closeWriteErr(c.Conn) }
+func (c *countingConn) CloseRead() error  { return closeReadErr(c.Conn) }
 
 func (c *countingConn) Read(b []byte) (int, error) {
 	start := time.Now()

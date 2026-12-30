@@ -27,6 +27,7 @@ namespace UnbarWindows
         private readonly Dispatcher _dispatcher;
         private readonly DispatcherTimer _pollTimer;
         private readonly DisplayStatusTracker _statusTracker = new DisplayStatusTracker();
+        private DateTime? _psiphonPendingSinceUtc;
 
         private CoreProcess _core;
         private ControlApiClient _api;
@@ -300,8 +301,24 @@ namespace UnbarWindows
             CoreConnectionState state, long silentMs, bool everAuth,
             bool isStatsTick = false)
         {
+            // Psiphon pending stretch for honest status rule 7:
+            // measured from the first poll that reports it enabled
+            // but not connected on a live tunnel.
+            bool psiphonEnabled = LastStatus != null && LastStatus.Connected &&
+                LastStatus.PsiphonEnabled;
+            bool psiphonConnected = psiphonEnabled && LastStatus.PsiphonConnected;
+            if (psiphonEnabled && !psiphonConnected)
+            {
+                if (_psiphonPendingSinceUtc == null)
+                    _psiphonPendingSinceUtc = DateTime.UtcNow;
+            }
+            else _psiphonPendingSinceUtc = null;
+            long psiphonPendingMs = _psiphonPendingSinceUtc == null ? 0
+                : (long)(DateTime.UtcNow - _psiphonPendingSinceUtc.Value)
+                    .TotalMilliseconds;
             _statusTracker.Update(state, silentMs, everAuth,
-                _killSwitchHolding, isStatsTick, _activeMode, _vpnVerified);
+                _killSwitchHolding, isStatsTick, _activeMode, _vpnVerified,
+                psiphonEnabled, psiphonConnected, psiphonPendingMs);
             LogDisplayTransition();
         }
 
@@ -738,6 +755,10 @@ namespace UnbarWindows
                 SessionProbeResolvers = sessionProbe;
                 _connected = true;
                 _connecting = false;
+                // Fresh core session: re-send the display state
+                // even when it matches the previous session's.
+                _screenOnSent = null;
+                SetScreenOn(_screenOnDesired);
                 _currentServer = server;
                 _pollFailures = 0;
 
@@ -791,6 +812,7 @@ namespace UnbarWindows
             {
                 _connecting = false;
                 _connected = false;
+            _screenOnSent = null;
                 _currentServer = null;
                 NetworkIdentity.ClearVpnSession();
                 _vpnVerified = false;
@@ -841,7 +863,22 @@ namespace UnbarWindows
         // the same values.
         public async Task ApplyLiveSettingsAsync(AppSettings settings)
         {
-            if (settings == null || !_connected || _api == null) return;
+            if (settings == null || _api == null) return;
+            if (!_connected)
+            {
+                // Only the Home-row display choice applies while
+                // disconnected (control-api.md); enabled/region
+                // ride the next connect.
+                try
+                {
+                    await _api.LiveSettingsAsync(
+                        new ControlApiClient.LiveSettingsRequest
+                        { PsiphonShowOnHome = settings.PsiphonShowOnHomeEffective })
+                        .ConfigureAwait(false);
+                }
+                catch (Exception) { /* stored; status echoes it later */ }
+                return;
+            }
             // The same validated list a connect sends (VPN and Proxy
             // alike); an invalid list leaves the live one unchanged
             // (the Geo page shows the error inline).
@@ -860,8 +897,13 @@ namespace UnbarWindows
                     BypassDomains = bypassValid ? bypassNormalized : null,
                     UploadLimitBps = Math.Max(0, (long)settings.BwUp) * 1024L,
                     DownloadLimitBps = Math.Max(0, (long)settings.BwDown) * 1024L,
-                    DiagnosticLogs = settings.LogsEnabled == true
+                    DiagnosticLogs = settings.LogsEnabled == true,
+                    PsiphonEnabled = settings.PsiphonEnabled,
+                    PsiphonRegion = settings.PsiphonRegionEffective,
+                    PsiphonShowOnHome = settings.PsiphonShowOnHomeEffective,
+                    ScreenOn = _screenOnDesired
                 }).ConfigureAwait(false);
+                _screenOnSent = _screenOnDesired;
             }
             catch (Exception ex)
             {
@@ -1140,6 +1182,7 @@ namespace UnbarWindows
             }
             _disconnecting = false;
             _connected = false;
+            _screenOnSent = null;
             _connecting = false;
             _currentServer = null;
             NetworkIdentity.ClearVpnSession();
@@ -1207,6 +1250,34 @@ namespace UnbarWindows
         // disconnected there is nothing to poll. With "Show speed
         // in the taskbar" on, hidden polling stays at 1 s so the
         // hover tooltip rates stay current exactly when watched.
+        // Display state for the core (screenOn): the window
+        // visible on an unlocked desktop counts as on; hidden in
+        // the tray / locked counts as off, so idle polls pace
+        // slower. Sent only on a change, and only while connected
+        // (live-settings is 409 while disconnected; the next
+        // connect starts from the core default and the shell
+        // re-sends on its next visibility change).
+        private bool? _screenOnSent;
+        private bool _screenOnDesired = true;
+
+        public void SetScreenOn(bool on)
+        {
+            _screenOnDesired = on;
+            if (_screenOnSent == on || !_connected || _api == null) return;
+            _screenOnSent = on;
+            var api = _api;
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await api.LiveSettingsAsync(
+                        new ControlApiClient.LiveSettingsRequest { ScreenOn = on })
+                        .ConfigureAwait(false);
+                }
+                catch (Exception) { /* next change retries */ }
+            });
+        }
+
         public void SetPollingCadence(bool visible, bool speedTray = false)
         {
             _pollTimer.Interval = TimeSpan.FromMilliseconds(
@@ -1527,6 +1598,7 @@ namespace UnbarWindows
                 }
                 catch (Exception) { }
                 _connected = false;
+            _screenOnSent = null;
                 _connecting = false;
                 _currentServer = null;
                 NetworkIdentity.ClearVpnSession();
@@ -1604,6 +1676,7 @@ namespace UnbarWindows
             bool wasVpn = _activeMode == ConnectionMode.Vpn &&
                 (_connected || _connecting || _switching);
             _connected = false;
+            _screenOnSent = null;
             _connecting = false;
             _currentServer = null;
             NetworkIdentity.ClearVpnSession();

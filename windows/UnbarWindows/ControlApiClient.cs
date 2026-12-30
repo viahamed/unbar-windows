@@ -126,6 +126,23 @@ namespace UnbarWindows
             [DataMember(Name = "verifiedResolvers")] public List<VerifiedResolver> VerifiedResolvers { get; set; }
             [DataMember(Name = "probeResolvers")] public List<string> ProbeResolvers { get; set; }
             [DataMember(Name = "networkResolvers")] public List<string> NetworkResolvers { get; set; }
+            // Psiphon (1.1.0): applied choice + live state. Region
+            // "" = Auto; Regions is the usable-country list (empty
+            // with RegionsReported false = not reported yet, keep
+            // the last known list). Exit IP/country only when
+            // connected; LastErr is a fixed kind, never an address.
+            [DataMember(Name = "psiphonEnabled")] public bool PsiphonEnabled { get; set; }
+            [DataMember(Name = "psiphonRegion")] public string PsiphonRegion { get; set; }
+            [DataMember(Name = "psiphonShowOnHome")] public bool PsiphonShowOnHome { get; set; }
+            [DataMember(Name = "psiphonConnected")] public bool PsiphonConnected { get; set; }
+            [DataMember(Name = "psiphonRunning")] public bool PsiphonRunning { get; set; }
+            [DataMember(Name = "psiphonAttempts")] public int PsiphonAttempts { get; set; }
+            [DataMember(Name = "psiphonLastErr")] public string PsiphonLastErr { get; set; }
+            [DataMember(Name = "psiphonRegions")] public List<string> PsiphonRegions { get; set; }
+            [DataMember(Name = "psiphonRegionsReported")] public bool PsiphonRegionsReported { get; set; }
+            [DataMember(Name = "psiphonExitIP")] public string PsiphonExitIP { get; set; }
+            [DataMember(Name = "psiphonExitCountry")] public string PsiphonExitCountry { get; set; }
+            [DataMember(Name = "psiphonProgress")] public string PsiphonProgress { get; set; }
         }
 
         // One /v1/status verifiedResolvers row. Loss is null when the
@@ -209,9 +226,9 @@ namespace UnbarWindows
             // the only resolvers saved as the scanned list's pool.
             [DataMember(Name = "verified")] public List<ScanResolver> Verified { get; set; }
             // Local only (not on the wire): how many of the verified
-            // resolvers were saved (best 24), for a finished scan
-            // rebuilt from CompletedScan on Home. 0 = derive it as
-            // min(verified, 24) while a scan runs.
+            // resolvers were saved (stored pool cap 96), for a
+            // finished scan rebuilt from CompletedScan on Home.
+            // 0 = derive it as min(verified, 96) while a scan runs.
             public int SavedCount { get; set; }
         }
 
@@ -290,6 +307,10 @@ namespace UnbarWindows
             [DataMember(Name = "userCandidates")] public string UserCandidates { get; set; }
             [DataMember(Name = "probeResolvers")] public string ProbeResolvers { get; set; }
             [DataMember(Name = "scanOver")] public string ScanOver { get; set; }
+            // Psiphon (1.1.0): off by default; region "" = Auto.
+            [DataMember(Name = "psiphonEnabled")] public bool PsiphonEnabled { get; set; }
+            [DataMember(Name = "psiphonRegion")] public string PsiphonRegion { get; set; }
+            [DataMember(Name = "psiphonShowOnHome")] public bool PsiphonShowOnHome { get; set; }
         }
 
         // POST /v1/live-settings: changes the live connection without
@@ -302,6 +323,13 @@ namespace UnbarWindows
             [DataMember(Name = "uploadLimitBps", EmitDefaultValue = false)] public long? UploadLimitBps { get; set; }
             [DataMember(Name = "downloadLimitBps", EmitDefaultValue = false)] public long? DownloadLimitBps { get; set; }
             [DataMember(Name = "diagnosticLogs", EmitDefaultValue = false)] public bool? DiagnosticLogs { get; set; }
+            // Psiphon live toggle/country + Home-row display, and
+            // the display state (false = display off/idle, paces
+            // idle polls slower in the core).
+            [DataMember(Name = "psiphonEnabled", EmitDefaultValue = false)] public bool? PsiphonEnabled { get; set; }
+            [DataMember(Name = "psiphonRegion", EmitDefaultValue = false)] public string PsiphonRegion { get; set; }
+            [DataMember(Name = "psiphonShowOnHome", EmitDefaultValue = false)] public bool? PsiphonShowOnHome { get; set; }
+            [DataMember(Name = "screenOn", EmitDefaultValue = false)] public bool? ScreenOn { get; set; }
         }
 
         // Thrown by the /v1/nettest and /v1/geo methods (only): it

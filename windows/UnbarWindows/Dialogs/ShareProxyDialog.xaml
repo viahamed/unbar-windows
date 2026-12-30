@@ -5,7 +5,7 @@
         xmlns:local="clr-namespace:UnbarWindows.Dialogs"
         Width="440">
     <Border Style="{StaticResource DialogFrame}">
-    <StackPanel Margin="16">
+    <StackPanel Margin="14">
         <TextBlock x:Name="TitleText" Style="{StaticResource DialogTitleText}" />
         <!-- Android ShareProxyDialog tabs: Telegram QR,
              SOCKS5 QR, manual values. -->

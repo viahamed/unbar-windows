@@ -148,6 +148,9 @@ namespace UnbarWindows
             // Auto-switch: judge every status poll against the
             // core's shared failover policy (see EvaluateFailoverAsync).
             Connection.StatusUpdated += OnStatusForFailover;
+            // Psiphon: keep the last reported usable-country list
+            // and fall back to Auto when the chosen country dies.
+            Connection.StatusUpdated += OnStatusForPsiphon;
             // A network change/return settles the policy for 30 s:
             // silence across a Wi-Fi drop is not the server's fault.
             NetworkChange.NetworkAvailabilityChanged += OnNetworkAvailabilityChanged;
@@ -676,6 +679,89 @@ namespace UnbarWindows
             return Uri.TryCreate(url, UriKind.Absolute, out uri) &&
                    !string.IsNullOrEmpty(uri.Host)
                 ? uri.Host : "(unknown host)";
+        }
+
+        // ---- Psiphon (1.1.0) ----
+
+        private string _psiphonDeadCandidate = string.Empty;
+        private DateTime _psiphonDeadSinceUtc = DateTime.MinValue;
+
+        // One entry for every Psiphon control (Settings + Home):
+        // persist first, then apply live when connected (the next
+        // connect carries the same values while disconnected).
+        public void SetPsiphon(bool? enabled, string region, bool? showOnHome)
+        {
+            if (enabled.HasValue) Settings.PsiphonEnabled = enabled.Value;
+            if (region != null)
+            {
+                string r = region.Trim().ToUpperInvariant();
+                Settings.PsiphonRegion = r.Length == 2 ? r : string.Empty;
+            }
+            if (showOnHome.HasValue) Settings.PsiphonShowOnHome = showOnHome.Value;
+            SaveSettings();
+            if (Connection != null)
+                _ = Connection.ApplyLiveSettingsAsync(Settings);
+        }
+
+        private void OnStatusForPsiphon(object sender,
+            ControlApiClient.StatusInfo status)
+        {
+            if (status == null || Settings == null) return;
+            if (status.PsiphonRegionsReported)
+            {
+                var clean = new List<string>();
+                var seen = new HashSet<string>(StringComparer.Ordinal);
+                if (status.PsiphonRegions != null)
+                    foreach (string raw in status.PsiphonRegions)
+                    {
+                        string r = (raw ?? string.Empty).Trim().ToUpperInvariant();
+                        if (r.Length == 2 && char.IsLetter(r[0]) &&
+                            char.IsLetter(r[1]) && seen.Add(r))
+                            clean.Add(r);
+                    }
+                clean.Sort(StringComparer.Ordinal);
+                List<string> known = Settings.PsiphonKnownRegions ??
+                    new List<string>();
+                bool same = known.Count == clean.Count;
+                if (same)
+                    for (int i = 0; i < clean.Count; i++)
+                        if (known[i] != clean[i]) { same = false; break; }
+                if (!same)
+                {
+                    Settings.PsiphonKnownRegions = clean;
+                    SaveSettingsQuiet();
+                }
+            }
+            // Dead selected region (Android): a reported usable
+            // list without the chosen country, sustained 20 s
+            // while enabled and not connected, falls back to Auto
+            // (saved + applied live). Never while off, never on an
+            // unreported list, and only if the choice is unchanged.
+            string chosen = Settings.PsiphonRegionEffective;
+            bool missing = Settings.PsiphonEnabled && chosen.Length > 0 &&
+                status.Connected && !status.PsiphonConnected &&
+                status.PsiphonRegionsReported &&
+                (status.PsiphonRegions == null ||
+                 !status.PsiphonRegions.Contains(chosen));
+            if (!missing)
+            {
+                _psiphonDeadCandidate = string.Empty;
+                return;
+            }
+            if (_psiphonDeadCandidate != chosen)
+            {
+                _psiphonDeadCandidate = chosen;
+                _psiphonDeadSinceUtc = DateTime.UtcNow;
+                return;
+            }
+            if ((DateTime.UtcNow - _psiphonDeadSinceUtc).TotalMilliseconds >= 20000 &&
+                Settings.PsiphonRegionEffective == chosen && Settings.PsiphonEnabled)
+            {
+                _psiphonDeadCandidate = string.Empty;
+                OnLog("Psiphon region " + chosen +
+                    " has no usable server; back to Auto.");
+                SetPsiphon(null, string.Empty, null);
+            }
         }
 
         // ---- Subscriptions (Android parity) ----

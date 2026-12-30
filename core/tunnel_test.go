@@ -40,18 +40,12 @@ func TestNormalizeResolverEntry(t *testing.T) {
 // (1.0.35): 71 global/cloud resolvers (Google 172.253, Cloudflare
 // 162.159/172.64/108.162, Alibaba 47.x, 74.80, M247) removed — the
 // built-in list is Iranian-only now; 8.8.8.8 was never in it.
-// The file is deduplicated (2,462 unique entries, no duplicates) and
-// includes all 192 IPs received on 2026-11-20 (33 were already in
-// ir.txt; the other 159 were merged in, 75 of them only after a
-// 2026-11-21 audit found the first merge had dropped them).
-// (2026-12-04, Hamed's request): the 1.0.35 Iranian-only rule is
-// relaxed — 32 public, UNFILTERED resolvers (Google, Cloudflare,
-// Quad9 unsecured, AdGuard non-filtering, DNS.SB, Control D
-// unfiltered; IPv4 and IPv6) now ship in public-resolvers.txt. (24
-// on 2026-12-04; 8 IPv4 counterparts merged in 2026-12-09 for 1.0.5.)
-// They are kept out of this file and appended BEHIND it (bundledResolvers),
-// so the Iranian list stays 2,462 entries and is still tried first;
-// TestBundledResolversIncludePublic checks the combined list.
+// The file is deduplicated (2,452 unique entries, no duplicates).
+// Public resolvers ship separately in public-resolvers.txt (183
+// entries, every public provider/variant that carries plain DNS,
+// family filtering included — synced 2026-12-27); the Iranian list
+// stays 2,452 entries. TestBundledResolversIncludePublic checks
+// the combined list.
 func TestBundledIRResolversHavePorts(t *testing.T) {
 	if len(bundledIRResolvers) == 0 {
 		t.Fatal("bundledIRResolvers is empty")
@@ -69,16 +63,18 @@ func TestBundledIRResolversHavePorts(t *testing.T) {
 	}
 }
 
-// TestBundledResolversIncludePublic (2026-12-04): the built-in list is
-// the Iranian list first, in order, then the 32 public unfiltered
-// resolvers; every entry parses as a UDP address (IPv6 bracketed), the
-// IPv6 ones are real IPv6, and no filtering variant slipped in.
+// TestBundledResolversIncludePublic (2026-12-04, synced with the
+// unbar-server iran+public set 2026-12-27): the built-in list is
+// the Iranian list first, in order, then the 183 public resolvers
+// (every provider the server lets through, IPv4 and IPv6); every
+// entry parses as a UDP address (IPv6 bracketed) and the IPv6
+// ones are real IPv6.
 func TestBundledResolversIncludePublic(t *testing.T) {
-	if len(bundledPublicResolvers) != 32 {
-		t.Fatalf("bundledPublicResolvers has %d entries, want 32", len(bundledPublicResolvers))
+	if len(bundledPublicResolvers) != 183 {
+		t.Fatalf("bundledPublicResolvers has %d entries, want 183", len(bundledPublicResolvers))
 	}
-	if len(bundledResolvers) != 2452+32 {
-		t.Fatalf("bundledResolvers has %d entries, want %d", len(bundledResolvers), 2452+32)
+	if len(bundledResolvers) != 2452+183 {
+		t.Fatalf("bundledResolvers has %d entries, want %d", len(bundledResolvers), 2452+183)
 	}
 	for i, r := range bundledIRResolvers {
 		if bundledResolvers[i] != r {
@@ -101,12 +97,17 @@ func TestBundledResolversIncludePublic(t *testing.T) {
 			}
 		}
 	}
-	if v6 != 12 {
-		t.Fatalf("%d IPv6 public resolvers, want 12", v6)
+	if v6 != 81 {
+		t.Fatalf("%d IPv6 public resolvers, want 81", v6)
 	}
 	for _, want := range []string{"8.8.8.8:53", "[2001:4860:4860::8888]:53", "1.1.1.1:53", "[2606:4700:4700::1001]:53",
 		"9.9.9.10:53", "[2620:fe::fe:10]:53", "94.140.14.140:53", "[2a10:50c0::2:ff]:53",
-		"185.222.222.222:53", "[2a09::]:53", "76.76.2.0:53", "[2606:1a40:1::]:53"} {
+		"185.222.222.222:53", "[2a09::]:53", "76.76.2.0:53", "[2606:1a40:1::]:53",
+		"45.90.28.0:53", "[2a07:a8c1::]:53", "185.228.168.9:53", "[2a0d:2a00:2::2]:53",
+		"8.26.56.26:53", "77.88.8.8:53", "[2a02:6b8::feed:0ff]:53", "156.154.70.1:53",
+		"[2610:a1:1019::1]:53", "195.46.39.39:53", "101.101.101.101:53", "[2001:de4::102]:53",
+		"4.2.2.1:53", "74.82.42.42:53", "[2001:470:20::2]:53", "84.200.69.80:53",
+		"[2001:1608:10:25::9249:d69b]:53", "[2620:119:35::35]:53"} {
 		found := false
 		for _, r := range bundledPublicResolvers {
 			found = found || r == want
@@ -115,15 +116,22 @@ func TestBundledResolversIncludePublic(t *testing.T) {
 			t.Fatalf("public list is missing %s", want)
 		}
 	}
-	// Filtering variants must never be in the list. (2026-12-09, Hamed's
-	// rule: only FAMILY-content filtering is excluded. Malware-only and
-	// ad-blocking variants are allowed: Quad9 9.9.9.9, Cloudflare 1.1.1.2
-	// and AdGuard Default 94.140.14.14 ship in the list since the 1.0.5
-	// merge; the family variants below stay out.)
-	for _, bad := range []string{"1.1.1.3:53", "76.76.2.1:53", "[2620:fe::fe]:53"} {
+	// Family variants ARE in the list since 2026-12-27 (viahamed:
+	// every public resolver, filtering included); encrypted-only
+	// services that cannot carry plain DNS stay out.
+	for _, want := range []string{"1.1.1.3:53", "185.228.168.168:53", "77.88.8.7:53", "223.5.5.5:53", "86.54.11.1:53"} {
+		found := false
+		for _, r := range bundledPublicResolvers {
+			found = found || r == want
+		}
+		if !found {
+			t.Fatalf("public list is missing %s", want)
+		}
+	}
+	for _, bad := range []string{"194.242.2.2:53", "91.239.100.100:53"} {
 		for _, r := range bundledResolvers {
 			if r == bad {
-				t.Fatalf("filtering resolver %s is in the built-in list", bad)
+				t.Fatalf("encrypted-only resolver %s is in the built-in list", bad)
 			}
 		}
 	}
@@ -1168,5 +1176,75 @@ func TestLivenessMs(t *testing.T) {
 		AskingSince: now.Add(-3 * time.Second), LastErrAnswer: now.Add(-time.Second), ErrAnswers: 7}, now)
 	if silent != 3000 || errAgo != 1000 || n != 7 || !ever {
 		t.Fatalf("asking: silent=%d errAgo=%d n=%d ever=%v", silent, errAgo, n, ever)
+	}
+}
+
+// (1.1.0) Discovery queue interleave: public resolvers spread
+// through the Iranian list instead of forming a block ahead of it,
+// each list's internal order preserved, nothing lost or duplicated.
+func TestInterleaveResolvers(t *testing.T) {
+	got := interleaveResolvers(bundledIRResolvers, bundledPublicResolvers)
+	if len(got) != len(bundledIRResolvers)+len(bundledPublicResolvers) {
+		t.Fatalf("interleaved %d entries, want %d", len(got), len(bundledIRResolvers)+len(bundledPublicResolvers))
+	}
+	seen := map[string]bool{}
+	for _, r := range got {
+		if seen[r] {
+			t.Fatalf("duplicate %q", r)
+		}
+		seen[r] = true
+	}
+	// Iranian resolvers lead; the first public one joins early
+	// (within the first discovery concurrency batch), not after
+	// the whole Iranian list and not as a block at the front.
+	public := map[string]bool{}
+	for _, r := range bundledPublicResolvers {
+		public[r] = true
+	}
+	if public[got[0]] {
+		t.Fatal("public resolver must not lead the queue")
+	}
+	firstPublic := -1
+	for i, r := range got {
+		if public[r] {
+			firstPublic = i
+			break
+		}
+	}
+	if firstPublic < 0 || firstPublic > 32 {
+		t.Fatalf("first public resolver at %d, want within first 32", firstPublic)
+	}
+	// No long public-only run anywhere in the queue.
+	run, maxRun := 0, 0
+	for _, r := range got {
+		if public[r] {
+			run++
+			if run > maxRun {
+				maxRun = run
+			}
+		} else {
+			run = 0
+		}
+	}
+	if maxRun > 2 {
+		t.Fatalf("public block of %d in queue", maxRun)
+	}
+	// Internal order of each list preserved.
+	ir, pub := 0, 0
+	for _, r := range got {
+		if public[r] {
+			if r != bundledPublicResolvers[pub] {
+				t.Fatalf("public order broken at %d", pub)
+			}
+			pub++
+		} else {
+			if r != bundledIRResolvers[ir] {
+				t.Fatalf("Iranian order broken at %d", ir)
+			}
+			ir++
+		}
+	}
+	if ir != len(bundledIRResolvers) || pub != len(bundledPublicResolvers) {
+		t.Fatalf("consumed %d Iranian, %d public", ir, pub)
 	}
 }

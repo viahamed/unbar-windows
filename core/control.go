@@ -32,7 +32,7 @@ import (
 
 const (
 	controlAPIVersion  = 1
-	controlCoreVersion = "1.0.8"
+	controlCoreVersion = "1.1.0"
 	controlSoarVersion = "v0.2.6"
 	// controlToolchain is the Go toolchain the sidecar is built with.
 	// It is a fixed string (not runtime.Version) because the UI shows
@@ -71,13 +71,20 @@ type connectConfig struct {
 	// BwDownKBps/BwUpKBps echo what was actually applied to the
 	// Tunnel, so the UI can prove the settings reached the core.
 	// VpnSocksPort is the internal bridge SOCKS port (VPN only).
-	Mode         string
-	GeoBypass    bool
-	BypassCount  int
-	BwDownKBps   int
-	BwUpKBps     int
-	VpnSocksPort int
-	ConnectedAt  time.Time
+	Mode string
+	// PsiphonEnabled/PsiphonRegion echo the Psiphon choice applied
+	// to this connection (region "" = Auto/fastest);
+	// PsiphonShowOnHome is the Home-row display choice (default
+	// on, Android parity) — plumbing only, no core behaviour.
+	PsiphonEnabled    bool
+	PsiphonRegion     string
+	PsiphonShowOnHome bool
+	GeoBypass         bool
+	BypassCount       int
+	BwDownKBps        int
+	BwUpKBps          int
+	VpnSocksPort      int
+	ConnectedAt       time.Time
 }
 
 // ControlServer wraps a *Tunnel behind the v1 control API.
@@ -96,6 +103,15 @@ type ControlServer struct {
 	// by main (SetGeoDir); every new Tunnel gets it at connect, and
 	// the geo endpoints use it for the dedicated geo tunnel.
 	geoDir string
+	// psiphonDir is Psiphon's data folder (server list/datastore),
+	// set once by main (SetPsiphonDir); every connect hands it to
+	// Tunnel.SetPsiphon. Empty + Psiphon requested = connect
+	// refused (fail closed, never a silent Unbar-only session).
+	psiphonDir string
+	// psiphonShowOnHome is the stored Home-row display choice,
+	// default true; connect/live-settings update it and status
+	// echoes it even while disconnected.
+	psiphonShowOnHome bool
 	// geoTun is the dedicated Tunnel the geo endpoints use while
 	// disconnected (never started, so its downloads go direct).
 	// Kept so /v1/geo/refresh and /v1/geo read the same state.
@@ -143,7 +159,7 @@ func NewControlServer(token string) *ControlServer {
 	if token == "" {
 		panic("control: token must not be empty")
 	}
-	return &ControlServer{token: []byte(token), done: make(chan struct{}), failover: NewFailoverPolicy()}
+	return &ControlServer{token: []byte(token), done: make(chan struct{}), failover: NewFailoverPolicy(), psiphonShowOnHome: true}
 }
 
 // SetDefaultProxyPorts stores the fallback SOCKS/HTTP ports for this
@@ -171,6 +187,22 @@ func (s *ControlServer) getGeoDir() string {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return s.geoDir
+}
+
+// SetPsiphonDir stores Psiphon's data folder (set once by main;
+// see core/cmd/unbar-core). It must be an absolute path in the
+// app-private data area: Psiphon's local SOCKS Unix socket (where
+// supported) and its datastore live there.
+func (s *ControlServer) SetPsiphonDir(dir string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.psiphonDir = dir
+}
+
+func (s *ControlServer) getPsiphonDir() string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.psiphonDir
 }
 
 // geoTunnel returns the Tunnel the geo endpoints use: the live tunnel
@@ -482,6 +514,18 @@ type statsSnapshot struct {
 	VerifiedResolvers []verifiedResolver `json:"verifiedResolvers"`
 	ProbeResolvers    []string           `json:"probeResolvers"`
 	NetworkResolvers  []string           `json:"networkResolvers"`
+	// Psiphon-in-Unbar state (Stats() psiphon* fields, 1.1.0).
+	PsiphonEnabled         bool     `json:"psiphonEnabled"`
+	PsiphonConnected       bool     `json:"psiphonConnected"`
+	PsiphonRunning         bool     `json:"psiphonRunning"`
+	PsiphonAttempts        int      `json:"psiphonAttempts"`
+	PsiphonLastErr         string   `json:"psiphonLastErr"`
+	PsiphonRegion          string   `json:"psiphonRegion"`
+	PsiphonRegions         []string `json:"psiphonRegions"`
+	PsiphonRegionsReported bool     `json:"psiphonRegionsReported"`
+	PsiphonExitIP          string   `json:"psiphonExitIP"`
+	PsiphonExitCountry     string   `json:"psiphonExitCountry"`
+	PsiphonProgress        string   `json:"psiphonProgress"`
 }
 
 func parseStats(jsonStr string) (statsSnapshot, error) {
@@ -566,6 +610,27 @@ type statusResponse struct {
 	VerifiedResolvers []verifiedResolver `json:"verifiedResolvers"`
 	ProbeResolvers    []string           `json:"probeResolvers"`
 	NetworkResolvers  []string           `json:"networkResolvers"`
+	// Psiphon (1.1.0): Enabled/Region/ShowOnHome echo the applied
+	// choice (Region "" = Auto/fastest; ShowOnHome default true);
+	// the rest is live state from Stats() while connected, zeroed
+	// while disconnected. Regions is the usable-country list
+	// Psiphon reported (no-usable countries already hidden by the
+	// core); RegionsReported false means "not reported yet", so
+	// the UI keeps its last known list. LastErr/Progress are fixed
+	// kinds, never addresses. ExitIP/ExitCountry are the Psiphon
+	// exit when connected.
+	PsiphonEnabled         bool     `json:"psiphonEnabled"`
+	PsiphonRegion          string   `json:"psiphonRegion"`
+	PsiphonShowOnHome      bool     `json:"psiphonShowOnHome"`
+	PsiphonConnected       bool     `json:"psiphonConnected"`
+	PsiphonRunning         bool     `json:"psiphonRunning"`
+	PsiphonAttempts        int      `json:"psiphonAttempts"`
+	PsiphonLastErr         string   `json:"psiphonLastErr"`
+	PsiphonRegions         []string `json:"psiphonRegions"`
+	PsiphonRegionsReported bool     `json:"psiphonRegionsReported"`
+	PsiphonExitIP          string   `json:"psiphonExitIP"`
+	PsiphonExitCountry     string   `json:"psiphonExitCountry"`
+	PsiphonProgress        string   `json:"psiphonProgress"`
 }
 
 // setResolverLists copies the session's resolver lists into resp,
@@ -603,7 +668,13 @@ func (s *ControlServer) handleStatus(w http.ResponseWriter, r *http.Request) {
 		ServerSilentMs:   -1,
 		ResolverErrAgoMs: -1,
 		EffectiveMtu:     measuredAutoMTU(),
+		PsiphonEnabled:   cfg.PsiphonEnabled,
+		PsiphonRegion:    cfg.PsiphonRegion,
+		PsiphonRegions:   []string{},
 	}
+	s.mu.RLock()
+	resp.PsiphonShowOnHome = s.psiphonShowOnHome
+	s.mu.RUnlock()
 	resp.setResolverLists(statsSnapshot{})
 	if tun == nil {
 		writeJSON(w, http.StatusOK, resp)
@@ -632,6 +703,17 @@ func (s *ControlServer) handleStatus(w http.ResponseWriter, r *http.Request) {
 	resp.RawUp = snap.RawUp
 	resp.RawDown = snap.RawDown
 	resp.EffectiveMaxAnswer = snap.EffectiveMaxAnswer
+	resp.PsiphonEnabled = snap.PsiphonEnabled
+	resp.PsiphonRegion = snap.PsiphonRegion
+	resp.PsiphonConnected = snap.PsiphonConnected
+	resp.PsiphonRunning = snap.PsiphonRunning
+	resp.PsiphonAttempts = snap.PsiphonAttempts
+	resp.PsiphonLastErr = snap.PsiphonLastErr
+	resp.PsiphonRegions = append([]string{}, snap.PsiphonRegions...)
+	resp.PsiphonRegionsReported = snap.PsiphonRegionsReported
+	resp.PsiphonExitIP = snap.PsiphonExitIP
+	resp.PsiphonExitCountry = snap.PsiphonExitCountry
+	resp.PsiphonProgress = snap.PsiphonProgress
 	resp.setResolverLists(snap)
 	if snap.EffectiveMtu > 0 {
 		resp.EffectiveMtu = snap.EffectiveMtu
@@ -841,6 +923,18 @@ type connectRequest struct {
 	// (Tunnel.SetDiagnosticLogging): off keeps dial destinations out
 	// of Stats(). Absent = off, like Android's default.
 	DiagnosticLogs *bool `json:"diagnosticLogs"`
+	// Psiphon (1.1.0): PsiphonEnabled absent/false = off (the
+	// default); traffic then exits through Unbar alone, exactly
+	// as before. True chains app traffic through Psiphon, which
+	// itself reaches its servers only through the Unbar tunnel
+	// (fail-closed while Psiphon is not up; geo-bypass stays
+	// direct). PsiphonRegion is an ISO country code, "" or
+	// "AUTO" = Auto/fastest (the default). PsiphonShowOnHome is
+	// the Home-row display choice, absent = on (Android default);
+	// plumbing only.
+	PsiphonEnabled    *bool  `json:"psiphonEnabled"`
+	PsiphonRegion     string `json:"psiphonRegion"`
+	PsiphonShowOnHome *bool  `json:"psiphonShowOnHome"`
 	// DiscoveryCandidates (Built-in: the saved pool minus the seed),
 	// UserCandidates (Custom / Import / Network: the rest of the pool
 	// plus the user's own list) and ProbeResolvers (the list the
@@ -886,11 +980,22 @@ type connectRequest struct {
 // running connection can change without a reconnect (Android applies
 // the same ones live). Absent fields are left as they are.
 type liveSettingsRequest struct {
-	GeoBypass        *bool   `json:"geoBypass"`
-	BypassDomains    *string `json:"bypassDomains"`
-	UploadLimitBps   *int64  `json:"uploadLimitBps"`
-	DownloadLimitBps *int64  `json:"downloadLimitBps"`
-	DiagnosticLogs   *bool   `json:"diagnosticLogs"`
+	// Psiphon toggle/country apply live (the controller restarts
+	// and established app streams are cut to the new path, like
+	// Android). PsiphonShowOnHome alone also applies while
+	// disconnected (display plumbing, stored for status).
+	PsiphonEnabled    *bool   `json:"psiphonEnabled"`
+	PsiphonRegion     *string `json:"psiphonRegion"`
+	PsiphonShowOnHome *bool   `json:"psiphonShowOnHome"`
+	GeoBypass         *bool   `json:"geoBypass"`
+	BypassDomains     *string `json:"bypassDomains"`
+	UploadLimitBps    *int64  `json:"uploadLimitBps"`
+	DownloadLimitBps  *int64  `json:"downloadLimitBps"`
+	DiagnosticLogs    *bool   `json:"diagnosticLogs"`
+	// ScreenOn is the Windows display-state equivalent of
+	// Android's screen on/off: false (display off / idle) paces
+	// the core's idle polls slower (Tunnel.SetScreenOn).
+	ScreenOn *bool `json:"screenOn"`
 }
 
 // normalizeBypassDomains turns a comma- or newline-separated list into
@@ -964,7 +1069,29 @@ func effectiveBandwidth(req *connectRequest) (up, down int64) {
 
 // validateConnect checks the request body. It returns a fixed error
 // message (never echoing a secret) on failure.
+// validatePsiphonRegion checks a Psiphon country choice: "" or
+// "AUTO" (Auto/fastest) or a 2-letter ISO code. Anything else is a
+// UI bug and is refused rather than silently becoming Auto.
+func validatePsiphonRegion(region string) error {
+	r := strings.ToUpper(strings.TrimSpace(region))
+	if r == "" || r == "AUTO" {
+		return nil
+	}
+	if len(r) != 2 {
+		return errors.New("psiphonRegion must be an ISO country code or AUTO")
+	}
+	for _, c := range r {
+		if c < 'A' || c > 'Z' {
+			return errors.New("psiphonRegion must be an ISO country code or AUTO")
+		}
+	}
+	return nil
+}
+
 func validateConnect(req *connectRequest) error {
+	if err := validatePsiphonRegion(req.PsiphonRegion); err != nil {
+		return err
+	}
 	if strings.TrimSpace(req.Zone) == "" {
 		return errors.New("zone is empty")
 	}
@@ -1215,6 +1342,21 @@ func (s *ControlServer) handleConnect(w http.ResponseWriter, r *http.Request) {
 	// Routing + bandwidth, merged from the 1.0.6 and parity
 	// field names (identical in VPN and Proxy modes).
 	geoOn := req.GeoBypass != nil && *req.GeoBypass
+	psiphonOn := req.PsiphonEnabled != nil && *req.PsiphonEnabled
+	psiphonRegion := normalizePsiphonRegion(req.PsiphonRegion)
+	psiphonDir := s.getPsiphonDir()
+	if psiphonOn && psiphonDir == "" {
+		// Fail closed: never start a session the user asked to
+		// chain through Psiphon without Psiphon able to run.
+		writeError(w, http.StatusInternalServerError, "psiphon data dir is not configured")
+		return
+	}
+	s.mu.Lock()
+	if req.PsiphonShowOnHome != nil {
+		s.psiphonShowOnHome = *req.PsiphonShowOnHome
+	}
+	psiphonShowOnHome := s.psiphonShowOnHome
+	s.mu.Unlock()
 	bypassCSV := effectiveBypassList(&req)
 	upBps, downBps := effectiveBandwidth(&req)
 
@@ -1241,6 +1383,10 @@ func (s *ControlServer) handleConnect(w http.ResponseWriter, r *http.Request) {
 	tun.SetDiscoveryCandidates(req.DiscoveryCandidates)
 	tun.SetUserCandidates(req.UserCandidates)
 	tun.SetDiagnosticLogging(req.DiagnosticLogs != nil && *req.DiagnosticLogs)
+	// Psiphon choice before Start, like Android: Start launches
+	// the supervisor when enabled, and dials fail closed until
+	// its tunnel is up. Off (the default) leaves the core inert.
+	tun.SetPsiphon(psiphonOn, psiphonRegion, psiphonDir)
 	// Routing settings: geo bypass, the custom bypass list
 	// and the bandwidth caps are connect-time settings, applied
 	// before Start so the limiter and bypass state are in place
@@ -1338,23 +1484,26 @@ func (s *ControlServer) handleConnect(w http.ResponseWriter, r *http.Request) {
 	}
 	s.tun = tun
 	s.cfg = connectConfig{
-		Name:         name,
-		Zone:         req.Zone,
-		Country:      req.Country,
-		SocksPort:    socksPort,
-		HTTPPort:     httpPort,
-		SocksOn:      socksPort != 0,
-		HTTPOn:       httpPort != 0,
-		Lan:          req.Lan && userProxy,
-		BindHost:     bindDisplay,
-		Auth:         auth && userProxy,
-		Mode:         connMode,
-		GeoBypass:    geoOn,
-		BypassCount:  len(splitBypassList(bypassCSV)),
-		BwDownKBps:   int(downBps / 1024),
-		BwUpKBps:     int(upBps / 1024),
-		VpnSocksPort: vpnSocksPort,
-		ConnectedAt:  time.Now(),
+		Name:              name,
+		Zone:              req.Zone,
+		Country:           req.Country,
+		SocksPort:         socksPort,
+		HTTPPort:          httpPort,
+		SocksOn:           socksPort != 0,
+		HTTPOn:            httpPort != 0,
+		Lan:               req.Lan && userProxy,
+		BindHost:          bindDisplay,
+		Auth:              auth && userProxy,
+		Mode:              connMode,
+		PsiphonEnabled:    psiphonOn,
+		PsiphonRegion:     psiphonRegion,
+		PsiphonShowOnHome: psiphonShowOnHome,
+		GeoBypass:         geoOn,
+		BypassCount:       len(splitBypassList(bypassCSV)),
+		BwDownKBps:        int(downBps / 1024),
+		BwUpKBps:          int(upBps / 1024),
+		VpnSocksPort:      vpnSocksPort,
+		ConnectedAt:       time.Now(),
 	}
 	s.mu.Unlock()
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -1376,13 +1525,61 @@ func (s *ControlServer) handleLiveSettings(w http.ResponseWriter, r *http.Reques
 	if !decodeBody(w, r, &req) {
 		return
 	}
-	tun, _ := s.snapshot()
+	if req.PsiphonRegion != nil {
+		if err := validatePsiphonRegion(*req.PsiphonRegion); err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+	}
+	if req.PsiphonShowOnHome != nil {
+		s.mu.Lock()
+		s.psiphonShowOnHome = *req.PsiphonShowOnHome
+		if s.tun != nil {
+			s.cfg.PsiphonShowOnHome = *req.PsiphonShowOnHome
+		}
+		s.mu.Unlock()
+	}
+	tun, cfg := s.snapshot()
 	if tun == nil {
+		// ShowOnHome alone is display plumbing and applies
+		// disconnected; everything else needs the live tunnel
+		// (the UI sends it with the next /v1/connect).
+		if req.PsiphonShowOnHome != nil && req.PsiphonEnabled == nil &&
+			req.PsiphonRegion == nil && req.GeoBypass == nil &&
+			req.BypassDomains == nil && req.UploadLimitBps == nil &&
+			req.DownloadLimitBps == nil && req.DiagnosticLogs == nil &&
+			req.ScreenOn == nil {
+			writeOK(w)
+			return
+		}
 		writeError(w, http.StatusConflict, "not connected")
 		return
 	}
+	if req.PsiphonEnabled != nil || req.PsiphonRegion != nil {
+		enabled := cfg.PsiphonEnabled
+		if req.PsiphonEnabled != nil {
+			enabled = *req.PsiphonEnabled
+		}
+		region := cfg.PsiphonRegion
+		if req.PsiphonRegion != nil {
+			region = normalizePsiphonRegion(*req.PsiphonRegion)
+		}
+		dir := s.getPsiphonDir()
+		if enabled && dir == "" {
+			writeError(w, http.StatusInternalServerError, "psiphon data dir is not configured")
+			return
+		}
+		tun.SetPsiphon(enabled, region, dir)
+		s.mu.Lock()
+		s.cfg.PsiphonEnabled = enabled
+		s.cfg.PsiphonRegion = region
+		s.mu.Unlock()
+	}
 	if req.DiagnosticLogs != nil {
 		tun.SetDiagnosticLogging(*req.DiagnosticLogs)
+	}
+	if req.ScreenOn != nil {
+		tun.SetScreenOn(*req.ScreenOn)
 	}
 	if req.GeoBypass != nil {
 		tun.SetGeoBypass(*req.GeoBypass)

@@ -98,6 +98,23 @@ func geoDir() string {
 	return "geo"
 }
 
+// psiphonDir derives Psiphon's data folder: %APPDATA%\Unbar\psiphon
+// on Windows (os.UserConfigDir), falling back to a "psiphon" folder
+// next to the exe. Like geoDir the core owns the location — the UI
+// never sends it, so the stdin contract is unchanged. The path is
+// kept short: Psiphon's local SOCKS Unix socket lives inside it
+// where supported (103-byte path limit), else a random loopback
+// port is used.
+func psiphonDir() string {
+	if cfg, err := os.UserConfigDir(); err == nil && cfg != "" {
+		return filepath.Join(cfg, "Unbar", "psiphon")
+	}
+	if exe, err := os.Executable(); err == nil {
+		return filepath.Join(filepath.Dir(exe), "psiphon")
+	}
+	return ""
+}
+
 func main() {
 	log.SetOutput(os.Stderr)
 	log.SetFlags(log.LstdFlags)
@@ -140,6 +157,7 @@ func main() {
 	srv := core.NewControlServer(cfg.Token)
 	srv.SetDefaultProxyPorts(cfg.SocksPort, cfg.HTTPPort)
 	srv.SetGeoDir(geoDir())
+	srv.SetPsiphonDir(psiphonDir())
 
 	addr, err := srv.Start(fmt.Sprintf("127.0.0.1:%d", cfg.ControlPort))
 	if err != nil {

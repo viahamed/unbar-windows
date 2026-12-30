@@ -135,6 +135,65 @@
                         </StackPanel>
                     </Border>
                     </Grid>
+                    <!-- Psiphon on Home (1.1.0, model 2 compact):
+                         one 44px-minimum row inside the connection
+                         card, under a divider, no background strip.
+                         One side «سایفون»/Psiphon + main switch,
+                         opposite the neutral country selector chip;
+                         off = grey and disabled. While Psiphon
+                         connects, a small spinner takes the
+                         chevron's place. Hidden completely when
+                         Show on Home is off in Settings. -->
+                    <StackPanel x:Name="PsiphonHomePanel">
+                        <Border Height="1" Background="{DynamicResource SurfaceVariantBrush}" />
+                        <Grid MinHeight="44" Margin="16,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock x:Name="PsiphonHomeTitle" Grid.Column="0" Text="Psiphon" FontSize="{StaticResource Type13}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
+                            <CheckBox x:Name="PsiphonHomeSwitch" Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Center" Checked="PsiphonHomeSwitch_Changed" Unchecked="PsiphonHomeSwitch_Changed" />
+                            <Button x:Name="PsiphonHomeCountryButton" Grid.Column="3" Style="{StaticResource ListRowButton}" Tag="noscale" MinHeight="44" Padding="0" Click="PsiphonHomeCountryButton_Click">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Border x:Name="PsiphonHomeCountryChip" Background="{DynamicResource SurfaceVariantBrush}" CornerRadius="8" Padding="12,5" VerticalAlignment="Center">
+                                        <TextBlock x:Name="PsiphonHomeCountryChipText" Text="Auto (fastest)" FontSize="{StaticResource Type13}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" TextAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="170" />
+                                    </Border>
+                                    <Grid Width="20" Height="20" Margin="4,0,0,0" VerticalAlignment="Center">
+                                        <TextBlock x:Name="PsiphonHomeChevron" Text="⌄" FontSize="{StaticResource Type18}" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        <Path x:Name="PsiphonHomeSpinner" Data="M8,1.5 A6.5,6.5 0 1 1 1.5,8" Fill="Transparent"
+                                              Stroke="{DynamicResource IconAccentBrush}" StrokeThickness="2"
+                                              StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                              Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                              RenderTransformOrigin="0.5,0.5" Visibility="Collapsed">
+                                            <Path.RenderTransform>
+                                                <RotateTransform x:Name="PsiphonHomeSpinnerRotate" Angle="0" />
+                                            </Path.RenderTransform>
+                                            <Path.Triggers>
+                                                <EventTrigger RoutedEvent="Path.Loaded">
+                                                    <BeginStoryboard>
+                                                        <Storyboard RepeatBehavior="Forever">
+                                                            <DoubleAnimation Storyboard.TargetName="PsiphonHomeSpinnerRotate"
+                                                                             Storyboard.TargetProperty="Angle"
+                                                                             From="0" To="360" Duration="0:0:0.9" />
+                                                        </Storyboard>
+                                                    </BeginStoryboard>
+                                                </EventTrigger>
+                                            </Path.Triggers>
+                                        </Path>
+                                    </Grid>
+                                </StackPanel>
+                            </Button>
+                            <Popup x:Name="PsiphonHomePopup" PlacementTarget="{Binding ElementName=PsiphonHomeCountryButton}" Placement="Bottom" StaysOpen="False" AllowsTransparency="True" Closed="PsiphonHomePopup_Closed">
+                                <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource OutlineBrush}" BorderThickness="1" CornerRadius="12" Effect="{StaticResource CardShadow}" Padding="14,6" Width="280">
+                                    <ScrollViewer Style="{StaticResource OverlayScrollViewer}" MaxHeight="380" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                        <StackPanel x:Name="PsiphonHomeRegionListPanel" />
+                                    </ScrollViewer>
+                                </Border>
+                            </Popup>
+                        </Grid>
+                    </StackPanel>
                 </StackPanel>
             </Border>
 

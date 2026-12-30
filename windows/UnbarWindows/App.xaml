@@ -423,17 +423,7 @@
                                     </BeginStoryboard>
                                 </Trigger.ExitActions>
                             </Trigger>
-                            <!-- Accent-role switches (TCP mode, SOCKS
-                                 auth, share/LAN — Android accent=true)
-                                 turn accent when on; thumb stays white. -->
-                            <MultiTrigger>
-                                <MultiTrigger.Conditions>
-                                    <Condition Property="IsChecked" Value="True" />
-                                    <Condition Property="Tag" Value="accent" />
-                                </MultiTrigger.Conditions>
-                                <Setter TargetName="Track" Property="Background" Value="{DynamicResource AccentBrush}" />
-                                <Setter TargetName="Track" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
-                            </MultiTrigger>
+                            <!-- All switches are main colour (1.1.0 matrix), thumb always white. -->
                             <Trigger Property="local:FocusGlow.IsGlowing" Value="True">
                                 <Setter TargetName="Track" Property="Effect" Value="{StaticResource FocusShadow}" />
                             </Trigger>
@@ -1265,7 +1255,7 @@
             <Setter Property="Height" Value="28" />
         </Style>
         <Style x:Key="CapsuleSmall" TargetType="Border" BasedOn="{StaticResource Capsule}">
-            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="CornerRadius" Value="8" />
             <Setter Property="Padding" Value="6,0" />
             <Setter Property="Height" Value="18" />
             <Setter Property="MinWidth" Value="18" />
@@ -1310,12 +1300,12 @@
             <Setter Property="Foreground" Value="{DynamicResource OnPrimaryBrush}" />
         </Style>
         <!-- Scan capsule (Android ScanCapsuleRow): 32px, 8px
-             corners, 16px sides, 14px Medium. Scan = solid accent;
-             Stop = accent 16% tint, 45% accent border, accent text. -->
+             corners, 16px sides, 14px Medium. Main colour; Stop
+             is the same design — only the word changes (1.1.0). -->
         <Style x:Key="ScanPillButton" TargetType="Button" BasedOn="{StaticResource CompactPrimaryButton}">
-            <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
-            <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
+            <Setter Property="Background" Value="{DynamicResource PrimaryBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource PrimaryBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource OnPrimaryBrush}" />
             <Setter Property="FontSize" Value="{StaticResource Type14}" />
             <Setter Property="FontWeight" Value="Medium" />
             <Setter Property="Padding" Value="16,0" />
@@ -1346,12 +1336,7 @@
                 </Setter.Value>
             </Setter>
         </Style>
-        <Style x:Key="ScanStopButton" TargetType="Button" BasedOn="{StaticResource ScanPillButton}">
-            <Setter Property="Background" Value="{DynamicResource AccentTintBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource AccentBorderBrush}" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
-        </Style>
+        <Style x:Key="ScanStopButton" TargetType="Button" BasedOn="{StaticResource ScanPillButton}" />
         <!-- Server action icon button (Android ServersScreen):
              40px square, transparent, single-layer accent glyph content. -->
         <Style x:Key="ServerActionButton" TargetType="Button">

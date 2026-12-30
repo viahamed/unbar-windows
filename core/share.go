@@ -74,6 +74,34 @@ const shareMaxAllSessions = 128
 // deadline only bounds time, not memory).
 const shareMaxHTTPHeader = 16 << 10
 
+// shareHTTPIdleTimeout bounds each read/write step of a plain-HTTP
+// share response (and the request forward): a client that stops
+// reading, or an origin that stops sending, must not hold the
+// session and its tunnel stream forever. It is an idle bound, not
+// a total one — a slow download that keeps moving is untouched.
+// A var so tests can shorten it.
+var shareHTTPIdleTimeout = 60 * time.Second
+
+// copyShareHTTP copies src to dst with an idle deadline on every
+// step: each read and each write must complete within
+// shareHTTPIdleTimeout of the previous progress.
+func copyShareHTTP(dst, src net.Conn) {
+	buf := make([]byte, 32<<10)
+	for {
+		_ = src.SetReadDeadline(time.Now().Add(shareHTTPIdleTimeout))
+		n, err := src.Read(buf)
+		if n > 0 {
+			_ = dst.SetWriteDeadline(time.Now().Add(shareHTTPIdleTimeout))
+			if _, werr := dst.Write(buf[:n]); werr != nil {
+				return
+			}
+		}
+		if err != nil {
+			return
+		}
+	}
+}
+
 // peekConn is a net.Conn whose first bytes can be peeked: the share port
 // tells SOCKS5 from HTTP by the first byte.
 type peekConn struct {
@@ -84,6 +112,10 @@ type peekConn struct {
 func newPeekConn(c net.Conn) *peekConn { return &peekConn{Conn: c, r: bufio.NewReader(c)} }
 
 func (p *peekConn) Read(b []byte) (int, error) { return p.r.Read(b) }
+
+// Unwrap returns the wrapped connection, so the pipe's half-close
+// and watchdog helpers can reach it.
+func (p *peekConn) Unwrap() net.Conn { return p.Conn }
 
 // isLANIP reports a private, link-local or unique-local address: what a
 // device on the phone's hotspot or Wi-Fi has. Carrier-grade NAT space
@@ -306,6 +338,7 @@ func (s *socksServer) handleHTTP(sess *socksSession, c *peekConn) string {
 	sess.setCancel(cancel)
 	remote, err := s.dial(ctx, "tcp", target)
 	if err != nil {
+		s.noteIPv6DialError(target, err)
 		s.tunnel.recordDialError(target, err)
 		httpError(c, http.StatusBadGateway, "")
 		return "dial_error"
@@ -319,7 +352,7 @@ func (s *socksServer) handleHTTP(sess *socksSession, c *peekConn) string {
 		// Bytes the client sent right after CONNECT (a TLS hello
 		// pipelined behind it) are already in the reader: the pipe
 		// reads from c, which drains the reader first.
-		s.pipeConn(sess.id, c, remote)
+		s.pipeConnDest(sess.id, c, remote, target, sess.isClosed)
 		return "pipe_done"
 	}
 	for _, h := range hopHeaders {
@@ -344,14 +377,20 @@ func (s *socksServer) handleHTTP(sess *socksSession, c *peekConn) string {
 			return "http_forward_error"
 		}
 	}
-	_ = c.SetDeadline(time.Now().Add(60 * time.Second))
+	// Both directions of the forward are deadline-bound: the
+	// client body read (c) and the origin write (remote) — a
+	// stalled origin must not hang the session either.
+	_ = c.SetDeadline(time.Now().Add(shareHTTPIdleTimeout))
+	_ = remote.SetWriteDeadline(time.Now().Add(shareHTTPIdleTimeout))
 	if err := req.Write(remote); err != nil {
 		_ = c.SetDeadline(time.Time{})
+		_ = remote.SetWriteDeadline(time.Time{})
 		httpError(c, http.StatusBadGateway, "")
 		return "http_forward_error"
 	}
 	_ = c.SetDeadline(time.Time{})
-	_, _ = io.Copy(c, remote)
+	_ = remote.SetWriteDeadline(time.Time{})
+	copyShareHTTP(c, remote)
 	return "http_done"
 }
 
@@ -406,13 +445,10 @@ func splitAuthority(target, defaultPort string) (string, bool) {
 	return net.JoinHostPort(target, defaultPort), true
 }
 
-// CloseWrite half-closes the underlying connection (the pipe uses it).
-func (p *peekConn) CloseWrite() error {
-	if cw, ok := p.Conn.(interface{ CloseWrite() error }); ok {
-		return cw.CloseWrite()
-	}
-	return nil
-}
+// CloseWrite/CloseRead half-close the underlying connection (the
+// pipe uses them; see dialTimingConn).
+func (p *peekConn) CloseWrite() error { return closeWriteErr(p.Conn) }
+func (p *peekConn) CloseRead() error  { return closeReadErr(p.Conn) }
 
 // headerLimitReader reads at most n bytes from r until
 // lift() is called, then reads without limit. hit records that the

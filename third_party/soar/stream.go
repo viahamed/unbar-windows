@@ -37,6 +37,14 @@ type stream struct {
 	dst             string    // (beta29) the address dialed, for diagnostics
 	upFull          bool      // (1.0.5-beta50) granted the full send buffer: last placed in the urgent set; sticky until placed outside it (see deferredSendCap)
 	upUrgent        bool      // in the urgent set: writes past the session budget
+	upPriority      bool      // (1.1.0) the one stream carrying Psiphon's SSH connection: full send buffer, served first, exempt from the session budget and the Telegram part scheduler
+	// (1.1.0 beta20) Pacing-gate direction sample: send()/rcontig()
+	// at gateAt, and whether the last sample read as genuine upload
+	// (see prioGateLocked).
+	gateAt     time.Time
+	gateUp     uint64
+	gateDown   uint64
+	gateUpload bool
 	// (1.0.7-beta27) Start offsets of the frames first sent at or above
 	// sbase, ascending: how many pieces the server may hold out of order for
 	// this stream (hole repair resends up to the next one). Trimmed below sbase on ack.
@@ -141,6 +149,9 @@ const deferredSendCap = 64 << 10
 // sendCapLocked is how many bytes the app may buffer on this stream now.
 // Caller holds s.mu.
 func (st *stream) sendCapLocked() int {
+	if st.upPriority {
+		return st.scap
+	}
 	if !st.upFull && !st.upUrgent && st.s != nil && st.s.client {
 		return min(st.scap, deferredSendCap)
 	}
@@ -404,9 +415,20 @@ func (c *Conn) Read(p []byte) (int, error) {
 			}
 			st.rread += uint64(n)
 			// Re-advertise once half the window has been consumed. Limits only ever grow: the
-			// peer keeps whatever it was granted before.
+			// peer keeps whatever it was granted before. (1.1.0) The priority
+			// (Psiphon carrier) stream re-advertises every 128 KiB instead:
+			// with a multi-MiB window the half-window quantum is a
+			// stop-and-wait credit edge — the server sends a burst, then
+			// waits seconds for the grant to cross the DNS tunnel, so the
+			// download sawtooths burst/zero (beta19 field log). Small
+			// frequent grants ride the ctrl queue first and keep the
+			// credit clock steady.
 			grant := false
-			if limit := st.rread + st.rwin; limit > st.rmax && limit-st.rmax >= st.rwin/2 && !st.rfin {
+			threshold := st.rwin / 2
+			if st.upPriority {
+				threshold = min(threshold, 128<<10)
+			}
+			if limit := st.rread + st.rwin; limit > st.rmax && limit-st.rmax >= threshold && !st.rfin {
 				st.rmax = limit
 				s.queueCtrl(ctrl{typ: frMaxStream, id: st.id, val: limit})
 				grant = true
@@ -472,7 +494,7 @@ func (c *Conn) Write(p []byte) (int, error) {
 		// (1.0.7-beta9) A long-lived stream asking something small since its
 		// last reply (Telegram's main connection) keeps the free first write.
 		bulk := s.client && st.send() >= bulkStreamBytes && st.send()-st.upWrittenAtDown >= bulkStreamBytes
-		if budget := s.upBudgetLocked(); budget > 0 && room > 0 && !(bulk && st.upUrgent) {
+		if budget := s.upBudgetLocked(); budget > 0 && room > 0 && !st.upPriority && !(bulk && st.upUrgent) {
 			// Urgent streams' bytes don't count against the others, so
 			// the rest keep a budget's worth moving (work-conserving).
 			left := budget - s.upBufferedNonUrgentLocked()
@@ -489,7 +511,7 @@ func (c *Conn) Write(p []byte) (int, error) {
 				room = min(room, left)
 			}
 		}
-		if budget := s.upBudgetLocked(); budget > 0 && room > 0 && bulk && st.upUrgent {
+		if budget := s.upBudgetLocked(); budget > 0 && room > 0 && !st.upPriority && bulk && st.upUrgent {
 			// (1.0.7-beta7) An urgent stream skips the budget, but the urgent
 			// set rotates and a stream keeps what it buffered while urgent, so
 			// bound the whole session: at most urgentMax full send buffers plus
@@ -606,6 +628,51 @@ func (c *Conn) SetCloseNote(note string) {
 		c.st.closeNote = note
 	}
 	s.mu.Unlock()
+}
+
+// SetUplinkPriority (1.1.0) marks this stream as the single carrier
+// of Psiphon's SSH connection. Every app connection through Psiphon
+// is multiplexed inside it, so the Telegram-shaped uplink scheduler
+// must not treat it as one bulk upload among many: it gets the full
+// send buffer at once (not the 64 KiB deferred cap), is served
+// first in uplinkOrderLocked, and writes past the session upload
+// budget (its own SendBuffer still bounds the queue). Without this
+// the permanent stream sat under the 64 KiB cap whenever the
+// scheduler had not placed it in the urgent set, throttling all
+// Psiphon upload to that cap over the DNS-tunnel RTT while a plain
+// tunnel stream ran at full speed. Client only; a no-op on the
+// server side, where no stream is ever marked.
+// priorityRecvWindow is the priority stream's receive window.
+const priorityRecvWindow = 2 << 20
+
+func (c *Conn) SetUplinkPriority() {
+	s := c.st.s
+	s.mu.Lock()
+	c.st.upPriority = true
+	// Download: without Psiphon many parallel streams each carry
+	// a StreamWindow of credit; through Psiphon this one stream
+	// carries them all, so its receive window is raised to keep
+	// the aggregate credit comparable. 2 MiB, not the 4 MiB first
+	// shipped: at the observed ~150 KB/s and 1-3 s RTT the BDP is
+	// ~150-450 KB, so 4 MiB only deepened the out-of-order backlog
+	// behind a lost answer — a longer zero, then a bigger burst
+	// when the hole filled (beta19). Memory is only buffered as
+	// data actually arrives.
+	if c.st.rwin < priorityRecvWindow {
+		c.st.rwin = priorityRecvWindow
+		c.st.advertise()
+	}
+	c.st.upFull = true
+	c.st.upUrgent = true
+	c.st.upDeferred, c.st.upHeld = false, false
+	if _, blocked := s.budgetWaiters[c.st]; blocked {
+		delete(s.budgetWaiters, c.st)
+		signal(c.st.writeCh)
+	} else {
+		signal(c.st.writeCh)
+	}
+	s.mu.Unlock()
+	s.wake()
 }
 
 // UplinkQueued (1.0.5-beta39, beta41) reports whether the stream has bytes

@@ -193,6 +193,9 @@ namespace UnbarWindows
             if (s.BypassStored.HasValue) o["iran_geo_bypass"] = s.BypassStored.Value;
             else if (s.IranGeoBypassLegacyOff == true) o["iran_geo_bypass"] = false;
             if (s.SubAuto) o["auto_update_subscriptions"] = true;
+            if (s.PsiphonEnabled) o["psiphon_enabled"] = true;
+            if (s.PsiphonRegionEffective.Length > 0) o["psiphon_region"] = s.PsiphonRegionEffective;
+            if (!s.PsiphonShowOnHomeEffective) o["psiphon_show_on_home"] = false;
             int mtu = ParseInt(s.Mtu);
             if (mtu > 0) o["mtu"] = mtu;
             int answer = ParseInt(s.DnsSize);
@@ -416,6 +419,12 @@ namespace UnbarWindows
             // on a legacy install, whose marker a restore never touches).
             s.BypassStored = SettingBool(v, "iran_geo_bypass");
             s.SubAuto = SettingBool(v, "auto_update_subscriptions") ?? d.SubAuto;
+            s.PsiphonEnabled = SettingBool(v, "psiphon_enabled") ?? d.PsiphonEnabled;
+            string psiphonRegion = SettingStr(v, "psiphon_region");
+            s.PsiphonRegion = psiphonRegion != null &&
+                Regex.IsMatch(psiphonRegion.Trim(), "^[A-Za-z]{2}$")
+                ? psiphonRegion.Trim().ToUpperInvariant() : string.Empty;
+            s.PsiphonShowOnHome = SettingBool(v, "psiphon_show_on_home") ?? true;
             long? mtu = SettingNum(v, "mtu");
             s.Mtu = mtu == 1280 || mtu == 1400 || mtu == 1500 ? mtu.Value.ToString(CultureInfo.InvariantCulture) : "auto";
             long? answer = SettingNum(v, "max_answer");

@@ -172,6 +172,20 @@ func (s *httpProxyServer) activeConns() int {
 	return len(s.sessions)
 }
 
+// closeAppTCPSessions is the HTTP-proxy half of the Psiphon-change
+// cut (socks.go): sessions exiting through the tunnel/Psiphon (or
+// still dialling) close so they reconnect on the new path; direct
+// geo-bypass sessions stay up.
+func (s *httpProxyServer) closeAppTCPSessions() {
+	s.connsMu.Lock()
+	sessions := make([]*socksSession, 0, len(s.sessions))
+	for _, sess := range s.sessions {
+		sessions = append(sessions, sess)
+	}
+	s.connsMu.Unlock()
+	closeAppTCPSessionsIn(sessions)
+}
+
 func (s *httpProxyServer) accept() {
 	defer close(s.acceptDone)
 	for {

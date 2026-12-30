@@ -36,6 +36,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"io"
+	"log"
 	"net"
 	"net/netip"
 	"os"
@@ -252,7 +253,7 @@ var maxPendingBytes = 64 << 10
 type tcpConn struct {
 	d       *tunDevice
 	key     connKey
-	state   int    // 0=synRecv, 1=dialing, 2=established, 3=finWait, 4=closed
+	state   int    // 0=synRecv, 1=dialing, 2=established, 3=closing, 4=closed
 	mySeq   uint32 // next sequence number we send
 	peerSeq uint32 // next sequence number we expect from the peer
 	remote  net.Conn
@@ -266,14 +267,161 @@ type tcpConn struct {
 	closed       bool
 	// gotData is set once the remote sent its first byte (pumpRemote).
 	gotData bool
+	// peerFin / remoteFin are the two half-closes, tracked apart:
+	// the app FIN half-closes its write side (forwarded as
+	// CloseWrite to the remote) while the response may still be
+	// flowing, and a remote EOF sends our FIN while the app may
+	// still be sending. Neither alone closes the connection; the
+	// old code answered a peer FIN with FIN + full remote Close,
+	// truncating any response still in flight, and dropped the
+	// payload riding in the FIN segment.
+	peerFin   bool
+	remoteFin bool
+	// peerAck / peerWindow are the app's receive window: the last
+	// ACK it sent for our data and the window it advertised with
+	// it. pumpRemote never sends past peerAck+peerWindow. We send
+	// no window-scale option, so the peer's window is unscaled.
+	// windowKnown is false only for test-literal conns that never
+	// saw a segment; those send unwindowed, as before.
+	peerAck     uint32
+	peerWindow  uint32
+	windowKnown bool
+	// cond wakes pumpRemote when an ACK opens the window (or the
+	// conn closes). Lazily made under mu; waiters re-check the
+	// window under mu, so no wakeup can be lost.
+	cond *sync.Cond
+	// halfTimer / halfProgress reap a half-closed connection
+	// (peerFin or remoteFin) that stops moving bytes, like the
+	// SOCKS plane's waitPipeDone grace: a server that ignores our
+	// EOF, or an app that never FINs after the remote's, used to
+	// hold the tcpConn, pumpRemote and the Soar stream forever.
+	// halfProgress is the last byte moved in either direction
+	// (or the half-close itself); the timer re-arms itself until
+	// a full grace passes with none.
+	halfTimer    *time.Timer
+	halfProgress time.Time
+	// halfBase is pipeGraceTimeout read when the reaper armed.
+	halfBase time.Duration
+}
+
+// tunZeroWindowProbe / tunZeroWindowTimeout bound pumpRemote's wait
+// for the app to open a zero receive window: a persist probe (a
+// keep-alive ACK, which the app answers with its current window) is
+// sent every tunZeroWindowProbe, and a window that stays shut for
+// tunZeroWindowTimeout resets the connection instead of holding
+// pumpRemote and the remote stream forever. Vars so tests can
+// shorten them (atomic: a pump left from one test may still read
+// them while the next test sets them).
+var tunZeroWindowProbe, tunZeroWindowTimeout atomic.Int64
+
+func init() {
+	tunZeroWindowProbe.Store(int64(2 * time.Second))
+	tunZeroWindowTimeout.Store(int64(5 * time.Minute))
+}
+
+// halfCloseGrace is the idle grace for a half-closed TUN connection:
+// the SOCKS plane's live-adapted pipe grace (effectivePipeGraceTimeout).
+func (d *tunDevice) halfCloseGrace(base time.Duration) time.Duration {
+	if d.tunnel == nil {
+		return base
+	}
+	return (&socksServer{tunnel: d.tunnel}).effectivePipeGraceFrom(base)
+}
+
+// armHalfCloseLocked starts the half-close reaper once the first
+// half-close happens. Caller holds c.mu. The first check comes after
+// the smallest possible grace; halfCloseCheck reads the live grace
+// outside c.mu (it takes t.mu) and re-arms for the remainder.
+func (c *tcpConn) armHalfCloseLocked() {
+	c.halfProgress = time.Now()
+	if c.closed || c.halfTimer != nil {
+		return
+	}
+	c.halfBase = pipeGraceTimeout
+	c.halfTimer = time.AfterFunc(min(pipeGraceMin, c.halfBase), c.halfCloseCheck)
+}
+
+// noteProgressLocked records bytes moved on a half-closed
+// connection. Caller holds c.mu.
+func (c *tcpConn) noteProgressLocked() {
+	if c.halfTimer != nil {
+		c.halfProgress = time.Now()
+	}
+}
+
+// halfCloseCheck runs on the half-close timer: re-arm while bytes
+// still move within the grace, else RST the app, close the remote
+// and drop the connection.
+func (c *tcpConn) halfCloseCheck() {
+	c.mu.Lock()
+	base := c.halfBase
+	c.mu.Unlock()
+	grace := c.d.halfCloseGrace(base)
+	c.mu.Lock()
+	if c.closed {
+		c.mu.Unlock()
+		return
+	}
+	idle := time.Since(c.halfProgress)
+	if idle < grace {
+		c.halfTimer.Reset(grace - idle)
+		c.mu.Unlock()
+		return
+	}
+	c.mu.Unlock()
+	log.Printf("event=tun_halfclose_grace idle_ms=%d", idle.Milliseconds())
+	c.reset()
+}
+
+// markClosedLocked sets closed and wakes a window-waiting
+// pumpRemote. Caller holds c.mu.
+func (c *tcpConn) markClosedLocked() {
+	c.closed = true
+	if c.cond != nil {
+		c.cond.Broadcast()
+	}
+	if c.halfTimer != nil {
+		c.halfTimer.Stop()
+	}
+}
+
+// windowAvailLocked is how many bytes pumpRemote may send now.
+// Caller holds c.mu.
+func (c *tcpConn) windowAvailLocked() int {
+	if !c.windowKnown {
+		return 65535
+	}
+	avail := int32(c.peerAck + c.peerWindow - c.mySeq)
+	if avail < 0 {
+		return 0
+	}
+	return int(avail)
+}
+
+// inOrderData trims the already-seen prefix off a segment's
+// payload. ok is false on a gap (seq ahead of peerSeq): the caller
+// ACKs the contiguous prefix and drops the segment for the app to
+// retransmit. Caller holds c.mu; peerSeq is not advanced here.
+func (c *tcpConn) inOrderData(seq uint32, payload []byte) (data []byte, ok bool) {
+	off := int32(c.peerSeq - seq)
+	if off < 0 {
+		return nil, false
+	}
+	if int(off) >= len(payload) {
+		return nil, true // wholly retransmitted
+	}
+	return payload[off:], true
 }
 
 const (
 	stSynRecv = iota
 	stDialing
+	// stFlushing: remote dialled, buffered pending data is being
+	// written WITHOUT c.mu held (a slow Psiphon exit must not
+	// freeze the TUN read loop); new data keeps buffering.
+	stFlushing
 	stEstablished
 	stClosing
-	stClosed
 )
 
 func (d *tunDevice) handleTCP(pkt []byte, ihl int, srcIP, dstIP netip.Addr) {
@@ -324,11 +472,14 @@ func (d *tunDevice) handleTCP(pkt []byte, ihl int, srcIP, dstIP netip.Addr) {
 			return
 		}
 		c = &tcpConn{
-			d:       d,
-			key:     key,
-			state:   stSynRecv,
-			mySeq:   1000, // our initial sequence number
-			peerSeq: seq + 1,
+			d:           d,
+			key:         key,
+			state:       stSynRecv,
+			mySeq:       1000, // our initial sequence number
+			peerSeq:     seq + 1,
+			peerAck:     1000,
+			peerWindow:  uint32(binary.BigEndian.Uint16(tcp[14:16])),
+			windowKnown: true,
 		}
 		d.mu.Lock()
 		d.conns[key] = c
@@ -355,98 +506,166 @@ func (d *tunDevice) handleTCP(pkt []byte, ihl int, srcIP, dstIP netip.Addr) {
 	if c.closed {
 		return
 	}
-	switch c.state {
-	case stSynRecv:
+	// Track the app's receive window from every ACK-bearing
+	// segment, and wake pumpRemote if it opened. An ACK for data
+	// not yet sent is ignored (it cannot open the window).
+	if flags&tcpAck != 0 {
+		if int32(ack-c.peerAck) > 0 && int32(ack-c.mySeq) <= 0 {
+			c.peerAck = ack
+		}
+		c.peerWindow = uint32(binary.BigEndian.Uint16(tcp[14:16]))
+		c.windowKnown = true
+		if c.cond != nil {
+			c.cond.Broadcast()
+		}
+	}
+	if c.state == stSynRecv {
 		// Expect the ACK completing the handshake. The remote dial is
 		// done on a separate goroutine: dialling over a DNS tunnel can
 		// take seconds, and doing it here would stall the single TUN
 		// read loop (and every other connection) for that whole time.
-		if flags&tcpAck != 0 && ack == c.mySeq {
-			c.state = stDialing
-			// JoinHostPort brackets IPv6: "[2001:db8::1]:443".
-			dst := net.JoinHostPort(key.dstIP.String(), itoa(int(key.dstPort)))
-			go c.dialRemote(dst)
-		}
-	case stDialing:
-		// The app may already send data (e.g. a TLS ClientHello) before
-		// the remote dial finishes. Buffer it in order; it is flushed
-		// once the dial succeeds. A FIN here just closes the connection.
-		if flags&tcpFin != 0 {
-			c.peerSeq = seq + 1
-			c.sendTCP(tcpAck, c.mySeq, c.peerSeq, nil)
-			c.closed = true
-			// The dial goroutine sees c.closed and drops the connection
-			// (and its map entry) when the dial finishes.
+		if flags&tcpSyn != 0 && seq+1 == c.peerSeq {
+			// Retransmitted SYN: our SYN-ACK was lost; send it again.
+			c.sendTCP(tcpSyn|tcpAck, c.mySeq-1, c.peerSeq, nil)
 			return
 		}
-		if len(payload) > 0 {
-			if seq == c.peerSeq {
-				if c.pendingBytes+len(payload) > maxPendingBytes {
-					// (1.0.7, H4a) Over the cap: neither buffer nor
-					// ACK the segment (no duplicate ACK either, so no
-					// fast-retransmit churn). The app keeps it and
-					// retransmits; once the dial is done it is
-					// forwarded in stEstablished. Before this the
-					// buffer grew without limit for up to the 60 s
-					// dial, which could blow the iOS extension's
-					// 50 MB budget.
-					return
-				}
-				c.peerSeq += uint32(len(payload))
-				c.pending = append(c.pending, append([]byte(nil), payload...))
-				c.pendingBytes += len(payload)
-			}
+		if flags&tcpAck == 0 || ack != c.mySeq {
+			return
+		}
+		c.state = stDialing
+		// JoinHostPort brackets IPv6: "[2001:db8::1]:443".
+		dst := net.JoinHostPort(key.dstIP.String(), itoa(int(key.dstPort)))
+		go c.dialRemote(dst)
+		// Fall through: this segment may already carry data or a
+		// FIN behind the handshake ACK.
+	}
+	switch c.state {
+	case stDialing, stFlushing:
+		// The app may already send data (e.g. a TLS ClientHello) before
+		// the remote dial finishes. Buffer it in order; it is flushed
+		// once the dial succeeds. A FIN here is a half-close, not a
+		// teardown: its payload is buffered too, peerFin is recorded,
+		// and dialRemote CloseWrites the remote after the flush so
+		// the response can still come back. (The old code closed the
+		// connection on FIN and dropped the FIN segment's payload.)
+		if c.peerFin {
+			c.sendTCP(tcpAck, c.mySeq, c.peerSeq, nil)
+			return
+		}
+		data, ok := c.inOrderData(seq, payload)
+		if !ok {
+			c.sendTCP(tcpAck, c.mySeq, c.peerSeq, nil)
+			return
+		}
+		if len(data) > 0 && c.pendingBytes+len(data) > maxPendingBytes {
+			// (1.0.7, H4a) Over the cap: neither buffer nor
+			// ACK the segment (no duplicate ACK either, so no
+			// fast-retransmit churn). The app keeps it and
+			// retransmits; once the dial is done it is
+			// forwarded in stEstablished. Before this the
+			// buffer grew without limit for up to the 60 s
+			// dial, which could blow the iOS extension's
+			// 50 MB budget.
+			return
+		}
+		if len(data) > 0 {
+			c.peerSeq += uint32(len(data))
+			c.pending = append(c.pending, append([]byte(nil), data...))
+			c.pendingBytes += len(data)
+		}
+		if flags&tcpFin != 0 && seq+uint32(len(payload)) == c.peerSeq {
+			c.peerSeq++
+			c.peerFin = true
+			c.armHalfCloseLocked()
+		}
+		if len(payload) > 0 || flags&tcpFin != 0 {
 			c.sendTCP(tcpAck, c.mySeq, c.peerSeq, nil)
 		}
 	case stEstablished:
-		if flags&tcpFin != 0 {
-			// Peer is closing. ACK the FIN, then send our FIN.
-			c.peerSeq = seq + 1
+		if c.peerFin {
+			// Nothing new may arrive after the app's FIN; ACK
+			// retransmissions and wait for the remote side.
 			c.sendTCP(tcpAck, c.mySeq, c.peerSeq, nil)
-			c.sendTCP(tcpFin|tcpAck, c.mySeq, c.peerSeq, nil)
-			c.mySeq++
-			c.state = stClosing
-			if c.remote != nil {
-				_ = c.remote.Close()
-			}
 			return
 		}
-		if len(payload) > 0 {
-			// In-order data (the TUN is reliable). Forward it.
-			// The blocking tunnel write must NOT hold c.mu: pumpRemote
-			// needs c.mu to send data back, so a slow write here would
-			// stall the whole return path while the app keeps uploading.
-			// Capture the payload under the lock, ACK, then write
-			// outside the lock and re-check state afterwards.
-			var toWrite []byte
-			if seq == c.peerSeq {
-				c.peerSeq += uint32(len(payload))
-				toWrite = append([]byte(nil), payload...)
-			}
-			// ACK (even if out of order, ACK the contiguous prefix).
+		data, ok := c.inOrderData(seq, payload)
+		if !ok {
+			// Gap: ACK the contiguous prefix, drop the segment.
 			c.sendTCP(tcpAck, c.mySeq, c.peerSeq, nil)
-			if toWrite != nil && c.remote != nil {
-				c.mu.Unlock()
-				_, werr := writeWithStallLimit(c.remote, toWrite)
-				c.mu.Lock()
-				if werr != nil && !c.closed {
-					c.sendTCP(tcpRst|tcpAck, c.mySeq, c.peerSeq, nil)
-					c.closed = true
-					// (1.0.5-beta5, H12): do NOT take d.mu here —
-					// the deferred unlock above removes the map
-					// entry once c.mu is released.
-					remove = true
-					return
-				}
+			return
+		}
+		fin := flags&tcpFin != 0 && seq+uint32(len(payload)) == c.peerSeq+uint32(len(data))
+		if len(data) == 0 && !fin {
+			return // pure ACK (window already tracked) or retransmit
+		}
+		c.peerSeq += uint32(len(data))
+		if len(data) > 0 {
+			c.noteProgressLocked()
+		}
+		if fin {
+			c.peerSeq++
+			c.peerFin = true
+			c.armHalfCloseLocked()
+		}
+		// ACK the data (and FIN) before the blocking write, as
+		// before: the write must NOT hold c.mu, or pumpRemote
+		// cannot send the response back while the app uploads.
+		c.sendTCP(tcpAck, c.mySeq, c.peerSeq, nil)
+		remote := c.remote
+		if remote == nil {
+			return
+		}
+		toWrite := append([]byte(nil), data...)
+		c.mu.Unlock()
+		var werr error
+		if len(toWrite) > 0 {
+			_, werr = writeWithStallLimit(remote, toWrite)
+		}
+		if werr == nil && fin {
+			// Half-close the remote: it sees EOF after the
+			// payload, and its response still flows back
+			// through pumpRemote until its own EOF.
+			_ = closeWriteErr(remote)
+		}
+		c.mu.Lock()
+		if c.closed {
+			return
+		}
+		if werr != nil {
+			c.sendTCP(tcpRst|tcpAck, c.mySeq, c.peerSeq, nil)
+			c.markClosedLocked()
+			// (1.0.5-beta5, H12): do NOT take d.mu here —
+			// the deferred unlock above removes the map
+			// entry once c.mu is released.
+			remove = true
+			_ = remote.Close()
+			return
+		}
+		if fin && c.remoteFin {
+			// Both half-closes are done. If this segment also
+			// ACKed our FIN, the connection is fully closed;
+			// otherwise wait in stClosing for that ACK.
+			_ = remote.Close()
+			if flags&tcpAck != 0 && ack == c.mySeq {
+				c.markClosedLocked()
+				remove = true
+			} else {
+				c.state = stClosing
 			}
 		}
 	case stClosing:
-		// Final ACK for our FIN.
-		if flags&tcpAck != 0 {
-			c.closed = true
+		// Final ACK for our FIN (only that ACK: an earlier ACK
+		// retransmitted must not close the connection early).
+		if flags&tcpAck != 0 && ack == c.mySeq {
+			c.markClosedLocked()
 			// (1.0.5-beta5, H12): the deferred unlock above
 			// removes the map entry once c.mu is released.
 			remove = true
+			if c.remote != nil {
+				_ = c.remote.Close()
+			}
+		} else if len(payload) > 0 || flags&tcpFin != 0 {
+			c.sendTCP(tcpAck, c.mySeq, c.peerSeq, nil)
 		}
 	}
 }
@@ -485,7 +704,9 @@ func (c *tcpConn) dialRemote(dst string) {
 
 	c.mu.Lock()
 	if c.closed {
-		// The app already gave up (FIN/RST) while we were dialling.
+		// The app already gave up (RST) or the device closed
+		// while we were dialling. A FIN is not giving up: it is
+		// peerFin, handled below, and the response still flows.
 		c.mu.Unlock()
 		if remote != nil {
 			remote.Close()
@@ -495,28 +716,63 @@ func (c *tcpConn) dialRemote(dst string) {
 	}
 	if err != nil {
 		c.sendTCP(tcpRst|tcpAck, c.mySeq, c.peerSeq, nil)
-		c.closed = true
+		c.markClosedLocked()
 		c.mu.Unlock()
 		c.d.removeConn(c.key)
+		// A failed IPv6 dial feeds the IPv6 check too, like a
+		// stream that resets before any data (pumpRemote) and
+		// like the SOCKS plane. errIPv6Unavailable is the
+		// check's own verdict, not new evidence.
+		if c.key.dstIP.Is6() && c.d.tunnel != nil && !c.d.tunnel.psiphonEnabled() {
+			c.d.tunnel.noteIPv6Failure(dst, err)
+		}
 		return
 	}
 	c.remote = remote
-	c.state = stEstablished
-	// Flush data the app sent while dialling, in order, before any
-	// later packet is forwarded (handleTCP holds c.mu, so nothing can
-	// interleave while we write the buffered bytes).
-	for _, p := range c.pending {
-		if _, err := writeWithStallLimit(c.remote, p); err != nil {
-			c.sendTCP(tcpRst|tcpAck, c.mySeq, c.peerSeq, nil)
-			c.closed = true
+	c.state = stFlushing
+	// Flush data the app sent while dialling, in order, WITHOUT
+	// holding c.mu: each write can stall up to the write deadline
+	// on a slow Psiphon exit, and handleTCP/resetAppConns need
+	// c.mu meanwhile. New data buffers (stFlushing) and is picked
+	// up by the next batch, so order is preserved.
+	for {
+		batch := c.pending
+		c.pending = nil
+		c.pendingBytes = 0
+		c.mu.Unlock()
+		var werr error
+		for _, p := range batch {
+			if _, werr = writeWithStallLimit(remote, p); werr != nil {
+				break
+			}
+		}
+		c.mu.Lock()
+		if c.closed {
 			c.mu.Unlock()
+			_ = remote.Close()
 			c.d.removeConn(c.key)
 			return
 		}
+		if werr != nil {
+			c.sendTCP(tcpRst|tcpAck, c.mySeq, c.peerSeq, nil)
+			c.markClosedLocked()
+			c.mu.Unlock()
+			_ = remote.Close()
+			c.d.removeConn(c.key)
+			return
+		}
+		if len(c.pending) == 0 {
+			break
+		}
 	}
-	c.pending = nil
-	c.pendingBytes = 0
+	c.state = stEstablished
+	peerFin := c.peerFin
 	c.mu.Unlock()
+	if peerFin {
+		// The app half-closed while dialling: EOF after the
+		// flushed payload, response still to come.
+		_ = closeWriteErr(remote)
+	}
 	go c.pumpRemote()
 }
 
@@ -551,8 +807,24 @@ func (c *tcpConn) pumpRemote() {
 					c.d.tunnel.noteIPv6DialResult(true)
 				}
 			}
-			c.sendTCP(tcpPsh|tcpAck, c.mySeq, c.peerSeq, buf[:n])
-			c.mySeq += uint32(n)
+			// Respect the app's receive window: send at most
+			// peerAck+peerWindow, waiting for ACKs to open it
+			// instead of overrunning the app's buffer (the old
+			// code ignored the window entirely and always
+			// advertised 65535 the other way). Holding the
+			// chunk while waiting back-pressures the remote:
+			// nothing more is read until it is sent.
+			for sent := 0; sent < n; {
+				if !c.waitWindowLocked() {
+					c.mu.Unlock()
+					return
+				}
+				chunk := min(n-sent, c.windowAvailLocked())
+				c.sendTCP(tcpPsh|tcpAck, c.mySeq, c.peerSeq, buf[sent:sent+chunk])
+				c.mySeq += uint32(chunk)
+				sent += chunk
+				c.noteProgressLocked()
+			}
 			c.mu.Unlock()
 		}
 		if err != nil {
@@ -568,22 +840,86 @@ func (c *tcpConn) pumpRemote() {
 	if !c.gotData && !errors.Is(rerr, io.EOF) {
 		// Refused before any data: reset, and drop the connection.
 		c.sendTCP(tcpRst|tcpAck, c.mySeq, c.peerSeq, nil)
-		c.closed = true
+		c.markClosedLocked()
 		if c.remote != nil {
 			_ = c.remote.Close()
 		}
 		c.mu.Unlock()
 		c.d.removeConn(c.key)
 		if v6 && tunneled {
-			c.d.tunnel.noteIPv6DialResult(false)
+			c.d.tunnel.noteIPv6Failure(c.key.dstIP.String(), rerr)
 		}
 		return
 	}
-	// Remote closed. Send FIN.
-	c.sendTCP(tcpFin|tcpAck, c.mySeq, c.peerSeq, nil)
-	c.mySeq++
-	c.state = stClosing
+	// Remote half-closed (EOF) or ended after data. Send our FIN
+	// once, but stay established when the app has not FINed yet:
+	// it may still send, and that data still forwards to the
+	// remote's open read side. Only when both half-closes are
+	// done does the connection move to stClosing to await the
+	// final ACK. (The old code went straight to stClosing and
+	// dropped anything the app sent after the remote's FIN.)
+	if !c.remoteFin {
+		c.remoteFin = true
+		c.sendTCP(tcpFin|tcpAck, c.mySeq, c.peerSeq, nil)
+		c.mySeq++
+		c.armHalfCloseLocked()
+	}
+	if c.peerFin {
+		c.state = stClosing
+		if c.remote != nil {
+			_ = c.remote.Close()
+		}
+	}
 	c.mu.Unlock()
+}
+
+// waitWindowLocked waits until the app's receive window has room
+// (true) or the connection is closed (false). Caller holds c.mu; the
+// wait releases it. While the window is shut a persist probe goes
+// out every tunZeroWindowProbe (the app's ACK reopens it), and after
+// tunZeroWindowTimeout of shut window the connection is reset and
+// dropped. Time spent here counts as progress for the half-close
+// reaper: the zero-window bound governs it instead.
+func (c *tcpConn) waitWindowLocked() bool {
+	var since time.Time
+	probeEvery := time.Duration(tunZeroWindowProbe.Load())
+	limit := time.Duration(tunZeroWindowTimeout.Load())
+	for !c.closed && c.windowAvailLocked() == 0 {
+		if c.cond == nil {
+			c.cond = sync.NewCond(&c.mu)
+		}
+		if since.IsZero() {
+			since = time.Now()
+		} else if time.Since(since) >= limit {
+			log.Printf("event=tun_zero_window_timeout ms=%d", time.Since(since).Milliseconds())
+			c.sendTCP(tcpRst|tcpAck, c.mySeq, c.peerSeq, nil)
+			c.markClosedLocked()
+			remote := c.remote
+			c.mu.Unlock()
+			if remote != nil {
+				_ = remote.Close()
+			}
+			c.d.removeConn(c.key)
+			c.mu.Lock()
+			return false
+		} else {
+			// Persist probe: a keep-alive ACK (one below the next
+			// sequence number) the app must answer with its
+			// current window, so a lost window update cannot
+			// stall the pump.
+			c.sendTCP(tcpAck, c.mySeq-1, c.peerSeq, nil)
+		}
+		c.noteProgressLocked()
+		cond := c.cond
+		wake := time.AfterFunc(min(probeEvery, limit), func() {
+			c.mu.Lock()
+			cond.Broadcast()
+			c.mu.Unlock()
+		})
+		cond.Wait()
+		wake.Stop()
+	}
+	return !c.closed
 }
 
 func (c *tcpConn) close() {
@@ -592,10 +928,55 @@ func (c *tcpConn) close() {
 	if c.closed {
 		return
 	}
-	c.closed = true
+	c.markClosedLocked()
 	if c.remote != nil {
 		_ = c.remote.Close()
 	}
+}
+
+// resetAppConns resets every app connection that exits through the
+// tunnel or Psiphon (or is still dialling), for a Psiphon
+// toggle/country change: the app gets a RST and reconnects on the
+// new path instead of keeping the old exit. Direct geo-bypass
+// connections (a plain TCP conn) stay up.
+func (d *tunDevice) resetAppConns() {
+	d.mu.Lock()
+	conns := make([]*tcpConn, 0, len(d.conns))
+	for _, c := range d.conns {
+		conns = append(conns, c)
+	}
+	d.mu.Unlock()
+	for _, c := range conns {
+		c.mu.Lock()
+		remote := c.remote
+		c.mu.Unlock()
+		if remote == nil {
+			c.reset() // still dialling on the old path
+			continue
+		}
+		switch remote.(type) {
+		case *countingConn, *psiphonConn:
+			c.reset()
+		}
+	}
+}
+
+// reset sends a RST to the app and closes the remote side, unlike
+// close() (device shutdown), which leaves the app hanging.
+func (c *tcpConn) reset() {
+	c.mu.Lock()
+	if c.closed {
+		c.mu.Unlock()
+		return
+	}
+	c.sendTCP(tcpRst|tcpAck, c.mySeq, c.peerSeq, nil)
+	c.markClosedLocked()
+	remote := c.remote
+	c.mu.Unlock()
+	if remote != nil {
+		_ = remote.Close()
+	}
+	c.d.removeConn(c.key)
 }
 
 // sendTCP writes one TCP segment to the app. src/dst are swapped: the
@@ -660,7 +1041,8 @@ func newIPPacket(src, dst netip.Addr, proto byte, bodyLen int) (pkt, body []byte
 }
 
 // acceptIPv6 decides whether a new IPv6 TCP connection to dst is taken
-// when IPv6 works through the tunnel, or when dst is
+// (2026-12-04): when app IPv6 can be carried (IPv6 through the tunnel
+// and Psiphon off — its exit is IPv4-only), or when dst is
 // geo-bypassed (Iranian / user bypass) and the phone has IPv6 to dial
 // it directly. Otherwise it is refused at once so the app uses IPv4.
 func (d *tunDevice) acceptIPv6(dst netip.Addr) bool {
@@ -668,7 +1050,7 @@ func (d *tunDevice) acceptIPv6(dst netip.Addr) bool {
 	if t == nil {
 		return false
 	}
-	if t.ipv6Usable() {
+	if t.appIPv6Usable() {
 		return true
 	}
 	if !t.deviceIPv6.Load() {
@@ -750,9 +1132,11 @@ func (d *tunDevice) answerDNS(srcIP netip.Addr, srcPort uint16, dstIP netip.Addr
 	// otherwise DoH through the tunnel (shared with the SOCKS5 data
 	// plane), then a stale cached answer. There is deliberately no
 	// plain-UDP upstream here (1.0.4, H2).
-	var doh func(string, []byte) []byte
+	// resolveViaDoH (not fetchDoH directly) so the shared cache is
+	// namespaced by the Psiphon mode, like the SOCKS data plane.
+	var resolve func(string, []byte) []byte
 	if d.tunnel != nil {
-		doh = d.tunnel.fetchDoH
+		resolve = d.tunnel.resolveViaDoH
 	}
 	// (1.0.5, H4; 2026-12-04) AAAA is answered locally with an empty
 	// NOERROR (NODATA) reply while IPv6 does not work through the
@@ -770,19 +1154,21 @@ func (d *tunDevice) answerDNS(srcIP netip.Addr, srcPort uint16, dstIP netip.Addr
 		d.writeDNSReply(srcIP, srcPort, dstIP, local)
 		return
 	}
-	resp := sharedDNSCache.resolveCached(resolver, query, doh)
+	var resp []byte
+	if resolve != nil {
+		resp = resolve(resolver, query)
+	} else {
+		resp = sharedDNSCache.resolveCached(resolver, query)
+	}
 	if resp == nil {
 		return
 	}
-	// remember the IPs of Iranian domains so the connect
-	// that follows (by IP) is geo-bypassed too.
+	// Remember the IPs of bypassed domains (Iranian with geo on,
+	// and user-bypass) so the connect that follows (by IP) is
+	// bypassed too — the same central learning the SOCKS plane
+	// does in resolveDNS.
 	if d.tunnel != nil {
-		d.tunnel.mu.Lock()
-		geoOn, geo := d.tunnel.geoOn, d.tunnel.geo
-		d.tunnel.mu.Unlock()
-		if geoOn && geo != nil {
-			geo.learnFromDNS(query, resp)
-		}
+		d.tunnel.learnBypassFromDNS(query, resp)
 	}
 	d.writeDNSReply(srcIP, srcPort, dstIP, resp)
 }

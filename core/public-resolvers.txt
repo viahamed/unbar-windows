@@ -1,10 +1,14 @@
-# Public DNS resolvers (added 2026-12-04 at Hamed's request).
+# Public DNS resolvers (added 2026-12-04 at viahamed's request).
 #
-# These are tried AFTER the Iranian list (ir-resolvers.txt): the loader
-# appends this file behind it, so Iranian resolvers keep their place at
-# the front. The list is unfiltered-only, except the block added 2026-12-09
-# (see below): those block malware/ads/phishing, but none of them blocks
-# family/adult content — family-filtering resolvers are never listed.
+# One built-in list with the Iranian resolvers (ir-resolvers.txt):
+# 183 public entries, every public provider/variant that can carry
+# plain DNS on port 53, family filtering included (policy synced
+# 2026-12-27). Only encrypted-DNS-only services are left out (no
+# port 53, so the tunnel cannot pass through them; see the note
+# further down). Discovery interleaves these through the Iranian
+# list so neither queue blocks the other, and all are ranked
+# together by loss/quality/speed with no reserved slots; the
+# explicit/scan list appends them behind the Iranian entries.
 # IPv4 and IPv6, ports baked in; IPv6 is bracketed ("[addr]:53") so
 # net.ResolveUDPAddr accepts it. IPv6 entries are skipped at connect when
 # the device has no IPv6 route (see deviceHasIPv6), so they never slow a
@@ -49,7 +53,7 @@
 [2606:1a40::]:53
 [2606:1a40:1::]:53
 # IPv4 counterparts of the public IPv6 resolvers, added 2026-12-09 at
-# Hamed's request (for final 1.0.5). NOTE: unlike the unfiltered entries
+# viahamed's request (for final 1.0.5). NOTE: unlike the unfiltered entries
 # above, these block malware/ads/phishing — but none of them blocks
 # family/adult content (checked 2026-12-09: Quad9 has no family tier;
 # 1.1.1.2 is malware-only, 1.1.1.3 is the adult-content one; AdGuard
@@ -67,3 +71,189 @@
 # variant is 1.1.1.3) - https://developers.cloudflare.com/1.1.1.1/ip-addresses/
 1.1.1.2:53
 1.0.0.2:53
+# IPv6 counterparts of the block above (added 2026-12-27).
+[2620:fe::fe]:53
+[2620:fe::9]:53
+[2620:119:35::35]:53
+[2620:119:53::53]:53
+[2a10:50c0::ad1:ff]:53
+[2a10:50c0::ad2:ff]:53
+[2606:4700:4700::1112]:53
+[2606:4700:4700::1002]:53
+# Synced 2026-12-27 with the unbar-server iran+public set: every
+# provider the server lets through is in the app list too, IPv4 and
+# IPv6.
+# NextDNS anycast, unlinked = no filtering.
+45.90.28.0:53
+45.90.30.0:53
+[2a07:a8c0::]:53
+[2a07:a8c1::]:53
+# CleanBrowsing Security Filter (malware/phishing only, NOT adult/family).
+185.228.168.9:53
+185.228.169.9:53
+[2a0d:2a00:1::2]:53
+[2a0d:2a00:2::2]:53
+# Comodo Secure DNS (malware/phishing; no IPv6 service).
+8.26.56.26:53
+8.20.247.20:53
+# Yandex Basic (unfiltered; NOT Safe/Family).
+77.88.8.8:53
+77.88.8.1:53
+[2a02:6b8::feed:0ff]:53
+[2a02:6b8:0:1::feed:0ff]:53
+# UltraDNS Public.
+156.154.70.1:53
+156.154.71.1:53
+[2610:a1:1018::1]:53
+[2610:a1:1019::1]:53
+# SafeDNS.
+195.46.39.39:53
+195.46.39.40:53
+[2a05:d014:939:3300::39]:53
+[2a05:d014:939:3300::40]:53
+# Quad101 (TWNIC).
+101.101.101.101:53
+101.102.103.104:53
+[2001:de4::101]:53
+[2001:de4::102]:53
+# Level3 (no IPv6 service).
+4.2.2.1:53
+4.2.2.2:53
+4.2.2.3:53
+4.2.2.4:53
+4.2.2.5:53
+4.2.2.6:53
+# Hurricane Electric.
+74.82.42.42:53
+[2001:470:20::2]:53
+# DNS.WATCH (unfiltered).
+84.200.69.80:53
+84.200.70.40:53
+[2001:1608:10:25::1c04:b12f]:53
+[2001:1608:10:25::9249:d69b]:53
+# NOT listed: UncensoredDNS and Mullvad answer encrypted DNS only
+# (no port 53 since 2022; Mullvad public DNS shut down 2026-11-02),
+# so they cannot carry the tunnel. The server allowing their
+# ranges is harmless.
+# All remaining public variants/providers (2026-12-27, viahamed:
+# every public resolver, family filtering included; only ones that
+# cannot carry plain DNS are left out — see the note above).
+# Cloudflare for Families (malware + adult).
+1.1.1.3:53
+1.0.0.3:53
+[2606:4700:4700::1113]:53
+[2606:4700:4700::1003]:53
+# Quad9 Secured with ECS.
+9.9.9.11:53
+149.112.112.11:53
+[2620:fe::11]:53
+[2620:fe::fe:11]:53
+# OpenDNS FamilyShield.
+208.67.222.123:53
+208.67.220.123:53
+[2620:119:35::123]:53
+[2620:119:53::123]:53
+# AdGuard Family Protection.
+94.140.14.15:53
+94.140.15.16:53
+[2a10:50c0::bad1:ff]:53
+[2a10:50c0::bad2:ff]:53
+# CleanBrowsing Adult + Family.
+185.228.168.10:53
+185.228.169.11:53
+[2a0d:2a00:1::1]:53
+[2a0d:2a00:2::1]:53
+185.228.168.168:53
+185.228.169.168:53
+[2a0d:2a00:1::]:53
+[2a0d:2a00:2::]:53
+# Yandex Safe + Family.
+77.88.8.88:53
+77.88.8.2:53
+[2a02:6b8::feed:bad]:53
+[2a02:6b8:0:1::feed:bad]:53
+77.88.8.7:53
+77.88.8.3:53
+[2a02:6b8::feed:a11]:53
+[2a02:6b8:0:1::feed:a11]:53
+# Control D free presets p1-p5 (p0 unfiltered is above).
+76.76.2.1:53
+76.76.10.1:53
+[2606:1a40::1]:53
+[2606:1a40:1::1]:53
+76.76.2.2:53
+76.76.10.2:53
+[2606:1a40::2]:53
+[2606:1a40:1::2]:53
+76.76.2.3:53
+76.76.10.3:53
+[2606:1a40::3]:53
+[2606:1a40:1::3]:53
+76.76.2.4:53
+76.76.10.4:53
+[2606:1a40::4]:53
+[2606:1a40:1::4]:53
+76.76.2.5:53
+76.76.10.5:53
+[2606:1a40::5]:53
+[2606:1a40:1::5]:53
+# DNS4EU all five variants.
+86.54.11.1:53
+86.54.11.201:53
+[2a13:1001::86:54:11:1]:53
+[2a13:1001::86:54:11:201]:53
+86.54.11.12:53
+86.54.11.212:53
+[2a13:1001::86:54:11:12]:53
+[2a13:1001::86:54:11:212]:53
+86.54.11.13:53
+86.54.11.213:53
+[2a13:1001::86:54:11:13]:53
+[2a13:1001::86:54:11:213]:53
+86.54.11.11:53
+86.54.11.211:53
+[2a13:1001::86:54:11:11]:53
+[2a13:1001::86:54:11:211]:53
+86.54.11.100:53
+86.54.11.200:53
+[2a13:1001::86:54:11:100]:53
+[2a13:1001::86:54:11:200]:53
+# Verisign Public DNS.
+64.6.64.6:53
+64.6.65.6:53
+[2620:74:1b::1:1]:53
+[2620:74:1c::2:2]:53
+# Dyn (Oracle) Internet Guide.
+216.146.35.35:53
+216.146.36.36:53
+# Alternate DNS (ad blocking).
+76.76.19.19:53
+76.223.122.150:53
+[2602:fcbc::ad]:53
+[2602:fcbc:2::ad]:53
+# Freenom World.
+80.80.80.80:53
+80.80.81.81:53
+# UltraDNS family variant.
+156.154.70.3:53
+156.154.71.3:53
+# Chinese public resolvers.
+223.5.5.5:53
+223.6.6.6:53
+[2400:3200::1]:53
+[2400:3200:baba::1]:53
+119.29.29.29:53
+182.254.116.116:53
+[2402:4e00::]:53
+[2402:4e00:1::]:53
+180.76.76.76:53
+[2400:da00::6666]:53
+114.114.114.114:53
+114.114.115.115:53
+[240c::6666]:53
+114.114.114.119:53
+114.114.115.119:53
+114.114.114.110:53
+114.114.115.110:53
+101.226.4.6:53
+218.30.118.6:53

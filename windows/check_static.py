@@ -9,7 +9,8 @@ Verifies, against the working tree:
   * every .xaml / .csproj file is well-formed XML;
   * every Dialogs/*.xaml root is local:DialogWindow, matching the
     code-behind base class (a plain Window root fails WPF compile);
-  * the scan Saved count stays capped at the best 24 and no
+  * the scan Saved count stays capped at the stored pool 96
+    (the box lists the best 24) and no
     bottom percent progress bar returns (stage line only);
   * the CheckBox switch template stays the compact 40x24
     track with an 18x18 round thumb (46x28 read oversized/
@@ -245,8 +246,8 @@ def main():
                     f"zero margin {zero} sticks buttons together")
 
     scan_ui = (APP / "ScanUi.cs").read_text(encoding="utf-8")
-    if "Math.Min(count, ResolverLists.SeedCount)" not in scan_ui:
-        errors.append("ScanUi.Saved must cap at ResolverLists.SeedCount")
+    if "Math.Min(count, ResolverLists.PoolCap)" not in scan_ui:
+        errors.append("ScanUi.Saved must cap at ResolverLists.PoolCap")
     for page in ("Pages/HomePage.xaml", "Pages/SettingsPage.xaml",
                  "Pages/HomePage.xaml.cs", "Pages/SettingsPage.Scan.cs"):
         text = (APP / page).read_text(encoding="utf-8")
@@ -357,10 +358,12 @@ def main():
                 r'<CheckBox x:Name="(\w+)" Tag="accent"',
                 path.read_text(encoding="utf-8")):
             accent_switches.add(name)
-    if accent_switches != {"TcpSwitch", "AuthSwitch", "LanSwitch"}:
+    # Android 1.1.0 colour matrix: every switch is main colour,
+    # Psiphon included; no accent switch remains.
+    if accent_switches:
         errors.append(
-            f"accent switches {sorted(accent_switches)} != "
-            "TCP/auth/share only")
+            f"accent switches {sorted(accent_switches)} != none "
+            "(all switches main, 1.1.0)")
     for rel, name, style in (
             ("Dialogs/AddDialog.xaml", "ConfigOkButton",
              "CompactPrimaryButton"),
@@ -408,6 +411,69 @@ def main():
     if "isOurTunAdapter" not in net_win:
         errors.append(
             "net_windows.go lost any-state stale adapter check")
+
+
+    # ---- Android 1.1.0 sync invariants ----
+    assembly = (APP / "Properties" / "AssemblyInfo.cs").read_text(
+        encoding="utf-8")
+    if 'AssemblyVersion("1.1.0.0")' not in assembly:
+        errors.append("AssemblyInfo version is not 1.1.0.0")
+    if '#define MyAppVersion "1.1.0"' not in iss:
+        errors.append("installer MyAppVersion is not 1.1.0")
+    settings_xaml = (APP / "Pages" / "SettingsPage.xaml").read_text(
+        encoding="utf-8")
+    order = [settings_xaml.find(f'x:Name="{name}"') for name in (
+        "ConnSection", "ResSection", "PsiphonSection",
+        "RoutingSection", "ProtectionSection", "ProxySection",
+        "ShareSection", "BandwidthSection", "AppearanceSection",
+        "BackupSection", "SystemSection")]
+    if -1 in order or order != sorted(order):
+        errors.append(
+            "Settings section order != Android 1.1.0 order "
+            "(Connection, Resolvers, Psiphon, Routing, Protection, "
+            "Local proxy, Share, Bandwidth, Appearance, Backup, "
+            "System)")
+    if 'Tag="accent"' in app_xaml and "CheckBox" in app_xaml.split(
+            'Tag="accent"')[0][-2000:]:
+        errors.append("App.xaml accent-switch trigger is back")
+    if 'x:Key="ScanStopButton" TargetType="Button" BasedOn="{StaticResource ScanPillButton}" />' not in app_xaml:
+        errors.append(
+            "ScanStopButton must be ScanPillButton unchanged "
+            "(Scan/Stop differ only in word, main colour)")
+    guide = (APP / "Pages" / "GuidePage.xaml.cs").read_text(
+        encoding="utf-8")
+    for banned in ("live voice", "Calls in apps", "تماس",
+                   "پروکسی"):
+        if banned in guide:
+            errors.append(f"guide still mentions {banned!r}")
+    for tid in ('"psiphon-home"', '"set-psiphon"'):
+        if guide.count(f"Id = {tid}") != 2:
+            errors.append(f"guide topic {tid} missing in FA or EN")
+    set_ids = [m for m in re.findall(
+        r'Id = "(set-[\w-]+)"', guide)]
+    if set_ids[:7] != ["set-connection", "set-resolvers",
+                       "set-psiphon", "set-routing",
+                       "set-protection", "set-proxy-share",
+                       "set-system"]:
+        errors.append(f"guide settings order wrong: {set_ids[:7]}")
+    logs_page = (APP / "Pages" / "LogsPage.xaml.cs").read_text(
+        encoding="utf-8")
+    if "LogScrub.Scrub" not in logs_page:
+        errors.append("Logs Copy/Export must scrub (LogScrub)")
+    parity = (APP / "Strings.Parity.cs").read_text(encoding="utf-8")
+    for needle in ("سایفون · GPL-3.0", "Psiphon · GPL-3.0",
+                   "Apache-2.0"):
+        if needle not in parity:
+            errors.append(f"About chip text missing {needle!r}")
+    home_xaml = (APP / "Pages" / "HomePage.xaml").read_text(
+        encoding="utf-8")
+    for needle in ("PsiphonHomePanel", "PsiphonHomeSwitch",
+                   "PsiphonHomePopup"):
+        if needle not in home_xaml:
+            errors.append(f"Home Psiphon row missing {needle}")
+    models = (APP / "Models.cs").read_text(encoding="utf-8")
+    if "PsiphonShowOnHomeEffective" not in models:
+        errors.append("Psiphon Show on Home setting missing")
 
     csproj = APP / "UnbarWindows.csproj"
     tree = ET.parse(csproj)

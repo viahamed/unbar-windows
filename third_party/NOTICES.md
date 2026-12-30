@@ -95,6 +95,18 @@ folder as `licenses/`.
   Project Authors. Full text: `third_party/vazirmatn/OFL.txt` in the
   repository and `licenses/Vazirmatn-OFL.txt` in the package.
 
+## Psiphon tunnel-core (optional second tunnel, Go module)
+
+- Go module dependency
+  `github.com/Psiphon-Labs/psiphon-tunnel-core` (pinned in
+  `core/go.mod`), plus the vendored patched DTLS fork it pins at
+  `third_party/psiphon-dtls/` (see its `README.md`).
+- Source: https://github.com/Psiphon-Labs/psiphon-tunnel-core
+- License: GNU General Public License v3.0 (GPL-3.0); full text in
+  `licenses/Psiphon-GPL-3.0.txt` in the package. The vendored DTLS
+  fork is MIT (Pion community, with Psiphon modifications);
+  `licenses/psiphon-dtls-LICENSE.txt`.
+
 ## Soar v0.2.6 (DNS tunnel core, vendored)
 
 - Vendored with Unbar's local patches in `third_party/soar/`; see

@@ -205,14 +205,14 @@ func TestLearnDNSBypassCustomDomain(t *testing.T) {
 	tun := NewTunnel()
 	tun.SetBypassDomains("example.com")
 	query := buildDNSQuery(0x1234, "www.example.com")
-	resp := buildDNSResponseForTest(query, "203.0.113.55")
-	tun.learnDNSBypass(query, resp)
-	if !tun.shouldBypass("203.0.113.55", false, tun.bypass) {
+	resp := buildDNSResponseForTest(query, "93.184.215.14")
+	tun.learnBypassFromDNS(query, resp)
+	if !tun.shouldBypass("93.184.215.14", false, tun.bypass) {
 		t.Fatal("learned IP for custom bypass domain must bypass")
 	}
 	other := buildDNSQuery(0x1235, "other.example.net")
-	tun.learnDNSBypass(other, buildDNSResponseForTest(other, "203.0.113.56"))
-	if tun.shouldBypass("203.0.113.56", false, tun.bypass) {
+	tun.learnBypassFromDNS(other, buildDNSResponseForTest(other, "93.184.215.15"))
+	if tun.shouldBypass("93.184.215.15", false, tun.bypass) {
 		t.Fatal("non-bypassed domain IP must not bypass")
 	}
 }

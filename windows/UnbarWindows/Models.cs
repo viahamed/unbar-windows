@@ -309,7 +309,11 @@ namespace UnbarWindows
                 BwDownKBps = settings == null ? 0 : Math.Max(0, settings.BwDown),
                 BwUpKBps = settings == null ? 0 : Math.Max(0, settings.BwUp),
                 DiagnosticLogs = settings != null && settings.LogsEnabled == true,
-                ScanOver = settings == null ? "udp" : settings.ScanOver
+                ScanOver = settings == null ? "udp" : settings.ScanOver,
+                // Psiphon (1.1.0): off by default, "" region = Auto.
+                PsiphonEnabled = settings != null && settings.PsiphonEnabled,
+                PsiphonRegion = settings == null ? string.Empty : settings.PsiphonRegionEffective,
+                PsiphonShowOnHome = settings == null || settings.PsiphonShowOnHomeEffective
             };
         }
 
@@ -518,6 +522,27 @@ namespace UnbarWindows
         [DataMember(Name = "subAuto")] public bool SubAuto { get; set; }
         [DataMember(Name = "subUpdatedTicks")] public long SubUpdatedTicks { get; set; }
 
+        // Psiphon inside Unbar (1.1.0): switch default OFF, region
+        // "" = Auto (fastest), Show on Home default ON (nullable so
+        // pre-1.1.0 files load as on), known regions = last usable
+        // list the core reported (no-usable countries already hidden).
+        [DataMember(Name = "psiphonEnabled")] public bool PsiphonEnabled { get; set; }
+        [DataMember(Name = "psiphonRegion")] public string PsiphonRegion { get; set; }
+        [DataMember(Name = "psiphonShowOnHome", EmitDefaultValue = false)] public bool? PsiphonShowOnHome { get; set; }
+        [DataMember(Name = "psiphonKnownRegions")] public List<string> PsiphonKnownRegions { get; set; }
+
+        public bool PsiphonShowOnHomeEffective { get { return PsiphonShowOnHome != false; } }
+
+        // "" = Auto; a manual region is a two-letter ISO code.
+        public string PsiphonRegionEffective
+        {
+            get
+            {
+                string r = (PsiphonRegion ?? string.Empty).Trim().ToUpperInvariant();
+                return r.Length == 2 && char.IsLetter(r[0]) && char.IsLetter(r[1]) ? r : string.Empty;
+            }
+        }
+
         // Network test: saved per-network profiles (max 16).
         [DataMember(Name = "netProfiles")] public int NetProfiles { get; set; }
 
@@ -607,6 +632,10 @@ namespace UnbarWindows
             SpeedTray = false;
             // Android: diagnostic logs are off by default.
             LogsEnabled = false;
+            PsiphonEnabled = false;
+            PsiphonRegion = string.Empty;
+            PsiphonShowOnHome = true;
+            PsiphonKnownRegions = new List<string>();
             SubUrl = string.Empty;
             SubAuto = false;
             SubUpdatedTicks = 0;

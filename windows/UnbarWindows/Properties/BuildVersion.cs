@@ -12,6 +12,6 @@ namespace UnbarWindows
 {
     internal static class BuildVersion
     {
-        public const string Label = "1.0.8";
+        public const string Label = "1.1.0";
     }
 }

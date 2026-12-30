@@ -99,6 +99,10 @@ namespace UnbarWindows
             Loaded += OnLoaded;
             Closing += OnClosing;
             IsVisibleChanged += OnVisibleChanged;
+            StateChanged += (sender, e) => ApplyPollingCadence();
+            // Display state for the core's screenOn: a locked
+            // session counts as display off, unlock as on.
+            Microsoft.Win32.SystemEvents.SessionSwitch += OnSessionSwitch;
             SetupTrayIcon();
         }
 
@@ -615,6 +619,21 @@ namespace UnbarWindows
             bool speedTray = AppState.Current.Settings != null &&
                 AppState.Current.Settings.SpeedTray;
             connection.SetPollingCadence(IsVisible, speedTray);
+            connection.SetScreenOn(IsVisible &&
+                WindowState != WindowState.Minimized && !_sessionLocked);
+        }
+
+        private bool _sessionLocked;
+
+        private void OnSessionSwitch(object sender,
+            Microsoft.Win32.SessionSwitchEventArgs e)
+        {
+            if (e.Reason == Microsoft.Win32.SessionSwitchReason.SessionLock)
+                _sessionLocked = true;
+            else if (e.Reason == Microsoft.Win32.SessionSwitchReason.SessionUnlock)
+                _sessionLocked = false;
+            else return;
+            Dispatcher.Invoke(ApplyPollingCadence);
         }
 
         // ---- Tray + close behaviour (decision 18) ----

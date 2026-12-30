@@ -98,6 +98,19 @@ type socksServer struct {
 	udpDropped atomic.Int64
 	// dialFn replaces tunnel.Dial in tests; nil in the app.
 	dialFn func(ctx context.Context, network, addr string) (net.Conn, error)
+	// internal marks Psiphon's upstream SOCKS (psiphon.go): CONNECT
+	// only (UDP ASSOCIATE / FWD_UDP refused — it is not a DNS
+	// service for whoever finds the loopback port), dial
+	// failures are not recorded in the app dial-error ring, and
+	// its pipes are exempt from the stall/trickle reapers
+	// (pipeConn: Psiphon's server connections idle by design).
+	internal bool
+	// closeOnce makes close() idempotent under concurrency: the
+	// Psiphon supervisor and a toggle-off can both close the
+	// upstream server at once, and the old check-then-close on
+	// s.closed panicked on the double close.
+	closeOnce sync.Once
+	closeErr  error
 }
 
 func (s *socksServer) dial(ctx context.Context, network, addr string) (net.Conn, error) {
@@ -108,12 +121,13 @@ func (s *socksServer) dial(ctx context.Context, network, addr string) (net.Conn,
 }
 
 func newSocksServer(port int, username, password string, t *Tunnel) (*socksServer, error) {
-	// (1.0.4, M1): a password without a username is rejected here
-	// too (StartSocks rejects it as well) — with no username the
-	// handshake offers no-auth and the password would never be
-	// checked, so the proxy would be open while looking protected.
-	if password != "" && username == "" {
-		return nil, errors.New("SOCKS password requires a username")
+	// (1.0.4, M1): a half pair is rejected here too (StartSocks
+	// and StartShare reject it as well) — a password without a
+	// username would never be checked (no-auth handshake), and a
+	// username with an empty password is auth anyone can pass;
+	// either way the proxy would look protected while it is not.
+	if (username == "") != (password == "") {
+		return nil, errors.New("SOCKS needs both a username and a password, or neither")
 	}
 	return newSocksServerOn("127.0.0.1", port, username, password, t, username != "", nil)
 }
@@ -187,6 +201,15 @@ func (s *socksSession) setRemote(c net.Conn) {
 	s.remote = c
 }
 
+// isClosed reports whether close() has run (server shutdown, a
+// Psiphon cut): the pipe uses it to tell a teardown it caused from
+// a genuine remote failure (IPv6 feedback).
+func (s *socksSession) isClosed() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.closed
+}
+
 func (s *socksSession) close() {
 	s.once.Do(func() {
 		s.mu.Lock()
@@ -207,12 +230,25 @@ func (s *socksSession) close() {
 }
 
 func (s *socksServer) close() error {
-	select {
-	case <-s.closed:
-		return nil
-	default:
-		close(s.closed)
-	}
+	s.closeOnce.Do(func() { s.closeErr = s.closeLocked() })
+	return s.closeErr
+}
+
+// closeAsync closes the server without waiting for the handler
+// drain. close() blocks in closeOnce.Do until the first caller's
+// closeLocked returns (up to socksCloseWaitTimeout), so a second
+// close() on another goroutine re-waits the same drain: the
+// Psiphon upstream close must never do that while holding
+// psiphonControllerSem, or the next controller's start waits out
+// the drain inside the fail-closed window. The listener and
+// sessions still close at once in the goroutine; only the
+// bounded drain wait moves off the caller.
+func (s *socksServer) closeAsync() {
+	go func() { _ = s.close() }()
+}
+
+func (s *socksServer) closeLocked() error {
+	close(s.closed)
 	err := s.ln.Close()
 	// Wait for the accept loop to exit: after this point no new
 	// session can be added, so the snapshot below is complete and
@@ -285,6 +321,46 @@ func (s *socksServer) activeTCPConns() int {
 		}
 	}
 	return n
+}
+
+// closeAppTCPSessions closes this server's app TCP sessions whose
+// remote side exits through the tunnel or Psiphon (or is still
+// dialling), for a Psiphon toggle/country change: those streams
+// must reconnect on the new path instead of keeping the old exit.
+// Direct geo-bypass sessions (a plain TCP conn) and UDP/DNS
+// sessions stay up — the bridge's FWD_UDP session must survive,
+// or app DNS would die with it.
+func (s *socksServer) closeAppTCPSessions() {
+	s.connsMu.Lock()
+	sessions := make([]*socksSession, 0, len(s.sessions))
+	for _, sess := range s.sessions {
+		sessions = append(sessions, sess)
+	}
+	s.connsMu.Unlock()
+	closeAppTCPSessionsIn(sessions)
+}
+
+// closeAppTCPSessionsIn is the shared cut for the SOCKS and HTTP
+// proxy session sets (Windows HTTP proxy included).
+func closeAppTCPSessionsIn(sessions []*socksSession) {
+	for _, sess := range sessions {
+		if sess.udp.Load() {
+			continue
+		}
+		sess.mu.Lock()
+		remote := sess.remote
+		sess.mu.Unlock()
+		if remote == nil {
+			// Still dialling on the old path: cancel it (the
+			// session close cancels the dial context).
+			sess.close()
+			continue
+		}
+		switch remote.(type) {
+		case *countingConn, *psiphonConn:
+			sess.close()
+		}
+	}
 }
 
 // socksTCPBufferSize (1.0.5-beta35, from beta34) is the requested
@@ -406,6 +482,12 @@ func (s *socksServer) handle(sess *socksSession, c net.Conn) {
 	}
 	socksLog(sess.id, "socks_request", fmt.Sprintf("cmd=%d", cmd))
 	_ = c.SetDeadline(time.Time{})
+	if s.internal && cmd != 0x01 {
+		// Psiphon's upstream is CONNECT only (see internal).
+		_ = writeReply(c, 0x07, nil) // command not supported
+		reason = "request_error"
+		return
+	}
 	if s.lan && cmd == 0x05 {
 		// FWD_UDP is the in-app bridge's private command.
 		_ = writeReply(c, 0x07, nil) // command not supported
@@ -444,6 +526,17 @@ func (s *socksServer) handle(sess *socksSession, c net.Conn) {
 	remote, err := s.dial(ctx, "tcp", addr)
 	socksLog(sess.id, "soar_dial_return", fmt.Sprintf("elapsed_ms=%d err=%v", time.Since(dialStart).Milliseconds(), err))
 	if err != nil {
+		if errors.Is(err, errPsiphonLocalDest) {
+			// (1.1.0-beta13) Private/special address while
+			// Psiphon is on: "not allowed by ruleset" at once,
+			// so the bridge resets the app's connection
+			// immediately. Recorded (kind only without
+			// diagnostic logs) so the app can count them.
+			s.tunnel.recordDialError(addr, err)
+			_ = writeReply(c, 0x02, nil)
+			reason = "psiphon_local_dest"
+			return
+		}
 		if errors.Is(err, errIPv6Unavailable) {
 			// (2026-12-04, IPv6): the server has no IPv6 egress.
 			// "Network unreachable" at once makes the bridge reset
@@ -460,7 +553,10 @@ func (s *socksServer) handle(sess *socksSession, c net.Conn) {
 		// View logs. With diagnostic logging off the entry is only
 		// a fixed error kind, never the destination (1.0.5-beta5,
 		// M1); with it on, the destination and full error.
-		s.tunnel.recordDialError(addr, err)
+		if !s.internal {
+			s.noteIPv6DialError(addr, err)
+			s.tunnel.recordDialError(addr, err)
+		}
 		_ = writeReply(c, 0x05, nil) // host unreachable
 		reason = "dial_error"
 		return
@@ -483,7 +579,7 @@ func (s *socksServer) handle(sess *socksSession, c net.Conn) {
 	// FIN — over the slow DNS tunnel that ACK lags, so streams piled
 	// up to a "too many streams" error.)
 	reason = "pipe_done"
-	s.pipeConn(sess.id, c, remote)
+	s.pipeConnDest(sess.id, c, remote, addr, sess.isClosed)
 }
 
 // pipeTotals returns the total bytes the pipe copied in each
@@ -598,7 +694,16 @@ func (s *socksServer) pipe(local, remote net.Conn) {
 // can shorten it.
 var pipeGraceTimeout = 10 * time.Second
 
-// pipeGraceMin / pipeGraceMax bound the auto-adapted
+// exemptPipeGraceTimeout is the long finite half-close grace for
+// reaper-exempt pipes (Telegram, internal Psiphon upstream, app
+// dials through Psiphon): exempt from the short grace because a
+// Write blocked draining stamps no activity, but not exempt
+// forever — one direction has already finished, and a remaining
+// direction quiet this long is dead, not draining, and must not
+// hold its stream/socket indefinitely. A var for tests.
+var exemptPipeGraceTimeout = 10 * time.Minute
+
+// pipeGraceMin / pipeGraceMax (1.0.5-beta8) bound the auto-adapted
 // grace: below 5s kills slow-but-alive pipes on lossy links (the
 // rate-reaper comment below: data answers arrive only ~every 5s on
 // a wedged link); above 30s lets dead streams pile toward the 256
@@ -650,7 +755,13 @@ func adaptPipeGraceTimeout(base time.Duration, rttMs int64, loss float64) time.D
 // traffic — so one lossy path in use stretches the grace instead
 // of killing its pipes.
 func (s *socksServer) effectivePipeGraceTimeout() time.Duration {
-	base := pipeGraceTimeout
+	return s.effectivePipeGraceFrom(pipeGraceTimeout)
+}
+
+// effectivePipeGraceFrom is effectivePipeGraceTimeout from a base read
+// earlier (the TUN half-close reaper snapshots pipeGraceTimeout when
+// it arms, so its timer goroutine never reads the var).
+func (s *socksServer) effectivePipeGraceFrom(base time.Duration) time.Duration {
 	t := s.tunnel
 	if t == nil {
 		return base
@@ -708,6 +819,11 @@ type activityWriter struct {
 	w     io.Writer
 	last  *atomic.Int64
 	total *atomic.Int64
+	// onFirst, when set, runs once on the first byte written
+	// (the pipe's IPv6 first-data feedback). One goroutine per
+	// direction, so wrote needs no lock.
+	onFirst func()
+	wrote   bool
 }
 
 func (a *activityWriter) Write(p []byte) (int, error) {
@@ -717,6 +833,30 @@ func (a *activityWriter) Write(p []byte) (int, error) {
 		if a.total != nil {
 			a.total.Add(int64(n))
 		}
+		if !a.wrote {
+			a.wrote = true
+			if a.onFirst != nil {
+				a.onFirst()
+			}
+		}
+	}
+	return n, err
+}
+
+// trackingReader records the first read error and byte count, so
+// the pipe can tell a remote that failed before sending anything
+// (a refused IPv6 stream) from a local write failure.
+type trackingReader struct {
+	r   io.Reader
+	n   int64
+	err error
+}
+
+func (t *trackingReader) Read(p []byte) (int, error) {
+	n, err := t.r.Read(p)
+	t.n += int64(n)
+	if err != nil && t.err == nil {
+		t.err = err
 	}
 	return n, err
 }
@@ -798,13 +938,52 @@ func isTelegramHost(hostport string) bool {
 	return false
 }
 
-// abortTelegramBacklog drops the queued upload of a tunnel
+// isTelegramConn reports whether c is a stream to a Telegram data
+// centre. A direct/tunnel conn names it in RemoteAddr; a Psiphon
+// conn's RemoteAddr is Psiphon's loopback SOCKS port, so the
+// destination recorded at dial time (psiphonConn) decides. The
+// wrapper chain is unwrapped like ackedBytesOf does.
+func isTelegramConn(c net.Conn) bool {
+	for i := 0; i < 8 && c != nil; i++ {
+		if pc, ok := c.(*psiphonConn); ok {
+			return pc.telegram
+		}
+		if c.RemoteAddr() != nil && isTelegramHost(c.RemoteAddr().String()) {
+			return true
+		}
+		u, ok := c.(interface{ Unwrap() net.Conn })
+		if !ok {
+			return false
+		}
+		c = u.Unwrap()
+	}
+	return false
+}
+
+// isPsiphonConn reports whether c exits through Psiphon (the
+// psiphonConn marker dialPsiphon puts on app dials), unwrapping
+// the core wrappers like isTelegramConn does.
+func isPsiphonConn(c net.Conn) bool {
+	for i := 0; i < 8 && c != nil; i++ {
+		if _, ok := c.(*psiphonConn); ok {
+			return true
+		}
+		u, ok := c.(interface{ Unwrap() net.Conn })
+		if !ok {
+			return false
+		}
+		c = u.Unwrap()
+	}
+	return false
+}
+
+// abortTelegramBacklog (1.0.5-beta47) drops the queued upload of a tunnel
 // stream to Telegram once the app has closed its side. MTProto treats a
 // closed connection's unanswered requests as lost and resends them on
 // another, so delivering the backlog only spends the uplink twice: the
 // beta46 field log carried 25.9 MB upstream for a 7 MB file.
 func abortTelegramBacklog(c net.Conn) bool {
-	if c == nil || c.RemoteAddr() == nil || !isTelegramHost(c.RemoteAddr().String()) {
+	if !isTelegramConn(c) {
 		return false
 	}
 	for i := 0; i < 8 && c != nil; i++ {
@@ -840,6 +1019,21 @@ func noteClose(c net.Conn, note string) {
 // pipeConn is pipe() with a connection id for per-connection
 // diagnostic logging (D2, 1.0.14). id 0 disables the logging.
 func (s *socksServer) pipeConn(id uint64, local, remote net.Conn) {
+	s.pipeConnDest(id, local, remote, "", nil)
+}
+
+// pipeConnDest is pipeConn knowing the destination the app asked
+// for ("" when unknown, e.g. tests) and whether the session was
+// torn down from outside, for IPv6 failure feedback: a tunnelled
+// IPv6 stream that fails before any byte comes back — or delivers
+// its first byte — feeds Tunnel.noteIPv6DialResult exactly like
+// the TUN stack's pumpRemote does. Before this only the TUN plane
+// fed it, so on Android (SOCKS plane) a server that lost IPv6
+// egress kept handing out AAAA and every IPv6 dial hung/refused
+// with no re-check. Direct (geo-bypass) and Psiphon remotes are
+// not tunnel IPv6 and never feed it; neither does a teardown the
+// pipe or the session caused itself.
+func (s *socksServer) pipeConnDest(id uint64, local, remote net.Conn, dest string, sessionClosed func() bool) {
 	upDone := make(chan error, 1)
 	downDone := make(chan error, 1)
 	var upLast, downLast, downBytes, upBytes atomic.Int64
@@ -862,7 +1056,41 @@ func (s *socksServer) pipeConn(id uint64, local, remote net.Conn) {
 	// still in flight again, on all of them (2026-12-20 debug log: 416
 	// part sends for 62 parts). Dead ones still end: the server's idle
 	// timeout closes them.
-	telegram := remote != nil && remote.RemoteAddr() != nil && isTelegramHost(remote.RemoteAddr().String())
+	telegram := isTelegramConn(remote)
+	// (1.1.0) The internal upstream SOCKS carries Psiphon's own
+	// server connections: long-lived, often idle or trickling by
+	// design (meek polling), and reaping one tears the Psiphon
+	// tunnel down. The stall/trickle reapers leave them alone,
+	// like Telegram; Psiphon and the tunnel idle timeouts end
+	// dead ones.
+	//
+	// App dials through Psiphon are exempt too (beta17 AT drop):
+	// a psiphonConn has no tunnel ACK signal (ackedFn is nil), so
+	// a download pausing 5-30s behind the DNS tunnel's bulk pipe
+	// looked exactly like a downstream stall/trickle and the
+	// reaper killed live streams; the exit then refused the
+	// redials and the tunnel dropped seconds later. Psiphon's
+	// own keepalives and the app/exit idle timeouts end dead
+	// ones. Plain tunnel streams keep the reapers: they have
+	// the ACK signal and hold Soar stream slots.
+	reaperExempt := telegram || s.internal || isPsiphonConn(remote)
+	// The half-close grace (waitPipeDone) exempts the same set:
+	// upLast/downLast only stamp when a Write returns, and a
+	// Write blocked on Psiphon's local buffer (or, on the
+	// internal upstream, on a Soar stream draining Psiphon's
+	// server connection) while bytes cross the DNS tunnel is
+	// progress the grace cannot see. Telegram through Psiphon
+	// already relied on this; internal and Psiphon pipes were
+	// still grace-reaped mid-drain.
+	graceExempt := reaperExempt
+	// IPv6 feedback (see pipeConnDest): only a tunnelled stream
+	// (countingConn) to an IPv6 literal counts.
+	_, tunneled := remote.(*countingConn)
+	trackIPv6 := tunneled && !s.internal && s.tunnel != nil && isIPv6Dest(dest)
+	// tornDown marks a teardown the pipe itself caused (watchdog,
+	// grace, the other direction's error), so the read error it
+	// unblocks is not misread as a remote IPv6 failure.
+	var tornDown atomic.Bool
 	var ackedSeen uint64
 	ackLast := start
 	go func() {
@@ -884,7 +1112,23 @@ func (s *socksServer) pipeConn(id uint64, local, remote net.Conn) {
 		upDone <- err
 	}()
 	go func() {
-		_, err := io.Copy(&activityWriter{w: &timedWriter{w: local, total: &s.pipeDown, last: &s.lastDown, id: id, dir: "down"}, last: &downLast, total: &downBytes}, remote)
+		down := &activityWriter{w: &timedWriter{w: local, total: &s.pipeDown, last: &s.lastDown, id: id, dir: "down"}, last: &downLast, total: &downBytes}
+		src := io.Reader(remote)
+		var tracked *trackingReader
+		if trackIPv6 {
+			down.onFirst = func() { s.tunnel.noteIPv6DialResult(true) }
+			tracked = &trackingReader{r: remote}
+			src = tracked
+		}
+		_, err := io.Copy(down, src)
+		if tracked != nil && tracked.n == 0 && tracked.err != nil &&
+			!errors.Is(tracked.err, io.EOF) && !tornDown.Load() &&
+			(sessionClosed == nil || !sessionClosed()) {
+			// The tunnel stream failed before any byte came
+			// back: the server could not reach the IPv6
+			// destination (the TUN plane's pumpRemote rule).
+			s.tunnel.noteIPv6Failure(dest, tracked.err)
+		}
 		closeWrite(local)
 		if err != nil && id != 0 {
 			socksLog(id, "pipe_down_error", "err_kind="+dialErrKind(err)) // (1.0.7, M8) a bypassed direct conn's *net.OpError names the destination
@@ -961,7 +1205,7 @@ func (s *socksServer) pipeConn(id uint64, local, remote net.Conn) {
 					window = window[:0]
 					continue
 				}
-				if telegram {
+				if reaperExempt {
 					continue
 				}
 				// the grace is re-read every tick,
@@ -976,6 +1220,7 @@ func (s *socksServer) pipeConn(id uint64, local, remote net.Conn) {
 						socksLog(id, "pipe_downstream_stall", fmt.Sprintf("idle_ms=%d ack_idle_ms=%d acked=%d", time.Since(time.UnixMilli(downLast.Load())).Milliseconds(), time.Since(time.UnixMilli(ackLast)).Milliseconds(), ackedSeen))
 					}
 					noteClose(remote, "wd-stall")
+					tornDown.Store(true)
 					local.Close()
 					remote.Close()
 					return
@@ -1012,6 +1257,7 @@ func (s *socksServer) pipeConn(id uint64, local, remote net.Conn) {
 							socksLog(id, "pipe_downstream_trickle", fmt.Sprintf("window_ms=%d down=%d up=%d", pipeMinWindow.Milliseconds(), delivered, upDelivered))
 						}
 						noteClose(remote, "wd-trickle")
+						tornDown.Store(true)
 						local.Close()
 						remote.Close()
 						return
@@ -1026,21 +1272,23 @@ func (s *socksServer) pipeConn(id uint64, local, remote net.Conn) {
 	case err := <-upDone:
 		if err != nil {
 			noteClose(remote, "up-err")
+			tornDown.Store(true)
 			local.Close()
 			remote.Close()
 			<-downDone
 			return
 		}
-		s.waitPipeDone(id, downDone, &downLast, local, remote)
+		s.waitPipeDone(id, downDone, &downLast, local, remote, graceExempt, &tornDown)
 	case err := <-downDone:
 		if err != nil {
 			noteClose(remote, "down-err")
+			tornDown.Store(true)
 			local.Close()
 			remote.Close()
 			<-upDone
 			return
 		}
-		s.waitPipeDone(id, upDone, &upLast, local, remote)
+		s.waitPipeDone(id, upDone, &upLast, local, remote, graceExempt, &tornDown)
 	}
 }
 
@@ -1050,16 +1298,23 @@ func (s *socksServer) pipeConn(id uint64, local, remote net.Conn) {
 // the Soar stream slot is freed instead of leaking until "too many
 // streams". The grace is re-read every loop, so a live link change
 // takes effect mid-wait.
-func (s *socksServer) waitPipeDone(id uint64, done chan error, last *atomic.Int64, local, remote net.Conn) {
+func (s *socksServer) waitPipeDone(id uint64, done chan error, last *atomic.Int64, local, remote net.Conn, graceExempt bool, tornDown *atomic.Bool) {
 	for {
 		// Time left before the remaining direction counts as stuck.
+		// Exempt pipes get the long finite grace, not infinity.
 		grace := s.effectivePipeGraceTimeout()
+		if graceExempt && exemptPipeGraceTimeout > grace {
+			grace = exemptPipeGraceTimeout
+		}
 		idle := time.Since(time.UnixMilli(last.Load()))
 		if idle >= grace {
 			if id != 0 {
 				socksLog(id, "pipe_grace_timeout", fmt.Sprintf("idle_ms=%d", idle.Milliseconds()))
 			}
 			noteClose(remote, "wd-grace")
+			if tornDown != nil {
+				tornDown.Store(true)
+			}
 			local.Close()
 			remote.Close()
 			<-done
@@ -1075,13 +1330,66 @@ func (s *socksServer) waitPipeDone(id uint64, done chan error, last *atomic.Int6
 	}
 }
 
-// closeWrite half-closes a connection if it supports it. The tunnel
-// stream does (Conn.CloseWrite), as does *net.TCPConn — including a
-// direct geo-bypass dial. A connection without CloseWrite is left
-// alone; the deferred full Close in handle() still ends it.
-func closeWrite(c net.Conn) {
-	if cw, ok := c.(interface{ CloseWrite() error }); ok {
-		_ = cw.CloseWrite()
+// closeWrite half-closes a connection's write side if it supports
+// it. The tunnel stream does (soar Conn.CloseWrite), as do
+// *net.TCPConn and *net.UnixConn — including a direct geo-bypass
+// dial and Psiphon's local proxy. A connection without CloseWrite
+// is left alone; the deferred full Close in handle() still ends it.
+func closeWrite(c net.Conn) { _ = closeWriteErr(c) }
+
+// closeWriteErr is closeWrite reporting the error, unwrapping the
+// core wrappers (countingConn, startupConn, dialTimingConn,
+// psiphonConn, peekConn) until a conn that can half-close. The
+// wrappers also implement CloseWrite themselves by delegating
+// here; the unwrap loop is the belt to that braces, so a future
+// wrapper that forgets cannot silently eat the FIN again.
+func closeWriteErr(c net.Conn) error {
+	for i := 0; i < 8 && c != nil; i++ {
+		if cw, ok := c.(interface{ CloseWrite() error }); ok {
+			return cw.CloseWrite()
+		}
+		u, ok := c.(interface{ Unwrap() net.Conn })
+		if !ok {
+			return nil
+		}
+		c = u.Unwrap()
+	}
+	return nil
+}
+
+// closeReadErr is closeWriteErr for the read side.
+func closeReadErr(c net.Conn) error {
+	for i := 0; i < 8 && c != nil; i++ {
+		if cr, ok := c.(interface{ CloseRead() error }); ok {
+			return cr.CloseRead()
+		}
+		u, ok := c.(interface{ Unwrap() net.Conn })
+		if !ok {
+			return nil
+		}
+		c = u.Unwrap()
+	}
+	return nil
+}
+
+// isIPv6Dest reports whether dest ("host:port") names an IPv6
+// literal.
+func isIPv6Dest(dest string) bool {
+	host, _, err := net.SplitHostPort(dest)
+	return err == nil && isIPv6Literal(host)
+}
+
+// noteIPv6DialError feeds a failed dial to an IPv6 literal into
+// the IPv6 check (see pipeConnDest). errIPv6Unavailable is the
+// check's own verdict, not new evidence; a cancelled caller is
+// not a failure either. A dial timeout does count: the stream
+// could not be established at all.
+func (s *socksServer) noteIPv6DialError(dest string, err error) {
+	if s.internal || s.tunnel == nil {
+		return
+	}
+	if isIPv6Dest(dest) {
+		s.tunnel.noteIPv6Failure(dest, err)
 	}
 }
 
@@ -1371,10 +1679,13 @@ func (s *socksServer) resolveDNS(dst string, query []byte) []byte {
 	} else {
 		resp = s.tunnel.resolveViaDoH(dst, query)
 	}
-	// VPN mode connects to the resolved IP only: remember it when
-	// the name is bypassed so that connect goes direct.
-	if s.tunnel != nil && resp != nil {
-		s.tunnel.learnDNSBypass(query, resp)
+	// Learn the answer's IPs for the bypass rules (Iranian and
+	// user-bypass domains), like the TUN plane's answerDNS: the
+	// connect that follows carries only the IP. This path never
+	// learned before, so on Android a listed domain's IP went
+	// through the tunnel despite the bypass.
+	if s.tunnel != nil {
+		s.tunnel.learnBypassFromDNS(query, resp)
 	}
 	return resp
 }

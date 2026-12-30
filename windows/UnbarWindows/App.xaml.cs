@@ -51,6 +51,7 @@ namespace UnbarWindows
             // failure is recorded and shown instead of dying silently.
             CrashLog.Install();
             FocusGlow.Install();
+            PressScale.Install();
 
             // Single instance: only one UI (and therefore one core) runs.
             bool createdNew;

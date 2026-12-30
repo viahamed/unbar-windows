@@ -221,7 +221,7 @@ namespace UnbarWindows.Pages
             }
             try
             {
-                Clipboard.SetText(viewText);
+                Clipboard.SetText(LogScrub.ScrubForExport(viewText));
                 InlineError.Clear(StatusText);
                 Toast.ShowKey("toast_copied");
             }
@@ -270,8 +270,11 @@ namespace UnbarWindows.Pages
                 header.AppendLine("Log file: " + path +
                     (File.Exists(path) ? string.Empty : " (does not exist)"));
                 if (!string.IsNullOrEmpty(_state.LastLogWriteError))
-                    header.AppendLine("Last log write error: " + _state.LastLogWriteError);
+                    header.AppendLine("Last log write error: " + LogScrub.ScrubForExport(_state.LastLogWriteError));
                 header.AppendLine("----");
+                // Scrubbed like Android's log Share/Copy: links,
+                // credentials and keys never leave in an export.
+                body = LogScrub.ScrubForExport(body);
                 string text = header.ToString() +
                     (string.IsNullOrEmpty(body)
                         ? "(no log lines recorded)" + Environment.NewLine

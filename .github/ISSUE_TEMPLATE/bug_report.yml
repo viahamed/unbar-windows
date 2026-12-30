@@ -1,0 +1,37 @@
+name: Bug report / گزارش باگ
+description: Something in Unbar for Windows does not work as expected.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Do not post** server private keys, subscription links, passwords or full config links.
+        Security problems: use SECURITY.md instead of a public issue.
+        لطفاً کلید، لینک اشتراک یا رمز را اینجا نگذارید. مشکل امنیتی را طبق SECURITY.md گزارش کنید.
+  - type: input
+    id: version
+    attributes:
+      label: Version / نسخه
+      placeholder: e.g. 1.0.9
+    validations:
+      required: true
+  - type: input
+    id: platform
+    attributes:
+      label: Platform / پلتفرم
+      description: Windows version and architecture
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened / چه اتفاقی افتاد
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs / لاگ
+      description: Optional. Remove server addresses, zones, keys and passwords first.
+      render: text

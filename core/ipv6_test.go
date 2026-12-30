@@ -183,12 +183,14 @@ func TestTunAAAAFollowsIPv6State(t *testing.T) {
 	t.Cleanup(func() { sharedDNSCache = old })
 	resolver := "[fd00::1]:53"
 	q := plainAAAAQuery()
-	sharedDNSCache.Put(resolver, q, testAAAAAnswer(t))
 	app, dns := netip.MustParseAddr("fd00::2"), netip.MustParseAddr("fd00::1")
 
 	for _, st := range []int32{ipv6StateNo, ipv6StateOK} {
 		d, r := newPipeTunDevice(t)
 		d.tunnel = NewTunnel()
+		// Cache keys carry the session namespace (doh.go), which is
+		// unique per Tunnel: seed under this tunnel's own.
+		sharedDNSCache.Put(resolver+"|"+d.tunnel.dnsCacheNamespace(), q, testAAAAAnswer(t))
 		d.tunnel.ipv6State.Store(st)
 		d.answerDNS(app, 5353, dns, resolver, append([]byte(nil), q...))
 		pkt := readPacket(t, r)
@@ -286,6 +288,59 @@ func TestDialIPv6FailsFastWhenNo(t *testing.T) {
 	}
 }
 
+// Psiphon on: its exit is IPv4-only, so even with IPv6 working
+// through the Unbar tunnel, app IPv6 fails fast everywhere — AAAA is
+// NODATA, the TUN refuses the SYN, Dial and dialPsiphon return
+// errIPv6Unavailable at once — so apps fall back to IPv4 instead of
+// hanging on refused IPv6 dials (beta6 phone log 2026-12-28).
+// Psiphon off restores normal IPv6; an Iranian domain's AAAA is still
+// resolved for the direct geo-bypass dial.
+func TestPsiphonOnIPv6FailsFast(t *testing.T) {
+	pub, _, _ := ed25519.GenerateKey(nil)
+	client, err := soar.NewClient(clientConfig("r.example.net", pub, []string{"127.0.0.1:9"}, false, "", "auto", 0, nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	tun := NewTunnel()
+	tun.SetPsiphon(true, "PL", t.TempDir()) // before client: no loop starts
+	tun.client = client
+	tun.ipv6State.Store(ipv6StateOK)
+	tun.geoOn = true
+	tun.deviceIPv6.Store(true)
+
+	if tun.appIPv6Usable() {
+		t.Fatal("Psiphon on: app IPv6 must be unusable")
+	}
+	if tun.localDNSAnswer(plainAAAAQuery()) == nil {
+		t.Fatal("Psiphon on: AAAA must be NODATA")
+	}
+	ir := []byte{0x12, 0x34, 0x01, 0x00, 0, 1, 0, 0, 0, 0, 0, 0, 1, 'a', 2, 'i', 'r', 0, 0, 0x1c, 0, 1}
+	if tun.localDNSAnswer(ir) != nil {
+		t.Fatal("Iranian AAAA must still resolve for the direct geo-bypass dial")
+	}
+	d := &tunDevice{tunnel: tun}
+	if d.acceptIPv6(testV6RemoteAddr) {
+		t.Fatal("Psiphon on: TUN must refuse a non-bypass IPv6 SYN")
+	}
+	start := time.Now()
+	if _, err := tun.Dial(context.Background(), "tcp", "[2606:4700:4700::1111]:443"); !errors.Is(err, errIPv6Unavailable) || time.Since(start) > time.Second {
+		t.Fatalf("Dial err=%v after %v, want errIPv6Unavailable at once", err, time.Since(start))
+	}
+	if _, err := tun.dialPsiphon(context.Background(), "tcp", "[2606:4700:4700::1111]:443"); !errors.Is(err, errIPv6Unavailable) {
+		t.Fatalf("dialPsiphon err=%v, want errIPv6Unavailable", err)
+	}
+	// IPv4-mapped and hostname dials are not fast-failed as IPv6.
+	if _, err := tun.dialPsiphon(context.Background(), "tcp", "example.com:443"); !errors.Is(err, errPsiphonNotReady) {
+		t.Fatalf("hostname dialPsiphon err=%v, want fail-closed not-ready", err)
+	}
+
+	tun.SetPsiphon(false, "PL", t.TempDir())
+	if !tun.appIPv6Usable() || tun.localDNSAnswer(plainAAAAQuery()) != nil || !d.acceptIPv6(testV6RemoteAddr) {
+		t.Fatal("Psiphon off: IPv6 through the tunnel must work as before")
+	}
+}
+
 // The check: IPv6 passing -> ok; IPv6 failing but IPv4 passing -> no;
 // both failing -> unknown (the tunnel itself is struggling).
 func TestCheckIPv6Verdicts(t *testing.T) {
@@ -348,21 +403,28 @@ func TestNetworkResolversSessionOnly(t *testing.T) {
 	tun.SetHealthyProbeResolvers("1.2.3.4:53")
 
 	tun.mu.Lock()
-	res, cands := tun.sessionResolverListsLocked([]string{"9.9.9.9:53"}, true, true)
-	resOff, candsOff := tun.sessionResolverListsLocked([]string{"9.9.9.9:53"}, false, true)
-	resNo6, candsNo6 := tun.sessionResolverListsLocked([]string{"9.9.9.9:53"}, true, false)
+	res, cands := tun.sessionResolverListsLocked([]string{"9.9.9.9:53"}, true, true, "IR")
+	resOff, candsOff := tun.sessionResolverListsLocked([]string{"9.9.9.9:53"}, false, true, "IR")
+	resNo6, candsNo6 := tun.sessionResolverListsLocked([]string{"9.9.9.9:53"}, true, false, "IR")
 	stored := append([]string(nil), tun.discoveryCandidates...)
 	tun.mu.Unlock()
 	if strings.Join(res, ",") != "192.168.1.1:53,9.9.9.9:53" {
 		t.Fatalf("seed = %v, want the tested network DNS first", res)
 	}
-	if strings.Join(cands, ",") != "[2001:db8::53]:53,[fe80::1%lo]:53,5.5.5.5:53" {
-		t.Fatalf("candidates = %v", cands)
+	// (1.1.0) Public resolvers are discovery candidates too, in
+	// the one built-in list: interleaved through the Iranian
+	// list after the remembered pool, so the Iranian queue is
+	// not stuck behind a solid block of public candidates.
+	wantCands := append([]string{"[2001:db8::53]:53", "[fe80::1%lo]:53", "5.5.5.5:53"},
+		interleaveResolvers(bundledIRResolvers, bundledPublicResolvers)...)
+	if strings.Join(cands, ",") != strings.Join(wantCands, ",") {
+		t.Fatalf("candidates = %v, want %v", cands, wantCands)
 	}
 	if strings.Join(resOff, ",") != "9.9.9.9:53" || strings.Join(candsOff, ",") != "5.5.5.5:53" {
 		t.Fatalf("Custom mode must be untouched: %v %v", resOff, candsOff)
 	}
-	if strings.Join(resNo6, ",") != "192.168.1.1:53,9.9.9.9:53" || strings.Join(candsNo6, ",") != "5.5.5.5:53" {
+	wantNo6 := append([]string{"5.5.5.5:53"}, dropIPv6Resolvers(interleaveResolvers(bundledIRResolvers, bundledPublicResolvers), false)...)
+	if strings.Join(resNo6, ",") != "192.168.1.1:53,9.9.9.9:53" || strings.Join(candsNo6, ",") != strings.Join(wantNo6, ",") {
 		t.Fatalf("no device IPv6: IPv6 entries must be dropped: %v %v", resNo6, candsNo6)
 	}
 	if strings.Join(stored, ",") != "5.5.5.5:53" {
@@ -414,5 +476,28 @@ func TestProbeHealthySkipsIPv6WithoutRoute(t *testing.T) {
 	tun.healthyProbeMu.Unlock()
 	if len(list) != 1 || list[0] != "[2001:db8::1]:53" {
 		t.Fatalf("probe list = %v, want only the (skipped) IPv6 entry left", list)
+	}
+}
+
+// (1.1.0) A user-bypass domain's AAAA is resolved even without IPv6
+// through the tunnel/Psiphon, like an Iranian domain's: it is
+// dialled directly, and geo bypass need not be on for it.
+func TestLocalDNSAnswerUserBypassAAAA(t *testing.T) {
+	tun := NewTunnel()
+	tun.geoOn = false
+	tun.bypass = []string{"example.com"}
+	tun.deviceIPv6.Store(true)
+	// testAAAAQuery asks example.com AAAA.
+	if tun.localDNSAnswer(append([]byte(nil), testAAAAQuery...)) != nil {
+		t.Fatal("user-bypass AAAA must be resolved when the phone has IPv6")
+	}
+	other := append([]byte(nil), testAAAAQuery...)
+	other[12+1] = 'x' // "xxample.com"
+	if tun.localDNSAnswer(other) == nil {
+		t.Fatal("non-bypass AAAA must be NODATA")
+	}
+	tun.deviceIPv6.Store(false)
+	if tun.localDNSAnswer(append([]byte(nil), testAAAAQuery...)) == nil {
+		t.Fatal("without device IPv6 a user-bypass AAAA is NODATA too")
 	}
 }

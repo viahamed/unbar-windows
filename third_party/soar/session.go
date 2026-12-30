@@ -930,7 +930,12 @@ func (s *session) lightWaitingLocked() bool {
 		return true
 	}
 	for _, id := range s.rr {
-		if st := s.streams[id]; st != nil && st.wantsSend() && s.isLightLocked(id) {
+		// (1.1.0) The priority (Psiphon carrier) stream counts as
+		// light here: the lightReserveQ slot reserve exists so a
+		// handshake is not stuck behind bulk upload, but with
+		// Psiphon on the handshakes are inside this stream, and
+		// reserving slots against it only throttles its upload.
+		if st := s.streams[id]; st != nil && st.wantsSend() && (st.upPriority || s.isLightLocked(id)) {
 			return true
 		}
 	}
@@ -968,6 +973,97 @@ func (s *session) hasData() bool {
 	// data: building the packet re-runs uplinkOrderLocked, which releases the
 	// hold when no urgent stream is sending.
 	return held
+}
+
+// prioGateLocked reports whether fillLocked must pace queries at
+// want+32 because the priority (Psiphon carrier) stream has bytes
+// waiting, and whether one urgent query (control frames or loss
+// reports queued) may jump the gate this pass.
+// (1.1.0 beta19) Without Psiphon, download ACKs are session toAck
+// frames and never count as hasData; inside the carrier they are
+// stream bytes, so every download burst re-armed hasData and
+// fillLocked bypassed want entirely, ratcheting liveQ to 277-494
+// against want 32-160 and self-inflicting resolver loss — then the
+// single ordered carrier stalled on a hole and traffic hit zero.
+// (1.1.0 beta20) The first gate exempted carrier pending >=
+// bulkStreamBytes as "genuine upload", but download ACKs accumulate
+// past 16 KiB during a burst/stall (and lost ranges requeue into
+// pending), and at ~100 B of uplink per query one fill pass then
+// drained them with ~160 extra queries (liveQ 253-285 against
+// want 96) — the flood, the loss and the zero all came back.
+// Pending size cannot tell ACK aggregate from upload, so direction
+// does: sampled every gateSample, carrier writes are genuine upload
+// only when they dwarf download progress (ACK traffic is ~3% of
+// down bytes; a stall's ACK aggregate with ~no down progress
+// stays gated, so the zero phase cannot dump). Genuine upload
+// keeps today's ungated
+// flood; download ACKs of any size are paced at want+32, and want
+// itself still grows with backlog and poll credit. Control frames,
+// loss reports and light streams no longer exempt the gate either
+// (a light stream starved behind the carrier in build order kept
+// the exemption alive for the whole drain; loss reports replenish
+// on every expiry); urgent marks the one query per pass that
+// carries control/loss out at once. A non-carrier bulk stream
+// (a direct upload sharing the session) no longer exempts the
+// gate while carrier bytes wait: it ungated the carrier's ACK
+// aggregate too, re-opening the flood; with no carrier bytes
+// waiting the gate is off anyway, so a direct upload alone
+// keeps its tuning. A sample with ~no download progress is
+// never genuine upload either: during a download stall the
+// carrier writes ACK/window aggregate while down stands still,
+// and reading that as upload ungated exactly the zero phase.
+// Genuine upload is paced at want+32 until download progress
+// (SSH responses/window updates) confirms the path is moving.
+// A drained/idle carrier invalidates the upload verdict, so a
+// later burst earns a fresh sample. Caller holds s.mu.
+const gateSample = 500 * time.Millisecond
+
+func (s *session) prioGateLocked(now time.Time) (gate, urgent bool) {
+	urgent = len(s.ctrlQ) > 0 || len(s.lostQ) > 0
+	for _, id := range s.rr {
+		st := s.streams[id]
+		if st == nil || !st.upPriority {
+			continue
+		}
+		if !st.wantsSend() || st.pendingLocked() < bulkStreamBytes {
+			// Invalidate a stale upload verdict: the carrier
+			// drained/idled since the sample, so a later burst
+			// must earn a fresh sample instead of riding the
+			// old exemption. The gate still applies to any
+			// carrier bytes waiting now.
+			st.gateUpload = false
+			st.gateAt = time.Time{}
+			if st.wantsSend() {
+				gate = true
+			}
+			continue
+		}
+		if st.gateAt.IsZero() || now.Sub(st.gateAt) >= gateSample {
+			up := st.send() - st.gateUp
+			down := st.rcontig() - st.gateDown
+			st.gateUpload = !st.gateAt.IsZero() && up > 8<<10 &&
+				down > 8<<10 && up*2 > down
+			st.gateAt, st.gateUp, st.gateDown = now, st.send(), st.rcontig()
+		}
+		if st.gateUpload {
+			return false, urgent
+		}
+		gate = true
+	}
+	return gate, urgent
+}
+
+// carrierHoleLocked reports whether the priority (Psiphon carrier)
+// stream holds out-of-order download bytes behind a missing piece:
+// app traffic is stalled at zero until that piece is re-sent, however
+// much data sits buffered behind it. Caller holds s.mu.
+func (s *session) carrierHoleLocked() bool {
+	for _, st := range s.streams {
+		if st != nil && st.upPriority && len(st.rgot) > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // pendingBytes estimates the stream bytes waiting to be sent. Caller holds s.mu.
@@ -1032,7 +1128,7 @@ const firstChunkBytes = 4 << 10
 // needsFirstChunkLocked reports whether st is a bulk client stream whose first
 // firstChunkBytes are not yet acked. Caller holds s.mu.
 func (s *session) needsFirstChunkLocked(st *stream) bool {
-	return s.client && st.send() >= bulkStreamBytes && st.sbase < firstChunkBytes
+	return s.client && !st.upPriority && st.send() >= bulkStreamBytes && st.sbase < firstChunkBytes
 }
 
 // (1.0.5-beta41) Deadline-aware bulk uplink scheduling.
@@ -1146,7 +1242,10 @@ func (s *session) noteDownLocked(st *stream, now time.Time) {
 		return
 	}
 	if now.Sub(st.upLastDown) >= time.Second {
-		if n := st.upSentHi - st.upSentAtDown; n >= bulkStreamBytes && st.send() >= bulkStreamBytes {
+		// (1.1.0) The priority (Psiphon carrier) stream's replies
+		// are download traffic, not upload-part answers: its
+		// send-between-replies must not teach the part estimator.
+		if n := st.upSentHi - st.upSentAtDown; !st.upPriority && n >= bulkStreamBytes && st.send() >= bulkStreamBytes {
 			s.upParts = append(s.upParts, n)
 			if len(s.upParts) > partSamples {
 				s.upParts = s.upParts[1:]
@@ -1204,6 +1303,17 @@ func (s *session) uplinkOrderLocked(now time.Time) []uint64 {
 	part := s.partEstLocked()
 	slack := s.upDeadlineSlackLocked()
 	for _, id := range s.rr {
+		// (1.1.0) The priority stream (Psiphon's SSH carrier) is
+		// served first and never deferred/held: all Psiphon app
+		// traffic is inside it, so holding it behind the Telegram
+		// part scheduler throttles every connection at once. It
+		// does not consume an urgent slot.
+		if st := s.streams[id]; st != nil && st.upPriority {
+			st.upDeferred, st.upHeld = false, false
+			st.upUrgent, st.upFull = true, true
+			order = append(order, id)
+			continue
+		}
 		if s.isLightLocked(id) {
 			if st := s.streams[id]; st != nil {
 				st.upHeld = false

@@ -6,3 +6,16 @@ core/unbar-core*.exe
 core/unbar-vpn-service*.exe
 windows/UnbarWindows/bin/
 windows/UnbarWindows/obj/
+
+# Visual Studio / editors
+.vs/
+*.user
+*.suo
+.vscode/
+.idea/
+
+# OS and temporary files
+.DS_Store
+Thumbs.db
+*.log
+*.tmp

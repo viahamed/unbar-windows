@@ -93,8 +93,8 @@ namespace UnbarWindows.Pages
                 ScanStatusText.Text = tracker.StatusFor(key) ?? string.Empty;
                 UpdateStepper(true, true, 3, done.Tested, done.Total, done.Responding, done.Verified,
                     done.Rows == null
-                        ? Math.Min(done.Verified, ResolverLists.SeedCount)
-                        : Math.Min(done.Rows.Count, ResolverLists.SeedCount));
+                        ? Math.Min(done.Verified, ResolverLists.PoolCap)
+                        : Math.Min(done.Rows.Count, ResolverLists.PoolCap));
             }
             else
             {
@@ -103,7 +103,7 @@ namespace UnbarWindows.Pages
             }
             ScanStatusText.Visibility = string.IsNullOrEmpty(ScanStatusText.Text)
                 ? Visibility.Collapsed : Visibility.Visible;
-            RefreshSavedList(done != null);
+            RefreshSavedList();
         }
 
         // Stepper states: live while this tab's scan runs (real core
@@ -173,16 +173,21 @@ namespace UnbarWindows.Pages
 
         // ---- Saved resolvers list ----
 
-        // The saved box shows only after this tab's own scan finished
-        // the saved pool, best first.
-        private void RefreshSavedList(bool show)
+        // The saved frame stays open after this tab's scan
+        // finishes (every mode) and whenever a saved pool exists,
+        // so the resolvers can always be seen and checked. It
+        // lists the best 24; Copy all copies the whole pool.
+        private void RefreshSavedList()
         {
             if (SavedResolversPanel == null) return;
             SavedResolversPanel.Children.Clear();
+            List<ScanRow> rows = RowsForCurrentList();
+            string key = ResolverLists.PoolKey(_state.Settings);
+            bool show = rows.Count > 0 ||
+                (_state.Scans != null && _state.Scans.CompletedFor(key) != null);
             SavedBox.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
             if (show)
             {
-                List<ScanRow> rows = RowsForCurrentList();
                 SavedEmptyText.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
                 int shown = Math.Min(ResolverLists.SeedCount, rows.Count);
                 for (int i = 0; i < shown; i++)
@@ -204,7 +209,7 @@ namespace UnbarWindows.Pages
                 foreach (ScanResolver r in done.Rows)
                 {
                     rows.Add(new ScanRow { Addr = r.Addr, RttMs = r.RttMs, Transport = r.Transport ?? string.Empty });
-                    if (rows.Count >= ResolverLists.SeedCount) break;
+                    if (rows.Count >= ResolverLists.PoolCap) break;
                 }
                 return rows;
             }
@@ -215,13 +220,15 @@ namespace UnbarWindows.Pages
 
         private UIElement BuildResolverRow(ScanRow row)
         {
-            // Android saved-resolvers row: 32px, LTR, IP with the
-            // port muted, transport as text only (UDP primary
-            // blue, TCP accent orange), RTT, 40x32 copy icon.
+            // Android saved-resolvers row: 32px, LTR. The address,
+            // transport tag and RTT stay together at the start
+            // (tag immediately right of IP:port); only the copy
+            // icon sits at the far end.
             var grid = new Grid { Height = 32, FlowDirection = FlowDirection.LeftToRight };
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
             var ip = new TextBlock
@@ -261,7 +268,7 @@ namespace UnbarWindows.Pages
                     FlowDirection = FlowDirection.LeftToRight,
                     TextAlignment = TextAlignment.Center,
                     VerticalAlignment = VerticalAlignment.Center,
-                    Margin = new Thickness(6, 0, 8, 0)
+                    Margin = new Thickness(6, 0, 0, 0)
                 };
                 System.Windows.Documents.Run TagRun(string text, string brushKey)
                 {
@@ -293,7 +300,7 @@ namespace UnbarWindows.Pages
                 FontSize = TypeScale.Small,
                 FlowDirection = FlowDirection.LeftToRight,
                 VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(0, 0, 8, 0)
+                Margin = new Thickness(8, 0, 0, 0)
             };
             ms.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
             Grid.SetColumn(ms, 2);
@@ -312,7 +319,7 @@ namespace UnbarWindows.Pages
             A11y.Label(copy, Strings.F("a11y_copy_value", "v", row.Addr));
             copy.ToolTip = Strings.Get("copy");
             copy.Click += ResolverCopy_Click;
-            Grid.SetColumn(copy, 3);
+            Grid.SetColumn(copy, 4);
             grid.Children.Add(copy);
             return grid;
         }
