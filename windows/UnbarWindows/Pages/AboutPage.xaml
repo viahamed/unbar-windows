@@ -21,13 +21,15 @@
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <Image x:Name="LockupImage" Grid.Column="0" Source="pack://application:,,,/Assets/lockup-light.png"
-                               Height="76" Width="176" Stretch="Uniform" VerticalAlignment="Center" />
+                        <ContentControl Grid.Column="0" Style="{StaticResource AboutLogoLockup}"
+                                        Height="76" Width="176" VerticalAlignment="Center"
+                                        AutomationProperties.Name="Unbar by Break The Barriers" />
                         <Border Grid.Column="2" Width="1" Height="70" Background="{DynamicResource OutlineBrush}"
                                 Margin="16,0" VerticalAlignment="Center" />
                         <Border x:Name="BtbWrap" Grid.Column="3" CornerRadius="12" VerticalAlignment="Center">
-                            <Image x:Name="BtbImage" Source="pack://application:,,,/Assets/btb.png"
-                                   Height="70" Stretch="Uniform" VerticalAlignment="Center" />
+                            <ContentControl x:Name="BtbImage" Style="{StaticResource BtbLogo}"
+                                            Height="70" Width="51.3" VerticalAlignment="Center"
+                                            AutomationProperties.Name="Break The Barriers" />
                         </Border>
                     </Grid>
                     <Border Height="1" Background="{DynamicResource OutlineBrush}" />
@@ -46,10 +48,10 @@
                     </Grid>
                     <WrapPanel Margin="0,16,0,0">
                         <Border Style="{StaticResource CapsuleLarge}" Background="{DynamicResource SurfaceVariantBrush}" Margin="0,0,6,6">
-                            <TextBlock x:Name="AppChipText" Text="App 1.1.0 · Psiphon · GPL-3.0" Style="{StaticResource CapsuleText}" Foreground="{DynamicResource TextBrush}" />
+                            <TextBlock x:Name="AppChipText" Text="App 1.1.1 · Psiphon · GPL-3.0" Style="{StaticResource CapsuleText}" Foreground="{DynamicResource TextBrush}" />
                         </Border>
                         <Border Style="{StaticResource CapsuleLarge}" Background="{DynamicResource SurfaceVariantBrush}" Margin="0,0,6,6">
-                            <TextBlock x:Name="CoreChipText" Text="Soar v0.2.6 · Apache-2.0" Style="{StaticResource CapsuleText}" Foreground="{DynamicResource TextBrush}" />
+                            <TextBlock x:Name="CoreChipText" Text="Soar v0.2.7 · Apache-2.0" Style="{StaticResource CapsuleText}" Foreground="{DynamicResource TextBrush}" />
                         </Border>
                     </WrapPanel>
                 </StackPanel>
@@ -230,7 +232,7 @@
             <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource CardRadius}" Effect="{StaticResource CardShadow}" Padding="18">
                 <StackPanel>
                     <TextBlock x:Name="UpdatesTitleText" Text="Updates" FontSize="{StaticResource Type15}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" />
-                    <TextBlock x:Name="UpdatesSubText" Text="Check-only, with a download link; there is no automatic update. Current version is 1.1.0"
+                    <TextBlock x:Name="UpdatesSubText" Text="Check-only, with a download link; there is no automatic update. Current version is 1.1.1"
                                FontSize="{StaticResource Type13}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,6,0,10" />
                     <StackPanel Orientation="Horizontal">
                         <Button x:Name="CheckUpdatesButton" Content="Check for update" Style="{StaticResource CompactBlueButton}"

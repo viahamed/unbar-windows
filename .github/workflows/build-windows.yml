@@ -9,11 +9,11 @@ on:
 permissions:
   contents: read
 
-# Prerelease tags (for example v1.1.0-beta1) create or update a
+# Prerelease tags (for example v1.1.1-beta1) create or update a
 # DRAFT prerelease with distinctly named test assets. The exact final
-# tag matching UNBAR_VERSION (v1.1.0) publishes the public release.
+# tag matching UNBAR_VERSION (v1.1.1) publishes the public release.
 env:
-  UNBAR_VERSION: '1.1.0'
+  UNBAR_VERSION: '1.1.1'
   # go-legacy-win7: amd64/386 cores and VPN services must start on
   # Windows 7 SP1 / 8.1, which stock Go >= 1.21 no longer supports.
   LEGACY_GO_VERSION: '1.27.4-1'
@@ -501,8 +501,8 @@ jobs:
 
           This is **not** a final release. The latest published Windows
           release remains 1.1.0. This beta brings the Windows app in line
-          with Unbar 1.1.0 for Android, including Psiphon inside the Unbar
-          tunnel. Please test it and report the result.
+          with Unbar 1.1.1 for Android: accessibility, High contrast,
+          Fastest label and exact logo colours. Please test it and report the result.
 
           - **$installerName** — installer for Windows 7 SP1 / 8.1 / 10 / 11,
             x64, x86 and ARM64. VPN mode requires the all-users
@@ -517,33 +517,29 @@ jobs:
 
           ## New in this beta
 
-          - Psiphon inside Unbar, off by default, with Auto (fastest) or a
-            chosen exit country, chained inside the Unbar tunnel so the
-            operator still sees only DNS. TCP only and fail-closed: until
-            Psiphon connects, traffic is held. Show on Home is on by default.
-          - 2,635 built-in resolvers ranked by loss and speed, saved pool
-            capped at the best 96, and the resolver box stays open after a
-            scan in every mode.
-          - Faster connect, a fuller network test, and scrubbed log
-            Copy/Export.
-          - Appearance, texts and guide follow Android 1.1.0: every switch
-            uses the main colour, manual choices use the accent, the Auto
-            chip is neutral, and Scan/Stop differ only in their word.
+          - Full Narrator/NVDA accessibility: names and selected states,
+            live announcements, keyboard focus into the Psiphon country
+            list and back with Escape, Settings groups and field names.
+          - Fourth theme, High contrast; custom colours are set aside
+            while it is on.
+          - Psiphon default exit is Fastest with a neutral chip; blue and
+            orange are exactly the logo colours in light and dark themes.
+          - Sidebar turns translucent while scrolling.
 
           ## What to test
 
-          - First launch, VPN and Proxy connect, Psiphon Auto and a manual
-            country, country switch, Psiphon off/on again.
-          - Resolver scan in each mode; Persian (right-to-left) and English.
-          - Upgrade from 1.0.8; exit from the tray before installing.
+          - Narrator/NVDA: Connect name/status, Tab order, selected
+            chips, Settings groups, Psiphon Fastest/country list/Escape.
+          - High contrast, light/dark logo colours, Persian and English.
+          - Upgrade from 1.1.0; exit from the tray before installing.
 
           ---
 
           # آنبار برای ویندوز $label — پیش‌انتشار draft برای تست
 
           این نسخه **نهایی نیست**. آخرین نسخهٔ منتشرشدهٔ ویندوز هنوز 1.1.0 است.
-          این بتا اپ ویندوز را با آنبار 1.1.0 اندروید هم‌سطح می‌کند، با سایفون
-          داخل تونل آنبار. لطفاً تست کنید و نتیجه را گزارش دهید.
+          این بتا اپ ویندوز را با آنبار 1.1.1 اندروید هم‌سطح می‌کند:
+          دسترس‌پذیری، کنتراست بالا، برچسب سریع‌ترین و رنگ دقیق لوگو. لطفاً تست کنید و نتیجه را گزارش دهید.
 
           - **$installerName** — نصب‌کنندهٔ ویندوز 7 SP1 / 8.1 / 10 / 11؛ حالت VPN
             به نصب برای همهٔ کاربران نیاز دارد.
@@ -555,13 +551,14 @@ jobs:
 
           ## تازه‌های این بتا
 
-          - سایفون داخل آنبار، پیش‌فرض خاموش، با کشور خروجی خودکار
-            (سریع‌ترین) یا انتخاب دستی، از داخل تونل آنبار؛ اپراتور فقط
-            ترافیک DNS می‌بیند. فقط TCP و fail-closed است.
-          - ۲٬۶۳۵ ریزالور داخلی بر اساس اتلاف و سرعت، سقف مجموعهٔ ذخیره‌شده
-            ۹۶، و قاب ریزالورها بعد از اسکن در همهٔ حالت‌ها باز می‌ماند.
-          - اتصال سریع‌تر، تست شبکه کامل‌تر و لاگ پاک برای کپی و خروجی.
-          - ظاهر، متن‌ها و راهنما مثل اندروید 1.1.0 است.
+          - دسترس‌پذیری کامل Narrator/NVDA: نام و وضعیت انتخاب، اعلام
+            زنده، فوکوس صفحه‌کلید در فهرست کشور سایفون و برگشت با
+            Escape، گروه‌های تنظیمات و نام فیلدها.
+          - پوستهٔ چهارم کنتراست بالا؛ رنگ سفارشی در آن کنار گذاشته
+            می‌شود.
+          - خروجی پیش‌فرض سایفون «سریع‌ترین» با کادر خنثی است و آبی و
+            نارنجی در روشن و تیره دقیقاً رنگ لوگو هستند.
+          - نوار کناری هنگام اسکرول نیمه‌شفاف می‌شود.
 
           ## SHA-256
 
@@ -625,8 +622,8 @@ jobs:
           @"
           # Unbar for Windows $label
 
-          Unbar $label for Windows brings the app in line with **Unbar 1.1.0
-          for Android**, on top of the VPN mode and Proxy mode of 1.0.8.
+          Unbar $label for Windows brings the app in line with **Unbar 1.1.1
+          for Android**, on top of Psiphon, VPN mode and Proxy mode.
 
           ## Download
 
@@ -644,6 +641,18 @@ jobs:
           code-signed yet, so SmartScreen may warn: **More info -> Run
           anyway**. The bundled wintun.dll is the official signed WireGuard
           LLC build, shipped unmodified.
+
+          ## New in 1.1.1 (Android 1.1.1 parity)
+
+          - Full Narrator/NVDA accessibility, High contrast theme,
+            Psiphon **Fastest** neutral chip, exact logo blue/orange in
+            both themes, and a translucent sidebar while scrolling.
+          - Uninstall no longer fails with a runtime error and
+            stops safely if another user's system proxy still
+            points at Unbar.
+          - Soar core updated to **v0.2.7**; tray status-card menu,
+            vector-sharp Unbar and Break The Barriers logos, switches
+            at the end of their row, and a tidied guide.
 
           ## New in 1.1.0 (Android 1.1.0 parity)
 
@@ -678,8 +687,8 @@ jobs:
 
           # آنبار برای ویندوز $label
 
-          آنبار $label برای ویندوز اپ را با **آنبار 1.1.0 اندروید** هم‌سطح
-          می‌کند و حالت VPN و پراکسی نسخهٔ 1.0.8 را نگه می‌دارد.
+          آنبار $label برای ویندوز اپ را با **آنبار 1.1.1 اندروید** هم‌سطح
+          می‌کند و سایفون و حالت VPN و پراکسی را نگه می‌دارد.
 
           ## دانلود
 
@@ -694,6 +703,18 @@ jobs:
           نیازمند .NET Framework 4.8 است. پیش از نصب، آنبار را کامل از سینی
           سیستم ببندید. نصب‌کننده و برنامه هنوز امضای دیجیتال ندارند و ممکن است
           SmartScreen هشدار دهد: **More info -> Run anyway**.
+
+          ## تازه‌های 1.1.1 (هم‌سطح با اندروید 1.1.1)
+
+          - دسترس‌پذیری کامل Narrator/NVDA، پوستهٔ کنتراست بالا، کادر
+            خنثی «سریع‌ترین» سایفون، آبی و نارنجی دقیق لوگو در هر دو
+            پوسته و نوار کناری نیمه‌شفاف هنگام اسکرول.
+          - حذف نصب دیگر با خطای runtime متوقف نمی‌شود و اگر
+            پراکسی سیستمی کاربر دیگری هنوز به آنبار اشاره کند، امن
+            متوقف می‌شود.
+          - هستهٔ Soar به **v0.2.7** به‌روز شد؛ منوی تری کارت وضعیت،
+            لوگوهای برداری آنبار و Break The Barriers، سوییچ در انتهای
+            ردیف و راهنمای مرتب.
 
           ## تازه‌های 1.1.0 (هم‌سطح با اندروید 1.1.0)
 

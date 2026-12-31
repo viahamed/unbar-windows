@@ -1,5 +1,7 @@
 using System;
 using System.Windows;
+using System.Windows.Input;
+using System.Windows.Threading;
 
 namespace UnbarWindows.Pages
 {
@@ -22,16 +24,29 @@ namespace UnbarWindows.Pages
         {
             if (_state == null || _state.Settings == null ||
                 !_state.Settings.PsiphonEnabled) return;
+            if (PsiphonHomePopup.IsOpen)
+            {
+                PsiphonHomePopup.IsOpen = false;
+                _psiphonMenuOpen = false;
+                RefreshPsiphonHome();
+                PsiphonHomeCountryButton.Focus();
+                return;
+            }
             PsiphonUi.BuildRegionList(PsiphonHomeRegionListPanel,
                 _state.Settings, region =>
                 {
                     PsiphonHomePopup.IsOpen = false;
                     _psiphonMenuOpen = false;
                     _state.SetPsiphon(null, region, null);
+                    Dispatcher.BeginInvoke(DispatcherPriority.Input,
+                        new Action(() => PsiphonHomeCountryButton.Focus()));
                 });
             _psiphonMenuOpen = true;
             PsiphonHomePopup.IsOpen = true;
             RefreshPsiphonHome();
+            Dispatcher.BeginInvoke(DispatcherPriority.Input,
+                new Action(() =>
+                    PsiphonUi.FocusSelectedOrFirst(PsiphonHomeRegionListPanel)));
         }
 
         // Click-away close: drop the open flag and repaint the
@@ -40,6 +55,16 @@ namespace UnbarWindows.Pages
         {
             _psiphonMenuOpen = false;
             RefreshPsiphonHome();
+        }
+
+        private void PsiphonHomePopup_PreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key != Key.Escape) return;
+            PsiphonHomePopup.IsOpen = false;
+            _psiphonMenuOpen = false;
+            RefreshPsiphonHome();
+            PsiphonHomeCountryButton.Focus();
+            e.Handled = true;
         }
 
         private void RefreshPsiphonHome()
@@ -54,6 +79,8 @@ namespace UnbarWindows.Pages
             A11y.Label(PsiphonHomeCountryButton,
                 Strings.Get("psiphon_exit_country") + ": " +
                 PsiphonUi.RegionLabel(s.PsiphonRegionEffective));
+            A11y.Expanded(PsiphonHomeCountryButton,
+                _psiphonMenuOpen && PsiphonHomePopup.IsOpen);
             _syncingPsiphonSwitch = true;
             try { PsiphonHomeSwitch.IsChecked = s.PsiphonEnabled; }
             finally { _syncingPsiphonSwitch = false; }

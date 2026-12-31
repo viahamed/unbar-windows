@@ -26,6 +26,13 @@ namespace UnbarWindows.Pages
         // Last scan status (live or this list's finished scan); drives
         // the stepper.
         private ControlApiClient.ScanInfo _lastScan = new ControlApiClient.ScanInfo();
+        private string _announcedStatus;
+        private string _announcedReason;
+        private string _announcedServerStatus;
+        private bool? _announcedProxyRunning;
+        private bool? _announcedVpnRunning;
+        private bool _announcedConnecting;
+        private string _announcedScanStatus;
         // Moves the sliding segment of line 2 while stage 2 runs.
         private readonly DispatcherTimer _slideTimer =
             new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(33) };
@@ -44,7 +51,7 @@ namespace UnbarWindows.Pages
         private long _displayedRttMs;
         private DateTime _rttUpdatedAtUtc = DateTime.MinValue;
         // (Android HomeScreen) The status card is surface in
-        // every state; only a sustained problem tints it: orange at 14 %
+        // every state; only a sustained problem marks it: neutral surface-variant
         // composited over the surface (statusColor in HomeScreen.kt).
 
 
@@ -177,6 +184,9 @@ namespace UnbarWindows.Pages
             CredsSwitch.Content = Strings.Get("creds_show");
             ProxyUserLabel.Text = Strings.Get("proxy_user");
             ProxyPassLabel.Text = Strings.Get("proxy_pass");
+            A11y.Name(ProxyUserBox, Strings.Get("proxy_user"));
+            A11y.Name(ProxyPassBox, Strings.Get("proxy_pass"));
+            A11y.Name(ProxyPassTextBox, Strings.Get("proxy_pass"));
             CredsSaveButton.Content = Strings.Get("save");
             _passwordReveal.RefreshLabel();
             // Design B drops the long credentials note from the
@@ -239,7 +249,14 @@ namespace UnbarWindows.Pages
             // Connecting / Protected / Protected + Proxy ready /
             // problem); it is never collapsed, only recoloured.
             StatusPill.Visibility = Visibility.Visible;
-            StatusPillText.Text = DisplayStatusLabels.Label(display, Strings.IsPersian);
+            string statusLabel = DisplayStatusLabels.Label(display, Strings.IsPersian);
+            StatusPillText.Text = statusLabel;
+            if (_announcedStatus != statusLabel)
+            {
+                _announcedStatus = statusLabel;
+                A11y.Announce(StatusPillText);
+            }
+            A11y.Help(ConnectButton, statusLabel);
             // Proxy mode healthy: also show the server status
             // (Protected, primary) beside Proxy ready (accent),
             // like VPN mode shows Protected. Every other state
@@ -250,8 +267,16 @@ namespace UnbarWindows.Pages
             ServerStatusPill.Visibility = proxyHealthy
                 ? Visibility.Visible : Visibility.Collapsed;
             if (proxyHealthy)
+            {
                 ServerStatusPillText.Text = DisplayStatusLabels.Label(
                     DisplayStatus.Protected, Strings.IsPersian);
+                if (_announcedServerStatus != ServerStatusPillText.Text)
+                {
+                    _announcedServerStatus = ServerStatusPillText.Text;
+                    A11y.Announce(ServerStatusPillText);
+                }
+            }
+            else _announcedServerStatus = null;
             switch (display.GetTone())
             {
                 case DisplayStatusTone.Blue:
@@ -271,29 +296,21 @@ namespace UnbarWindows.Pages
             UpdateStatusCardTint(display);
         }
 
-        // A sustained problem (Blocked / NotAnswering) tints
-        // the card orange 14 % over the surface and the footer
+        // A sustained problem (Blocked / NotAnswering) puts the
+        // card on the neutral surface-variant and the footer
         // action turns onSurface; every other state — including
         // transitional Reconnecting and any connect/disconnect/
-        // switch in flight — is the plain surface with an orange
-        // footer, so a normal transition never flashes the card
-        // pale orange and back to white.
+        // switch in flight — is the plain surface with a solid
+        // logo-orange footer, so a normal transition never
+        // flashes the card and back. No pale-orange tint
+        // (Android 1.1.1: only the logo colours).
         private void UpdateStatusCardTint(DisplayStatus display)
         {
             bool problem = _connection != null && _connection.IsConnected &&
                 !_connection.IsBusy && display.TintsStatusCard();
             if (problem)
             {
-                Color surface = ThemeManager.Surface;
-                var orangeBrush = TryFindResource("AccentBrush") as SolidColorBrush;
-                Color orange = orangeBrush != null ? orangeBrush.Color : ColorPalette.Accent;
-                const double a = 0.14;
-                var tinted = new SolidColorBrush(Color.FromRgb(
-                    (byte)Math.Round(orange.R * a + surface.R * (1 - a)),
-                    (byte)Math.Round(orange.G * a + surface.G * (1 - a)),
-                    (byte)Math.Round(orange.B * a + surface.B * (1 - a))));
-                tinted.Freeze();
-                StatusBar.Background = tinted;
+                StatusBar.SetResourceReference(Border.BackgroundProperty, "SurfaceVariantBrush");
                 ConnectButton.SetResourceReference(Control.ForegroundProperty, "TextBrush");
             }
             else
@@ -364,6 +381,10 @@ namespace UnbarWindows.Pages
                 _connection.ActiveMode == ConnectionMode.Vpn &&
                 _connection.VpnVerified;
             VpnStateText.Text = Strings.Get(running ? "home_vpn_running" : "home_vpn_stopped");
+            if (_announcedVpnRunning.HasValue &&
+                _announcedVpnRunning.Value != running)
+                A11y.Announce(VpnStateText);
+            _announcedVpnRunning = running;
             VpnStatePill.SetResourceReference(Border.BackgroundProperty,
                 running ? "PrimaryBrush" : "SurfaceVariantBrush");
             VpnStateText.SetResourceReference(TextBlock.ForegroundProperty,
@@ -410,7 +431,7 @@ namespace UnbarWindows.Pages
                 // event's captured one: a poll can advance the
                 // tracker while this event waits on the
                 // dispatcher, and repainting the captured state
-                // afterwards flashed the card (pale orange, then
+                // afterwards flashed the card (marked, then
                 // white) with a state that was already over.
                 display = _connection != null
                     ? _connection.CurrentDisplay : display;
@@ -474,10 +495,15 @@ namespace UnbarWindows.Pages
                 : connecting || connected ? Strings.Get("tray_disconnect")
                 : Strings.Get("tray_connect");
             ConnectButton.IsEnabled = !disconnecting;
+            A11y.Name(ConnectButton, ConnectLabel.Text);
+            A11y.Help(ConnectButton, StatusPillText.Text);
             ConnectPowerIcon.Visibility = Visibility.Visible;
             ConnectLabel.Margin = new Thickness(10, 0, 0, 0);
             ConnectingRow.Visibility = connecting ? Visibility.Visible : Visibility.Collapsed;
             ConnectingText.Text = Strings.Get("status_establishing");
+            if (connecting && !_announcedConnecting)
+                A11y.Announce(ConnectingText);
+            _announcedConnecting = connecting;
             bool hasServer = _state != null && _state.Servers != null && _state.Servers.Count > 0;
             ConnectButton.Opacity = hasServer || connected || busy ? 1 : 0.4;
             UpdateStatusReason();
@@ -498,6 +524,12 @@ namespace UnbarWindows.Pages
             StatusReasonText.Text = reason ?? string.Empty;
             StatusReasonText.Visibility = string.IsNullOrEmpty(reason)
                 ? Visibility.Collapsed : Visibility.Visible;
+            if (!string.IsNullOrEmpty(reason) && _announcedReason != reason)
+            {
+                _announcedReason = reason;
+                A11y.Announce(StatusReasonText);
+            }
+            if (string.IsNullOrEmpty(reason)) _announcedReason = null;
         }
 
         private void ClearStats()
@@ -545,6 +577,10 @@ namespace UnbarWindows.Pages
         private void PaintProxyState(bool running)
         {
             ProxyStateText.Text = Strings.Get(running ? "proxy_running" : "proxy_stopped");
+            if (_announcedProxyRunning.HasValue &&
+                _announcedProxyRunning.Value != running)
+                A11y.Announce(ProxyStateText);
+            _announcedProxyRunning = running;
             ProxyStatePill.SetResourceReference(Border.BackgroundProperty,
                 running ? "AccentBrush" : "SurfaceVariantBrush");
             ProxyStateText.SetResourceReference(TextBlock.ForegroundProperty,
@@ -994,6 +1030,10 @@ namespace UnbarWindows.Pages
             }
             ScanStatusText.Visibility = string.IsNullOrEmpty(ScanStatusText.Text)
                 ? Visibility.Collapsed : Visibility.Visible;
+            if (!string.IsNullOrEmpty(ScanStatusText.Text) &&
+                _announcedScanStatus != null && _announcedScanStatus != ScanStatusText.Text)
+                A11y.Announce(ScanStatusText);
+            _announcedScanStatus = ScanStatusText.Text;
             UpdateScanChips();
             UpdateScanStepper();
             UpdateScanStageRows();

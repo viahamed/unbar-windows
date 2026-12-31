@@ -41,6 +41,9 @@ namespace UnbarWindows
             string fillKey, string onFillKey, bool stripCheck)
         {
             if (chip == null) return;
+            System.Windows.Automation.AutomationProperties.SetItemStatus(chip,
+                selected ? Strings.Get("a11y_selected")
+                         : Strings.Get("a11y_not_selected"));
             if (selected)
             {
                 chip.SetResourceReference(Control.BackgroundProperty, fillKey);

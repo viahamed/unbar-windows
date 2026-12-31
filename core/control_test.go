@@ -91,8 +91,8 @@ func TestControlVersion(t *testing.T) {
 	if out["core"] != "1.1.0" {
 		t.Errorf("core = %v, want 1.1.0", out["core"])
 	}
-	if out["soar"] != "v0.2.6" {
-		t.Errorf("soar = %v, want v0.2.6", out["soar"])
+	if out["soar"] != "v0.2.7" {
+		t.Errorf("soar = %v, want v0.2.7", out["soar"])
 	}
 	if out["toolchain"] != "go-legacy-win7 1.27.4-1" {
 		t.Errorf("toolchain = %v, want go-legacy-win7 1.27.4-1", out["toolchain"])

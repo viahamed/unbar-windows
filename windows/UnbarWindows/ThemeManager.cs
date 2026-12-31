@@ -17,9 +17,11 @@ namespace UnbarWindows
     // crash). XAML therefore references the theme brushes with
     // {DynamicResource} so existing elements repaint when the
     // instance is swapped; code that resolves a brush once must
-    // re-resolve it on ThemeChanged. Brand blue #1A5BAA is the same
-    // in both themes; the accent is #F7853A light / #F7954A dark
-    // (Android DefaultAccentLight/Dark), or the custom accent
+    // re-resolve it on ThemeChanged. In the main theme the only
+    // blue is the logo blue #1A5BAA and the only orange is the
+    // logo orange #F7853A, in light and dark alike (Android
+    // 1.1.1): no lighter/darker or alpha-tint variants. The
+    // custom accent is
     // exactly as picked in both themes (ColorPalette).
     //
     // Palettes (preview tokens):
@@ -49,6 +51,9 @@ namespace UnbarWindows
         public static Color Outline { get; private set; }
         public static Color Disabled { get; private set; }
         public static bool IsDark { get; private set; }
+        // High contrast (Android 1.1.1): always light, white
+        // surfaces, pure black text/outlines, custom colours ignored.
+        public static bool IsHighContrast { get; private set; }
 
         private const string LightThemeKey = "AppsUseLightTheme";
 
@@ -57,9 +62,23 @@ namespace UnbarWindows
         // default). Safe to call before any window exists.
         public static void Apply(string theme)
         {
-            bool dark = ResolveDark(theme);
+            bool hc = string.Equals(theme, "high-contrast", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(theme, "HIGH_CONTRAST", StringComparison.OrdinalIgnoreCase);
+            IsHighContrast = hc;
+            bool dark = !hc && ResolveDark(theme);
             IsDark = dark;
-            if (dark)
+            if (hc)
+            {
+                AppBackground = ColorFrom("#FFFFFF");
+                Surface = ColorFrom("#FFFFFF");
+                SurfaceVariant = ColorFrom("#EBEBEB");
+                SurfaceLow = ColorFrom("#FFFFFF");
+                Text = ColorFrom("#000000");
+                Muted = ColorFrom("#000000");
+                Outline = ColorFrom("#000000");
+                Disabled = ColorFrom("#EBEBEB");
+            }
+            else if (dark)
             {
                 AppBackground = ColorFrom("#101722");
                 Surface = ColorFrom("#18212E");
@@ -89,11 +108,11 @@ namespace UnbarWindows
                 SetBrush(app.Resources, "SurfaceBrush", Surface);
                 SetBrush(app.Resources, "SurfaceVariantBrush", SurfaceVariant);
                 SetBrush(app.Resources, "SurfaceLowBrush", SurfaceLow);
-                Color primary = ColorFrom(dark ? "#6E9FDB" : "#1A5BAA");
+                Color primary = ColorPalette.DefaultMain;
                 SetBrush(app.Resources, "PrimaryBrush", primary);
                 // On-colours are white or black only, defaults
-                // included: white on #1A5BAA (light), black on
-                // #6E9FDB (dark); custom colours below.
+                // included: white on the logo blue in both themes;
+                // custom colours below.
                 SetBrush(app.Resources, "OnPrimaryBrush", ColorPalette.ReadableOn(primary));
                 SetBrush(app.Resources, "TextBrush", Text);
                 SetBrush(app.Resources, "MutedBrush", Muted);
@@ -101,14 +120,14 @@ namespace UnbarWindows
                 SetBrush(app.Resources, "DisabledBrush", Disabled);
                 // Scrollbar thumb: blue-grey
                 // on both surfaces, darker/lighter on hover.
-                SetBrush(app.Resources, "ScrollThumbBrush", ColorFrom(dark ? "#36465C" : "#C3CFDE"));
-                SetBrush(app.Resources, "ScrollThumbHoverBrush", ColorFrom(dark ? "#5B6B82" : "#8FA3BC"));
+                SetBrush(app.Resources, "ScrollThumbBrush", ColorFrom(IsHighContrast ? "#767676" : dark ? "#36465C" : "#C3CFDE"));
+                SetBrush(app.Resources, "ScrollThumbHoverBrush", ColorFrom(IsHighContrast ? "#000000" : dark ? "#5B6B82" : "#8FA3BC"));
                 // GreyBrush is the same colour in both themes; set it
                 // once so code that reads it never finds it missing.
-                SetBrush(app.Resources, "GreyBrush", ColorFrom("#8A94A6"));
+                SetBrush(app.Resources, "GreyBrush", ColorFrom(IsHighContrast ? "#767676" : "#8A94A6"));
                 // Switch off track/border (Android UnbarSwitch).
-                SetBrush(app.Resources, "SwitchOffTrackBrush", ColorFrom(dark ? "#2B3646" : "#E3E7EA"));
-                SetBrush(app.Resources, "SwitchOffBorderBrush", ColorFrom(dark ? "#465469" : "#C9D2DA"));
+                SetBrush(app.Resources, "SwitchOffTrackBrush", ColorFrom(IsHighContrast ? "#767676" : dark ? "#2B3646" : "#E3E7EA"));
+                SetBrush(app.Resources, "SwitchOffBorderBrush", ColorFrom(IsHighContrast ? "#000000" : dark ? "#465469" : "#C9D2DA"));
                 // Brand colours: Unbar's blue/orange or the user's
                 // own pair (ColorPalette, Android).
                 ColorPalette.ApplyTo(app.Resources, dark);
@@ -138,6 +157,7 @@ namespace UnbarWindows
         {
             if (string.Equals(theme, "dark", StringComparison.OrdinalIgnoreCase)) return true;
             if (string.Equals(theme, "light", StringComparison.OrdinalIgnoreCase)) return false;
+            if (string.Equals(theme, "high-contrast", StringComparison.OrdinalIgnoreCase)) return false;
             return IsSystemDark();
         }
 
@@ -186,14 +206,13 @@ namespace UnbarWindows
     // is hard to read on the cards (contrast below 3:1). Main replaces
     // BrandBlue / PrimaryBrush, accent replaces
     // BrandOrange; the two icon layers (IconPrimaryBrush /
-    // IconAccentBrush, Android BrandVector) follow the same pair and
-    // the UDP tag tint follows the main colour.
+    // IconAccentBrush, Android BrandVector) follow the same pair.
     public static class ColorPalette
     {
+        // The only main-theme blue/orange (Android 1.1.1): the
+        // logo colours, identical in light and dark.
         public static readonly Color DefaultMain = Color.FromRgb(0x1A, 0x5B, 0xAA);
-        public static readonly Color DefaultMainLight = Color.FromRgb(0x6E, 0x9F, 0xDB);
         public static readonly Color DefaultAccent = Color.FromRgb(0xF7, 0x85, 0x3A);
-        public static readonly Color DefaultAccentDark = Color.FromRgb(0xF7, 0x95, 0x4A);
 
         private static AppSettings CurrentSettings()
         {
@@ -212,6 +231,9 @@ namespace UnbarWindows
         {
             get
             {
+                // High contrast ignores custom colours (the picked
+                // pair is kept for the other themes).
+                if (ThemeManager.IsHighContrast) return false;
                 AppSettings s = CurrentSettings();
                 return s != null && string.Equals(s.ColorMode, "custom", StringComparison.OrdinalIgnoreCase);
             }
@@ -235,17 +257,19 @@ namespace UnbarWindows
         internal static void ApplyTo(ResourceDictionary resources, bool dark)
         {
             if (resources == null) return;
-            // The default accent is #F7853A in light and #F7954A
-            // in dark; a custom accent is used exactly as picked
+            // The default accent is the logo orange #F7853A in
+            // both themes; a custom accent is used exactly as picked
             // in both themes. Its on-colour is white or black
-            // only (black on both default oranges). The icon
-            // primary layer follows the main colour (light blue
-            // #6E9FDB in dark by default).
-            Color accent = IsCustom ? PickedAccent
-                : (dark ? DefaultAccentDark : DefaultAccent);
+            // only (black on the default orange). The icon
+            // primary layer follows the main colour (the logo
+            // blue in both themes by default).
+            Color accent = IsCustom ? PickedAccent : DefaultAccent;
+            // High contrast: orange is a fill only, never a
+            // foreground; the accent role itself is black with
+            // white content (Android highContrastColors).
+            Color accentRole = ThemeManager.IsHighContrast ? Colors.Black : accent;
             Color onAccent = ReadableOn(accent);
-            Color iconPrimary = IsCustom ? PickedMain
-                : (dark ? DefaultMainLight : DefaultMain);
+            Color iconPrimary = IsCustom ? PickedMain : DefaultMain;
             if (!IsCustom)
             {
                 ThemeManager.SetBrush(resources, "BrandBlue", DefaultMain);
@@ -256,22 +280,15 @@ namespace UnbarWindows
                 ThemeManager.SetBrush(resources, "BrandBlue", main);
                 ThemeManager.SetBrush(resources, "PrimaryBrush", main);
                 ThemeManager.SetBrush(resources, "OnPrimaryBrush", ReadableOn(main));
-                ThemeManager.SetBrush(resources, "TagBlueBg", Color.FromArgb(0x29, main.R, main.G, main.B));
             }
-            if (!IsCustom)
-                ThemeManager.SetBrush(resources, "TagBlueBg",
-                    Color.FromArgb(0x29, DefaultMain.R, DefaultMain.G, DefaultMain.B));
             ThemeManager.SetBrush(resources, "BrandOrange", accent);
-            ThemeManager.SetBrush(resources, "AccentBrush", accent);
-            ThemeManager.SetBrush(resources, "AccentTintBrush",
-                Color.FromArgb(0x29, accent.R, accent.G, accent.B));
-            ThemeManager.SetBrush(resources, "AccentBorderBrush",
-                Color.FromArgb(0x73, accent.R, accent.G, accent.B));
+            ThemeManager.SetBrush(resources, "AccentBrush", accentRole);
             ThemeManager.SetBrush(resources, "IconPrimaryBrush", iconPrimary);
-            ThemeManager.SetBrush(resources, "IconAccentBrush", accent);
-            ThemeManager.SetBrush(resources, "OnAccentBrush", onAccent);
-            resources["WarningIconBrush"] = BuildWarningIcon(iconPrimary, accent, AlignmentX.Left);
-            resources["WarningIconBrushRtl"] = BuildWarningIcon(iconPrimary, accent, AlignmentX.Right);
+            ThemeManager.SetBrush(resources, "IconAccentBrush",
+                ThemeManager.IsHighContrast ? Colors.Black : accent);
+            ThemeManager.SetBrush(resources, "OnAccentBrush", ThemeManager.IsHighContrast ? Colors.White : onAccent);
+            resources["WarningIconBrush"] = BuildWarningIcon(iconPrimary, accentRole, AlignmentX.Left);
+            resources["WarningIconBrushRtl"] = BuildWarningIcon(iconPrimary, accentRole, AlignmentX.Right);
         }
 
         // Two-layer warning icon (Android ic_warning): primary

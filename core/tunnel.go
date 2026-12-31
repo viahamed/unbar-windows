@@ -2,7 +2,7 @@
 // the Android app (gomobile .aar) and the iOS app (gomobile .xcframework).
 //
 // It wraps the DNS-tunnel client (see go.mod,
-// pinned to v0.2.6) and adds the data plane on top of it:
+// pinned to v0.2.7) and adds the data plane on top of it:
 //
 // - SOCKS5 mode: a local SOCKS5 proxy on 127.0.0.1:port that dials through
 // the tunnel. Used by the Android app as the SOCKS option.

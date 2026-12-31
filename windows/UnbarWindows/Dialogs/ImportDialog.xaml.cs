@@ -30,6 +30,10 @@ namespace UnbarWindows.Dialogs
             PubkeyLabel.Text = Strings.Get("pubkey_lbl");
             CancelButton.Content = Strings.Get("cancel");
             OkButton.Content = Strings.Get("add");
+            A11y.Name(InputBox, Strings.Get("add_import_t"));
+            A11y.Name(NameBox, Strings.Get("server_name"));
+            A11y.Name(ZoneBox, Strings.Get("zone_lbl"));
+            A11y.Name(PubkeyBox, Strings.Get("pubkey_lbl"));
             // Focus the first field on open (import box, or the
             // name field in edit mode); Enter there follows the
             // IsDefault/IsCancel rules in the XAML.

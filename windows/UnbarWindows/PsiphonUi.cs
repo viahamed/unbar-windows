@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
@@ -96,6 +97,27 @@ namespace UnbarWindows
             if (spinner != null)
                 spinner.Visibility = connecting && enabled
                     ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        // Keyboard focus for the opened list: the selected row
+        // when there is one, otherwise the first enabled row.
+        public static void FocusSelectedOrFirst(StackPanel panel)
+        {
+            if (panel == null) return;
+            Button first = null;
+            foreach (UIElement child in panel.Children)
+            {
+                var row = child as Button;
+                if (row == null || !row.IsEnabled) continue;
+                if (first == null) first = row;
+                if (AutomationProperties.GetItemStatus(row) ==
+                    Strings.Get("a11y_selected"))
+                {
+                    row.Focus();
+                    return;
+                }
+            }
+            if (first != null) first.Focus();
         }
 
         // Fills panel with the Auto row, a divider, the empty-list
@@ -234,6 +256,7 @@ namespace UnbarWindows
             row.Background = Brushes.Transparent;
             row.BorderThickness = new Thickness(0);
             System.Windows.Automation.AutomationProperties.SetName(row, name);
+            A11y.Selected(row, selected);
             string pick = code;
             row.Click += (sender, e) => { if (onPick != null) onPick(pick); };
             if (chip != null)

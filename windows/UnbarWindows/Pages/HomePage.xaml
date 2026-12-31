@@ -41,7 +41,7 @@
             <!-- Status card (Android HomeScreen "Model B" status card,
                  HomeScreen.kt): surface in every state (the connected card
                  no longer turns blue, 1.0.5-beta22); a sustained problem
-                 (Blocked / NotAnswering) tints it orange 14 %. Row 1: server name (titleSmall 14 Bold)
+                 (Blocked / NotAnswering) marks it neutral surface-variant. Row 1: server name (titleSmall 14 Bold)
                  filling the row, status tag at the physical right
                  (StatusPill: 12 SemiBold, radius 8, 9/3 padding).
                  Footer under a 1px surfaceVariant divider: the
@@ -76,10 +76,10 @@
                                  every other state, whose single tag
                                  already carries the server status. -->
                             <Border x:Name="ServerStatusPill" Style="{StaticResource Capsule}" Background="{DynamicResource PrimaryBrush}" Margin="8,0,0,0" VerticalAlignment="Center" Visibility="Collapsed">
-                                <TextBlock x:Name="ServerStatusPillText" Text="Protected" Style="{StaticResource CapsuleText}" Foreground="{DynamicResource OnPrimaryBrush}" />
+                                <TextBlock x:Name="ServerStatusPillText" AutomationProperties.LiveSetting="Polite" Text="Protected" Style="{StaticResource CapsuleText}" Foreground="{DynamicResource OnPrimaryBrush}" />
                             </Border>
                             <Border x:Name="StatusPill" Style="{StaticResource Capsule}" Background="{DynamicResource SurfaceVariantBrush}" Margin="8,0,0,0" VerticalAlignment="Center" Visibility="Visible">
-                                <TextBlock x:Name="StatusPillText" Text="Disconnected" Style="{StaticResource CapsuleText}" Foreground="{DynamicResource MutedBrush}" />
+                                <TextBlock x:Name="StatusPillText" AutomationProperties.LiveSetting="Polite" Text="Disconnected" Style="{StaticResource CapsuleText}" Foreground="{DynamicResource MutedBrush}" />
                             </Border>
                         </StackPanel>
                     </Grid>
@@ -105,7 +105,7 @@
                                 </Path.Triggers>
                             </Path>
                         </Grid>
-                        <TextBlock x:Name="ConnectingText" Text="Establishing DNS tunnel…" FontSize="{StaticResource Type13}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="10,0,0,0" VerticalAlignment="Center" />
+                        <TextBlock x:Name="ConnectingText" AutomationProperties.LiveSetting="Polite" Text="Establishing DNS tunnel…" FontSize="{StaticResource Type13}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="10,0,0,0" VerticalAlignment="Center" />
                     </StackPanel>
                     <Border Style="{StaticResource WarningBox}" Margin="16,8,16,0" Visibility="{Binding Visibility, ElementName=StatusReasonText}">
                         <TextBlock x:Name="StatusReasonText" Style="{StaticResource WarningText}" Visibility="Collapsed" AutomationProperties.LiveSetting="Assertive" />
@@ -158,7 +158,7 @@
                             <Button x:Name="PsiphonHomeCountryButton" Grid.Column="3" Style="{StaticResource ListRowButton}" Tag="noscale" MinHeight="44" Padding="0" Click="PsiphonHomeCountryButton_Click">
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                     <Border x:Name="PsiphonHomeCountryChip" Background="{DynamicResource SurfaceVariantBrush}" CornerRadius="8" Padding="12,5" VerticalAlignment="Center">
-                                        <TextBlock x:Name="PsiphonHomeCountryChipText" Text="Auto (fastest)" FontSize="{StaticResource Type13}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" TextAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="170" />
+                                        <TextBlock x:Name="PsiphonHomeCountryChipText" Text="Fastest" FontSize="{StaticResource Type13}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" TextAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="170" />
                                     </Border>
                                     <Grid Width="20" Height="20" Margin="4,0,0,0" VerticalAlignment="Center">
                                         <TextBlock x:Name="PsiphonHomeChevron" Text="⌄" FontSize="{StaticResource Type18}" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -185,7 +185,7 @@
                                     </Grid>
                                 </StackPanel>
                             </Button>
-                            <Popup x:Name="PsiphonHomePopup" PlacementTarget="{Binding ElementName=PsiphonHomeCountryButton}" Placement="Bottom" StaysOpen="False" AllowsTransparency="True" Closed="PsiphonHomePopup_Closed">
+                            <Popup x:Name="PsiphonHomePopup" PlacementTarget="{Binding ElementName=PsiphonHomeCountryButton}" Placement="Bottom" StaysOpen="False" AllowsTransparency="True" Closed="PsiphonHomePopup_Closed" PreviewKeyDown="PsiphonHomePopup_PreviewKeyDown">
                                 <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource OutlineBrush}" BorderThickness="1" CornerRadius="12" Effect="{StaticResource CardShadow}" Padding="14,6" Width="280">
                                     <ScrollViewer Style="{StaticResource OverlayScrollViewer}" MaxHeight="380" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                                         <StackPanel x:Name="PsiphonHomeRegionListPanel" />
@@ -223,7 +223,7 @@
                     <StackPanel Orientation="Horizontal">
                         <TextBlock x:Name="ProxyCardTitle" Text="Local proxy" FontSize="{StaticResource Type14}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
                         <Border x:Name="ProxyStatePill" Style="{StaticResource Capsule}" Background="{DynamicResource SurfaceVariantBrush}" Margin="12,0,0,0">
-                            <TextBlock x:Name="ProxyStateText" Text="Stopped" Style="{StaticResource CapsuleText}" Foreground="{DynamicResource TextBrush}" />
+                            <TextBlock x:Name="ProxyStateText" AutomationProperties.LiveSetting="Polite" Text="Stopped" Style="{StaticResource CapsuleText}" Foreground="{DynamicResource TextBrush}" />
                         </Border>
                     </StackPanel>
                     <!-- One endpoint panel, SOCKS5 and HTTP on ONE
@@ -261,7 +261,7 @@
                             </Grid>
                         </StackPanel>
                     </Border>
-                    <CheckBox x:Name="CredsSwitch" Content="Show username &amp; password" HorizontalAlignment="Left" Margin="0,14,0,0"
+                    <CheckBox x:Name="CredsSwitch" Content="Show username &amp; password" Margin="0,14,0,0"
                               FontSize="{StaticResource Type13}" Foreground="{DynamicResource MutedBrush}" Checked="CredsSwitch_Changed" Unchecked="CredsSwitch_Changed" />
                     <Grid x:Name="CredsGrid" Margin="0,12,0,0" Visibility="Collapsed">
                         <Grid.ColumnDefinitions>
@@ -318,7 +318,7 @@
                     <StackPanel Orientation="Horizontal">
                         <TextBlock x:Name="VpnCardTitle" Text="VPN" FontSize="{StaticResource Type14}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
                         <Border x:Name="VpnStatePill" Style="{StaticResource Capsule}" Background="{DynamicResource SurfaceVariantBrush}" Margin="12,0,0,0">
-                            <TextBlock x:Name="VpnStateText" Text="Stopped" Style="{StaticResource CapsuleText}" Foreground="{DynamicResource TextBrush}" />
+                            <TextBlock x:Name="VpnStateText" AutomationProperties.LiveSetting="Polite" Text="Stopped" Style="{StaticResource CapsuleText}" Foreground="{DynamicResource TextBrush}" />
                         </Border>
                     </StackPanel>
                     <TextBlock x:Name="VpnCardNote" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,10,0,0" TextWrapping="Wrap" />
@@ -418,7 +418,7 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <Grid x:Name="ScanNode1" Grid.Column="0" Width="24" Height="24" VerticalAlignment="Center">
-                        <Ellipse x:Name="ScanNode1Halo" Width="24" Height="24" Fill="{DynamicResource IconAccentBrush}" Opacity="0.18" Visibility="Collapsed" />
+                        <Ellipse x:Name="ScanNode1Halo" Width="24" Height="24" Fill="{DynamicResource SurfaceVariantBrush}" Visibility="Collapsed" />
                         <Ellipse x:Name="ScanNode1Ring" Width="20" Height="20" Fill="{DynamicResource SurfaceBrush}" Stroke="{DynamicResource SurfaceVariantBrush}" StrokeThickness="2" />
                         <Ellipse x:Name="ScanNode1Dot" Width="7" Height="7" Fill="{DynamicResource IconAccentBrush}" Visibility="Collapsed" />
                         <Path x:Name="ScanNode1Check" Data="M 0,4 L 3.4,7.4 L 10,0.8" Stroke="{DynamicResource OnAccentBrush}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
@@ -428,12 +428,12 @@
                         <Border x:Name="ScanLine1Fill" Background="{DynamicResource IconAccentBrush}" CornerRadius="1.5" RenderTransformOrigin="0,0.5">
                             <Border.RenderTransform><ScaleTransform x:Name="ScanLine1Scale" ScaleX="0" /></Border.RenderTransform>
                         </Border>
-                        <Border x:Name="ScanLine1Segment" Background="{DynamicResource IconAccentBrush}" Opacity="0.45" CornerRadius="1.5" HorizontalAlignment="Left" Width="0" Visibility="Collapsed">
+                        <Border x:Name="ScanLine1Segment" Background="{DynamicResource IconAccentBrush}" CornerRadius="1.5" HorizontalAlignment="Left" Width="0" Visibility="Collapsed">
                             <Border.RenderTransform><TranslateTransform x:Name="ScanLine1Slide" X="0" /></Border.RenderTransform>
                         </Border>
                     </Grid>
                     <Grid x:Name="ScanNode2" Grid.Column="2" Width="24" Height="24" VerticalAlignment="Center">
-                        <Ellipse x:Name="ScanNode2Halo" Width="24" Height="24" Fill="{DynamicResource IconAccentBrush}" Opacity="0.18" Visibility="Collapsed" />
+                        <Ellipse x:Name="ScanNode2Halo" Width="24" Height="24" Fill="{DynamicResource SurfaceVariantBrush}" Visibility="Collapsed" />
                         <Ellipse x:Name="ScanNode2Ring" Width="20" Height="20" Fill="{DynamicResource SurfaceBrush}" Stroke="{DynamicResource SurfaceVariantBrush}" StrokeThickness="2" />
                         <Ellipse x:Name="ScanNode2Dot" Width="7" Height="7" Fill="{DynamicResource IconAccentBrush}" Visibility="Collapsed" />
                         <Path x:Name="ScanNode2Check" Data="M 0,4 L 3.4,7.4 L 10,0.8" Stroke="{DynamicResource OnAccentBrush}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
@@ -443,19 +443,19 @@
                         <Border x:Name="ScanLine2Fill" Background="{DynamicResource IconAccentBrush}" CornerRadius="1.5" RenderTransformOrigin="0,0.5">
                             <Border.RenderTransform><ScaleTransform x:Name="ScanLine2Scale" ScaleX="0" /></Border.RenderTransform>
                         </Border>
-                        <Border x:Name="ScanLine2Segment" Background="{DynamicResource IconAccentBrush}" Opacity="0.45" CornerRadius="1.5" HorizontalAlignment="Left" Width="0" Visibility="Collapsed">
+                        <Border x:Name="ScanLine2Segment" Background="{DynamicResource IconAccentBrush}" CornerRadius="1.5" HorizontalAlignment="Left" Width="0" Visibility="Collapsed">
                             <Border.RenderTransform><TranslateTransform x:Name="ScanLine2Slide" X="0" /></Border.RenderTransform>
                         </Border>
                     </Grid>
                     <Grid x:Name="ScanNode3" Grid.Column="4" Width="24" Height="24" VerticalAlignment="Center">
-                        <Ellipse x:Name="ScanNode3Halo" Width="24" Height="24" Fill="{DynamicResource IconAccentBrush}" Opacity="0.18" Visibility="Collapsed" />
+                        <Ellipse x:Name="ScanNode3Halo" Width="24" Height="24" Fill="{DynamicResource SurfaceVariantBrush}" Visibility="Collapsed" />
                         <Ellipse x:Name="ScanNode3Ring" Width="20" Height="20" Fill="{DynamicResource SurfaceBrush}" Stroke="{DynamicResource SurfaceVariantBrush}" StrokeThickness="2" />
                         <Ellipse x:Name="ScanNode3Dot" Width="7" Height="7" Fill="{DynamicResource IconAccentBrush}" Visibility="Collapsed" />
                         <Path x:Name="ScanNode3Check" Data="M 0,4 L 3.4,7.4 L 10,0.8" Stroke="{DynamicResource OnAccentBrush}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
                     </Grid>
                 </Grid>
                 </StackPanel>
-                <TextBlock x:Name="ScanStatusText" Text="" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,8,0,0" TextWrapping="Wrap" />
+                <TextBlock x:Name="ScanStatusText" AutomationProperties.LiveSetting="Polite" Text="" FontSize="{StaticResource Type12}" Foreground="{DynamicResource MutedBrush}" Margin="0,8,0,0" TextWrapping="Wrap" />
                 <!-- Fixed stage names; only the counts after the
                      dash change while scanning. -->
                 <StackPanel x:Name="ScanStageRows" Margin="0,12,0,0">

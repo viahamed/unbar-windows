@@ -40,6 +40,7 @@ namespace UnbarWindows.Pages
             BypassSwitch.Content = Strings.Get("f_bypass");
             BypassNoteText.Text = Strings.Get("f_bypass_note");
             BypassListLabel.Text = Strings.Get("f_bypass_list");
+            A11y.Name(BypassBox, Strings.Get("f_bypass_list"));
             BypassHintText.Text = Strings.Get("f_bypass_list_sub");
             GeoVersionText.Text = string.IsNullOrWhiteSpace(s.GeoVersion) ? Strings.Get("geo_not_downloaded") : s.GeoVersion;
             GeoUpdatedText.Text = string.IsNullOrWhiteSpace(s.GeoUpdated) ? "—" : s.GeoUpdated;

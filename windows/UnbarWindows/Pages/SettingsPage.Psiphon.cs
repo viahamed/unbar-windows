@@ -1,5 +1,7 @@
 using System;
 using System.Windows;
+using System.Windows.Input;
+using System.Windows.Threading;
 
 namespace UnbarWindows.Pages
 {
@@ -14,6 +16,8 @@ namespace UnbarWindows.Pages
         private bool _psiphonExpanded;
         private DateTime? _psiphonPendingSinceUtc;
         private string _psiphonRegionsSig = "";
+        private string _announcedPsiphonStatus;
+        private string _announcedScanStatus;
 
         private void PsiphonSwitch_Changed(object sender, RoutedEventArgs e)
         {
@@ -34,6 +38,20 @@ namespace UnbarWindows.Pages
         {
             _psiphonExpanded = !_psiphonExpanded;
             RefreshPsiphon();
+            if (_psiphonExpanded)
+                Dispatcher.BeginInvoke(DispatcherPriority.Input,
+                    new Action(() =>
+                        PsiphonUi.FocusSelectedOrFirst(PsiphonRegionListPanel)));
+            else PsiphonCountryHeader.Focus();
+        }
+
+        private void PsiphonRegionListPanel_PreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key != Key.Escape || !_psiphonExpanded) return;
+            _psiphonExpanded = false;
+            RefreshPsiphon();
+            PsiphonCountryHeader.Focus();
+            e.Handled = true;
         }
 
         private void RefreshPsiphon()
@@ -46,11 +64,15 @@ namespace UnbarWindows.Pages
             PsiphonExitCountryText.Text = Strings.Get("psiphon_exit_country");
             PsiphonShowOnHomeText.Text = Strings.Get("psiphon_show_on_home");
             A11y.Label(PsiphonSwitch, Strings.Get("psiphon_title"));
+            A11y.Help(PsiphonSwitch, Strings.Get("psiphon_subtitle"));
+            A11y.Heading(PsiphonTitleText);
             A11y.Label(PsiphonShowOnHomeSwitch,
                 Strings.Get("psiphon_show_on_home"));
             A11y.Label(PsiphonCountryHeader,
                 Strings.Get("psiphon_exit_country") + ": " +
                 PsiphonUi.RegionLabel(s.PsiphonRegionEffective));
+            A11y.Expanded(PsiphonCountryHeader,
+                s.PsiphonEnabled && _psiphonExpanded);
 
             _syncingToggles = true;
             try
@@ -74,7 +96,12 @@ namespace UnbarWindows.Pages
             if (s.PsiphonEnabled && _psiphonExpanded)
             {
                 PsiphonUi.BuildRegionList(PsiphonRegionListPanel, s,
-                    region => _state.SetPsiphon(null, region, null));
+                    region =>
+                    {
+                        _state.SetPsiphon(null, region, null);
+                        Dispatcher.BeginInvoke(DispatcherPriority.Input,
+                            new Action(() => PsiphonCountryHeader.Focus()));
+                    });
                 _psiphonRegionsSig = PsiphonRegionsSig(s);
             }
             UpdatePsiphonStatus();
@@ -98,6 +125,7 @@ namespace UnbarWindows.Pages
             {
                 PsiphonStatusText.Visibility = Visibility.Collapsed;
                 _psiphonPendingSinceUtc = null;
+                _announcedPsiphonStatus = null;
                 return;
             }
             // Regions arriving while the list is open refresh it
@@ -160,6 +188,10 @@ namespace UnbarWindows.Pages
             }
             PsiphonStatusText.Text = text;
             PsiphonStatusText.Visibility = Visibility.Visible;
+            if (_announcedPsiphonStatus != null &&
+                _announcedPsiphonStatus != text)
+                A11y.Announce(PsiphonStatusText);
+            _announcedPsiphonStatus = text;
             // Keep the selector chip in step with a region the
             // dead-region fallback returned to Auto.
             PsiphonUi.PaintSelector(PsiphonCountryChip,

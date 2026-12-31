@@ -29,6 +29,8 @@ namespace UnbarWindows.Pages
             if (server == null)
             {
                 ScanStatusText.Text = Strings.Get("scan_no_server");
+                ScanStatusText.Visibility = Visibility.Visible;
+                A11y.Announce(ScanStatusText);
                 return;
             }
             // A Custom list typed but not saved yet (focus still in
@@ -103,6 +105,10 @@ namespace UnbarWindows.Pages
             }
             ScanStatusText.Visibility = string.IsNullOrEmpty(ScanStatusText.Text)
                 ? Visibility.Collapsed : Visibility.Visible;
+            if (!string.IsNullOrEmpty(ScanStatusText.Text) &&
+                _announcedScanStatus != null && _announcedScanStatus != ScanStatusText.Text)
+                A11y.Announce(ScanStatusText);
+            _announcedScanStatus = ScanStatusText.Text;
             RefreshSavedList();
         }
 

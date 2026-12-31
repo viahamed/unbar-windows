@@ -114,11 +114,23 @@ namespace UnbarWindows.Pages
 
         private void RebuildServerList(System.Collections.Generic.List<StoredServer> servers)
         {
+            // Preserve keyboard focus across rebuilds: remember
+            // the focused card's server and refocus its new card,
+            // so Narrator/Tab users are not dropped to the window.
+            int? focusedId = null;
+            var focused = System.Windows.Input.Keyboard.FocusedElement as Border;
+            if (focused != null && focused.Tag is StoredServer fs)
+                focusedId = fs.Id;
             ServersList.Children.Clear();
+            Border refocus = null;
             foreach (var server in servers)
             {
-                ServersList.Children.Add(BuildServerCard(server));
+                Border card = BuildServerCard(server);
+                ServersList.Children.Add(card);
+                if (focusedId.HasValue && server.Id == focusedId.Value)
+                    refocus = card;
             }
+            if (refocus != null) refocus.Focus();
         }
 
         private Border BuildServerCard(StoredServer server)
@@ -142,6 +154,7 @@ namespace UnbarWindows.Pages
             card.MouseLeftButtonUp += ServerCard_Click;
             card.Focusable = true;
             AutomationProperties.SetName(card, server.Name);
+            A11y.Selected(card, selected);
             card.KeyDown += (sender, e) =>
             {
                 if (e.Key == Key.Enter || e.Key == Key.Space)
@@ -213,7 +226,8 @@ namespace UnbarWindows.Pages
                 header.Children.Add(subBadge);
             }
 
-            // Measured + healthy: light-blue pill, Latin digits.
+            // Measured + healthy: neutral pill, logo-blue text,
+            // Latin digits (no blue tint, Android 1.1.1).
             // Tested unhealthy: Unreachable in accent. Untested:
             // no pill at all.
             string health = string.IsNullOrWhiteSpace(server.Health) ? "unknown" : server.Health;
@@ -227,7 +241,7 @@ namespace UnbarWindows.Pages
                     MinWidth = 52,
                     Margin = new Thickness(8, 0, 0, 0)
                 };
-                latencyPill.SetResourceReference(Border.BackgroundProperty, "TagBlueBg");
+                latencyPill.SetResourceReference(Border.BackgroundProperty, "SurfaceVariantBrush");
                 var latencyText = new TextBlock
                 {
                     Style = (Style)FindResource("CapsuleText"),

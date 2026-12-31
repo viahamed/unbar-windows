@@ -1,11 +1,11 @@
 #define MyAppName "Unbar"
-#define MyAppVersion "1.1.0"
+#define MyAppVersion "1.1.1"
 #define MyAppPublisher "Break The Barriers"
 #define MyAppExeName "UnbarWindows.exe"
 #define MyServiceName "UnbarVpnService"
 #define MyServiceDisplayName "Unbar VPN Service"
 
-; Unbar 1.1.0 installer. This script only builds an installer;
+; Unbar 1.1.1 installer. This script only builds an installer;
 ; it does not publish anything.
 [Setup]
 AppId={{0B420930-F8DE-4940-851A-A9E95B5B357A}
@@ -77,15 +77,15 @@ CloseApplications=yes
 CloseApplicationsFilter=*.exe
 RestartApplications=no
 OutputDir=..\dist-installer
-OutputBaseFilename=Unbar-Setup-1.1.0
+OutputBaseFilename=Unbar-Setup-1.1.1
 Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern
 SetupIconFile=..\windows\UnbarWindows\Assets\unbar.ico
 UninstallDisplayName={#MyAppName} {#MyAppVersion}
 UninstallDisplayIcon={app}\{#MyAppExeName}
-VersionInfoVersion=1.1.0.0
-VersionInfoProductVersion=1.1.0.0
+VersionInfoVersion=1.1.1.0
+VersionInfoProductVersion=1.1.1.0
 VersionInfoCompany={#MyAppPublisher}
 VersionInfoDescription=Unbar for Windows installer
 
@@ -948,32 +948,169 @@ end;
   installation (not elevated); it still restores the proxy and
   deletes this user's data. }
 
-{ Restore the user's previous system proxy through the app's
-  uninstaller mode, as the original (unelevated) user, because
-  WinINet settings are per-user. False only when the app exists
-  but the restore did not complete. }
-function RestoreSystemProxy: Boolean;
+{ Restore the previous system proxy without ExecAsOriginalUser:
+  Inno Setup forbids that function during uninstall (runtime error
+  53:478), and plain Exec from an elevated all-users uninstaller
+  would restore the administrator's WinINet settings, not the
+  original user's -- a false success that could leave the original
+  user pointing at a removed Unbar. So:
+  - per-user / unelevated uninstall runs the app's restore mode as
+    the same user and checks its exit code;
+  - elevated all-users uninstall first scans every real user
+    profile's proxy-restore.json. Only if no profile is dirty may
+    uninstall proceed. If only the current (elevated) user's file
+    is dirty, the restore mode runs for that user and the scan is
+    repeated. A dirty or unreadable file in any other profile, or
+    a profile list that cannot be read, stops the uninstall before
+    anything is removed (fail-closed); that user must sign in,
+    disconnect in Unbar and turn off "Set system proxy" first. }
+function ProxyRestoreFileDirty(const Path: string;
+  var Dirty: Boolean): Boolean;
+var
+  Content: AnsiString;
+  Text: string;
+begin
+  Dirty := False;
+  Result := True;
+  if not FileExists(Path) then
+    Exit;
+  if not LoadStringFromFile(Path, Content) then
+  begin
+    Log('Proxy-restore file unreadable: ' + Path);
+    Result := False;
+    Exit;
+  end;
+  Text := Lowercase(String(Content));
+  Dirty := (Pos('"dirty":true', Text) > 0) or
+    (Pos('"dirty": true', Text) > 0);
+end;
+
+function ScanProxyRestoreFiles(var CurrentDirty: Boolean;
+  var OtherDirty: Boolean): Boolean;
+var
+  RootKey, I: Integer;
+  Sids: TArrayOfString;
+  Sid, ProfilePath, RestorePath, CurrentPath: string;
+  Dirty: Boolean;
+begin
+  Result := False;
+  CurrentDirty := False;
+  OtherDirty := False;
+  CurrentPath := Lowercase(ExpandConstant(
+    '{userappdata}\Unbar\proxy-restore.json'));
+  if IsWin64 then
+    RootKey := HKLM64
+  else
+    RootKey := HKLM;
+  if not RegGetSubkeyNames(RootKey,
+    'SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList',
+    Sids) then
+  begin
+    Log('Could not enumerate user profiles for proxy restore.');
+    Exit;
+  end;
+  for I := 0 to GetArrayLength(Sids) - 1 do
+  begin
+    Sid := Sids[I];
+    { Real user accounts only; skip system profiles and .bak
+      copies of a profile key. }
+    if (Pos('S-1-5-21-', Sid) <> 1) or
+       (Pos('.bak', Lowercase(Sid)) > 0) then
+      Continue;
+    if not RegQueryStringValue(RootKey,
+      'SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\' +
+      Sid, 'ProfileImagePath', ProfilePath) then
+    begin
+      Log('Could not read profile path for ' + Sid);
+      Exit;
+    end;
+    StringChangeEx(ProfilePath, '%SystemDrive%',
+      ExtractFileDrive(ExpandConstant('{win}')), True);
+    StringChangeEx(ProfilePath, '%SystemRoot%',
+      ExpandConstant('{win}'), True);
+    if not DirExists(ProfilePath) then
+      Continue;
+    RestorePath := ProfilePath +
+      '\AppData\Roaming\Unbar\proxy-restore.json';
+    if not ProxyRestoreFileDirty(RestorePath, Dirty) then
+      Exit;
+    if Dirty then
+    begin
+      Log('Dirty proxy-restore file: ' + RestorePath);
+      if Lowercase(RestorePath) = CurrentPath then
+        CurrentDirty := True
+      else
+        OtherDirty := True;
+    end;
+  end;
+  { The current user's file may live outside the enumerated
+    profiles (redirected roaming); check it directly too. }
+  if not ProxyRestoreFileDirty(CurrentPath, Dirty) then
+    Exit;
+  if Dirty then
+    CurrentDirty := True;
+  Result := True;
+end;
+
+function RunProxyRestoreMode: Boolean;
 var
   ExePath: string;
   ResultCode: Integer;
 begin
-  Result := True;
+  Result := False;
   ExePath := ExpandConstant('{app}\{#MyAppExeName}');
   if not FileExists(ExePath) then
   begin
     Log('Unbar exe missing; cannot restore the system proxy.');
     Exit;
   end;
-  if not ExecAsOriginalUser(ExePath, '--restore-system-proxy',
+  if not Exec(ExePath, '--restore-system-proxy',
     ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated,
     ResultCode) then
   begin
     Log('Could not run the system-proxy restore.');
-    Result := False;
     Exit;
   end;
   Log('System-proxy restore exit ' + IntToStr(ResultCode));
   Result := ResultCode = 0;
+end;
+
+function RestoreSystemProxy: Boolean;
+var
+  CurrentDirty, OtherDirty: Boolean;
+begin
+  Result := False;
+  if (not IsAdminInstallMode) or (not IsAdmin) then
+  begin
+    { Same user as the app data: restore directly, then prove
+      this user's restore file is no longer dirty. }
+    if not RunProxyRestoreMode then
+      Exit;
+    if not ProxyRestoreFileDirty(ExpandConstant(
+      '{userappdata}\Unbar\proxy-restore.json'),
+      CurrentDirty) then
+      Exit;
+    Result := not CurrentDirty;
+    Exit;
+  end;
+  if not ScanProxyRestoreFiles(CurrentDirty, OtherDirty) then
+    Exit;
+  if OtherDirty then
+  begin
+    Log('Another user still has a dirty proxy-restore file; ' +
+      'uninstall stopped before removing anything.');
+    Exit;
+  end;
+  if CurrentDirty then
+  begin
+    if not RunProxyRestoreMode then
+      Exit;
+    if not ScanProxyRestoreFiles(CurrentDirty, OtherDirty) then
+      Exit;
+    if CurrentDirty or OtherDirty then
+      Exit;
+  end;
+  Result := True;
 end;
 function InitializeUninstall: Boolean;
 var
@@ -986,10 +1123,11 @@ begin
   begin
     if not UninstallSilent then
       MsgBox(
-        'Unbar could not restore your previous system proxy ' +
-        'settings, so uninstall stopped and nothing was removed. ' +
-        'Open Unbar, disconnect, turn off "Set system proxy", ' +
-        'exit from the tray and uninstall again.',
+        'Unbar could not restore the previous system proxy ' +
+        'settings for every Windows user, so uninstall stopped ' +
+        'and nothing was removed. Sign in as the user who used ' +
+        'Unbar, open Unbar, disconnect, turn off "Set system ' +
+        'proxy", exit from the tray and uninstall again.',
         mbError, MB_OK);
     Result := False;
     Exit;

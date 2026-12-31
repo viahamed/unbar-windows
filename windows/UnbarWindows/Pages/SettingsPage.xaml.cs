@@ -281,6 +281,7 @@ namespace UnbarWindows.Pages
             ThemeSystemChip.Content = Strings.Get("theme_system");
             ThemeLightChip.Content = Strings.Get("theme_light");
             ThemeDarkChip.Content = Strings.Get("theme_dark");
+            ThemeHcChip.Content = Strings.Get("theme_high_contrast");
             SpeedTrayLabelText.Text = Strings.Get("f_speed_tray");
             SpeedTrayNoteText.Text = Strings.Get("f_speed_tray_sub");
             A11y.Label(SpeedTraySwitch, Strings.Get("f_speed_tray"));
@@ -308,9 +309,54 @@ namespace UnbarWindows.Pages
             A11y.Label(LogsRowButton, Strings.Get("view_logs"));
             A11y.Label(HistoryRowButton, Strings.Get("hist_title"));
             A11y.Label(PathDiagHeaderButton, Strings.Get("path_diag_title"));
+            // Switch/row explanations + expanded state (screen
+            // readers do not associate the subtitle text blocks).
+            A11y.Help(KillSwitchSwitch, Strings.Get("f_kill_switch_note"));
+            A11y.Help(LanDirectSwitch, Strings.Get("f_lan_direct_note"));
+            A11y.Help(AuthSwitch, Strings.Get("f_proxy_auth_sub"));
+            A11y.Help(AutostartSwitch, AutostartNoteText.Text);
+            A11y.Help(TcpSwitch, Strings.Get("f_tcp_note"));
+            A11y.Help(SpeedTraySwitch, Strings.Get("f_speed_tray_sub"));
+            A11y.Help(LogsSwitch, Strings.Get("f_logs_sub"));
+            A11y.Help(NetTestRowButton, Strings.Get("nt_sub"));
+            A11y.Help(PathDiagHeaderButton, Strings.Get("path_diag_subtitle"));
+            A11y.Expanded(PathDiagHeaderButton, _pathDiagExpanded);
+            // Same-named chips carry their group in the name.
+            A11y.Name(MtuAutoChip,
+                Strings.Get("f_mtu") + ": " + Strings.Get("auto"));
+            A11y.Name(DnsAutoChip,
+                Strings.Get("f_dns_size") + ": " + Strings.Get("auto"));
+            A11y.Name(ThemeSystemChip,
+                Strings.Get("f_theme") + ": " + Strings.Get("theme_system"));
+            A11y.Name(LangSystemChip,
+                Strings.Get("f_lang") + ": " + Strings.Get("lang_system"));
             A11y.Label(GeoUpdateButton, Strings.Get("geo_update_btn"));
             A11y.Label(BackButton, Strings.Get("back"));
             A11y.Label(ScanCopyAllButton, Strings.Get("copy_all"));
+            // Field names for Narrator (adjacent labels are not
+            // associated automatically) + section headings.
+            A11y.Name(SocksPortBox, Strings.Get("f_port"));
+            A11y.Name(HttpPortBox, Strings.Get("f_hport"));
+            A11y.Name(ProxyUserBox, Strings.Get("f_user"));
+            A11y.Name(ProxyPassBox, Strings.Get("f_pass"));
+            A11y.Name(ProxyPassTextBox, Strings.Get("f_pass"));
+            A11y.Name(CustomBox, Strings.Get("f_custom_list"));
+            A11y.Name(CustomListBox, Strings.Get("f_custom_list"));
+            A11y.Name(ImportListBox, Strings.Get("res_import"));
+            A11y.Name(BypassBox, Strings.Get("f_bypass_list"));
+            A11y.Name(BwUpBox, Strings.Get("f_bw_up"));
+            A11y.Name(BwDownBox, Strings.Get("f_bw_down"));
+            A11y.Heading(SettingsTitleText);
+            A11y.Heading(ConnSectionTitle);
+            A11y.Heading(ResSectionTitle);
+            A11y.Heading(RoutingSectionTitle);
+            A11y.Heading(ProtectionSectionTitle);
+            A11y.Heading(ProxySectionTitle);
+            A11y.Heading(ShareSectionTitle);
+            A11y.Heading(BandwidthSectionTitle);
+            A11y.Heading(AppearanceTitle);
+            A11y.Heading(BackupSectionTitle);
+            A11y.Heading(SystemSectionTitle);
 
             // Do not overwrite a field the user is typing in, and
             // never overwrite unsaved credential edits just because
@@ -396,7 +442,7 @@ namespace UnbarWindows.Pages
             // Language chips paint the effective language: the
             // stored default is "system", which matches neither chip.
             PaintChipGroup(StoredLanguageKey(), LangSystemChip, LangEnChip, LangFaChip);
-            PaintChipGroup(s.Theme, ThemeSystemChip, ThemeLightChip, ThemeDarkChip);
+            PaintChipGroup(s.Theme, ThemeSystemChip, ThemeLightChip, ThemeDarkChip, ThemeHcChip);
             UpdateColorsPanel();
 
             RefreshPsiphon();
@@ -636,7 +682,7 @@ namespace UnbarWindows.Pages
             UpdateColorsPanel();
             PaintChipGroup(s.ScanOver, ScanUdpChip, ScanUdpTcpChip);
             PaintChipGroup(StoredLanguageKey(), LangSystemChip, LangEnChip, LangFaChip);
-            PaintChipGroup(s.Theme, ThemeSystemChip, ThemeLightChip, ThemeDarkChip);
+            PaintChipGroup(s.Theme, ThemeSystemChip, ThemeLightChip, ThemeDarkChip, ThemeHcChip);
         }
 
         private void PaintChipGroup(string value, params Button[] chips)
@@ -1714,7 +1760,7 @@ namespace UnbarWindows.Pages
         private void UpdateColorsPanel()
         {
             if (_state == null || _state.Settings == null) return;
-            bool custom = ColorPalette.IsCustom;
+            bool custom = string.Equals(_state.Settings.ColorMode, "custom", StringComparison.OrdinalIgnoreCase);
             PaintChipGroup(custom ? "custom" : "unbar", ColorsUnbarChip, ColorsCustomChip);
             CustomColorsPanel.Visibility = custom ? Visibility.Visible : Visibility.Collapsed;
             if (!custom) return;
@@ -1906,6 +1952,7 @@ namespace UnbarWindows.Pages
             _pathDiagExpanded = !_pathDiagExpanded;
             PathDiagPanel.Visibility = _pathDiagExpanded ? Visibility.Visible : Visibility.Collapsed;
             PathDiagChevron.Text = _pathDiagExpanded ? "⌃" : "⌄";
+            A11y.Expanded(PathDiagHeaderButton, _pathDiagExpanded);
             if (_pathDiagExpanded) _ = RefreshPathDiagAsync(true);
         }
 

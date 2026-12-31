@@ -107,7 +107,7 @@ folder as `licenses/`.
   fork is MIT (Pion community, with Psiphon modifications);
   `licenses/psiphon-dtls-LICENSE.txt`.
 
-## Soar v0.2.6 (DNS tunnel core, vendored)
+## Soar v0.2.7 (DNS tunnel core, vendored)
 
 - Vendored with Unbar's local patches in `third_party/soar/`; see
   `third_party/soar/README.md` and `third_party/soar/LICENSE`.

@@ -78,6 +78,7 @@ namespace UnbarWindows.Dialogs
         private void ApplyCommonLabels()
         {
             CancelButton.Content = Strings.Get("cancel");
+            A11y.Name(FingerprintText, Strings.Get("fp_fp"));
             // Safe default focused: Enter/Esc both cancel; adding
             // takes a deliberate move to the Add button.
             FocusOnLoaded(CancelButton);

@@ -218,6 +218,7 @@ namespace UnbarWindows
             else if (string.Equals(s.Language, "fa", StringComparison.OrdinalIgnoreCase)) o["language"] = "PERSIAN";
             if (string.Equals(s.Theme, "light", StringComparison.OrdinalIgnoreCase)) o["theme_mode"] = "LIGHT";
             else if (string.Equals(s.Theme, "dark", StringComparison.OrdinalIgnoreCase)) o["theme_mode"] = "DARK";
+            else if (string.Equals(s.Theme, "high-contrast", StringComparison.OrdinalIgnoreCase)) o["theme_mode"] = "HIGH_CONTRAST";
             // Windows-only (Android ignores keys it does not know).
             if (s.HttpPort != 8080) o["windows_http_port"] = s.HttpPort;
             if (s.Lan) o["windows_lan"] = true;
@@ -454,7 +455,7 @@ namespace UnbarWindows
             string lang = SettingStr(v, "language");
             s.Language = lang == "ENGLISH" ? "en" : lang == "PERSIAN" ? "fa" : "system";
             string theme = SettingStr(v, "theme_mode");
-            s.Theme = theme == "LIGHT" ? "light" : theme == "DARK" ? "dark" : "system";
+            s.Theme = theme == "LIGHT" ? "light" : theme == "DARK" ? "dark" : theme == "HIGH_CONTRAST" ? "high-contrast" : "system";
             long? http = SettingNum(v, "windows_http_port");
             s.HttpPort = http.HasValue ? (int)Math.Max(1024, Math.Min(65535, http.Value)) : d.HttpPort;
             s.Lan = SettingBool(v, "windows_lan") ?? d.Lan;

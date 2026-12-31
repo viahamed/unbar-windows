@@ -50,7 +50,7 @@ Verifies, against the working tree:
     (Blocked / NotAnswering), never for transitional
     Reconnecting or while busy, and the display-status handler
     reads the tracker's current state instead of a captured
-    event value (the card flashed pale orange, then white, on
+    event value (the card flashed marked, then white, on
     a normal transition, user QA 2026-12-26);
   * LAN endpoints under each adapter (Wi-Fi/Ethernet) stay two
     tidy SOCKS5 | HTTP chips, never one long muted line
@@ -150,6 +150,47 @@ def main():
         ):
             if key not in fa:
                 errors.append(f"{path.relative_to(ROOT)}: unknown key {key!r}")
+    # Accessibility regression guards (1.1.1 Narrator audit):
+    # live regions must raise the event, chips must announce
+    # selection, Connect must be named.
+    all_cs = "\n".join(
+        p.read_text(encoding="utf-8") for p in sources if p.suffix == ".cs")
+    for needle, why in [
+        ("LiveRegionChanged", "live regions silent without the event"),
+        ("A11y.Announce(ToastText)", "toast not announced"),
+        ("A11y.Name(ConnectButton", "Connect button unnamed"),
+        ('"a11y_selected"', "chip selection not announced"),
+        ("A11y.Help(ConnectButton", "Connect status help missing"),
+        ("FocusSelectedOrFirst", "Psiphon list focus missing"),
+        ("A11y.Expanded(PsiphonCountryHeader", "Psiphon expanded state missing"),
+        ("A11y.Help(KillSwitchSwitch", "switch help text missing"),
+        ("A11y.Name(FingerprintText", "dialog field name missing"),
+    ]:
+        if needle not in all_cs and needle not in (APP / "Strings.cs").read_text(encoding="utf-8"):
+            errors.append(f"a11y guard missing {needle!r}: {why}")
+
+    # Logo-colour guard (Android 1.1.1): in the main theme the
+    # only blue is #1A5BAA and the only orange is #F7853A, light
+    # and dark alike; no lighter/darker or alpha-tint variants.
+    # Custom colours and high contrast are the exceptions, and
+    # the Telegram gradient is an external brand mark.
+    all_ui = "\n".join(
+        p.read_text(encoding="utf-8") for p in sources)
+    for banned in ("#6E9FDB", "#F7954A", "DefaultMainLight",
+                   "DefaultAccentDark", "AccentTintBrush",
+                   "AccentBorderBrush", "TagBlueBg",
+                   "#29F7853A", "#73F7853A", "#291A5BAA"):
+        if banned.lower() in all_ui.lower():
+            errors.append(
+                f"logo-colour guard: {banned} is back; main theme "
+                "is logo blue/orange only (Android 1.1.1)")
+    theme_cs = (APP / "ThemeManager.cs").read_text(encoding="utf-8")
+    for needle in ("Color.FromRgb(0x1A, 0x5B, 0xAA)",
+                   "Color.FromRgb(0xF7, 0x85, 0x3A)",
+                   "Color primary = ColorPalette.DefaultMain;"):
+        if needle not in theme_cs:
+            errors.append(f"logo-colour guard missing {needle!r}")
+
     for key in sorted(set(fa) - referenced):
         errors.append(f"dead string key {key!r} (no literal reference)")
 
@@ -185,12 +226,36 @@ def main():
     # Track/thumb are siblings in the 40x24 grid (thumb inset
     # symmetric 2px both ends); nesting the thumb in the bordered
     # track made it touch/clip at the end edge (QA 2026-12-26).
-    for needle in ('<Grid Grid.Column="0" Width="40" Height="24"',
+    # Labelled switches are full-width rows like Settings/Android:
+    # label at the start, switch pushed to the row end (RTL mirrors).
+    switch_template = app_xaml.split(
+        '<Style TargetType="CheckBox">', 1)[-1].split(
+        "</Style>", 1)[0]
+    if '<ColumnDefinition Width="*" />' not in switch_template:
+        errors.append(
+            "App.xaml switch label column must be star so the "
+            "switch sits at the row end, not beside the label")
+    for needle in ('<ContentPresenter x:Name="Label" Grid.Column="0" '
+                   'Margin="0,0,10,0"',
+                   '<Grid Grid.Column="1" Width="40" Height="24"',
                    '<Ellipse x:Name="Thumb" Width="18" Height="18"',
                    'Margin="2,0,0,0" Fill="White"',
                    'To="20,0,0,0"'):
         if needle not in app_xaml:
             errors.append(f"App.xaml switch template missing {needle!r}")
+
+    for page, name in (("HomePage.xaml", "CredsSwitch"),
+                       ("LogsPage.xaml", "DetailsSwitch"),
+                       ("ServersPage.xaml", "SubAutoCheck"),
+                       ("GeoPage.xaml", "BypassSwitch")):
+        page_text = (APP / "Pages" / page).read_text(
+            encoding="utf-8")
+        row = page_text.split(f'x:Name="{name}"', 1)[-1].split(
+            "/>", 1)[0]
+        if "HorizontalAlignment=" in row:
+            errors.append(
+                f"{page} {name} must stretch full-width so its "
+                "switch sits at the row end like Settings")
 
     warning_box = app_xaml.split(
         '<Style x:Key="WarningBox"', 1)[-1].split("</Style>", 1)[0]
@@ -261,7 +326,7 @@ def main():
     if "display.TintsStatusCard()" not in home_cs:
         errors.append(
             "HomePage card tint must use TintsStatusCard "
-            "(Reconnecting flashed the card pale orange)")
+            "(Reconnecting flashed the card)")
     if "!_connection.IsBusy && display.TintsStatusCard()" not in home_cs:
         errors.append(
             "HomePage card tint must stay off while busy")
@@ -389,6 +454,37 @@ def main():
     if "Uninstall stopped and nothing was removed" in iss:
         errors.append(
             "installer/unbar.iss hard-blocks uninstall on cleanup")
+    # Uninstall proxy restore must never call ExecAsOriginalUser
+    # (Inno forbids it during uninstall, runtime error 53:478) and
+    # must stay fail-closed for other users' dirty restore files.
+    if "ExecAsOriginalUser(" in iss:
+        errors.append(
+            "installer/unbar.iss calls ExecAsOriginalUser, which "
+            "Inno Setup forbids during uninstall")
+    for needle in ("ScanProxyRestoreFiles", "OtherDirty",
+                   "proxy-restore.json"):
+        if needle not in iss:
+            errors.append(
+                f"installer/unbar.iss lost fail-closed proxy "
+                f"restore guard {needle!r}")
+    # Standalone complete uninstaller for every version must stay:
+    # proxy restore first (fail-closed for other users), service
+    # stop/cleanup/delete, processes, folders, shortcuts, registry.
+    uninst = (ROOT / "installer" / "Unbar-Uninstaller.ps1")
+    if not uninst.exists():
+        errors.append("installer/Unbar-Uninstaller.ps1 is missing")
+    else:
+        utext = uninst.read_text(encoding="utf-8")
+        for needle in ("Restore-CurrentUserProxy", "proxy-restore.json",
+                       "UnbarVpnService", "'cleanup'", "Stop-Process",
+                       "PendingFileRenameOperations", "HNetCfg.FwPolicy2",
+                       "CurrentVersion\\Run", "Unbar.lnk",
+                       "AppData\\Roaming\\Unbar", "ProgramData"):
+            if needle not in utext:
+                errors.append(
+                    f"Unbar-Uninstaller.ps1 lost {needle!r}")
+    if not (ROOT / "installer" / "Unbar-Uninstaller.bat").exists():
+        errors.append("installer/Unbar-Uninstaller.bat is missing")
     wfp = (ROOT / "core" / "cmd" / "unbar-vpn-service"
            / "wfp_windows.go").read_text(encoding="utf-8")
     for needle in ("deleteOneByKey", "fwpNotFound",
@@ -413,13 +509,22 @@ def main():
             "net_windows.go lost any-state stale adapter check")
 
 
-    # ---- Android 1.1.0 sync invariants ----
+    # ---- Android 1.1.1 sync invariants ----
     assembly = (APP / "Properties" / "AssemblyInfo.cs").read_text(
         encoding="utf-8")
-    if 'AssemblyVersion("1.1.0.0")' not in assembly:
-        errors.append("AssemblyInfo version is not 1.1.0.0")
-    if '#define MyAppVersion "1.1.0"' not in iss:
-        errors.append("installer MyAppVersion is not 1.1.0")
+    if 'AssemblyVersion("1.1.1.0")' not in assembly:
+        errors.append("AssemblyInfo version is not 1.1.1.0")
+    if '#define MyAppVersion "1.1.1"' not in iss:
+        errors.append("installer MyAppVersion is not 1.1.1")
+    theme_cs = (APP / "ThemeManager.cs").read_text(encoding="utf-8")
+    for needle in ("IsHighContrast", '"high-contrast"', "0xF7, 0x85, 0x3A"):
+        if needle not in theme_cs:
+            errors.append(f"high-contrast/logo-orange missing {needle!r}")
+    strings_cs = (APP / "Strings.cs").read_text(encoding="utf-8")
+    for needle in ('"theme_high_contrast"', '"psiphon_auto", "Fastest"',
+                   '"psiphon_auto", "سریع‌ترین"'):
+        if needle not in strings_cs:
+            errors.append(f"1.1.1 string missing {needle!r}")
     settings_xaml = (APP / "Pages" / "SettingsPage.xaml").read_text(
         encoding="utf-8")
     order = [settings_xaml.find(f'x:Name="{name}"') for name in (
@@ -451,11 +556,22 @@ def main():
             errors.append(f"guide topic {tid} missing in FA or EN")
     set_ids = [m for m in re.findall(
         r'Id = "(set-[\w-]+)"', guide)]
-    if set_ids[:7] != ["set-connection", "set-resolvers",
-                       "set-psiphon", "set-routing",
-                       "set-protection", "set-proxy-share",
-                       "set-system"]:
-        errors.append(f"guide settings order wrong: {set_ids[:7]}")
+    guide_settings = ["set-connection", "set-resolvers",
+                      "set-psiphon", "set-routing",
+                      "set-protection", "set-proxy", "set-share",
+                      "set-bandwidth", "set-appearance",
+                      "set-backup", "set-system"]
+    if set_ids != guide_settings * 2:
+        errors.append(f"guide settings order wrong: {set_ids}")
+    for needle in ("Fastest is neutral", "«سریع‌ترین» خنثی است",
+                   "only the logo colours", "فقط رنگ‌های لوگو",
+                   "High contrast sets custom colours aside",
+                   "کنتراست بالا رنگ سفارشی را کنار می‌گذارد",
+                   "Switches sit at the end of their rows",
+                   "سوییچ‌ها در انتهای ردیف هستند",
+                   "status announcements", "اعلام وضعیت"):
+        if needle not in guide:
+            errors.append(f"guide 1.1.1 text missing {needle!r}")
     logs_page = (APP / "Pages" / "LogsPage.xaml.cs").read_text(
         encoding="utf-8")
     if "LogScrub.Scrub" not in logs_page:
@@ -471,9 +587,112 @@ def main():
                    "PsiphonHomePopup"):
         if needle not in home_xaml:
             errors.append(f"Home Psiphon row missing {needle}")
+    # Psiphon Fastest is a neutral 8px chip (Android), never
+    # accent; a selected manual country stays accent in the list.
+    settings_xaml = (APP / "Pages" / "SettingsPage.xaml").read_text(
+        encoding="utf-8")
+    for xaml, chip in ((home_xaml, "PsiphonHomeCountryChip"),
+                       (settings_xaml, "PsiphonCountryChip")):
+        if (f'x:Name="{chip}" Background="{{DynamicResource '
+                'SurfaceVariantBrush}" CornerRadius="8"') not in xaml:
+            errors.append(f"{chip} must be neutral SurfaceVariant, 8px")
+    psiphon_ui = (APP / "PsiphonUi.cs").read_text(encoding="utf-8")
+    selector = psiphon_ui.split("public static void PaintSelector", 1)[1]
+    selector = selector.split("public static void FocusSelectedOrFirst", 1)[0]
+    if '"SurfaceVariantBrush"' not in selector or "AccentBrush" in selector:
+        errors.append("Psiphon selector/Fastest chip must stay neutral")
+    for needle in ('auto ? "SurfaceVariantBrush" : "AccentBrush"',
+                   'auto ? "TextBrush" : "OnAccentBrush"',
+                   "CornerRadius = new CornerRadius(8)"):
+        if needle not in psiphon_ui:
+            errors.append(f"Psiphon list chip colour guard missing {needle!r}")
     models = (APP / "Models.cs").read_text(encoding="utf-8")
     if "PsiphonShowOnHomeEffective" not in models:
         errors.append("Psiphon Show on Home setting missing")
+
+    # In-app logos must stay native WPF vectors, never raster
+    # PNGs that pixelate under Windows display scaling.
+    app_xaml = (APP / "App.xaml").read_text(encoding="utf-8")
+    for key in ("SidebarLogoLockup", "TrayLogoLockup", "AboutLogoLockup", "BtbLogo"):
+        if f'x:Key="{key}"' not in app_xaml:
+            errors.append(f"vector logo style {key} missing")
+    # Sidebar/main logo is two-layer and custom-following; About
+    # and BTB are fixed logo blue/orange. BrandBlue/BrandOrange
+    # themselves follow custom colours, so fixed artwork must
+    # never reference them.
+    import re as _re
+    def _logo_style(key):
+        m = _re.search(rf'<Style x:Key="{key}".*?</Style>',
+                       app_xaml, _re.S)
+        return m.group(0) if m else ""
+    for logo_key in ("SidebarLogoLockup", "TrayLogoLockup"):
+        logo = _logo_style(logo_key)
+        for needle in ("{DynamicResource IconPrimaryBrush}",
+                       "{DynamicResource IconAccentBrush}"):
+            if needle not in logo:
+                errors.append(f"{logo_key} lost two-layer fill {needle}")
+    for key in ("AboutLogoLockup", "BtbLogo"):
+        style = _logo_style(key)
+        for needle in ("{StaticResource LogoBlueBrush}",
+                       "{StaticResource LogoOrangeBrush}"):
+            if needle not in style:
+                errors.append(f"{key} lost fixed logo fill {needle}")
+        if "BrandBlue" in style or "BrandOrange" in style:
+            errors.append(f"{key} must not follow custom colours")
+    for needle in ('x:Key="LogoBlueBrush" Color="#1A5BAA"',
+                   'x:Key="LogoOrangeBrush" Color="#F7853A"'):
+        if needle not in app_xaml:
+            errors.append(f"fixed logo brush missing {needle}")
+    # Letter counters (the holes in b/a) are inner subpaths. WPF
+    # defaults to EvenOdd, but keep F0 explicit so no renderer can
+    # fill the counters with a Nonzero interpretation.
+    for key in ("SidebarLogoLockup", "TrayLogoLockup", "AboutLogoLockup", "BtbLogo"):
+        style = _logo_style(key)
+        datas = _re.findall(r'<Path [^>]*Data="([^"]*)"', style)
+        if not datas or any(not d.startswith("F0 ") for d in datas):
+            errors.append(f"{key} logo paths must start with F0 (EvenOdd)")
+    for counter in ("ZM353 377Q317 377", "ZM327 377Q291 377"):
+        if app_xaml.count(counter) != 3:
+            errors.append(f"logo b/a counter subpath missing: {counter}")
+    for path in sorted(APP.rglob("*")):
+        if path.suffix in (".xaml", ".cs", ".csproj"):
+            text = path.read_text(encoding="utf-8")
+            for banned in ("lockup-light.png", "lockup-dark.png",
+                           "lockup-primary-mask.png",
+                           "lockup-accent-mask.png",
+                           "lockup-muted-mask.png", "Assets/btb.png",
+                           "Assets\\btb.png"):
+                if banned in text:
+                    errors.append(
+                        f"{path.relative_to(APP)} still uses raster "
+                        f"logo {banned}")
+    # Tray/taskbar/installer icons need a frame for every common
+    # Windows scale, including 20/40/96 (125/250% and large).
+    import struct as _struct
+    for icon in ("unbar.ico", "unbar-grey.ico"):
+        data = (APP / "Assets" / icon).read_bytes()
+        count = _struct.unpack_from("<H", data, 4)[0]
+        frames = set()
+        for i in range(count):
+            w = data[6 + 16 * i] or 256
+            frames.add(w)
+        if frames != {16, 20, 24, 32, 40, 48, 64, 96, 128, 256}:
+            errors.append(f"{icon} frames wrong: {sorted(frames)}")
+
+    # Tray menu model 1: WPF status card, never the dry WinForms
+    # ContextMenuStrip; direct VPN/Proxy buttons, keyboard close.
+    main_cs = (APP / "MainWindow.xaml.cs").read_text(encoding="utf-8")
+    tray_xaml = (APP / "TrayMenuWindow.xaml").read_text(encoding="utf-8")
+    tray_cs = (APP / "TrayMenuWindow.xaml.cs").read_text(encoding="utf-8")
+    if "ContextMenuStrip" in main_cs or "ToolStripMenuItem" in main_cs:
+        errors.append("tray menu must stay the WPF model-1 card")
+    for needle in ("TrayLogoLockup", "StatusText", "VpnButton", "ProxyButton",
+                   "SettingsButton", "GuideButton", "ExitButton"):
+        if needle not in tray_xaml:
+            errors.append(f"tray model-1 card missing {needle}")
+    for needle in ("Key.Escape", "A11y.Selected", "tray_connected"):
+        if needle not in tray_cs and needle not in main_cs:
+            errors.append(f"tray model-1 behaviour missing {needle}")
 
     csproj = APP / "UnbarWindows.csproj"
     tree = ET.parse(csproj)

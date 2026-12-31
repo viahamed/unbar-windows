@@ -126,6 +126,7 @@ type Server struct {
 	mu       sync.Mutex
 	sessions map[uint16]*srvSession
 	hellos   map[[pubLen]byte]*helloEntry
+	unused   []*srvSession // sessions in creation order, for eviction; may hold used or gone ones
 	streams  atomic.Int64
 
 	signTokens tokenBucket
@@ -146,6 +147,7 @@ type srvSession struct {
 	*session
 	srv       *Server
 	sid       uint16
+	helloKey  [pubLen]byte
 	created   time.Time
 	used      atomic.Bool  // a valid data packet arrived: the hello wasn't just noise
 	held      []*heldQuery // guarded by session.mu
@@ -335,6 +337,14 @@ func (s *Server) helloWorker() {
 
 func (s *Server) handshake(j helloJob) {
 	q, addr := j.q, j.addr
+	// Copies of one hello queue up together: only the first is worth the crypto.
+	s.mu.Lock()
+	h := s.hellos[j.key]
+	s.mu.Unlock()
+	if h != nil {
+		s.reply(q, addr, rcodeOK, h.reply)
+		return
+	}
 	var sid uint16
 	var reply []byte
 	var up, down *packetCipher
@@ -371,7 +381,7 @@ func (s *Server) handshake(j helloJob) {
 	}
 	key := j.key
 	cfg := streamConfig{StreamWindow: s.cfg.StreamWindow, SendBuffer: s.cfg.SendBuffer, MaxStreams: s.cfg.MaxStreams}
-	ss := &srvSession{session: newSession(false, cfg, down, up), srv: s, sid: sid, lastSeen: time.Now(), created: time.Now()}
+	ss := &srvSession{session: newSession(false, cfg, down, up), srv: s, sid: sid, helloKey: key, lastSeen: time.Now(), created: time.Now()}
 	ss.wakeFn = ss.flush
 	// Streams count against MaxTotalStreams for as long as the session holds them (buffered,
 	// unacked data included), not just while their relay runs.
@@ -414,6 +424,7 @@ func (s *Server) handshake(j helloJob) {
 		}
 	}
 	s.sessions[sid] = ss
+	s.unused = append(s.unused, ss)
 	// Bounded by MaxSessions: entries go with their session (see evictUnusedLocked and sweep).
 	s.hellos[key] = &helloEntry{reply: reply, at: time.Now(), sid: sid}
 	s.mu.Unlock()
@@ -423,28 +434,36 @@ func (s *Server) handshake(j helloJob) {
 // evictUnusedLocked drops the oldest session that never sent a valid data packet, so a flood of
 // hellos can't lock real clients out. Caller holds s.mu.
 func (s *Server) evictUnusedLocked() bool {
-	var victim *srvSession
-	for _, ss := range s.sessions {
-		if !ss.used.Load() && (victim == nil || ss.created.Before(victim.created)) {
-			victim = ss
-		}
-	}
-	if victim == nil {
+	s.trimUnusedLocked()
+	if len(s.unused) == 0 {
 		return false
 	}
+	victim := s.unused[0]
 	delete(s.sessions, victim.sid)
-	s.forgetHelloLocked(victim.sid)
+	s.forgetHelloLocked(victim)
 	go victim.close(ErrClosed)
 	return true
 }
 
-// forgetHelloLocked drops the cached hello reply for sid. Caller holds s.mu.
-func (s *Server) forgetHelloLocked(sid uint16) {
-	for k, h := range s.hellos {
-		if h.sid == sid {
-			delete(s.hellos, k)
+// trimUnusedLocked drops sessions that have been used or are gone from the front of s.unused. The
+// sweep calls it too: an unused session is gone after 15 s, so the list holds only the sessions
+// created since about then. Caller holds s.mu.
+func (s *Server) trimUnusedLocked() {
+	for len(s.unused) > 0 {
+		ss := s.unused[0]
+		if !ss.used.Load() && s.sessions[ss.sid] == ss {
 			return
 		}
+		s.unused[0] = nil // the backing array outlives the reslice
+		s.unused = s.unused[1:]
+	}
+}
+
+// forgetHelloLocked drops ss's cached hello reply. Caller holds s.mu.
+func (s *Server) forgetHelloLocked(ss *srvSession) {
+	// The entry may have expired and the key been used again for a newer session.
+	if h := s.hellos[ss.helloKey]; h != nil && h.sid == ss.sid {
+		delete(s.hellos, ss.helloKey)
 	}
 }
 
@@ -1025,6 +1044,7 @@ func (s *Server) sweep() {
 					delete(s.hellos, k)
 				}
 			}
+			s.trimUnusedLocked()
 			s.rrlMu.Lock()
 			for k, b := range s.rrl {
 				if now.Sub(b.last) > 30*time.Second {
@@ -1055,7 +1075,7 @@ func (s *Server) sweep() {
 					// The sid may have been evicted and reused meanwhile: only remove this session.
 					if s.sessions[ss.sid] == ss {
 						delete(s.sessions, ss.sid)
-						s.forgetHelloLocked(ss.sid)
+						s.forgetHelloLocked(ss)
 					}
 					s.mu.Unlock()
 				}

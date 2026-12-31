@@ -35,6 +35,8 @@ namespace UnbarWindows
             { "a11y_copy_value", "کپی {v}" },
             { "a11y_hide_password", "پنهان کردن رمز پراکسی" },
             { "a11y_log_clear", "پاک کردن لاگ" },
+            { "a11y_selected", "انتخاب شده" },
+            { "a11y_not_selected", "انتخاب نشده" },
             { "a11y_log_copy", "کپی لاگ" },
             { "a11y_log_export", "خروجی گرفتن از لاگ" },
             { "a11y_server_delete", "حذف سرور {name}" },
@@ -215,7 +217,7 @@ namespace UnbarWindows
             { "psiphon_title", "سایفون" },
             { "psiphon_subtitle", "خروجی از کشور دیگر، از داخل تونل آنبار." },
             { "psiphon_exit_country", "کشور خروجی" },
-            { "psiphon_auto", "خودکار (سریع‌ترین)" },
+            { "psiphon_auto", "سریع‌ترین" },
             { "psiphon_regions_empty", "لیست کشورها بعد از اولین اتصال با سایفون روشن می‌رسد." },
             { "psiphon_status_connecting", "در حال اتصال به سایفون: {c}…" },
             { "psiphon_status_connected", "به سایفون وصل است ({c})." },
@@ -245,7 +247,7 @@ namespace UnbarWindows
             { "quality", "کیفیت اتصال" },
             { "res_builtin", "داخلی" },
             { "res_custom_hint", "ریزالورها را با هر فرمتی تایپ کنید، برنامه خودش آن‌ها را استاندارد می‌کند (:53 اضافه می‌کند، فاصله‌ها و نمادهای اضافی را حذف می‌کند) و به‌صورت خودکار ذخیره می‌کند. بازه‌های CIDR هم پشتیبانی می‌شوند — مثلاً 0.0.0.0/24 کل بازه را اسکن می‌کند." },
-            { "res_mode_builtin", "از لیست داخلی بازه‌های آی‌پی ایران استفاده می‌شود." },
+            { "res_mode_builtin", "از لیست داخلی ریزالورهای ایرانی و پابلیک استفاده می‌شود." },
             { "res_custom", "سفارشی" },
             { "resolvers_title", "ریزالورها" },
             { "res_import", "وارد کردن" },
@@ -333,6 +335,7 @@ namespace UnbarWindows
             { "tgproxy_save_first", "نام کاربری یا رمز پراکسی تغییر کرده ولی ذخیره نشده است. اول «ذخیره» را بزنید، بعد دوباره تلاش کنید." },
             { "tgproxy_qr_note", "برای افزودن همین پراکسی در گوشی، این کد را با دوربین گوشی اسکن کنید؛ گوشی باید روی همان وای‌فای باشد." },
             { "theme_dark", "تیره" },
+            { "theme_high_contrast", "کنتراست بالا" },
             { "theme_light", "روشن" },
             { "theme_system", "سیستم" },
             { "toast_copied", "در کلیپ‌بورد کپی شد." },
@@ -348,7 +351,7 @@ namespace UnbarWindows
             { "sysproxy_next", "پراکسی سیستم هنگام اتصال بعدی اعمال می‌شود." },
             { "scan_ctrl_fail", "هسته درخواست اسکن را نپذیرفت؛ وضعیت اسکن عوض نشد." },
             { "nettest_cancel_fail", "لغو تست شبکه ناموفق بود؛ تست هنوز در حال اجراست." },
-            { "fastest_no_server", "برای Fastest اول یک سرور اضافه کنید." },
+            { "fastest_no_server", "برای سریع‌ترین اول یک سرور اضافه کنید." },
             { "test_all_fail", "تست همهٔ سرورها کامل نشد." },
             { "server_busy", "هنگام اتصال یا تعویض حالت، این کار ممکن نیست." },
             { "edit_connected_note", "این سرور متصل است؛ تغییر از اتصال بعدی اعمال می‌شود." },
@@ -362,6 +365,7 @@ namespace UnbarWindows
             { "toast_server_deleted", "سرور حذف شد." },
             { "toast_sub_updated", "اشتراک به‌روز شد." },
             { "topics_title", "موضوع‌های راهنما" },
+            { "tray_connected", "وصل است" },
             { "tray_connect", "اتصال" },
             { "tray_disconnect", "قطع اتصال" },
             { "tray_exit", "خروج" },
@@ -427,6 +431,8 @@ namespace UnbarWindows
             { "a11y_copy_value", "Copy {v}" },
             { "a11y_hide_password", "Hide proxy password" },
             { "a11y_log_clear", "Clear log" },
+            { "a11y_selected", "Selected" },
+            { "a11y_not_selected", "Not selected" },
             { "a11y_log_copy", "Copy log" },
             { "a11y_log_export", "Export log" },
             { "a11y_server_delete", "Delete server {name}" },
@@ -607,7 +613,7 @@ namespace UnbarWindows
             { "psiphon_title", "Psiphon" },
             { "psiphon_subtitle", "Exit from another country, inside the Unbar tunnel." },
             { "psiphon_exit_country", "Exit country" },
-            { "psiphon_auto", "Auto (fastest)" },
+            { "psiphon_auto", "Fastest" },
             { "psiphon_regions_empty", "The country list arrives after the first connection with Psiphon on." },
             { "psiphon_status_connecting", "Connecting to Psiphon: {c}…" },
             { "psiphon_status_connected", "Connected to Psiphon ({c})." },
@@ -637,7 +643,7 @@ namespace UnbarWindows
             { "quality", "Connection quality" },
             { "res_builtin", "Built-in" },
             { "res_custom_hint", "Type resolvers in any format, the app standardizes them (adds :53, removes extra spaces and symbols) and saves automatically. CIDR ranges are supported too — e.g. 0.0.0.0/24 scans the whole range." },
-            { "res_mode_builtin", "Uses the built-in Iran IP ranges list." },
+            { "res_mode_builtin", "Uses the built-in list of Iranian and public resolvers." },
             { "res_custom", "Custom" },
             { "resolvers_title", "Resolvers" },
             { "res_import", "Import" },
@@ -725,6 +731,7 @@ namespace UnbarWindows
             { "tgproxy_save_first", "The proxy username or password has unsaved changes. Press Save first, then try again." },
             { "tgproxy_qr_note", "Scan this code with your phone camera to add the same proxy on the phone; the phone must be on the same Wi-Fi." },
             { "theme_dark", "Dark" },
+            { "theme_high_contrast", "High contrast" },
             { "theme_light", "Light" },
             { "theme_system", "System" },
             { "toast_copied", "Copied to clipboard." },
@@ -754,6 +761,7 @@ namespace UnbarWindows
             { "toast_server_deleted", "Server deleted." },
             { "toast_sub_updated", "Subscription updated." },
             { "topics_title", "Guide topics" },
+            { "tray_connected", "Connected" },
             { "tray_connect", "Connect" },
             { "tray_disconnect", "Disconnect" },
             { "tray_exit", "Exit" },
@@ -918,6 +926,10 @@ namespace UnbarWindows
     // the current language. Callers re-apply it wherever they
     // re-apply the button's other labels (Refresh / rebuild), so
     // a language switch updates it like every other label.
+    // Accessibility (Android 1.1.1 TalkBack parity, Narrator on
+    // Windows): every control carries a name, switches announce
+    // their state through the toggle pattern, headings are marked,
+    // and live regions announce connection/scan/error changes.
     public static class A11y
     {
         public static void Label(FrameworkElement element, string text)
@@ -926,5 +938,75 @@ namespace UnbarWindows
             AutomationProperties.SetName(element, text);
             element.ToolTip = text;
         }
+
+        // Name only, no tooltip: text fields and chips whose
+        // visible label already explains them on hover.
+        public static void Name(FrameworkElement element, string text)
+        {
+            if (element == null) return;
+            AutomationProperties.SetName(element, text);
+        }
+
+        public static void Help(FrameworkElement element, string text)
+        {
+            if (element == null) return;
+            AutomationProperties.SetHelpText(element, text);
+        }
+
+        public static void Expanded(FrameworkElement element, bool expanded)
+        {
+            if (element == null) return;
+            AutomationProperties.SetItemStatus(element,
+                Strings.Get(expanded ? "state_expanded" : "state_collapsed"));
+        }
+
+
+        // HeadingLevel exists only in .NET Framework 4.8.1+ /
+        // modern .NET; this app targets 4.8 for Windows 7, so
+        // call it by reflection when the runtime offers it and
+        // stay silent (GroupBox names still apply) when not.
+        private static System.Reflection.MethodInfo _setHeadingLevel;
+        private static bool _headingLevelProbed;
+
+        public static void Heading(FrameworkElement element)
+        {
+            if (element == null) return;
+            if (!_headingLevelProbed)
+            {
+                _headingLevelProbed = true;
+                _setHeadingLevel = typeof(AutomationProperties)
+                    .GetMethod("SetHeadingLevel");
+            }
+            if (_setHeadingLevel == null) return;
+            var levelType = _setHeadingLevel.GetParameters()[1].ParameterType;
+            _setHeadingLevel.Invoke(null, new object[]
+            {
+                element, System.Enum.ToObject(levelType, 1)
+            });
+        }
+
+
+        // WPF never raises LiveRegionChanged itself: setting
+        // LiveSetting alone is silent in Narrator. Call this
+        // after the text and visibility are final.
+        public static void Announce(FrameworkElement element)
+        {
+            if (element == null) return;
+            var peer = System.Windows.Automation.Peers
+                .FrameworkElementAutomationPeer.FromElement(element)
+                ?? System.Windows.Automation.Peers
+                    .FrameworkElementAutomationPeer.CreatePeerForElement(element);
+            if (peer != null)
+                peer.RaiseAutomationEvent(
+                    System.Windows.Automation.Peers.AutomationEvents.LiveRegionChanged);
+        }
+
+        public static void Selected(FrameworkElement element, bool selected)
+        {
+            if (element == null) return;
+            AutomationProperties.SetItemStatus(element,
+                selected ? Strings.Get("a11y_selected") : Strings.Get("a11y_not_selected"));
+        }
+
     }
 }

@@ -20,7 +20,7 @@
              small version line at the bottom (user request:
              software version only, standard format, no core/Soar
              line). -->
-        <Border Grid.Column="0" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource OutlineBrush}" BorderThickness="0,0,1,0">
+        <Border x:Name="Sidebar" Grid.Column="0" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource OutlineBrush}" BorderThickness="0,0,1,0">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
@@ -30,32 +30,17 @@
                 </Grid.RowDefinitions>
                 <!-- Final approved Unbar lockup (wordmark + "by Break
                      The Barriers"), 42px tall and direction ltr so the
-                     artwork is never flipped in RTL. In the main app
-                     the exact artwork is split into alpha masks:
-                     "Un" follows the primary/custom main colour,
-                     "bar" follows the accent/custom accent colour,
-                     and the tagline follows the muted theme colour.
-                     The About hero deliberately keeps the original
-                     brand-colour PNGs unchanged. -->
+                     artwork is never flipped in RTL. It is native
+                     WPF vector artwork (App.xaml SidebarLogoLockup),
+                     so it stays crisp at every display scale: "Un"
+                     follows the primary/custom main colour, "bar"
+                     follows the accent/custom accent colour, and the
+                     tagline follows the muted theme colour. The About
+                     hero keeps the fixed logo blue/orange. -->
                 <Grid Grid.Row="0" Margin="16,14,16,8" FlowDirection="LeftToRight">
-                    <Grid Width="97.3" Height="42" HorizontalAlignment="Left"
-                          AutomationProperties.Name="Unbar">
-                        <Rectangle Fill="{DynamicResource IconPrimaryBrush}">
-                            <Rectangle.OpacityMask>
-                                <ImageBrush ImageSource="pack://application:,,,/Assets/lockup-primary-mask.png" Stretch="Fill" />
-                            </Rectangle.OpacityMask>
-                        </Rectangle>
-                        <Rectangle Fill="{DynamicResource IconAccentBrush}">
-                            <Rectangle.OpacityMask>
-                                <ImageBrush ImageSource="pack://application:,,,/Assets/lockup-accent-mask.png" Stretch="Fill" />
-                            </Rectangle.OpacityMask>
-                        </Rectangle>
-                        <Rectangle Fill="{DynamicResource MutedBrush}">
-                            <Rectangle.OpacityMask>
-                                <ImageBrush ImageSource="pack://application:,,,/Assets/lockup-muted-mask.png" Stretch="Fill" />
-                            </Rectangle.OpacityMask>
-                        </Rectangle>
-                    </Grid>
+                    <ContentControl Style="{StaticResource SidebarLogoLockup}"
+                                    Width="97.3" Height="42" HorizontalAlignment="Left"
+                                    AutomationProperties.Name="Unbar" />
                 </Grid>
 
                 <!-- Connection-mode selector (Android classic small
@@ -205,12 +190,12 @@
                            HorizontalAlignment="Left"
                            FontSize="{StaticResource Type11}"
                            Foreground="{DynamicResource MutedBrush}"
-                           Text="Unbar Version 1.1.0" />
+                           Text="Unbar Version 1.1.1" />
             </Grid>
         </Border>
 
         <!-- Page host. Pages are UserControls; the shell swaps them here. -->
-        <ContentControl Grid.Column="1" x:Name="PageHost" Margin="0" />
+        <ContentControl Grid.Column="1" x:Name="PageHost" Margin="0" Focusable="False" IsTabStop="False" />
 
         <!-- Toast host: a floating pill at the
              bottom centre of the window for copy/save/refresh
@@ -234,7 +219,7 @@
                                Foreground="{DynamicResource OnPrimaryBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                 </Border>
                 <Rectangle x:Name="ToastWarningIcon" Style="{StaticResource WarningIcon}" Width="20" Height="20" Visibility="Collapsed" />
-                <TextBlock x:Name="ToastText" Margin="10,0,0,0" VerticalAlignment="Center"
+                <TextBlock x:Name="ToastText" AutomationProperties.LiveSetting="Assertive" Margin="10,0,0,0" VerticalAlignment="Center"
                            FontSize="{StaticResource Type13}" FontWeight="SemiBold"
                            Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" />
             </StackPanel>

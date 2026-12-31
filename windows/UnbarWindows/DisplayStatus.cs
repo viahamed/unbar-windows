@@ -83,11 +83,11 @@ namespace UnbarWindows
                    status == DisplayStatus.Reconnecting;
         }
 
-        // Only a sustained problem tints the whole connection
-        // card. Reconnecting is transitional by definition (a
-        // kill-switch hold being released, VPN verification
-        // pending, a mode switch): tinting for it flashed the
-        // card pale orange for a moment on an otherwise normal
+        // Only a sustained problem marks the whole connection
+        // card (neutral surface-variant). Reconnecting is
+        // transitional by definition (a kill-switch hold being
+        // released, VPN verification pending, a mode switch):
+        // marking it flashed the card for a moment on an otherwise normal
         // connect, then white again (user QA 2026-12-26). The
         // pill and reason line still show Reconnecting at once.
         public static bool TintsStatusCard(this DisplayStatus status)

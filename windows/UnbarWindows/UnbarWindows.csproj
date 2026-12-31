@@ -65,6 +65,10 @@
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
     </Page>
+    <Page Include="TrayMenuWindow.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
     <Page Include="Pages\HomePage.xaml">
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
@@ -145,6 +149,10 @@
     </Compile>
     <Compile Include="MainWindow.xaml.cs">
       <DependentUpon>MainWindow.xaml</DependentUpon>
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="TrayMenuWindow.xaml.cs">
+      <DependentUpon>TrayMenuWindow.xaml</DependentUpon>
       <SubType>Code</SubType>
     </Compile>
     <Compile Include="ControlApiClient.cs" />
@@ -268,24 +276,11 @@
     <Compile Include="Properties\BuildVersion.cs" />
   </ItemGroup>
   <ItemGroup>
-    <!-- Image assets (Build Action: Resource, referenced from XAML
-         with pack://application:,,,/Assets/...). btb.png is the real
-         Break The Barriers channel logo used in the About hero tile
-         (same artwork as Android's btb_logo vector). -->
-    <Resource Include="Assets\btb.png" />
-    <!-- Final approved Unbar lockup (wordmark + "by Break The
-         Barriers", branding/svg/logo-tagline-*.svg rasterised at 4x)
-         for the About hero only; light/dark swap with the theme and
-         the brand colours never follow custom colours there. -->
-    <Resource Include="Assets\lockup-light.png" />
-    <Resource Include="Assets\lockup-dark.png" />
-    <!-- Alpha masks split from that exact lockup for the main-app
-         sidebar: "Un" primary/custom main, "bar" accent/custom
-         accent, tagline muted. -->
-    <Resource Include="Assets\lockup-primary-mask.png" />
-    <Resource Include="Assets\lockup-accent-mask.png" />
-    <Resource Include="Assets\lockup-muted-mask.png" />
-    <!-- Multi-size app icon (16-256) from the final square Unbar
+    <!-- In-app logos are native WPF vector paths in App.xaml
+         (SidebarLogoLockup / AboutLogoLockup / BtbLogo), so no
+         raster logo PNGs ship: nothing to pixelate at any
+         Windows display scale. -->
+    <!-- Multi-size app icon (16-256, incl. 20/40/96 for 125/250% scaling) from the final square Unbar
          artwork; also the ApplicationIcon above, so the exe,
          shortcuts, taskbar and uninstall entry all show it. -->
     <Resource Include="Assets\unbar.ico" />

@@ -266,7 +266,14 @@ namespace UnbarWindows
 
         private static void OnPreviewKeyDown(object sender, KeyEventArgs e)
         {
-            if (e.Key == Key.Tab) _keyboardModality = true;
+            if (e.Key == Key.Tab || e.Key == Key.Up || e.Key == Key.Down
+                || e.Key == Key.Left || e.Key == Key.Right
+                || e.Key == Key.Space || e.Key == Key.Enter)
+            {
+                _keyboardModality = true;
+                var focused = Keyboard.FocusedElement as UIElement;
+                if (focused != null) SetIsGlowing(focused, true);
+            }
         }
 
         private static void OnGotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)

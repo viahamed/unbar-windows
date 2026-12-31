@@ -1,18 +1,18 @@
 # Unbar for Windows
 
-**Unbar 1.1.0 for Windows** — the graphical Windows version of
+**Unbar 1.1.1 for Windows** — the graphical Windows version of
 [Unbar](https://github.com/viahamed/unbar), the DNS-tunnel client based on
 [Soar](https://github.com/getlantern/soar), by **Break The Barriers**.
 Built for total blackouts, when DNS is the only way out.
 
-> **Unbar 1.1.0 for Windows is the final public release.** It brings
-> the Windows app in line with Android 1.1.0, including Psiphon
+> **Unbar 1.1.1 for Windows is the final public release.** It brings
+> the Windows app in line with Android 1.1.1, including Psiphon
 > inside the Unbar tunnel, with full VPN mode (all-users
 > installation) beside the local Proxy mode.
 > The interface uses embedded Inter for English/Latin text and digits
 > and embedded Vazirmatn for Persian/Arabic script.
 > SHA-256 checksums are in the release notes and in
-> `SHA256SUMS-1.1.0.txt` on the release page.
+> `SHA256SUMS-1.1.1.txt` on the release page.
 
 Website: [unbar.cc](https://unbar.cc) · Android:
 [viahamed/unbar](https://github.com/viahamed/unbar) · iOS:
@@ -22,23 +22,23 @@ Website: [unbar.cc](https://unbar.cc) · Android:
 
 ## Download
 
-Get **Unbar 1.1.0** from the
-[release page](https://github.com/viahamed/unbar-windows/releases/tag/v1.1.0):
+Get **Unbar 1.1.1** from the
+[release page](https://github.com/viahamed/unbar-windows/releases/tag/v1.1.1):
 
-- [**`Unbar-Setup-1.1.0.exe`**](https://github.com/viahamed/unbar-windows/releases/download/v1.1.0/Unbar-Setup-1.1.0.exe)
+- [**`Unbar-Setup-1.1.1.exe`**](https://github.com/viahamed/unbar-windows/releases/download/v1.1.1/Unbar-Setup-1.1.1.exe)
   — one installer for every supported Windows and architecture (see
   below). Choose the all-users installation for VPN mode; a per-user
   installation stays Proxy-only.
-- [**`unbar-windows-1.1.0.zip`**](https://github.com/viahamed/unbar-windows/releases/download/v1.1.0/unbar-windows-1.1.0.zip)
+- [**`unbar-windows-1.1.1.zip`**](https://github.com/viahamed/unbar-windows/releases/download/v1.1.1/unbar-windows-1.1.1.zip)
   — portable Proxy-only version; keep all files together in one folder,
   the UI starts the core next to it.
-- [**`SHA256SUMS-1.1.0.txt`**](https://github.com/viahamed/unbar-windows/releases/download/v1.1.0/SHA256SUMS-1.1.0.txt)
+- [**`SHA256SUMS-1.1.1.txt`**](https://github.com/viahamed/unbar-windows/releases/download/v1.1.1/SHA256SUMS-1.1.1.txt)
   — SHA-256 checksums for both files.
 
-Sizes and SHA-256: `Unbar-Setup-1.1.0.exe` 22,614,781 bytes,
-`a593e33a4378456048e28ce507c37b659b4243485a44d062eaeb40f54a96677e`;
-`unbar-windows-1.1.0.zip` 35,424,297 bytes,
-`d1fc251df29a539d73ecbac922159028b574dc598ca8a42deb4f992ac6cd8177`.
+Sizes and SHA-256: `Unbar-Setup-1.1.1.exe` 22,516,046 bytes,
+`79499cfab58282227a0faa955d42d5c8205172ea07618677fe3f3671dd6393c6`;
+`unbar-windows-1.1.1.zip` 35,320,675 bytes,
+`af56973c2a0142de151dbe99c6867398ff2ac1df713310a76f3f4080a42b5291`.
 
 The installer and the app are not code-signed yet, so Windows SmartScreen
 may show "Windows protected your PC". Choose **More info → Run anyway**.
@@ -81,6 +81,14 @@ autostart entry stay per user either way.
   Uninstalling removes everything: settings, servers, subscriptions,
   history, logs, the Unbar data folders and the autostart entry,
   after restoring the previous Windows system proxy.
+- If an old or broken copy will not uninstall, use the standalone
+  complete uninstaller in
+  [`installer/Unbar-Uninstaller.bat`](installer/Unbar-Uninstaller.bat)
+  (with `Unbar-Uninstaller.ps1` beside it). It works for every
+  version: it restores the system proxy, stops and deletes the
+  service and all Unbar processes, then removes install and data
+  folders for every user, shortcuts, autostart and Apps & features
+  registry entries and firewall rules — only Unbar's own files.
 
 ## Connection modes: VPN and Proxy
 
@@ -116,7 +124,7 @@ modes: those destinations go direct (your real IP is visible to them)
 while the rest is tunneled.
 
 **Honest limit:** the DNS tunnel carries TCP and DNS. General UDP is
-not carried, so live voice calls, most games and QUIC/HTTP3 do not work
+not carried, so most games and QUIC/HTTP3 do not work
 through the tunnel in either mode; other UDP is blocked so apps can
 fall back to TCP where they support it.
 
@@ -152,6 +160,29 @@ fall back to TCP where they support it.
 - Tray icon with optional speed tooltip; closing the window keeps the
   connection running in the tray.
 - Update check (check-only; nothing is downloaded automatically).
+
+## New in 1.1.1
+
+1.1.1 is an accessibility update, in line with Android 1.1.1:
+
+- Full Narrator support: buttons, switches and cards are read out
+  with their names and states, and connection, scan and error
+  changes are announced.
+- A fourth theme, **High contrast**: a light theme with white
+  surfaces, black text and outlined cards, for easier reading.
+  Custom colours are set aside while it is on.
+- Psiphon's default exit is now called **Fastest**, and the blue
+  and orange are exactly the logo colours in both themes.
+- The sidebar turns see-through while you scroll and comes back a
+  moment after you stop.
+- Uninstall no longer fails with a runtime error, and it stops
+  safely instead of removing Unbar while another Windows user's
+  system proxy still points at it.
+- The Soar core is updated to **v0.2.7**. The tray menu is now a
+  status card with the two-layer logo and direct VPN/Proxy choice,
+  every Unbar and Break The Barriers logo is vector-sharp, switches
+  sit at the end of their row like Android, and the guide follows
+  the app order.
 
 ## New in 1.1.0
 
@@ -239,7 +270,7 @@ source (MSVC + Clang + GNU make, like upstream), the official signed
 Wintun 0.14.1 DLLs (hash- and signature-verified, unmodified), the
 portable zip and the Inno Setup installer (`installer/unbar.iss`) on
 every `v*` tag. Third-party versions, hashes and licenses are recorded
-in [`third_party/NOTICES.md`](https://github.com/viahamed/unbar-windows/blob/v1.1.0/third_party/NOTICES.md) and shipped in the package's `licenses/`
+in [`third_party/NOTICES.md`](https://github.com/viahamed/unbar-windows/blob/v1.1.1/third_party/NOTICES.md) and shipped in the package's `licenses/`
 folder.
 
 ## Layout
@@ -247,7 +278,7 @@ folder.
 ```
 core/                 Go core (DNS tunnel + SOCKS5 + HTTP proxy + control API)
 core/cmd/unbar-vpn-service/  Limited VPN service (Wintun, routes, DNS, kill switch)
-third_party/soar/     Vendored Soar v0.2.6 with Unbar's local patches
+third_party/soar/     Vendored Soar v0.2.7 with Unbar's local patches
 third_party/NOTICES.md  hev / Wintun / Inter / Vazirmatn versions, hashes, licenses
 windows/UnbarWindows/ C# / .NET Framework 4.8 WPF UI
 installer/            Inno Setup script
@@ -259,45 +290,45 @@ installer/            Inno Setup script
 "Break The Barriers" names and logos are trademarks of Break The Barriers.
 Bundled
 third-party components keep their own licenses; see
-[`third_party/NOTICES.md`](https://github.com/viahamed/unbar-windows/blob/v1.1.0/third_party/NOTICES.md).
+[`third_party/NOTICES.md`](https://github.com/viahamed/unbar-windows/blob/v1.1.1/third_party/NOTICES.md).
 
 ---
 
 # آنبار برای ویندوز
 
-**آنبار 1.1.0 برای ویندوز** — نسخهٔ گرافیکی ویندوزِ
+**آنبار 1.1.1 برای ویندوز** — نسخهٔ گرافیکی ویندوزِ
 [آنبار](https://github.com/viahamed/unbar)، کلاینت تونل DNS بر پایهٔ
 Soar، از **Break The Barriers**. ساخته‌شده برای قطعی کامل اینترنت، وقتی
 DNS تنها راه خروج است.
 
-> **آنبار 1.1.0 برای ویندوز نسخهٔ نهایی و عمومی است.** برنامهٔ ویندوز
-> هم‌سطح اندروید 1.1.0 شده، با سایفون داخل تونل آنبار و حالت VPN
+> **آنبار 1.1.1 برای ویندوز نسخهٔ نهایی و عمومی است.** برنامهٔ ویندوز
+> هم‌سطح اندروید 1.1.1 شده، با سایفون داخل تونل آنبار و حالت VPN
 > کامل (با نصب برای همهٔ کاربران) کنار حالت پراکسی محلی.
-> هش‌های SHA-256 در توضیحات انتشار و فایل `SHA256SUMS-1.1.0.txt`
+> هش‌های SHA-256 در توضیحات انتشار و فایل `SHA256SUMS-1.1.1.txt`
 > در صفحهٔ انتشار آمده‌اند.
 
 وب‌سایت: [unbar.cc](https://unbar.cc)
 
 ## دانلود
 
-**آنبار 1.1.0** را از
-[صفحهٔ انتشار](https://github.com/viahamed/unbar-windows/releases/tag/v1.1.0)
+**آنبار 1.1.1** را از
+[صفحهٔ انتشار](https://github.com/viahamed/unbar-windows/releases/tag/v1.1.1)
 بگیرید:
 
-- [**`Unbar-Setup-1.1.0.exe`**](https://github.com/viahamed/unbar-windows/releases/download/v1.1.0/Unbar-Setup-1.1.0.exe)
+- [**`Unbar-Setup-1.1.1.exe`**](https://github.com/viahamed/unbar-windows/releases/download/v1.1.1/Unbar-Setup-1.1.1.exe)
   — یک نصب‌کننده برای همهٔ ویندوزها و معماری‌های پشتیبانی‌شده. برای
   حالت VPN نصب برای همهٔ کاربران را انتخاب کنید؛ نصب فقط برای یک
   کاربر فقط پراکسی است.
-- [**`unbar-windows-1.1.0.zip`**](https://github.com/viahamed/unbar-windows/releases/download/v1.1.0/unbar-windows-1.1.0.zip)
+- [**`unbar-windows-1.1.1.zip`**](https://github.com/viahamed/unbar-windows/releases/download/v1.1.1/unbar-windows-1.1.1.zip)
   — نسخهٔ قابل‌حمل و فقط پراکسی؛ همهٔ فایل‌ها باید کنار هم در یک
   پوشه بمانند.
-- [**`SHA256SUMS-1.1.0.txt`**](https://github.com/viahamed/unbar-windows/releases/download/v1.1.0/SHA256SUMS-1.1.0.txt)
+- [**`SHA256SUMS-1.1.1.txt`**](https://github.com/viahamed/unbar-windows/releases/download/v1.1.1/SHA256SUMS-1.1.1.txt)
   — هش SHA-256 هر دو فایل.
 
-حجم و SHA-256: ‏`Unbar-Setup-1.1.0.exe` ‏22,614,781 بایت،
-`a593e33a4378456048e28ce507c37b659b4243485a44d062eaeb40f54a96677e`؛
-`unbar-windows-1.1.0.zip` ‏35,424,297 بایت،
-`d1fc251df29a539d73ecbac922159028b574dc598ca8a42deb4f992ac6cd8177`.
+حجم و SHA-256: ‏`Unbar-Setup-1.1.1.exe` ‏22,516,046 بایت،
+`79499cfab58282227a0faa955d42d5c8205172ea07618677fe3f3671dd6393c6`؛
+`unbar-windows-1.1.1.zip` ‏35,320,675 بایت،
+`af56973c2a0142de151dbe99c6867398ff2ac1df713310a76f3f4080a42b5291`.
 
 نصب‌کننده و برنامه هنوز امضای دیجیتال ندارند، پس ممکن است SmartScreen
 ویندوز هشدار نشان دهد؛ از **More info** گزینهٔ **Run anyway** را بزنید.
@@ -337,6 +368,13 @@ WireGuard LLC است و بدون تغییر عرضه می‌شود.)
   حذف نصب همه‌چیز را پاک می‌کند: تنظیمات، سرورها، اشتراک‌ها، تاریخچه،
   لاگ‌ها، پوشه‌های دادهٔ آنبار و ورودی اجرای خودکار، بعد از برگرداندن
   پراکسی سیستمی قبلی ویندوز.
+- اگر نسخهٔ قدیمی یا خرابی حذف نصب نمی‌شود، از حذف‌کنندهٔ کامل مستقل
+  در [`installer/Unbar-Uninstaller.bat`](installer/Unbar-Uninstaller.bat)
+  استفاده کنید (`Unbar-Uninstaller.ps1` باید کنارش باشد). برای همهٔ
+  نسخه‌ها کار می‌کند: پراکسی سیستمی را برمی‌گرداند، سرویس و همهٔ
+  فرایندهای آنبار را متوقف و حذف می‌کند و بعد پوشه‌های نصب و دادهٔ
+  همهٔ کاربران، میانبرها، ورودی اجرای خودکار و Apps & features و
+  قواعد فایروال را پاک می‌کند؛ فقط فایل‌های خود آنبار.
 
 ## حالت‌های اتصال: VPN و پراکسی
 
@@ -369,7 +407,7 @@ WireGuard LLC است و بدون تغییر عرضه می‌شود.)
 و بقیه از تونل می‌گذرند.
 
 **محدودیت صادقانه:** تونل DNS، TCP و DNS را حمل می‌کند. UDP عمومی حمل
-نمی‌شود، پس تماس زنده، بیشتر بازی‌ها و QUIC/HTTP3 در هیچ‌کدام از دو
+نمی‌شود، پس بیشتر بازی‌ها و QUIC/HTTP3 در هیچ‌کدام از دو
 حالت از تونل کار نمی‌کنند؛ UDP دیگر بسته می‌شود تا برنامه‌ها در صورت
 پشتیبانی به TCP برگردند.
 
@@ -398,6 +436,27 @@ WireGuard LLC است و بدون تغییر عرضه می‌شود.)
 - آیکون تری با نمایش سرعت هنگام نگه‌داشتن نشانگر؛ بستن پنجره اتصال را
   در تری نگه می‌دارد.
 - بررسی به‌روزرسانی (فقط بررسی؛ چیزی خودکار دانلود نمی‌شود).
+
+## تازه‌های 1.1.1
+
+۱٫۱٫۱ یک به‌روزرسانی دسترس‌پذیری است، هم‌سطح اندروید 1.1.1:
+
+- پشتیبانی کامل Narrator: دکمه‌ها، سوییچ‌ها و کارت‌ها با نام و
+  وضعیتشان خوانده می‌شوند و تغییر اتصال، اسکن و خطا اعلام می‌شود.
+- پوستهٔ چهارم، **کنتراست بالا**: پوسته‌ای روشن با سطح سفید، متن
+  مشکی و کارت‌های دورخط‌دار تا خواندن آسان‌تر شود. رنگ‌های
+  سفارشی در این پوسته کنار گذاشته می‌شوند.
+- خروجی پیش‌فرض سایفون حالا **سریع‌ترین** نام دارد و آبی و
+  نارنجی در هر دو پوسته دقیقاً رنگ‌های لوگو هستند.
+- نوار کناری هنگام اسکرول نیمه‌شفاف می‌شود و کمی بعد از توقف
+  دوباره کامل برمی‌گردد.
+- حذف نصب دیگر با خطای runtime متوقف نمی‌شود و اگر پراکسی سیستمی
+  کاربر دیگری هنوز به آنبار اشاره کند، امن متوقف می‌شود و چیزی را
+  حذف نمی‌کند.
+- هستهٔ Soar به **v0.2.7** به‌روز شد. منوی تری حالا کارت وضعیت با
+  لوگوی دولایه و انتخاب مستقیم VPN/پراکسی است، همهٔ لوگوهای آنبار و
+  Break The Barriers برداری و تیزند، سوییچ‌ها مثل اندروید در انتهای
+  ردیف‌اند و راهنما به ترتیب خود برنامه است.
 
 ## تازه‌های 1.1.0
 

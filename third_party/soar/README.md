@@ -97,6 +97,8 @@ The server dials destinations on behalf of anyone holding its (public) key, so b
 refuses non-public addresses (including its own) and only allows ports 80 and 443
 (`-allow-ports`).
 
+To run it as a systemd service and upgrade it, see [DEPLOY.md](DEPLOY.md).
+
 ### Client
 
 ```go

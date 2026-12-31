@@ -108,6 +108,7 @@ namespace UnbarWindows
             if (target == null) return;
             target.Text = message ?? string.Empty;
             target.Visibility = Visibility.Visible;
+            A11y.Announce(target);
         }
 
         public static void Clear(TextBlock target)

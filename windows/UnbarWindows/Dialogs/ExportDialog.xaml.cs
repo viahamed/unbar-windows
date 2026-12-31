@@ -39,6 +39,7 @@ namespace UnbarWindows.Dialogs
             InitializeComponent();
             string title = Strings.F("export_title_name", "name", server.Name);
             SetTitle(title, TitleText);
+            A11y.Name(LinkBox, title);
             CloseButton.Content = Strings.Get("close");
             CopyButton.Content = Strings.Get("copy");
             A11y.Label(CopyButton, Strings.F("a11y_copy_server_link", "name", server.Name));

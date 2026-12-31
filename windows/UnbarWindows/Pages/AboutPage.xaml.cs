@@ -3,7 +3,6 @@ using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
-using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 
 namespace UnbarWindows.Pages
@@ -73,21 +72,21 @@ namespace UnbarWindows.Pages
             A11y.Label(DonateToggleButton, Strings.Get("donate"));
         }
 
-        // Hero artwork follows the theme like the preview: dark
-        // lockup + BTB in a white tile + deeper hero blue in dark
-        // mode; light lockup, bare BTB mark, brand blue otherwise.
+        // The lockup is vector artwork in the fixed logo colours
+        // (only its tagline follows the muted theme brush), so it
+        // needs no light/dark bitmap swap. The BTB mark still gets
+        // a white tile in dark mode like the preview.
         private void ApplyThemeAssets()
         {
             bool dark = ThemeManager.IsDark;
-            LockupImage.Source = new BitmapImage(new Uri(
-                "pack://application:,,,/Assets/lockup-" + (dark ? "dark" : "light") + ".png"));
             BtbWrap.Background = dark ? Brushes.White : Brushes.Transparent;
             BtbWrap.Padding = dark ? new Thickness(7, 5, 7, 5) : new Thickness(0);
             BtbImage.Height = dark ? 60 : 70;
+            BtbImage.Width = dark ? 44 : 51.3;
         }
 
-        // "core: 1.0.5 (Soar v0.2.6, go-legacy-win7...)" → the
-        // facts-strip value "v0.2.6". Falls back to the static value
+        // "core: 1.0.5 (Soar v0.2.7, go-legacy-win7...)" → the
+        // facts-strip value "v0.2.7". Falls back to the static value
         // when the core has not started or the format is unexpected.
         private static string CoreVersionFromLive()
         {
@@ -105,7 +104,7 @@ namespace UnbarWindows.Pages
                     if (!string.IsNullOrWhiteSpace(version)) return version;
                 }
             }
-            return "v0.2.6";
+            return "v0.2.7";
         }
 
         private void LinkRow_Click(object sender, RoutedEventArgs e)

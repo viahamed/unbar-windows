@@ -63,6 +63,11 @@ namespace UnbarWindows.Dialogs
             ManualTestButton.Content = Strings.Get("manual_test");
             ManualCancelButton.Content = Strings.Get("cancel");
             ManualOkButton.Content = Strings.Get("add");
+            A11y.Name(ConfigInputBox, Strings.Get("add_import_t"));
+            A11y.Name(SubUrlBox, Strings.Get("sub_url"));
+            A11y.Name(ManualNameBox, Strings.Get("manual_name_optional"));
+            A11y.Name(ManualZoneBox, Strings.Get("manual_zone"));
+            A11y.Name(ManualPubkeyBox, Strings.Get("manual_pubkey"));
             ShowMode("config");
             // Focus the active mode's field once shown (the
             // Focus() in ShowMode runs before the window exists

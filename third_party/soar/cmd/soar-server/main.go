@@ -50,11 +50,15 @@ func main() {
 	listen := flag.String("listen", ":53", "UDP address to serve DNS on")
 	ports := flag.String("allow-ports", "80,443", `destination ports streams may reach, or "any"`)
 	private := flag.Bool("allow-private", false, "allow non-public destinations (lab use only)")
+	sessions := flag.Int("max-sessions", 8192, "concurrent sessions, at most 32768")
 	verbose := flag.Bool("v", false, "debug logging")
 	flag.Parse()
 	if *zone == "" || *keyFile == "" {
 		flag.Usage()
 		os.Exit(2)
+	}
+	if *sessions < 1 || *sessions > 1<<15 {
+		fatal(fmt.Errorf("-max-sessions must be 1 to 32768, not %d", *sessions))
 	}
 	raw, err := os.ReadFile(*keyFile)
 	if err != nil {
@@ -96,7 +100,7 @@ func main() {
 	// Log hygiene: never the zone or the key. Either one in a leaked log hands a censor the
 	// string it needs to block this server; `soar-server pubkey` prints the key on demand.
 	log.Info("serving", "listen", pc.LocalAddr())
-	if err := soar.Serve(ctx, pc, soar.ServerConfig{Zone: *zone, PrivateKey: priv, Dial: dial, Logger: log}); err != nil {
+	if err := soar.Serve(ctx, pc, soar.ServerConfig{Zone: *zone, PrivateKey: priv, Dial: dial, MaxSessions: *sessions, Logger: log}); err != nil {
 		fatal(err)
 	}
 }

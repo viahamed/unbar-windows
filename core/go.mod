@@ -4,7 +4,7 @@ go 1.26.0
 
 require (
 	github.com/Psiphon-Labs/psiphon-tunnel-core v0.0.0-20261216201441-515c9365b86d
-	github.com/getlantern/soar v0.2.6
+	github.com/getlantern/soar v0.2.7
 	golang.org/x/sys v0.49.0
 )
 
